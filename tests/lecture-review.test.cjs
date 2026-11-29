@@ -55,7 +55,7 @@ test('notes prompt: transcript only, treated as material, with recall questions;
   assert.strictEqual(K.cleanNote('I cannot help with that.'), '');
 });
 
-test('daily minutes: played lecture time counts, by subject, alongside sessions', () => {
+test('daily minutes: course-library video time sits outside the study budget (29 Nov 2026); timed sessions still count', () => {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
   const store = {}, ctx = { Date, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => store[k] ?? null, setItem(k, v) { store[k] = String(v); } } };
   ctx.globalThis = ctx; ctx.__noCExam = true;
@@ -64,8 +64,10 @@ test('daily minutes: played lecture time counts, by subject, alongside sessions'
   store['kg-library-v1'] = JSON.stringify({ watch: { [d]: { physics: 25 * 60, maths: 10 * 60 } } });
   store['ame-habit-v1'] = JSON.stringify({ sessions: [{ date: d, subject: 'Physics', minutes: 30 }] });
   const h = { sessions: [{ date: d, subject: 'Physics', minutes: 30 }] };
-  assert.strictEqual(ctx.HabitCore.minutes(h, {}, d), 65); // 30 timed + 25 + 10 watched
-  const lg = ctx.StudyPlan.loggedToday(); assert.strictEqual(lg.physics, 55); assert.strictEqual(lg.maths, 10);
+  assert.strictEqual(ctx.HabitCore.minutes(h, {}, d), 30); // only the 30 timed minutes: watched course videos are Courses time
+  const lg = ctx.StudyPlan.loggedToday(); assert.strictEqual(lg.physics, 30); assert.strictEqual(lg.maths, undefined);
+  h.sessions.push({ date: d, subject: 'Astrophysics', minutes: 40 }, { date: d, subject: 'German', minutes: 30 });
+  assert.strictEqual(ctx.HabitCore.minutes(h, {}, d), 30, 'Astrophysics and German sit outside the study budget too');
   store['kg-library-v1'] = '{}'; assert.strictEqual(ctx.HabitCore.minutes(h, {}, d), 30);
 });
 

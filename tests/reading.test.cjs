@@ -1,6 +1,6 @@
 // Tests for protected reading. Moved after dinner on 29 Nov 2026: 11:50 PM-1:20 AM is personal reading time, on by default.
-// Study ends by dinner (11:20 PM); the evening 9:00-10:30 and 10:50-11:20 PM is ordinary budgeted study, the hours you pick
-// are the real study budget (up to 8 h, as far as the day has room), dinner and the 1:30 AM bedtime stay, piano and the
+// Study ends by dinner (11:20 PM). Since 29 Nov 2026 a day is a set of lecture packages (6 / 8 / 10 h), placed before dinner;
+// a package that does not fit moves whole to tomorrow. Dinner and the 1:30 AM bedtime stay; piano and the
 // after-dinner study block are off. All fixtures are synthetic. Run: node --test tests/reading.test.cjs
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm'), path = require('path');
 const html = fs.readFileSync(process.env.KG_INDEX || path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -26,11 +26,12 @@ test('reading is on by default and sits after dinner, 11:50 PM-1:20 AM, as prote
   assert.match(r.title, /Reading · protected personal time/);
 });
 
-test('every wake time: study ends by dinner, a 6-hour day is whole where it fits, dinner and bedtime stay', () => {
-  const WANT = { 600: 360, 720: 360, 780: 360, 840: 360, 900: 310 };
-  for (const [W, want] of Object.entries(WANT)) {
-    const t = day({ wake: { [D]: +W } });
-    assert.strictEqual(sum(study(t)), want, 'wake ' + W);
+const pcm = t => study(t).filter(r => ['maths', 'physics', 'chem'].includes(r.subj));
+test('every wake time: study ends by dinner, the day\'s package is whole or moves to tomorrow, dinner and bedtime stay', () => {
+  for (const W of [600, 720, 780, 840, 900]) {
+    const t = day({ wake: { [D]: +W } }), lec = pcm(t).filter(r => r.part === 'lec');
+    assert.ok(lec.length + t.moved.length >= 1, 'wake ' + W + ': a lecture is planned or moves whole');
+    assert.ok(sum(pcm(t)) <= 390, 'wake ' + W + ': within the 6-hour package set');
     assert.ok(study(t).every(r => r.e <= DINNER), 'nothing after 11:20 PM, wake ' + W);
     const dinner = find(t, 'dinner'), ready = find(t, 'ready'), sleep = t.rows.find(r => r.kind === 'sleep');
     assert.deepStrictEqual([dinner.s, dinner.e], [1400, 1430], 'dinner 11:20-11:50 PM');
@@ -40,18 +41,12 @@ test('every wake time: study ends by dinner, a 6-hour day is whole where it fits
   }
 });
 
-test('the hours you pick are the real budget, as far as the day has room before dinner', () => {
-  const h8 = W => day({ wake: { [D]: W }, hours: { [D]: 8 } });
-  assert.strictEqual(sum(study(h8(600))), 480, 'a 10 AM wake fits a full 8 hours');
-  assert.ok(study(h8(600)).every(r => r.e <= 1310), '...and is done by 9:50 PM');
-  const noon = h8(720);
-  assert.strictEqual(sum(study(noon)), 430, 'a 12 PM wake: everything that fits before dinner, never more');
+test('day sizes are package sets (29 Nov 2026): 8 h is Maths + one of Physics or Chemistry, everything before dinner', () => {
+  const noon = day({ wake: { [D]: 720 }, hours: { [D]: 8 } });
+  assert.deepStrictEqual([...noon.packages], ['maths', 'physics']);
+  assert.deepStrictEqual([...new Set(pcm(noon).filter(r => r.part === 'lec').map(r => r.subj))].sort(), ['maths', 'physics'], 'both lectures fit a 12 PM wake');
   assert.ok(study(noon).every(r => r.e <= DINNER));
-  assert.ok(find(noon, 'brk-1350'), '20-minute break 10:30-10:50 PM before the last block');
-  assert.strictEqual(sum(study(day({ wake: { [D]: 720 }, hours: { [D]: 7 } }))), 420);
-  assert.strictEqual(sum(study(day({ wake: { [D]: 720 }, hours: { [D]: 5 } }))), 300);
   const ext = day({ wake: { [D]: 720 }, extend: { [D]: true }, piano: { [D]: 1450 } });
-  assert.strictEqual(sum(study(ext)), 430, 'Extend evening on a day without hours: up to 8 hours');
   assert.ok(!ext.rows.some(r => r.id === 'piano'), 'piano stays off while reading is on');
   assert.ok(study(ext).every(r => r.e <= DINNER));
 });
@@ -71,9 +66,9 @@ test('reduced, gentle return and Sunday stay before dinner and keep reading', ()
 });
 
 test('an edit cannot move study past dinner into reading', () => {
-  const t0 = day({ wake: { [D]: 720 } }), b = study(t0).find(r => r.s === 1260);
-  assert.ok(b, 'the 9:00 PM block');
-  const t = day({ wake: { [D]: 720 }, edits: { [D]: [{ from: 1260, s: 1440, e: 1470 }] } });
+  const t0 = day({ wake: { [D]: 720 } }), b = pcm(t0)[pcm(t0).length - 1];
+  assert.ok(b, 'the last study block');
+  const t = day({ wake: { [D]: 720 }, edits: { [D]: [{ from: b.s, s: 1440, e: 1470 }] } });
   assert.ok(study(t).every(r => r.e <= DINNER));
 });
 
