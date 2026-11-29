@@ -7,7 +7,7 @@ const K = win.KgCult;
 const gu = (name, acq, level, done = 1) => ({ key: 'x:' + name, name, acq, level, done });
 const V = list => ({ subjects: { physics: { gu: list } } });
 
-test('every recipe names known Class 11 chapters, never itself, and stays proposed', () => {
+test('every recipe names known Class 11 chapters, never itself, and is approved', () => {
   for (const [ch, ing] of Object.entries(K.RECIPES)) {
     assert.ok(ch in K.RANK, 'chapter ' + ch);
     for (const i of ing) { assert.ok(i in K.RANK, ch + ' <- ' + i); assert.notStrictEqual(i, ch); }
@@ -15,7 +15,7 @@ test('every recipe names known Class 11 chapters, never itself, and stays propos
   assert.deepStrictEqual([...K.RECIPES['Motion in a Plane']], ['Vectors', 'Motion in a Straight Line']);
   assert.deepStrictEqual([...K.RECIPES['Rotational Motion']], ['Laws of Motion', 'Centre of Mass', 'Vectors']);
   assert.deepStrictEqual([...K.RECIPES['Ionic Equilibrium']], ['Chemical Equilibrium']);
-  assert.strictEqual(K.RECIPES_APPROVED.size, 0, 'proposed until approved');
+  assert.strictEqual(K.RECIPES_APPROVED.size, Object.keys(K.RECIPES).length, 'all approved as is, 29 Nov 2026');
 });
 
 test('weak = not obtained, or below Learning when the chapter is Rank 3+; uncatalogued is never weak', () => {

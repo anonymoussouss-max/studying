@@ -11,7 +11,7 @@ test('about 12 proposed moves, 2-3 known ingredients each, unique ids', () => {
   assert.ok(K.MOVES.length >= 12);
   assert.strictEqual(new Set(K.MOVES.map(m => m.id)).size, K.MOVES.length);
   for (const m of K.MOVES) { assert.ok(m.ing.length >= 2 && m.ing.length <= 3, m.id); for (const i of m.ing) assert.ok(i in K.RANK, m.id + ': ' + i); }
-  assert.strictEqual(K.MOVES_APPROVED.size, 0);
+  assert.strictEqual(K.MOVES_APPROVED.size, K.MOVES.length, 'all 12 approved as is, 29 Nov 2026');
 });
 
 test('unlock: every ingredient obtained and at Learning or higher; cleared is kept', () => {
