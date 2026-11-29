@@ -16347,7 +16347,7 @@ You entered 25</pre></div>
   const SHARE = { obtained: 40, learning: 75, proof: 90, proven: 100 };
   const STORE = 'kg-cult-v1';
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const blankStore = () => ({ v: 1, inv: {}, skills: {}, legacy: {}, catalog: {}, ev: [], log: [] });
+  const blankStore = () => ({ v: 1, inv: {}, skills: {}, legacy: {}, catalog: {}, ev: [], log: [], vows: {} });
   const readStore = ls => { let s = null; try { s = JSON.parse(ls.getItem(STORE)); } catch (e) {} return Object.assign(blankStore(), s && typeof s === 'object' ? s : {}); };
 
   // A genuine attempt: how it was done, plus working (text or photo) or a "stuck at" note. Opening an item or a running timer never counts.
@@ -16563,7 +16563,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { teachResult, canTeach, guForChapter, battleSummary, mockRecord, MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { vowSave, vowReply, teachResult, canTeach, guForChapter, battleSummary, mockRecord, MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16643,6 +16643,39 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
   M.ACTIONS.tcretry = () => { if (!tc || tc.step !== 'error') return; if (tc.turns.length >= 3 && tc.turns.every(t => t.a)) tcCheck(); else tcAsk(); };
   M.FORMS.tcwrite = v => { if (!tc || tc.step !== 'write') return; const t = String(v.t || '').trim(); if (t.length < 40) return alert('Write a little more: a few sentences at least.'); tc.text = t.slice(0, 8000); tcAsk(); };
   M.FORMS.tcans = v => { if (!tc || tc.step !== 'answer') return; const a = String(v.a || '').trim(); if (!a) return; tc.turns[tc.turns.length - 1].a = a.slice(0, 1500); tc.turns.length < 3 ? tcAsk() : tcCheck(); };
+  // Your line for an obtained Gu: written once, never edited. Iroha and Kaguya each answer it once.
+  const VOW_MAX = 200;
+  function vowSave(s, key, line, now) {
+    const t = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (!key || !t) return false;
+    s.vows = Object.assign({}, s.vows); if (s.vows[key]) return false;
+    s.vows[key] = { line: t, at: now || Date.now(), replies: {} }; return true;
+  }
+  function vowReply(s, key, who, text) {
+    const v = s.vows && s.vows[key], t = String(text || '').trim().slice(0, 800);
+    if (!v || !t || !/^(iroha|kaguya)$/.test(who) || (v.replies || {})[who]) return false;
+    v.replies = Object.assign({}, v.replies, { [who]: t }); return true;
+  }
+  const vowBusy = {}, WHO = [['iroha', 'Iroha'], ['kaguya', 'Kaguya']];
+  function vowBox(g, st) {
+    const v = (st.vows || {})[g.key];
+    if (!v) return g.acq !== 'obtained' ? '<div class="kl-stack"><p class="kl-small"><b>Your line</b> · once this Gu is obtained, you can leave one line for it. Iroha and Kaguya will each answer it.</p></div>'
+      : `<div class="kl-stack"><p class="kl-small"><b>Your line</b> · you obtained ${esc(g.name)}. Leave one line for it. It's written once and can't be edited, and Iroha and Kaguya will each answer it once.</p><form data-f="cvow" data-k="${esc(g.key)}" class="kl-row"><input name="t" required maxlength="${VOW_MAX}" placeholder="One line for this Gu" aria-label="Your line for ${esc(g.name)}"><button>Write it permanently</button></form></div>`;
+    const R = v.replies || {}, miss = WHO.filter(([w]) => !R[w]), names = miss.map(x => x[1]).join(' and ');
+    return `<div class="kl-stack"><p class="kl-small"><b>Your line</b> · written ${esc(new Date(v.at).toLocaleDateString())} · permanent</p><p class="klib-qt">\u201c${esc(v.line)}\u201d</p>
+      ${WHO.map(([w, n]) => R[w] ? `<p class="kl-small"><b>${n}:</b> ${esc(R[w])}</p>` : '').join('')}
+      ${!miss.length ? '' : vowBusy[g.key] ? `<p class="kl-small">${names} ${miss.length > 1 ? 'are' : 'is'} reading your line…</p>` : `<div class="kl-row"><button class="kl-ghost" data-a="cvowask" data-k="${esc(g.key)}">Ask ${names} to answer</button></div>`}</div>`;
+  }
+  async function vowAsk(key) {
+    if (vowBusy[key]) return; const v = (store().vows || {})[key]; if (!v) return;
+    vowBusy[key] = true; M.render(); const name = key.split(':').slice(1).join(':');
+    for (const [who] of WHO) {
+      if (((store().vows || {})[key].replies || {})[who]) continue;
+      const r = await Promise.resolve(window.__kgAsk?.(who, `[Gu line, not typed as chat] I just obtained the "${name}" Gu: I finished its chapter's lectures and attempted every assigned item. I wrote one line for it, permanently, and it can't be changed: "${v.line}". Answer it once, in two or three sentences, in your own voice. React to what the line actually says. Don't grade it, don't assign work, and don't say I've mastered the chapter.`, null, false)).catch(() => null);
+      const t = r && r.reply ? String(r.reply).trim() : ''; if (!t) continue;
+      const s = store(); if (vowReply(s, key, who, t)) { s.log = (s.log || []).concat({ at: Date.now(), what: 'gu line answered by ' + who + ' ' + key }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); }
+    }
+    vowBusy[key] = false; M.render();
+  }
   function devBox(g, st) {
     const d = devouredOf(st, g.key); if (!d.length) return '';
     return `<div class="kl-stack"><p class="kl-small"><b>Devoured mistakes: ${d.length}</b> · questions you once got wrong and later re-solved, graded by Iroha (provisional AI assessment). Evidence only: they never raise this Gu's level or share.</p>
@@ -16661,12 +16694,12 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
     const st = store(), v = cultivation(M.L, id => { try { return M.proof ? M.proof(id) : ''; } catch (e) { return ''; } }, st);
     const subj = Object.entries(v.subjects).map(([k, s]) => `<section class="kl-card kl-stack"><h3>${SN[k] || esc(k)} · ${s.complete ? `${s.pct}% (provisional)` : `${s.pct}% of the chapters catalogued so far`}</h3>
       ${s.complete ? '' : `<p class="kl-small">Catalogue incomplete: ${s.missing.map(esc).join(', ')}. This percentage is not used for placement.</p>`}
-      ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
+      ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.acq === 'obtained' && !(st.vows || {})[g.key] ? ' · <b>✍ leave your line</b>' : ''}${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
         ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${((st.taught || {})[g.key] || []).length ? ` · taught ${(st.taught[g.key]).length}×` : ''}${mockRecord(st.battles, g.key)[1] ? ` · mock record ${mockRecord(st.battles, g.key).join('/')}` : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
-        ${open === g.key ? ingBox(g, v) + devBox(g, st) + teachBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
+        ${open === g.key ? vowBox(g, st) + ingBox(g, v) + devBox(g, st) + teachBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
       <p class="kl-small">Nothing here changes your study record. A Gu is obtained when all its lectures are done and every item on its <b>verified</b> checklist (TAH/KCLS, KTK, homework, DPP) has a genuine attempt: working or a "stuck at" note, on your own or with help. Help counts for acquisition, never for mastery. Without a checklist you've confirmed, the scope shows as unverified, not as missing work. Shares: 40% obtained, rising towards 75% (Learning) as approved essential skills are shown independently, 90% after a proof. No extra study time is added for any of this.</p>
       <p class="kl-small"><b>Catalogue:</b> Class 11 edition 0 ${v.ed.complete ? '(complete)' : `(incomplete: ${v.ed.missing.map(esc).join(', ')})`}. Class 12: ${esc(v.ed.class12)}.</p>
@@ -16679,6 +16712,14 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
   const inv = (s, k) => (s.inv[k] = s.inv[k] || { status: 'incomplete', items: [] });
   const addItems = (s, k, items) => { const i = inv(s, k), have = new Set(i.items.map(x => x.id)), fps = new Set(i.items.map(x => x.fp).filter(x => x && x.length > 20)); const dk = x => x.src && x.src.file ? norm(x.src.file).replace(/ pdf$/, '') + '|' + x.label : '', dks = new Set(i.items.map(dk).filter(Boolean)); const fresh = items.filter(x => { if (have.has(x.id) || (x.fp && x.fp.length > 20 && fps.has(x.fp)) || (dk(x) && dks.has(dk(x)))) return false; have.add(x.id); if (x.fp) fps.add(x.fp); if (dk(x)) dks.add(dk(x)); return true; }); i.items.push(...fresh); if (fresh.length && i.status === 'verified') i.status = 'incomplete'; return fresh.length; };
   A.copen = b => { open = open === b.dataset.k ? '' : b.dataset.k; M.render(); };
+  A.cvowask = b => vowAsk(b.dataset.k);
+  F.cvow = (v, f) => {
+    const key = f.dataset.k, t = String(v.t || '').replace(/\s+/g, ' ').trim(); if (!t) return;
+    const s = store(), g = guByKey(cultivation(M.L, null, s), key); if (!g || g.acq !== 'obtained') return alert('This Gu is not obtained yet.');
+    if (!confirm('Write this line permanently? You can\'t edit it afterwards.\n\n\u201c' + t.slice(0, VOW_MAX) + '\u201d')) return;
+    if (!vowSave(s, key, t)) return alert('This Gu already has its line.');
+    put(s, 'gu line written ' + key); vowAsk(key);
+  };
   window.KgCult.setOpen = k => { open = k || ''; }; // the quarters open a Gu's Details here
   const linksOld = M.PANELS.links;
   if (linksOld) M.PANELS.links = () => { const st = store(), v = cultivation(M.L, null, st), w = weakLinks(v);
@@ -17630,7 +17671,7 @@ function serpentSVG(o) {
       <div class="kqc-slip">${g.level === 'proof' || g.level === 'proven' ? `<span class="kt-stamp${ak === 'seal' ? ' kt-press' : ''}" aria-hidden="true">Sealed</span>` : ''}<p class="kl-small"><b>Acquisition</b> · ${esc(acqText(g))}</p><p class="kl-small"><b>Refinement</b> · ${esc(refineText(g))}</p>
       ${bm ? `<p class="kl-small">An illustrative sign diagram for the sample (x − 1)/(x + 2), not a graph: only the side of the gold line matters. At −2 the expression is undefined (open ring, a gap in the body); at 1 it is zero (filled bead).</p>` : ''}
       ${g.skills && g.acq === 'obtained' ? `<ul class="kl-list kqc-sk">${g.skills.map((s, i) => `<li>${pl[i] === 'r' ? '◆ retained' : pl[i] === 'd' ? '◇ shown' : '· not shown yet'} · ${esc(s.name)}</li>`).join('')}</ul>` : ''}
-      </div><div class="kl-row" style="flex-wrap:wrap"><button class="kl-ghost" data-qdetail="${esc(g.key)}">Checklist, skills and proof</button><button class="kl-ghost" data-a="cpropose" data-k="${esc(g.key)}">Propose from my logged questions</button></div>
+      </div>${(() => { const vw = (K.readStore(localStorage).vows || {})[g.key]; return vw ? `<p class="klib-qt">\u201c${esc(vw.line)}\u201d <span class="kl-small">· your line</span></p>` : g.acq === 'obtained' ? `<div class="kl-row"><button data-qdetail="${esc(g.key)}">✍ Leave your line for this Gu</button></div>` : ''; })()}<div class="kl-row" style="flex-wrap:wrap"><button class="kl-ghost" data-qdetail="${esc(g.key)}">Checklist, skills and proof</button><button class="kl-ghost" data-a="cpropose" data-k="${esc(g.key)}">Propose from my logged questions</button></div>
       ${window.KgRetention ? window.KgRetention.slip(g) : ''}
       <p class="kl-small">Photo checks stay labelled Provisional AI assessment (Iroha). Plates turn gold only through the later retention check; nothing fades.</p></div>`;
   }
@@ -19258,4 +19299,101 @@ html body.kt-p-practice #kg-main #moon-lab>.kl-tabs>button{flex:0 0 auto!importa
 html body.kt-p-company #kg-main #moon-lab>:not(.kl-tabs){max-width:none!important}
 html body.kt-on #kg-main #moon-lab textarea{background:#fffdf7!important;color:#30231f!important;border:1px solid rgba(48,35,31,.3)!important;box-shadow:none!important;line-height:1.6}
 </style>
+<style id="kg-motto-style">
+#kg-motto{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:70;box-sizing:border-box;width:min(560px,calc(100vw - 32px));padding:14px 18px;border-radius:14px;background:rgba(20,16,28,.93);color:#f4ecdf;border:1px solid rgba(232,200,140,.35);box-shadow:0 10px 30px rgba(0,0,0,.35);font:15px/1.55 "Noto Serif",Georgia,serif;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .6s ease}
+#kg-motto.on{opacity:1;pointer-events:auto}
+body.kt-p-table #kg-motto{top:18px}
+#kg-motto small{display:block;margin-top:6px;font:12px/1.3 system-ui,sans-serif;color:#c9b99a;letter-spacing:.04em}
+body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}
+@media (prefers-reduced-motion:reduce){#kg-motto{transition:none}}
+</style>
+<script id="kg-motto-script">
+/* Warp-drive lines in Fang Yuan's spirit: one when the desk opens, another each time the writing table opens. Text only; the 蝉 popup keeps playing his actual quotes. */
+(function () {
+  'use strict';
+  const LINES = [
+    "Others chase comfort. I chase the speed of light. Our roads were never the same.",
+    "They say faster-than-light travel is impossible. Impossible is only a word for things no one has finished yet.",
+    "Spacetime does not bend for the hesitant.",
+    "A warp drive is not built in a day. It is built in days like this one.",
+    "The stars will not come to me. So I will go to them.",
+    "Every equation I master is one more brick in the ship.",
+    "If I lack even this bit of ambition, what is the point of being human?",
+    "Fail the problem. Solve it again. Several times. What else is there to do?",
+    "Even if I fail in the end, so what? I would rather fail toward the stars than succeed at nothing.",
+    "Call me stubborn. Stubbornness is just willpower that refuses to die.",
+    "A wrong answer is not defeat. It is the price of the right one.",
+    "I had once been lost; gradually, I found the way. I had once failed; gradually, failure stopped frightening me.",
+    "The mountain does not care that I am tired. Neither does the mountain stop me from resting and climbing again.",
+    "If others are disappointed, let them be disappointed. What do their disappointments have to do with me?",
+    "Let them laugh at the dreamer. Laughter has never stopped a single rocket.",
+    "I do not need the world to believe in my path. I only need to walk it.",
+    "Their doubt is wind. Wind does not move a mountain.",
+    "Walk your own path. Borrowed roads lead to borrowed lives.",
+    "Anger, fear, impatience: these are luxuries. Today I only need focus.",
+    "The patient hunter eats. The hasty one starves.",
+    "One lecture. Then the next. A thousand steps are only one step, repeated.",
+    "I do not wait to feel ready. Readiness is something I build.",
+    "Calm is not the absence of struggle. It is struggle without noise.",
+    "Slow progress is still progress. Standing still is the only true loss.",
+    "The desk is my cultivation cave. The lecture is today's Gu to refine.",
+    "Today's integrals are the foundations of tomorrow's ship.",
+    "Physics does not reward talent. It rewards whoever refuses to leave.",
+    "Begin. Hesitation has never solved a single problem.",
+    "I struggle through this mortal syllabus, and I will savour every flavour of it.",
+    "The ones who reach the stars are not the strongest. They are the ones who kept going.",
+    "Heaven does not hand out wings. You forge them, one problem at a time.",
+    "Talent is a rumour. Persistence is a fact.",
+    "The universe has a speed limit. I intend to argue with it.",
+    "Light takes eight minutes to reach Earth from the Sun. I can give this problem eight more.",
+    "A Gu is refined by repetition. So is a mind.",
+    "Regret is for people who never started. Begin.",
+    "Every great engine was once only a drawing on a desk like this one.",
+    "Do not ask whether the road is easy. Ask only whether it is yours.",
+    "The weak wait for motivation. I sit down, and it comes to me.",
+    "When the problem resists, I do not retreat. I change the angle of attack.",
+    "Tired is allowed. Quitting is not. Rest, then return to the path.",
+    "Einstein bent spacetime with a pencil. I have a pencil too.",
+    "Small steps, taken without fail, outrun great leaps taken once.",
+    "The cosmos is patient. So am I.",
+    "I do not compete with others. I compete with yesterday's version of me.",
+    "Today's confusion is tomorrow's foundation. Stay with it.",
+    "Fear of failure is a cage. I left the cage a long time ago.",
+    "A thousand lectures, one at a time. The ship gets built the same way.",
+    "My dream is too large for excuses to fit through the door.",
+    "When I reach the stars, I will remember that it started here, at this desk."
+  ];
+  const KEY = 'kg-motto-v1';
+  // a shuffled deck: every line once before any repeats, and a new deck never starts with the line just shown
+  function next(st, rand) {
+    rand = rand || Math.random;
+    st = st && Array.isArray(st.order) && st.order.length === LINES.length && st.i >= 0 ? st : { order: [], i: 0 };
+    if (st.i >= st.order.length) {
+      const last = st.order[st.order.length - 1], o = LINES.map((_, k) => k);
+      for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
+      if (o[0] === last) [o[0], o[1]] = [o[1], o[0]];
+      st = { order: o, i: 0 };
+    }
+    return { line: LINES[st.order[st.i]], st: { order: st.order, i: st.i + 1 } };
+  }
+  window.KgMotto = { LINES, next };
+  if (typeof document === 'undefined' || !document.body) return;
+  let el = null, timer = 0;
+  function hide() { if (el) el.classList.remove('on'); clearTimeout(timer); }
+  function show() {
+    let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    const r = next(st); try { localStorage.setItem(KEY, JSON.stringify(r.st)); } catch (e) {}
+    if (!el) { el = document.createElement('div'); el.id = 'kg-motto'; el.setAttribute('role', 'status'); el.title = 'Tap to close'; el.addEventListener('click', hide); document.body.appendChild(el); }
+    const q = document.createElement('span'), s = document.createElement('small');
+    q.textContent = '\u201c' + r.line + '\u201d'; s.textContent = 'after Fang Yuan \u00b7 for the warp drive';
+    el.replaceChildren(q, s); clearTimeout(timer);
+    const id = el.dataset.n = String(+(el.dataset.n || 0) + 1); // the fade-out starts once it is really on screen, even if the tab was in the background
+    requestAnimationFrame(() => { if (el.dataset.n !== id) return; el.classList.add('on'); clearTimeout(timer); timer = setTimeout(hide, 9000); });
+  }
+  const B = document.body, t0 = Date.now(); let onTable = B.classList.contains('kt-p-table');
+  setTimeout(show, 900); // once per visit
+  new MutationObserver(() => { const t = B.classList.contains('kt-p-table'); if (t && !onTable && Date.now() - t0 > 2500) show(); onTable = t; })
+    .observe(B, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
 </body></html>
