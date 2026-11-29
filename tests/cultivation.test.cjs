@@ -178,3 +178,12 @@ test('lectures watched outside the desk: cabinet links to the counts, and a coun
   assert.ok(h.includes("[data-qstudy],[data-qret],[data-qsyl]'); if (!t) return;"));
   assert.ok(h.includes("(c.done[p.ci] || 0) >= Math.min(+p.lec || 1, c.chapters[p.ci][1] || 999)) delete sy.pos[subj];"));
 });
+
+test('lecture counts are locked except lectures done in the five catch-up chapters', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(h.includes("const CATCHUP = { m11: ['Basic Mathematics'], p11: ['Motion in a Straight Line', 'Units and Dimensions', 'Vectors'], pc11: ['Basic Concepts'] };"));
+  assert.ok(h.includes("if (countEditable(id, x[0]) && dn !== undefined && dn !== '') c.done[k] ="));
+  assert.ok(!h.includes("const n = v['n_' + id + '_' + k]"), 'chapter totals are never written from the form');
+  assert.ok(!h.includes('name="addname_'), 'no adding chapters from the form');
+  assert.ok(h.includes("need(o.count == null, 'chapter lecture totals are locked')"));
+});
