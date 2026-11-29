@@ -12,10 +12,34 @@ test('a miss on a faulty question is shown but never counted; an ordinary miss s
   a.cur = { id: 'q2' }; K.applyGrade(a, 'q2', 'fail', {}); assert.strictEqual(a.fails, 1);
 });
 
-test('grading passes on substance: slips alone never fail, a faulty question is judged by the module', () => {
-  assert.ok(src.includes('Minor factual slips, loose wording or a small missing detail that does not break the main argument do NOT fail the answer'));
+test('grading marks each part 0-2; minor slips keep full marks; a faulty question is judged by the module', () => {
+  assert.ok(src.includes('2 = fully met'));
+  assert.ok(src.includes('minor slips or loose wording that do not break the point still get 2'));
+  assert.ok(src.includes('do not demand more detail than the question asks for'));
   assert.ok(src.includes('judge the learner against the module, never against the faulty wording'));
-  assert.ok(src.includes('Fail only when an essential part is missing or its reasoning is wrong.'));
+});
+
+test('marking scheme: pass at 70% of the total with no part at 0; the verdict comes from the marks', () => {
+  assert.strictEqual(K.PASS_PCT, 70);
+  assert.strictEqual(K.markVerdict([2, 2, 1, 1]).verdict, 'pass', '6/8 = 75%');
+  assert.strictEqual(K.markVerdict([2, 2, 2, 0]).verdict, 'fail', '75% but a part at 0');
+  assert.strictEqual(K.markVerdict([1, 1, 1, 2]).verdict, 'fail', '5/8 = 63%');
+  assert.strictEqual(K.markVerdict([2, 1, 2, 1, 1]).verdict, 'pass', '7/10 = exactly 70% with no part at 0');
+  assert.strictEqual(K.markVerdict([2, 2, 2, 1, 1]).verdict, 'pass', '8/10');
+  const v = K.markVerdict(['2', 5, -1, 1.4]); assert.deepStrictEqual([...v.marks], [2, 2, 0, 1], 'marks are clamped to 0-2');
+  assert.strictEqual(K.markVerdict([]), null, 'no marks: fall back to the grader verdict');
+  assert.ok(src.includes("const v = mv ? mv.verdict : o && (o.verdict === 'pass' || o.verdict === 'fail') ? o.verdict : null;"));
+});
+
+test('the grader reads the whole module, the same material as the question writer', () => {
+  assert.ok(!src.includes("String(src.text || '').slice(0, 12000)"));
+  assert.ok(src.includes('MODULE MATERIAL (for reference):\n${String(src.text || \'\')}'));
+});
+
+test('feedback and Mistakes show the marks', () => {
+  assert.ok(src.includes('marks (${Math.round(h.score[0] / h.score[1] * 100)}%; a pass needs ${PASS_PCT}% with no part at 0)'));
+  assert.ok(src.includes('<b>${h.marks[i]}/2</b>'));
+  assert.ok(src.includes('${x.score ? ` · ${x.score[0]}/${x.score[1]} marks` : \'\'}'));
 });
 
 test('feedback names what was right, what a pass needs, the slips and any problem with the question', () => {
