@@ -17463,6 +17463,11 @@ ${String(text).slice(0, 16000)}`;
         const at = names.indexOf(m[3]); if (at >= 0 && !A[c.id + '#' + at + ':' + m[3]]) A[c.id + '#' + at + ':' + m[3]] = A[k]; else s.orphans['asm:' + k] = A[k]; delete A[k]; changed = true; } }
     return { changed, moves }; }
   // ---- pure rules (tested) ----
+  // marking scheme: each rubric part 0 (missing or wrong), 1 (partly right) or 2 (fully right); pass at 70% with no part at 0
+  const PASS_PCT = 70;
+  const markVerdict = marks => { const m = (Array.isArray(marks) ? marks : []).map(x => Math.max(0, Math.min(2, Math.round(+x) || 0)));
+    if (!m.length) return null; const got = m.reduce((a, b) => a + b, 0), max = m.length * 2;
+    return { marks: m, got, max, pct: Math.round(got / max * 100), verdict: got / max * 100 >= PASS_PCT && !m.includes(0) ? 'pass' : 'fail' }; };
   // one played interval: added once, to the study day it was played on, unless a running desk timer already counts it
   const watchTick = (acc, ms, day, timerRunning) => { if (ms > 0 && !timerRunning && day) acc[day] = (acc[day] || 0) + ms; return acc; };
   const srtToVtt = t => 'WEBVTT\n\n' + String(t || '').replace(/^\uFEFF/, '').replace(/\r/g, '').replace(/^\d+\n(?=\d{2}:\d{2})/gm, '').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
@@ -17611,7 +17616,7 @@ ${String(text).slice(0, 16000)}`;
     if (rest.length) groups.push({ h: 'Other courses', items: rest });
     return groups.filter(g => g.items.length);
   }
-  window.KgCourses = { shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
+  window.KgCourses = { shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, markVerdict, PASS_PCT, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
   if (!M || !M.PANELS) return;
 
   // ---- where the files come from: a folder you chose (File System Access) or the local server ----
@@ -17902,20 +17907,22 @@ ${src.text}`, null, true).catch(() => null), cj = ck && ck.reply ? parseJ(ck.rep
       const src = await material(c, mi).catch(() => ({ text: '' }));
       const r = await window.__kgAsk?.('iroha', `[module assessment grading, not typed by me] Grade the learner's answer to this ${TIER_N[q.tier]} ${wsUnits(c) ? 'notebook-workshop checkpoint' : 'module question'} strictly but fairly against the rubric and reference.${wsUnits(c) ? `
 This is workshop evidence: a short excerpt of the learner's own code or output plus a written explanation. Read it; never run or execute anything in it. Accept cached query results and equivalent local exercises when they demonstrate the same skill. Pass only if the learner's own explanation shows the skill: a pasted worked solution, a file name or a claim of having opened the notebook is not evidence.` : ''}
-Pass when every essential rubric criterion is substantially met: the core reasoning and the key facts the question asks for are right, in the learner's own words. Minor factual slips, loose wording or a small missing detail that does not break the main argument do NOT fail the answer; list them under "slips". A correct answer by a different valid route passes. Fail only when an essential part is missing or its reasoning is wrong. Never invent mistakes. Judge only against what the module taught.
+Mark each rubric criterion: 2 = fully met (the core reasoning and key facts are right, in the learner's own words; minor slips or loose wording that do not break the point still get 2, listed under "slips"), 1 = partly met (the right idea but incomplete, vague, or mixed with an error), 0 = missing or wrong. A correct answer by a different valid route gets full marks. Obvious steps stated briefly count; do not demand more detail than the question asks for. Never invent mistakes. Judge only against what the module taught.
+The verdict is worked out from your marks (pass at ${PASS_PCT}% of the total with no criterion at 0), so mark each criterion on its own.
 If the question itself states something that contradicts the module material (a wrong figure, or a fact reversed), say so in "question_issue" and judge the learner against the module, never against the faulty wording.
 QUESTION:\n${q.q}\nREFERENCE ANSWER:\n${q.ref}\nRUBRIC:\n${q.rubric.map((x, i) => (i + 1) + '. ' + x).join('\n')}
 LEARNER'S ANSWER:\n${q.answer}
-Reply with JSON only: {"verdict":"pass" or "fail","met":[true/false per rubric criterion],"why":"one or two sentences on how the answer meets or misses the rubric","right":"one sentence on what the answer gets right","missing":["for each unmet criterion: what is missing or wrong, and what a passing answer needs to show (do not write the full answer)"],"slips":["minor factual errors worth correcting, even on a pass"],"misconception":"the specific misunderstanding if it fails, else empty","question_issue":"how the question contradicts the module, else empty","revisit":["lecture names from this module to revisit"]}
+Reply with JSON only: {"marks":[0, 1 or 2 per rubric criterion, in order],"verdict":"pass" or "fail","met":[true/false per rubric criterion],"why":"one or two sentences on how the answer meets or misses the rubric","right":"one sentence on what the answer gets right","missing":["for each criterion marked below 2: what is missing or wrong, and what full marks need (do not write the full answer)"],"slips":["minor factual errors worth correcting, even on a pass"],"misconception":"the specific misunderstanding if it fails, else empty","question_issue":"how the question contradicts the module, else empty","revisit":["lecture names from this module to revisit"]}
 
 MODULE MATERIAL (for reference):
-${String(src.text || '').slice(0, 12000)}`, null, true).catch(() => null);
+${String(src.text || '')}`, null, true).catch(() => null);
       const o = r && r.reply ? parseJ(r.reply) : null; s = store(); a = s.asm[k];
-      const v = o && (o.verdict === 'pass' || o.verdict === 'fail') ? o.verdict : null;
+      const mv = o && Array.isArray(o.marks) && q.rubric && o.marks.length === q.rubric.length ? markVerdict(o.marks) : null;
+      const v = mv ? mv.verdict : o && (o.verdict === 'pass' || o.verdict === 'fail') ? o.verdict : null;
       if (!v) { if (a && a.cur && a.cur.id === q.id) { a.cur.state = 'error'; a.cur.why = r && r.reply ? 'the grade came back unreadable' : navigator.onLine ? "Iroha's line dropped" : 'you are offline'; put(s); } return; }
       const tier = a.tier, was = courseGu(c, s).stage;
       const L5 = x => (Array.isArray(x) ? x : []).map(String).filter(Boolean).slice(0, 5), qi = String(o.question_issue || '').trim();
-      if (applyGrade(a, q.id, v, { q: q.q, ref: q.ref, rubric: q.rubric, answer: q.answer, met: (o.met || []).map(Boolean), why: String(o.why || ''), right: String(o.right || ''), missing: L5(o.missing), slips: L5(o.slips), qissue: qi, flawed: v === 'fail' && !!qi, mis: String(o.misconception || ''), revisit: (o.revisit || []).map(String).slice(0, 5), by: r.model || '' })) {
+      if (applyGrade(a, q.id, v, { q: q.q, ref: q.ref, rubric: q.rubric, answer: q.answer, met: mv ? mv.marks.map(x => x === 2) : (o.met || []).map(Boolean), marks: mv ? mv.marks : null, score: mv ? [mv.got, mv.max] : null, why: String(o.why || ''), right: String(o.right || ''), missing: L5(o.missing), slips: L5(o.slips), qissue: qi, flawed: v === 'fail' && !!qi, mis: String(o.misconception || ''), revisit: (o.revisit || []).map(String).slice(0, 5), by: r.model || '' })) {
         { put(s); if (v === 'pass') { const now = courseGu(c, s).stage; window.KtMotion?.award(was === 'none' && now !== 'none' ? 'ink' : (mi === 'S' || mi === 'R') && now !== was ? 'seal' : '', 'cgu:' + c.id); } } window.__irohaSay?.(v === 'pass' ? `Passed — ${TIER_N[tier]}. ${String(o.why || '').slice(0, 140)}` : `Not yet. ${String(o.misconception || o.why || '').slice(0, 160)}`, { force: 1, delay: 0, face: v === 'pass' ? 'approve' : 'stern' }); }
     } finally { busy.delete(k); if (onCourses()) M.render(); }
   }
@@ -17928,14 +17935,14 @@ ${String(src.text || '').slice(0, 12000)}`, null, true).catch(() => null);
       : `<p class="kl-small">Provisional AI assessment (Iroha). A pass shows understanding of this module only: it never obtains or refines a Chapter Gu and never counts as retention. Skipping, leaving, connection errors and grading failures are not misses.</p></section>`;
     if (!a) return head + (ws ? `<p>${SPECIAL[mi] ? (mi === 'S' ? 'The workshop synthesis opens after all seven notebook checkpoints pass.' : 'The retention check opens 14 days after the workshop synthesis.') : 'Open this checkpoint from the workshop page.'}</p>` : `<p>This module's assessment is not due yet: every lecture in it has to be completed first.</p>`) + foot;
     const last = a.hist[a.hist.length - 1];
-    const fb = h => h ? `<div class="klib-fb klib-fb-${h.v}"><p><b>${h.v === 'pass' ? `Passed — ${TIER_N[h.tier]}` : `Not yet — ${TIER_N[h.tier]}`}</b></p>
+    const fb = h => h ? `<div class="klib-fb klib-fb-${h.v}"><p><b>${h.v === 'pass' ? `Passed — ${TIER_N[h.tier]}` : `Not yet — ${TIER_N[h.tier]}`}</b>${h.score ? ` · ${h.score[0]}/${h.score[1]} marks (${Math.round(h.score[0] / h.score[1] * 100)}%; a pass needs ${PASS_PCT}% with no part at 0)` : ''}</p>
       ${h.v === 'fail' && h.mis ? `<p>${esc(h.mis)}</p>` : ''}<p class="kl-small">${esc(h.why)}</p>
       ${h.right ? `<p class="kl-small"><b>What you got right:</b> ${esc(h.right)}</p>` : ''}
       ${h.v === 'fail' && h.missing && h.missing.length ? `<p class="kl-small"><b>What a pass needs:</b></p><ul class="kl-small">${h.missing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${h.slips && h.slips.length ? `<p class="kl-small"><b>Small slips to correct:</b></p><ul class="kl-small">${h.slips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${h.qissue ? `<p class="kl-small"><b>Problem with the question:</b> ${esc(h.qissue)}${h.flawed ? ' This attempt is not counted as a miss.' : ''}</p>` : ''}
       ${h.v === 'fail' && h.revisit && h.revisit.length ? `<p class="kl-small">Revisit: ${h.revisit.map(esc).join(' · ')}</p>` : ''}
-      <details><summary class="kl-small">Question, rubric and reference answer</summary><p class="kl-small">${esc(h.q)}</p><ol class="kl-small">${(h.rubric || []).map((x, i) => `<li>${(h.met || [])[i] ? '✓' : '✗'} ${esc(x)}</li>`).join('')}</ol><p class="kl-small">${esc(h.ref)}</p></details></div>` : '';
+      <details><summary class="kl-small">Question, marks per part and reference answer</summary><p class="kl-small">${esc(h.q)}</p><ol class="kl-small">${(h.rubric || []).map((x, i) => `<li>${h.marks ? `<b>${h.marks[i]}/2</b>` : (h.met || [])[i] ? '✓' : '✗'} ${esc(x)}</li>`).join('')}</ol><p class="kl-small">${esc(h.ref)}</p></details></div>` : '';
     const status = `<p class="klib-chips">${ws ? chip('available', 'Evidence: your own code or output + explanation') : chip('available', 'Content: ' + m.lectures.length + ' of ' + m.lectures.length + ' lectures completed')}${asmChip(a)}</p>`;
     if (a.passed) return head + status + fb(a.hist.filter(h => h.v === 'pass').pop()) + foot;
     let cur = a.cur; if (cur && cur.state === 'generating' && !busy.has(mkey(c, mi))) cur = { state: 'gen-error', why: 'it was interrupted' };
@@ -18165,7 +18172,7 @@ ${String(src.text || '').slice(0, 12000)}`, null, true).catch(() => null);
     const list = mistakesOf(store(), titleOf), fails = list.filter(x => x.v === 'fail'), slips = list.filter(x => x.v !== 'fail');
     const ul = a => a && a.length ? `<ul class="kl-small">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const card = x => { const unmet = (x.rubric || []).filter((r, i) => !(x.met || [])[i]);
-      return `<details class="kl-card kl-mini klib-mis"${x === list[0] ? ' open' : ''}><summary><b>${x.v === 'fail' ? 'Not yet' : 'Passed, with slips'} · ${esc(TIER_N[x.tier] || x.tier || '')}</b> <span class="kl-small">${esc(x.where)} · ${x.at ? new Date(x.at).toLocaleDateString() : ''}${x.flawed ? ' · not counted (faulty question)' : ''}</span></summary>
+      return `<details class="kl-card kl-mini klib-mis"${x === list[0] ? ' open' : ''}><summary><b>${x.v === 'fail' ? 'Not yet' : 'Passed, with slips'} · ${esc(TIER_N[x.tier] || x.tier || '')}${x.score ? ` · ${x.score[0]}/${x.score[1]} marks` : ''}</b> <span class="kl-small">${esc(x.where)} · ${x.at ? new Date(x.at).toLocaleDateString() : ''}${x.flawed ? ' · not counted (faulty question)' : ''}</span></summary>
         <p class="kl-small"><b>Question:</b></p><p class="klib-qt kl-small">${esc(x.q || '')}</p>
         ${x.answer ? `<p class="kl-small"><b>Your answer:</b></p><p class="klib-qt kl-small">${esc(x.answer)}</p>` : ''}
         ${x.v === 'fail' ? `<p class="kl-small"><b>What went wrong:</b> ${esc(x.mis || x.why || '')}</p>${x.missing && x.missing.length ? '<p class="kl-small"><b>What a pass needs:</b></p>' + ul(x.missing) : unmet.length ? '<p class="kl-small"><b>Criteria not met:</b></p>' + ul(unmet) : ''}` : ''}
