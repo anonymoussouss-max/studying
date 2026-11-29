@@ -16854,19 +16854,20 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
     if (!t) return { now: 'unknown', why: 'cannot be evaluated yet: ' + g.pending, have, left: [g.pending], tag: 'pending definition' };
     if (!v.ed || !v.ed.complete) return { now: 'unknown', why: 'Class 11 catalogue incomplete: ' + (v.ed ? v.ed.missing.join(', ') : 'missing'), have, left, tag: 'catalogue', cat: true };
     if (v.ed.provisional) return { now: 'provisional', why: 'the catalogue uses published plans you have not confirmed: ' + (v.ed.provisionalWhy || []).join('; '), have, left, tag: 'catalogue', cat: true };
-    if (t.cls && t.cls.includes(12) && !ctx.class12) return { now: 'provisional', why: 'Class 12 catalogue incomplete (Lakshya JEE 2028 not catalogued)', have, left, tag: 'Class 12 catalogue', cat: true };
+    const needs12 = !!(t.cls && t.cls.includes(12) || t.pct12 != null), proxy = needs12 && !ctx.class12 ? ctx.class12proxy : null, c12 = ctx.class12 || proxy;
+    if (needs12 && !c12) return { now: 'provisional', why: 'Class 12 catalogue incomplete (Lakshya JEE 2028 not catalogued)', have, left, tag: 'Class 12 catalogue', cat: true };
     if (t.pct != null) for (const s of SUBS) { const p = v.subjects[s] ? v.subjects[s].pct || 0 : 0; (p >= t.pct ? have : left).push(`${s}: ${p}% of ${t.pct}%`); }
     if (t.cls) for (const s of SUBS) {
       const floor = c => typeof t.min === 'object' ? t.min[c] : t.min, per = typeof t.min === 'object';
       for (const c of per ? t.cls : [t.cls]) {
-        const gu = per ? (c === 11 ? (v.subjects[s] ? v.subjects[s].gu : []) : ctx.class12 ? ctx.class12[s] || [] : [])
-          : (v.subjects[s] ? v.subjects[s].gu : []).concat(ctx.class12 ? ctx.class12[s] || [] : []);
+        const gu = per ? (c === 11 ? (v.subjects[s] ? v.subjects[s].gu : []) : c12 ? c12[s] || [] : [])
+          : (v.subjects[s] ? v.subjects[s].gu : []).concat(c12 ? c12[s] || [] : []);
         const m = per ? floor(c) : t.min, lab = per ? `${s} Class ${c}` : s;
         const short = gu.filter(x => LV[x.level] < LV[m] || x.acq !== 'obtained').length;
         (gu.length && !short ? have : left).push(gu.length && !short ? `${lab}: every chapter ${m}` : `${lab}: ${short || 'no'} chapter${short === 1 ? '' : 's'} below ${m}`);
       }
     }
-    if (t.pct12 != null) for (const s of SUBS) { const p = pctOf(ctx.class12[s] || []); (p >= t.pct12 ? have : left).push(`${s} Class 12: ${p}% of ${t.pct12}%`); }
+    if (t.pct12 != null) for (const s of SUBS) { const p = pctOf(c12[s] || []); (p >= t.pct12 ? have : left).push(`${s} Class 12: ${p}% of ${t.pct12}%`); }
     if (t.bank != null) {
       const b = ctx.bank;
       if (b && b.verified) have.push('whole valid bank completed independently'); // the whole bank also meets every lower bank threshold
@@ -16875,6 +16876,8 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
     }
     if (t.b2) (ctx.b2 && ctx.b2.verified ? have : left).push(ctx.b2 && ctx.b2.verified ? 'external B2 certificate recorded' : 'external B2 certificate not recorded');
     const now = left.length ? 'not-yet' : unknown.length ? 'unknown' : 'met';
+    // measured against the Lakshya JEE 2027 planner as a stand-in: shown as an estimate, never met
+    if (proxy) return { now: 'provisional', why: 'Estimate against the Lakshya JEE 2027 planner (stand-in until your 2028 batch is catalogued)' + (left.length ? ': ' + left.join('; ') : ''), have, left, tag: 'Class 12 estimate (2027 proxy)', cat: true };
     return { now, why: left.concat(unknown).join('; '), have, left: left.concat(unknown), tag: unknown.length && !left.length ? 'bank edition' : '' };
   }
   // The whole ladder with display kinds: earned | current | upcoming | proposed | roadmap | insufficient.
@@ -16927,7 +16930,11 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   }
   const KIND = { earned: 'Earned', current: 'Current', upcoming: 'Upcoming', proposed: 'Proposed — not active', roadmap: 'Roadmap', insufficient: 'Insufficient data' };
   const DEF = { agreed: 'Agreed', proposed: 'Proposed — not active', undefined: 'Requirements pending definition' };
-  const ctxOf = st => ({ earned: st.earned, approved: st.rankApproved, bank: st.bankDone, b2: st.b2 });
+  const proxy12 = L => { const out = {}, cs = (L && L.syl && L.syl.courses) || {};
+    for (const [id, c] of Object.entries(cs)) { if (c.cls !== 12) continue; const s = c.subj === 'chem' ? 'chem' : c.subj;
+      (c.chapters || []).forEach(([name, n], k) => { const done = Math.min(+n || 0, +((c.done || [])[k] || 0)); (out[s] = out[s] || []).push({ key: id + ':' + name, name, lectures: +n || 1, done, acq: n && done >= n ? 'scope-unverified' : 'not-obtained', level: 'none', share: 0, proxy: true }); }); }
+    return Object.keys(out).length ? out : null; };
+  const ctxOf = st => ({ earned: st.earned, approved: st.rankApproved, bank: st.bankDone, b2: st.b2, class12proxy: proxy12(M.L) });
   function stageRow(g) {
     const def = g.def !== 'proposed' ? DEF[g.def] : g.approved ? 'approved by you' : g.pending ? 'needs definition first' : g.src === BRIEF ? 'from your earlier brief' : 'new proposal';
     const prev = g.kind === 'proposed' ? `Preview, not counted: ${g.now === 'met' ? 'would be met' : g.now === 'not-yet' ? 'not yet' : 'insufficient data'}` : '';
@@ -16935,7 +16942,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
       <p class="krk-need">${esc(g.needs)}</p>
       ${g.have && g.have.length && g.kind !== 'roadmap' ? `<p class="kl-small">Evidence: ${g.have.map(esc).join(' · ')}</p>` : ''}
       ${g.kind === 'earned' ? (g.refresh ? `<p class="kl-small">${esc(g.refresh)}</p>` : '') : g.kind === 'roadmap' ? `<p class="kl-small">Missing specification: ${esc(g.missing)}</p>`
-        : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>` : ''}
+        : g.cat && /2027 proxy/.test(g.tag || '') ? `<p class="kl-small">${esc(g.why)}. Not counted until your 2028 Class 12 chapters are confirmed.</p>` : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>` : ''}
       ${prev ? `<p class="kl-small">${prev}</p>` : ''}
       ${g.why && g.def !== 'agreed' && g.src ? `<details class="kl-small"><summary>Rationale</summary>${esc(g.why || '')} <i>Source: ${esc(g.src)}.</i></details>` : ''}
       ${g.kind === 'current' && g.now === 'met' ? `<button class="kl-primary" data-a="rearn" data-g="${g.id}">Accept · earned stages are permanent</button>` : ''}

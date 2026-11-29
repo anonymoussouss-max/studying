@@ -212,3 +212,10 @@ test('Class 12 drafts are kept apart from Class 11 ones with the same chapter na
   assert.ok(h.includes("return (/12$/.test(cid) ? DRAFTS12 : DRAFTS)[name] || null;"));
   assert.ok(h.includes('d = draftFor(b.dataset.k);'));
 });
+
+test('Class 12 rank stages are estimated against the 2027 planner proxy and never met from it', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(h.includes("class12proxy: proxy12(M.L)"));
+  assert.ok(h.includes("if (proxy) return { now: 'provisional', why: 'Estimate against the Lakshya JEE 2027 planner"));
+  assert.ok(h.includes("Not counted until your 2028 Class 12 chapters are confirmed."));
+});
