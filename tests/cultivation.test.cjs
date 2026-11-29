@@ -198,3 +198,8 @@ test('every Class 11 chapter has a provisional skill draft to review', () => {
   const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   for (const n of ['Sets', 'Complex Numbers', 'Rotational Motion', 'Gravitation', 'Ionic Equilibrium', 'Isomerism', 'Hydrogen and its Compounds', 'Environmental Chemistry']) assert.ok(h.includes(`    '${n}': { src: '`), n);
 });
+
+test('drafts compared with the DPP skill tags: atomic basics, units, direction cosines, equilibrium; cross product a candidate', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  for (const s of ['Atomic mass unit, isotopes and particle counts', 'Base and derived quantities; SI and CGS units', "['Direction cosines', D]", 'Equilibrium: the force that balances a set of forces', 'area of a parallelogram (candidate: keep only if taught)']) assert.ok(h.includes(s), s);
+});
