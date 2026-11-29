@@ -105,3 +105,10 @@ test('volume boost: Off to 4x through a gain and a compressor, saved with the li
   assert.ok(/src\.connect\(gainN\); gainN\.connect\(compN\); compN\.connect\(actx\.destination\)/.test(src));
   assert.ok(/s\.boost = BOOSTS\.includes\(b\) \? b : 1; put\(s\)/.test(src));
 });
+
+test('ready-made notes import only fills lectures without a note, and the server allows the pack file', () => {
+  const fs = require('fs'), path = require('path'), h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(h.includes("known.has(k) && !ks.has(k) && typeof md === 'string'"));
+  assert.ok(h.indexOf('const kept = Object.keys((pack && pack.notes)') < h.indexOf('const add = Object.entries((pack && pack.notes)'), 'kept is counted before importing');
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'tools', 'library-server.cjs'), 'utf8').includes("new Set(['kaguya-library.json', 'kaguya-notes.json'])"));
+});

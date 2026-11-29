@@ -203,3 +203,12 @@ test('drafts compared with the DPP skill tags: atomic basics, units, direction c
   const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   for (const s of ['Atomic mass unit, isotopes and particle counts', 'Base and derived quantities; SI and CGS units', "['Direction cosines', D]", 'Equilibrium: the force that balances a set of forces', 'area of a parallelogram (candidate: keep only if taught)']) assert.ok(h.includes(s), s);
 });
+
+test('Class 12 drafts are kept apart from Class 11 ones with the same chapter name', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  const i = h.indexOf('  const DRAFTS12 = {'), j = h.indexOf('\n  };', i), block = h.slice(i, j);
+  assert.strictEqual((block.match(/\n    '[^']+': \{ src: /g) || []).length, 43);
+  for (const n of ['Relations and Functions', 'Probability', 'Electrostatics', 'Coordination Compounds', 'Linear Programming']) assert.ok(block.includes(`\n    '${n}': { src: `), n);
+  assert.ok(h.includes("return (/12$/.test(cid) ? DRAFTS12 : DRAFTS)[name] || null;"));
+  assert.ok(h.includes('d = draftFor(b.dataset.k);'));
+});
