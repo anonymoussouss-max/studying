@@ -24,13 +24,13 @@ test('Rank 3 initial is met when every Class 11 Gu is obtained and at least Lear
 });
 test('subject gates are separate: high Maths cannot carry low Chemistry', () => {
   const s = st(R.gates(v({ maths: 'proven', chem: 'obtained' })), 'r3-initial');
-  assert.strictEqual(s.status, 'not-yet'); assert.ok(/chem/.test(s.why) && !/maths/.test(s.why));
+  assert.strictEqual(s.status, 'not-yet'); assert.ok(/Chemistry/.test(s.why) && !/Maths/.test(s.why));
 });
 test('earlier milestones stay binding prerequisites', () => {
   const c12 = { maths: [g('proven')], physics: [g('proven')], chem: [g('proven')] };
   const gs = R.gates(v({ chem: 'obtained' }), { class12: c12 });
   assert.strictEqual(st(gs, 'r3-initial').status, 'not-yet'); assert.strictEqual(st(gs, 'r3-middle').status, 'not-yet');
-  assert.match(st(gs, 'r3-middle').why, /chem Class 11: 1 chapter below learning/, 'Rank 3 middle checks its own Class 11 floor');
+  assert.match(st(gs, 'r3-middle').why, /Chemistry Class 11: 1 chapter below learning/, 'Rank 3 middle checks its own Class 11 floor');
   // a stage that would be met on its own still waits for an earlier unmet stage
   const low = v({}); low.subjects.chem.pct = 50; const g2 = R.gates(low, { class12: c12 });
   assert.strictEqual(st(g2, 'r2-upper').status, 'not-yet'); assert.strictEqual(st(g2, 'r3-initial').status, 'not-yet'); assert.match(st(g2, 'r3-initial').why, /prerequisite/);
@@ -122,10 +122,10 @@ test('Rank 3 middle, upper and peak: every Class 11 Gu at least Learning and eve
   // one Class 11 chemistry Gu only Obtained (pct kept high so earlier stages are not what blocks it)
   const weak = v({}); weak.subjects.chem.gu.push(g('obtained')); const lad = R.ladder(weak, { class12: c12, earned: [{ gate: 'r3-initial' }] });
   for (const id of ['r3-middle', 'r3-upper', 'r3-peak']) { const x = find(lad, id); assert.strictEqual(x.now, 'not-yet', id); }
-  for (const id of ['r3-middle', 'r3-upper', 'r3-peak']) assert.ok(R.evaluate(L.find(x => x.id === id), weak, { class12: c12 }).left.some(w => /chem Class 11: 1 chapter below learning/.test(w)), id + ' names the Class 11 gap itself');
+  for (const id of ['r3-middle', 'r3-upper', 'r3-peak']) assert.ok(R.evaluate(L.find(x => x.id === id), weak, { class12: c12 }).left.some(w => /Chemistry Class 11: 1 chapter below learning/.test(w)), id + ' names the Class 11 gap itself');
   // a Class 12 Gu not yet obtained also blocks, whatever the Class 12 percentage says
   const c12b = { maths: [g('proven'), g('none', 'not-obtained')], physics: [g('proven')], chem: [g('proven')] };
-  assert.ok(R.evaluate(L.find(x => x.id === 'r3-upper'), v({}), { class12: c12b }).left.some(w => /maths Class 12: 1 chapter below obtained/.test(w)));
+  assert.ok(R.evaluate(L.find(x => x.id === 'r3-upper'), v({}), { class12: c12b }).left.some(w => /Maths Class 12: 1 chapter below obtained/.test(w)));
   // permanence: a stage earned earlier stays earned after a later gap; it asks for refreshing, never demotes
   const kept = R.ladder(weak, { class12: c12, earned: [{ gate: 'r3-peak' }] });
   for (const id of ['r3-middle', 'r3-upper', 'r3-peak']) assert.strictEqual(find(kept, id).kind, 'earned', id);

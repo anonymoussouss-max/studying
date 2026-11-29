@@ -16849,25 +16849,25 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   const pctOf = gu => { const W = gu.reduce((a, g) => a + (g.weight || g.lectures || 1), 0); return W ? Math.round(1000 * gu.reduce((a, g) => a + (g.weight || g.lectures || 1) * (g.share || 0) / 100, 0) / W) / 10 : 0; };
   // one stage against the evidence. now: met | not-yet | unknown | provisional. have = supporting evidence, left = what remains.
   function evaluate(g, v, ctx) {
-    const t = g.test, have = [], left = [], unknown = [];
+    const t = g.test, have = [], left = [], unknown = [], SNM = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
     if (g.def === 'undefined') return { now: 'unknown', why: 'requirements pending definition: ' + g.missing, have, left: ['definition: ' + g.missing], tag: 'pending definition' };
     if (!t) return { now: 'unknown', why: 'cannot be evaluated yet: ' + g.pending, have, left: [g.pending], tag: 'pending definition' };
     if (!v.ed || !v.ed.complete) return { now: 'unknown', why: 'Class 11 catalogue incomplete: ' + (v.ed ? v.ed.missing.join(', ') : 'missing'), have, left, tag: 'catalogue', cat: true };
     if (v.ed.provisional) return { now: 'provisional', why: 'the catalogue uses published plans you have not confirmed: ' + (v.ed.provisionalWhy || []).join('; '), have, left, tag: 'catalogue', cat: true };
     const needs12 = !!(t.cls && t.cls.includes(12) || t.pct12 != null), proxy = needs12 && !ctx.class12 ? ctx.class12proxy : null, c12 = ctx.class12 || proxy;
     if (needs12 && !c12) return { now: 'provisional', why: 'Class 12 catalogue incomplete (Lakshya JEE 2028 not catalogued)', have, left, tag: 'Class 12 catalogue', cat: true };
-    if (t.pct != null) for (const s of SUBS) { const p = v.subjects[s] ? v.subjects[s].pct || 0 : 0; (p >= t.pct ? have : left).push(`${s}: ${p}% of ${t.pct}%`); }
+    if (t.pct != null) for (const s of SUBS) { const p = v.subjects[s] ? v.subjects[s].pct || 0 : 0; (p >= t.pct ? have : left).push(`${SNM[s]}: ${p}% of ${t.pct}%`); }
     if (t.cls) for (const s of SUBS) {
       const floor = c => typeof t.min === 'object' ? t.min[c] : t.min, per = typeof t.min === 'object';
       for (const c of per ? t.cls : [t.cls]) {
         const gu = per ? (c === 11 ? (v.subjects[s] ? v.subjects[s].gu : []) : c12 ? c12[s] || [] : [])
           : (v.subjects[s] ? v.subjects[s].gu : []).concat(c12 ? c12[s] || [] : []);
-        const m = per ? floor(c) : t.min, lab = per ? `${s} Class ${c}` : s;
+        const m = per ? floor(c) : t.min, lab = per ? `${SNM[s]} Class ${c}` : SNM[s];
         const short = gu.filter(x => LV[x.level] < LV[m] || x.acq !== 'obtained').length;
         (gu.length && !short ? have : left).push(gu.length && !short ? `${lab}: every chapter ${m}` : `${lab}: ${short || 'no'} chapter${short === 1 ? '' : 's'} below ${m}`);
       }
     }
-    if (t.pct12 != null) for (const s of SUBS) { const p = pctOf(c12[s] || []); (p >= t.pct12 ? have : left).push(`${s} Class 12: ${p}% of ${t.pct12}%`); }
+    if (t.pct12 != null) for (const s of SUBS) { const p = pctOf(c12[s] || []); (p >= t.pct12 ? have : left).push(`${SNM[s]} Class 12 progress: ${p}% of ${t.pct12}%`); }
     if (t.bank != null) {
       const b = ctx.bank;
       if (b && b.verified) have.push('whole valid bank completed independently'); // the whole bank also meets every lower bank threshold
@@ -16877,7 +16877,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
     if (t.b2) (ctx.b2 && ctx.b2.verified ? have : left).push(ctx.b2 && ctx.b2.verified ? 'external B2 certificate recorded' : 'external B2 certificate not recorded');
     const now = left.length ? 'not-yet' : unknown.length ? 'unknown' : 'met';
     // measured against the Lakshya JEE 2027 planner as a stand-in: shown as an estimate, never met
-    if (proxy) return { now: 'provisional', why: 'Estimate against the Lakshya JEE 2027 planner (stand-in until your 2028 batch is catalogued)' + (left.length ? ': ' + left.join('; ') : ''), have, left, tag: 'Class 12 estimate (2027 proxy)', cat: true };
+    if (proxy) return { now: 'provisional', why: 'Estimate · Class 12 chapters from the Lakshya JEE 2027 planner' + (left.length ? '. Still to do: ' + left.join('; ') : ''), have, left, tag: 'Class 12 estimate (2027 proxy)', cat: true };
     return { now, why: left.concat(unknown).join('; '), have, left: left.concat(unknown), tag: unknown.length && !left.length ? 'bank edition' : '' };
   }
   // The whole ladder with display kinds: earned | current | upcoming | proposed | roadmap | insufficient.
