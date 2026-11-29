@@ -16397,7 +16397,14 @@ You entered 25</pre></div>
     out.ed = edition(out, store, syl); out.skipped = alloc.skipped;
     return out;
   }
-  window.KgCult = { cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  // Mistakes devoured by a Gu (a passed re-solve). Evidence only: never changes a level or share.
+  const devouredOf = (store, key) => Object.entries((store && store.devoured) || {}).filter(([, d]) => d && d.gu === key).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const feedView = () => cultivation(window.MoonLab && window.MoonLab.L, null, readStore(localStorage));
+  window.KgGuFeed = { eaten: () => readStore(localStorage).devoured || {}, view: feedView,
+    devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
+      if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
+      s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
+  window.KgCult = { devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16421,6 +16428,11 @@ You entered 25</pre></div>
       <form data-f="citem" data-k="${esc(g.key)}" class="kl-row"><select name="kind" aria-label="Kind">${Object.entries(KIND_NAME).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><input name="label" required maxlength="120" placeholder="e.g. KTK lec 5 Q3" aria-label="Item"><input name="src" maxlength="120" placeholder="Source (sheet, page)" aria-label="Source"><button>Add item</button></form>
       <div class="kl-row">${g.inv.scope === 'verified' ? `<button class="kl-ghost" data-a="cinvstat" data-k="${esc(g.key)}" data-s="incomplete">Reopen the list</button>` : `<button data-a="cinvstat" data-k="${esc(g.key)}" data-s="verified">This list is complete</button>`}</div></div>`;
   }
+  function devBox(g, st) {
+    const d = devouredOf(st, g.key); if (!d.length) return '';
+    return `<div class="kl-stack"><p class="kl-small"><b>Devoured mistakes: ${d.length}</b> · questions you once got wrong and later re-solved, graded by Iroha (provisional AI assessment). Evidence only: they never raise this Gu's level or share.</p>
+      <ul class="kl-small">${d.map(x => `<li>${esc(x.q || 'question')}${x.where ? ' · ' + esc(x.where) : ''} · ${x.at ? new Date(x.at).toLocaleDateString() : ''}${x.score ? ` · ${x.score[0]}/${x.score[1]} marks` : ''}</li>`).join('')}</ul></div>`;
+  }
   function skillBox(g, st) {
     const sk = st.skills[g.key] || { status: 'draft', list: [] };
     return `<div class="kl-stack"><p class="kl-small"><b>Essential skills</b> · ${sk.status === 'approved' ? 'approved by you' : 'draft, not used until you approve it'}. Each skill has a depth: introduced, developed or advanced.</p>
@@ -16437,9 +16449,9 @@ You entered 25</pre></div>
       ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
-        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}
+        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
-        ${open === g.key ? checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
+        ${open === g.key ? devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
       <p class="kl-small">Nothing here changes your study record. A Gu is obtained when all its lectures are done and every item on its <b>verified</b> checklist (TAH/KCLS, KTK, homework, DPP) has a genuine attempt: working or a "stuck at" note, on your own or with help. Help counts for acquisition, never for mastery. Without a checklist you've confirmed, the scope shows as unverified, not as missing work. Shares: 40% obtained, rising towards 75% (Learning) as approved essential skills are shown independently, 90% after a proof. No extra study time is added for any of this.</p>
       <p class="kl-small"><b>Catalogue:</b> Class 11 edition 0 ${v.ed.complete ? '(complete)' : `(incomplete: ${v.ed.missing.map(esc).join(', ')})`}. Class 12: ${esc(v.ed.class12)}.</p>
@@ -17748,7 +17760,7 @@ ${String(text).slice(0, 16000)}`;
     if (rest.length) groups.push({ h: 'Other courses', items: rest });
     return groups.filter(g => g.items.length);
   }
-  window.KgCourses = { shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, markVerdict, PASS_PCT, quoteOk, quoteCheck, applyRecheck, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
+  window.KgCourses = { shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, mistakeId, devourChoices, devourRecord, markVerdict, PASS_PCT, quoteOk, quoteCheck, applyRecheck, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
   if (!M || !M.PANELS) return;
 
   // ---- where the files come from: a folder you chose (File System Access) or the local server ----
@@ -18278,6 +18290,9 @@ ${String(src.text || '')}`; };
     if (d.lib === 'qall') { enqueue([...(index && index.courses || [])].sort((a, b) => (courseState(b, store()) === 'in-progress') - (courseState(a, store()) === 'in-progress'))); return M.render(); }
     if (d.lib === 'qcourse') { const c = course(d.c); if (c) enqueue([c]); return M.render(); }
     if (d.lib === 'nimport') return importNotes();
+    if (d.lib === 'dvopen') { if (dv && dv.busy) return; dv = { id: d.id, gu: '', draft: '', res: null, err: '' }; return M.render(); }
+    if (d.lib === 'dvclose') { if (dv && dv.busy) return; dv = null; return M.render(); }
+    if (d.lib === 'dvshow') { showDev = !showDev; return M.render(); }
     if (d.lib === 'qstop') { Q.on = false; Q.why = 'Paused. Press Resume to carry on where it stopped.'; return M.render(); }
     if (d.lib === 'asm') { invite = null; const mi = PM(d.m), c = course(d.c);
       if (c && wsUnits(c) && !SPECIAL[mi] && modOf(c, mi)) { const s = store(); s.asm = s.asm || {}; if (!s.asm[mkey(c, mi)]) { s.asm[mkey(c, mi)] = asmBlank(); put(s); } }
@@ -18306,6 +18321,7 @@ ${String(src.text || '')}`; };
     if (f.dataset.libf === 'snote') { const k = f.dataset.k, md = String(f.t.value || '').trim().slice(0, 8000); if (!md) return alert('The notes are empty. Cancel keeps the old ones.');
       return noteGet(k).then(v => notePut(k, Object.assign({}, v || { by: 'you' }, { md, at: Date.now(), edited: true }))).then(() => { fillNotes(); fillRevNotes(); }); }
     if (f.dataset.libf === 'url') { const b = String(f.base.value || '').trim(); if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(b)) return alert('Use a server on this computer, e.g. http://127.0.0.1:8770/'); const s = store(); s.src = { kind: 'url', base: b }; put(s); handle = null; index = null; phase = 'loading'; M.render(); return load(false); }
+    if (f.dataset.libf === 'devour') { const t = String(f.t.value || '').trim(); if (!t) return; return devour(f.dataset.id, f.gu.value, t.slice(0, 6000)); }
     if (f.dataset.libf === 'recheck') { const c = course(f.dataset.c), mi = PM(f.dataset.m), s = store(), a = c && s.asm && s.asm[mkey(c, mi)], x = a && a.hist[a.hist.length - 1];
       if (!a || a.passed || !x || String(x.at) !== f.dataset.at || x.first || a.cur && a.cur.state !== 'ready') return; return recheck(c, mi, String(f.t.value || '').trim().slice(0, 3000)); }
     if (f.dataset.libf === 'asm') { const c = course(f.dataset.c), mi = PM(f.dataset.m), s = store(), a = c && s.asm && s.asm[mkey(c, mi)], t = String(f.t.value || '').trim();
@@ -18333,12 +18349,57 @@ ${String(src.text || '')}`; };
       const where = (titleOf(m[1]) || m[1]) + (m[2] === 'S' ? ' · course synthesis' : m[2] === 'R' ? ' · retention check' : m[3] ? ' · ' + m[3] : '');
       for (const x of a.hist) if (x && (x.v === 'fail' || (x.slips && x.slips.length))) out.push(Object.assign({ where, c: m[1], key: k }, x)); }
     return out.sort((p, q) => (q.at || 0) - (p.at || 0)); }
+  // Mistake devouring: a mistake is fed to an obtained Gu by re-solving it without the reference answer.
+  function mistakeId(x) { return x.key + '@' + (x.at || 0); }
+  function devourChoices(v, subj, text) {
+    const words = s => new Set(String(s || '').toLowerCase().match(/[a-z]{4,}/g) || []), t = words(text);
+    const all = Object.entries((v && v.subjects) || {}).flatMap(([s, x]) => (x.gu || []).filter(g => g.acq === 'obtained').map(g => ({ key: g.key, name: g.name, subj: s, level: g.level })));
+    const pool = subj === 'maths' || subj === 'physics' ? all.filter(g => g.subj === subj) : all;
+    return pool.map(g => Object.assign(g, { fit: [...words(g.name)].filter(w => t.has(w)).length })).sort((a, b) => b.fit - a.fit || a.name.localeCompare(b.name));
+  }
+  // only a passed re-solve devours; a fail, an unreadable grade or no Gu changes nothing
+  function devourRecord(g, gu, at, x) { return !g || g.v !== 'pass' || !gu ? null : { gu, at, by: (g.info && g.info.by) || '', score: (g.info && g.info.score) || null, q: String((x && x.q) || '').slice(0, 160), where: String((x && x.where) || '').slice(0, 120) }; }
+  let dv = null, showDev = false;
+  async function devour(id, gu, answer) {
+    if (!dv || dv.id !== id || dv.busy || !window.KgGuFeed) return;
+    const titleOf = cid => (course(cid) || {}).title, x = mistakesOf(store(), titleOf).find(y => mistakeId(y) === id); if (!x) return;
+    const c = course(x.c) || { id: x.c }, mi = PM((/^.*#([^:]*):/.exec(x.key) || [])[1] || '');
+    Object.assign(dv, { busy: true, res: null, err: '', draft: answer, gu }); M.render();
+    try {
+      const src = course(x.c) ? await material(c, mi).catch(() => ({ text: '' })) : { text: '' };
+      const q = { q: x.q, ref: x.ref || '', rubric: x.rubric || [], answer, tier: x.tier };
+      const r = await window.__kgAsk?.('iroha', gradePrompt(c, q, src, "[mistake re-solve grading, not typed by me] The learner is re-solving a question they got wrong before, without seeing the reference answer. Grade the learner's fresh answer"), null, true).catch(() => null);
+      const o = r && r.reply ? parseJ(r.reply) : null, g = o && readGrade(c, q, o, src, r);
+      if (!g) { dv.err = r && r.reply ? 'the grade came back unreadable' : navigator.onLine ? "Iroha's line dropped" : 'you are offline'; return; }
+      const rec = devourRecord(g, gu, Date.now(), x);
+      if (!rec) { dv.res = g.info; return; }
+      if (!window.KgGuFeed.devour(id, rec)) { dv.err = 'that Gu is not obtained'; return; } dv = null;
+      window.__irohaSay?.(`Devoured. ${String(g.info.why || '').slice(0, 140)}`, { force: 1, delay: 0, face: 'approve' });
+    } finally { if (dv) dv.busy = false; M.render(); }
+  }
+  document.addEventListener('input', e => { const t = e.target; if (dv && t && t.matches && t.matches('[data-dvt]')) dv.draft = t.value; if (dv && t && t.matches && t.matches('[data-dvg]')) dv.gu = t.value; });
+  document.addEventListener('change', e => { const t = e.target; if (dv && t && t.matches && t.matches('[data-dvg]')) dv.gu = t.value; });
   if (M.SECTIONS && M.SECTIONS.library && !M.SECTIONS.library.some(t => t[0] === 'mistakes')) M.SECTIONS.library.splice(1, 0, ['mistakes', '✎ Mistakes']);
   M.PANELS.mistakes = () => {
     const cat = (() => { try { return cached(); } catch (e) { return null; } })(), titleOf = id => { const c = course(id) || ((cat && cat.courses) || []).find(x => x.id === id); return c && c.title; };
-    const list = mistakesOf(store(), titleOf), fails = list.filter(x => x.v === 'fail'), slips = list.filter(x => x.v !== 'fail');
+    const feed = window.KgGuFeed, eaten = feed ? feed.eaten() : {};
+    const all = mistakesOf(store(), titleOf), gone = all.filter(x => eaten[mistakeId(x)]), list = all.filter(x => !eaten[mistakeId(x)]), fails = list.filter(x => x.v === 'fail'), slips = list.filter(x => x.v !== 'fail');
+    let cv = null; const guv = () => cv || (cv = (() => { try { return feed ? feed.view() : null; } catch (e) { return null; } })());
+    const guN = k => { const g = Object.values((guv() || {}).subjects || {}).flatMap(s => s.gu || []).find(y => y.key === k); return g ? g.name + ' Gu' : k; };
+    const resolve = x => { const id = mistakeId(x), ch = devourChoices(guv(), subjectOf(course(x.c) || { id: x.c, title: x.where }), x.where + ' ' + (x.q || '')), pick = dv.gu && ch.some(g => g.key === dv.gu) ? dv.gu : ch[0] && ch[0].key, r = dv.res;
+      return `<details class="kl-card kl-mini klib-mis" open><summary><b>Feeding a mistake to a Gu</b> <span class="kl-small">${esc(x.where)}</span></summary>
+        <p class="kl-small"><b>Question:</b></p><p class="klib-qt kl-small">${esc(x.q || '')}</p>
+        ${!ch.length ? '<p class="kl-small">No obtained Gu for this subject yet, so there is nothing to feed it to. It stays in your mistakes.</p><div class="kl-row"><button class="kl-ghost" data-lib="dvclose">Back</button></div>'
+        : dv.busy ? '<p>Iroha is grading your re-solve…</p>'
+        : `<form data-libf="devour" data-id="${esc(id)}" class="kl-stack">
+          <label class="kl-small">Feed it to <select name="gu" data-dvg>${ch.map((g, i) => `<option value="${esc(g.key)}"${g.key === pick ? ' selected' : ''}>${esc(g.name)} Gu${i === 0 && g.fit ? ' (suggested by chapter name)' : ''}</option>`).join('')}</select></label>
+          <label>Your fresh answer (the reference answer stays hidden) <textarea name="t" rows="6" maxlength="6000" required data-dvt>${esc(dv.draft || '')}</textarea></label>
+          ${r ? `<div class="klib-fb klib-fb-fail"><p><b>Not yet${r.score ? ` · ${r.score[0]}/${r.score[1]} marks` : ''}</b>. Nothing changed; you can try again later.</p><p class="kl-small">${esc(r.why || '')}</p>${r.missing && r.missing.length ? '<ul class="kl-small">' + r.missing.map(m => `<li>${esc(m)}</li>`).join('') + '</ul>' : ''}</div>` : ''}
+          ${dv.err ? `<p class="kl-small">The grade didn't finish (${esc(dv.err)}); nothing changed and your answer is kept.</p>` : ''}
+          <div class="kl-row"><button>Ask Iroha to grade it</button><button type="button" class="kl-ghost" data-lib="dvclose">Cancel</button></div></form>`}
+        <p class="kl-small">Provisional AI assessment (Iroha), with the same marking scheme and quote check as module assessments. A pass devours the mistake: it is recorded on the Gu as evidence only and never raises its level or share.</p></details>`; };
     const ul = a => a && a.length ? `<ul class="kl-small">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-    const card = x => { const unmet = (x.rubric || []).filter((r, i) => !(x.met || [])[i]);
+    const card = x => { if (dv && dv.id === mistakeId(x)) return resolve(x); const unmet = (x.rubric || []).filter((r, i) => !(x.met || [])[i]), ate = eaten[mistakeId(x)];
       return `<details class="kl-card kl-mini klib-mis"${x === list[0] ? ' open' : ''}><summary><b>${x.v === 'fail' ? 'Not yet' : 'Passed, with slips'} · ${esc(TIER_N[x.tier] || x.tier || '')}${x.score ? ` · ${x.score[0]}/${x.score[1]} marks` : ''}</b> <span class="kl-small">${esc(x.where)} · ${x.at ? new Date(x.at).toLocaleDateString() : ''}${x.flawed ? ' · not counted (faulty question)' : ''}</span></summary>
         <p class="kl-small"><b>Question:</b></p><p class="klib-qt kl-small">${esc(x.q || '')}</p>
         ${x.answer ? `<p class="kl-small"><b>Your answer:</b></p><p class="klib-qt kl-small">${esc(x.answer)}</p>` : ''}
@@ -18346,10 +18407,12 @@ ${String(src.text || '')}`; };
         ${x.slips && x.slips.length ? '<p class="kl-small"><b>Slips to correct:</b></p>' + ul(x.slips) : ''}
         ${x.qissue ? `<p class="kl-small"><b>Problem with the question:</b> ${esc(x.qissue)}</p>` : ''}
         ${x.ref ? `<p class="kl-small"><b>Reference answer:</b></p><p class="klib-qt kl-small">${esc(x.ref)}</p>` : ''}
-        ${x.revisit && x.revisit.length ? `<p class="kl-small">Revisit: ${x.revisit.map(esc).join(' · ')}</p>` : ''}</details>`; };
+        ${x.revisit && x.revisit.length ? `<p class="kl-small">Revisit: ${x.revisit.map(esc).join(' · ')}</p>` : ''}
+        ${ate ? `<p class="kl-small"><b>Devoured by ${esc(guN(ate.gu))}</b> · ${ate.at ? new Date(ate.at).toLocaleDateString() : ''}${ate.score ? ` · re-solved ${ate.score[0]}/${ate.score[1]}` : ''}</p>` : `<div class="kl-row"><button class="kl-ghost" data-lib="dvopen" data-id="${esc(mistakeId(x))}">Feed to a Gu</button></div>`}</details>`; };
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">MISTAKES · IROHA</p><h2>What went wrong, and the reference answers</h2>
       <p class="kl-small">Every module assessment answer marked Not yet, newest first, with what a pass needs and Iroha's reference answer. Slips in passed answers are listed after them. Provisional AI assessment (Iroha): reading these never counts as a pass or as retention.</p>
-      ${list.length ? (fails.length ? fails.map(card).join('') : '<p class="kl-small">No Not yet answers.</p>') + (slips.length ? '<h3>Slips in passed answers</h3>' + slips.map(card).join('') : '') : '<p>Nothing here yet. Answers Iroha marks Not yet will appear here with the reference answer.</p>'}</section>`; };
+      ${list.length ? (fails.length ? fails.map(card).join('') : '<p class="kl-small">No Not yet answers.</p>') + (slips.length ? '<h3>Slips in passed answers</h3>' + slips.map(card).join('') : '') : all.length ? '<p>Every mistake here has been devoured.</p>' : '<p>Nothing here yet. Answers Iroha marks Not yet will appear here with the reference answer.</p>'}
+      ${gone.length ? `<div class="kl-row"><button class="kl-ghost" data-lib="dvshow" aria-expanded="${showDev}">${showDev ? 'Hide' : 'Show'} devoured (${gone.length})</button></div>${showDev ? gone.map(card).join('') : ''}` : ''}</section>`; };
   const css = document.createElement('style');
   css.textContent = `.klib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
     .klib-card{display:grid;gap:6px;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--desk-line,#5a3d26);background:var(--desk-soft,#33201a);color:inherit;cursor:pointer;font:inherit}
