@@ -15,7 +15,7 @@ const pcmOf = (L, d) => SP.templateDay(L, d, new Date(d + 'T12:00:00').getDay(),
 test('a regular day with protected reading: the forecast uses the scheduled PCM, not the allowance', () => {
   const L = lab(), d = days(L);
   assert.strictEqual(d[0].pcm, pcmOf(L, MON)); assert.ok(d[0].fromPlan);
-  assert.ok(d[0].pcm < d[0].all - d[0].german, 'reading and fixed times take room the old allowance-only figure ignored');
+  assert.ok(d[0].pcm <= d[0].all - d[0].german, 'never more than the allowance; reading after dinner (29 Nov) no longer takes study room');
 });
 
 test('Stop for today, a rest day and a whole exam day give zero planned PCM', () => {
