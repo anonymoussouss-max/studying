@@ -41,3 +41,7 @@ test('Mistakes: Not yet answers with the reference answer, newest first; slips f
   assert.ok(src.includes("M.SECTIONS.library.splice(1, 0, ['mistakes', '✎ Mistakes'])"));
   assert.ok(src.includes('reading these never counts as a pass or as retention'));
 });
+
+test('lecture rows stay transparent on the parchment card in every desk theme (the theme button rule must not paint them dark)', () => {
+  assert.ok(html.includes('html[data-desk-theme] #kg-main #moon-lab .klib-lec button{background:none;color:inherit}'));
+});
