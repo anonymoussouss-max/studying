@@ -45,3 +45,7 @@ test('Mistakes: Not yet answers with the reference answer, newest first; slips f
 test('lecture rows stay transparent on the parchment card in every desk theme (the theme button rule must not paint them dark)', () => {
   assert.ok(html.includes('html[data-desk-theme] #kg-main #moon-lab .klib-lec button{background:none;color:inherit}'));
 });
+
+test('the assessment question box turns light on full-page views, where the page forces dark text', () => {
+  assert.ok(html.includes('html body.kt-on #kg-main #moon-lab .klib-full .klib-q{background:rgba(74,46,28,.07);border-color:rgba(74,46,28,.28)}'));
+});
