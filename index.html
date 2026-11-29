@@ -16426,6 +16426,17 @@ You entered 25</pre></div>
   }
   // chapters you have started (a lecture done) whose ingredients are weak
   const weakLinks = v => Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []).filter(g => g.done > 0).map(g => ({ g, weak: ingredientsOf(v, g).filter(i => i.weak) })).filter(r => r.weak.length);
+  // Teaching: Iroha's per-skill verdicts are kept only when backed by an exact quote from what you wrote; otherwise the skill is "missing".
+  const nq = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim();
+  function teachResult(skills, verdicts, text) {
+    const t = nq(text), out = { covered: [], partly: [], missing: [], quotes: {}, unbacked: [] };
+    for (const s of skills || []) { const v = (verdicts || []).find(x => x && String(x.id) === String(s.id)) || {}, q = String(v.quote || '').trim();
+      const backed = q.length >= 8 && t.includes(nq(q));
+      if ((v.verdict === 'covered' || v.verdict === 'partly') && backed) { out[v.verdict].push(s.id); out.quotes[s.id] = q.slice(0, 300); }
+      else { out.missing.push(s.id); if (v.verdict === 'covered' || v.verdict === 'partly') out.unbacked.push(s.id); } }
+    return out;
+  }
+  const canTeach = (g, sk) => !!g && g.acq === 'obtained' && LVN[g.level] >= LVN.learning && !!sk && sk.status === 'approved' && (sk.list || []).length > 0;
   // Mock battle reports. A question's Gu is proposed from the syllabus chapter it was written for (LINKS), and you confirm it.
   const guForChapter = ch => { const hit = Object.entries(LINKS).find(([, ids]) => (ids || []).includes(ch)); return hit ? hit[0] : ''; };
   // per Gu: right, wrong, blank; "held" = at least 70% of its questions right
@@ -16475,7 +16486,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { guForChapter, battleSummary, mockRecord, MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { teachResult, canTeach, guForChapter, battleSummary, mockRecord, MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16505,6 +16516,56 @@ You entered 25</pre></div>
     return `<div class="kl-stack"><p class="kl-small"><b>Ingredients</b> (${RECIPES_APPROVED.has(g.name) ? 'approved' : 'proposed recipe, not yet reviewed by you'}): ${ing.map(i => `${esc(i.name)} · ${esc(i.state)}${i.weak ? ' (weak)' : ''}`).join('; ')}.</p>
       ${weak.length && g.done > 0 ? `<p class="kl-small">Weak ingredient: revisit ${weak.map(i => esc(i.name)).join(' and ')} first? A suggestion only; nothing is blocked.</p>` : ''}</div>`;
   }
+  let tc = null; // { key, step: write|ask|answer|check|done|error, text, turns: [{ q, a }], res, err }
+  function teachBox(g, st) {
+    const sk = st.skills[g.key], past = ((st.taught || {})[g.key] || []), last = past[past.length - 1], nm = id => ((sk && sk.list) || []).find(s => s.id === id)?.name || id;
+    const hist = last ? `<p class="kl-small"><b>Teaching evidence</b> · taught ${past.length} time${past.length > 1 ? 's' : ''}, last ${new Date(last.at).toLocaleDateString()}: covered ${last.covered.length}, partly ${(last.partly || []).length}, missing ${last.missing.length} of ${last.covered.length + (last.partly || []).length + last.missing.length} skills. Never counts as independent proof.</p>` : '';
+    if (!canTeach(g, sk)) return `<div class="kl-stack"><p class="kl-small"><b>Teach Kaguya</b> · opens once this Gu is at Learning or higher and its skill list is approved.</p>${hist}</div>`;
+    const head = `<div class="kl-stack"><p class="kl-small"><b>Teach Kaguya</b> · explain the chapter in your own words. Kaguya asks 3 beginner questions, then Iroha checks your explanation against each approved skill (provisional AI assessment, Iroha). It is teaching evidence only and never counts as independent proof.</p>${hist}`;
+    if (!tc || tc.key !== g.key) return head + `<div class="kl-row"><button class="kl-ghost" data-a="tcgo" data-k="${esc(g.key)}">Teach Kaguya</button></div></div>`;
+    const turns = tc.turns.map((t, i) => `<p class="kl-small"><b>Kaguya:</b> ${esc(t.q)}</p>${t.a ? `<p class="kl-small"><b>You:</b> ${esc(t.a)}</p>` : ''}`).join('');
+    const cancel = '<button type="button" class="kl-ghost" data-a="tcend">Stop</button>';
+    if (tc.step === 'write') return head + `<form data-f="tcwrite" class="kl-stack"><textarea name="t" rows="8" maxlength="8000" required placeholder="Explain ${esc(g.name)} as if to someone meeting it for the first time" aria-label="Your explanation">${esc(tc.text || '')}</textarea><div class="kl-row"><button>Explain to Kaguya</button>${cancel}</div></form></div>`;
+    const yours = `<details class="kl-small"><summary>Your explanation</summary><p class="klib-qt">${esc(tc.text)}</p></details>`;
+    if (tc.step === 'ask' || tc.step === 'check') return head + yours + turns + `<p class="kl-small">${tc.step === 'ask' ? 'Kaguya is thinking of a question…' : 'Iroha is checking your explanation against the skills…'}</p></div>`;
+    if (tc.step === 'answer') return head + yours + turns + `<form data-f="tcans" class="kl-row"><input name="a" required maxlength="1500" placeholder="Answer Kaguya" aria-label="Your answer to Kaguya"><button>Answer</button>${cancel}</form></div>`;
+    if (tc.step === 'error') return head + yours + turns + `<p class="kl-small">That didn't finish (${esc(tc.err || 'no reply')}). Nothing was recorded.</p><div class="kl-row"><button class="kl-ghost" data-a="tcretry">Try again</button>${cancel}</div></div>`;
+    const r = tc.res, line = (ids, lab) => ids.length ? `<p class="kl-small"><b>${lab}:</b></p><ul class="kl-small">${ids.map(id => `<li>${esc(nm(id))}${r.quotes[id] ? ' · “' + esc(r.quotes[id]) + '”' : ''}</li>`).join('')}</ul>` : '';
+    return head + yours + turns + line(r.covered, 'Covered') + line(r.partly, 'Partly covered') + line(r.missing, 'Missing') + (r.unbacked.length ? `<p class="kl-small">${r.unbacked.length} skill${r.unbacked.length > 1 ? 's' : ''} Iroha marked as covered without an exact quote from your text ${r.unbacked.length > 1 ? 'are' : 'is'} counted as missing.</p>` : '') + `<div class="kl-row"><button class="kl-ghost" data-a="tcend">Done</button></div></div>`;
+  }
+  const pjT = t => { const x = String(t || ''), i = x.indexOf('{'), j = x.lastIndexOf('}'); if (i < 0 || j <= i) return null; try { return JSON.parse(x.slice(i, j + 1)); } catch (e) { return null; } };
+  const tcFail = r => r && r.reply ? 'the reply came back unreadable' : navigator.onLine ? 'the line dropped' : 'you are offline';
+  async function tcAsk() {
+    const name = tc.key.split(':').slice(1).join(':'), key = tc.key; tc.step = 'ask'; M.render();
+    const r = await Promise.resolve(window.__kgAsk?.('kaguya', `[teach-back, not typed by me] I'm teaching you the JEE chapter "${name}". Play a curious beginner. Ask ONE short, naive follow-up question about something in my explanation that is unclear, skipped or surprising. Don't answer it and don't correct me.
+MY EXPLANATION:
+${tc.text}
+${tc.turns.length ? 'EARLIER QUESTIONS AND MY ANSWERS:\n' + tc.turns.map(t => 'Q: ' + t.q + '\nA: ' + t.a).join('\n') + '\nAsk about something new.' : ''}
+Reply with JSON only: {"q":"your question"}`, null, true)).catch(() => null);
+    if (!tc || tc.key !== key) return; const o = r && r.reply ? pjT(r.reply) : null;
+    if (!o || !o.q) { tc.step = 'error'; tc.err = tcFail(r); return M.render(); }
+    tc.turns.push({ q: String(o.q).slice(0, 400), a: '' }); tc.step = 'answer'; M.render();
+  }
+  async function tcCheck() {
+    const key = tc.key, s0 = store(), sk = s0.skills[key], list = sk.list, name = key.split(':').slice(1).join(':'); tc.step = 'check'; M.render();
+    const text = tc.text + '\n' + tc.turns.map(t => t.a).join('\n');
+    const r = await Promise.resolve(window.__kgAsk?.('iroha', `[teach-back check, not typed by me] The learner explained the JEE chapter "${name}" in writing and answered three beginner questions. For each approved skill below, say whether their writing covers it: "covered" (explained correctly), "partly" (the idea is there but incomplete or with an error) or "missing". For covered or partly, copy an exact quote, word for word, from the learner's writing that shows it. Never invent a quote. Judge only what they wrote.
+SKILLS:
+${list.map(s => s.id + ': ' + s.name + ' (' + s.depth + ')').join('\n')}
+LEARNER'S WRITING:
+${text}
+Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly" or "missing","quote":"exact words from the learner's writing, or empty"}]}`, null, true)).catch(() => null);
+    if (!tc || tc.key !== key) return; const o = r && r.reply ? pjT(r.reply) : null;
+    if (!o || !Array.isArray(o.skills)) { tc.step = 'error'; tc.err = tcFail(r); return M.render(); }
+    const res = teachResult(list, o.skills, text), s = store(); s.taught = Object.assign({}, s.taught);
+    s.taught[key] = (s.taught[key] || []).concat({ at: Date.now(), covered: res.covered, partly: res.partly, missing: res.missing, by: r.model || '' }).slice(-50);
+    tc.res = res; tc.step = 'done'; put(s, 'taught ' + key);
+  }
+  M.ACTIONS.tcgo = b => { if (tc && tc.step !== 'done' && tc.step !== 'write' && tc.step !== 'error') return; tc = { key: b.dataset.k, step: 'write', text: '', turns: [] }; M.render(); };
+  M.ACTIONS.tcend = () => { tc = null; M.render(); };
+  M.ACTIONS.tcretry = () => { if (!tc || tc.step !== 'error') return; if (tc.turns.length >= 3 && tc.turns.every(t => t.a)) tcCheck(); else tcAsk(); };
+  M.FORMS.tcwrite = v => { if (!tc || tc.step !== 'write') return; const t = String(v.t || '').trim(); if (t.length < 40) return alert('Write a little more: a few sentences at least.'); tc.text = t.slice(0, 8000); tcAsk(); };
+  M.FORMS.tcans = v => { if (!tc || tc.step !== 'answer') return; const a = String(v.a || '').trim(); if (!a) return; tc.turns[tc.turns.length - 1].a = a.slice(0, 1500); tc.turns.length < 3 ? tcAsk() : tcCheck(); };
   function devBox(g, st) {
     const d = devouredOf(st, g.key); if (!d.length) return '';
     return `<div class="kl-stack"><p class="kl-small"><b>Devoured mistakes: ${d.length}</b> · questions you once got wrong and later re-solved, graded by Iroha (provisional AI assessment). Evidence only: they never raise this Gu's level or share.</p>
@@ -16526,9 +16587,9 @@ You entered 25</pre></div>
       ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
-        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${mockRecord(st.battles, g.key)[1] ? ` · mock record ${mockRecord(st.battles, g.key).join('/')}` : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
+        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${((st.taught || {})[g.key] || []).length ? ` · taught ${(st.taught[g.key]).length}×` : ''}${mockRecord(st.battles, g.key)[1] ? ` · mock record ${mockRecord(st.battles, g.key).join('/')}` : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
-        ${open === g.key ? ingBox(g, v) + devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
+        ${open === g.key ? ingBox(g, v) + devBox(g, st) + teachBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
       <p class="kl-small">Nothing here changes your study record. A Gu is obtained when all its lectures are done and every item on its <b>verified</b> checklist (TAH/KCLS, KTK, homework, DPP) has a genuine attempt: working or a "stuck at" note, on your own or with help. Help counts for acquisition, never for mastery. Without a checklist you've confirmed, the scope shows as unverified, not as missing work. Shares: 40% obtained, rising towards 75% (Learning) as approved essential skills are shown independently, 90% after a proof. No extra study time is added for any of this.</p>
       <p class="kl-small"><b>Catalogue:</b> Class 11 edition 0 ${v.ed.complete ? '(complete)' : `(incomplete: ${v.ed.missing.map(esc).join(', ')})`}. Class 12: ${esc(v.ed.class12)}.</p>
