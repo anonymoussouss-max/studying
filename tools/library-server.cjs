@@ -12,7 +12,7 @@ const TYPES = { '.mp4': 'video/mp4', '.srt': 'text/plain; charset=utf-8', '.vtt'
   '.ipynb': 'text/plain; charset=utf-8', '.fits': 'application/fits', '.inv': 'application/octet-stream', '.xml': 'text/xml; charset=utf-8' };
 
 function allowList(index) {
-  const ok = new Set(['kaguya-library.json']);
+  const ok = new Set(['kaguya-library.json', 'kaguya-notes.json']);
   for (const c of index.courses || []) for (const x of [].concat(c.resources || [], c.extra || [], (c.site || []).map(p => ({ path: p })))) ok.add(x.path);
   for (const c of index.courses || []) for (const m of c.modules || []) {
     for (const r of m.resources || []) ok.add(r.path);
