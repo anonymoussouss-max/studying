@@ -32,3 +32,9 @@ test('disconnected keeps the last known shelf; a later recheck explains the fail
   assert.ok(html.includes("err = /fetch|network/i.test(String(e)) ? await netWhy() :"));
   assert.ok(html.includes("phase = 'error'; err = await netWhy(); if (onCourses()) M.render();"));
 });
+
+test('observatory tabs wrap into flat rows: no staircase offset that climbs into the row above', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(!h.includes('bottom:calc(var(--kt-i,0) * 3px)'));
+  assert.ok(h.includes('html body.kt-p-progress #kg-main #moon-lab>.kl-tabs>button{position:relative!important;bottom:0!important;'));
+});
