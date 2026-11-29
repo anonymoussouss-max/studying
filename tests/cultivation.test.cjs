@@ -193,3 +193,8 @@ test('provisional skill drafts exist for all five catch-up chapters', () => {
   for (const n of ['Basic Mathematics', 'Basic Concepts', 'Units and Dimensions', 'Motion in a Straight Line', 'Vectors']) assert.ok(h.includes(`    '${n}': { src: '`), n);
   assert.ok(h.includes('Draft written by Claude from the usual JEE Class 11 scope, not from your lectures or worksheets'));
 });
+
+test('every Class 11 chapter has a provisional skill draft to review', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  for (const n of ['Sets', 'Complex Numbers', 'Rotational Motion', 'Gravitation', 'Ionic Equilibrium', 'Isomerism', 'Hydrogen and its Compounds', 'Environmental Chemistry']) assert.ok(h.includes(`    '${n}': { src: '`), n);
+});
