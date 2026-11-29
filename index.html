@@ -6857,11 +6857,11 @@ window.KG_RECALL = {
   // Writes small batches, double-checks each, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
     // the bank comes first: checked problems, free and instant
-    const good = M.bankPick ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
+    const good = M.bankPick && !o.focus ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
     progress?.(good.length);
     while (good.length < n && tries < Math.ceil(n / 2) + 3) {
       tries++;
-      const r = await writeSet(chs, Math.min(4, n - good.length), good.map(q => q.t.slice(0, 60)));
+      const r = await writeSet(chs, Math.min(4, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
       if (r.error) { lastErr = r.error; if (r.error === 'network') break; continue; }
       await verify(r.qs);
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
@@ -6872,10 +6872,10 @@ window.KG_RECALL = {
     if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
     return good.length ? { qs: good.slice(0, n) } : { error: lastErr || 'json' };
   }
-  async function writeSet(chs, n, avoid) {
+  async function writeSet(chs, n, avoid, focus) {
     const names = chs.map((id, k) => `${k}: "${chName(id)}" (${chap(id).subj})`).join(', ');
     const flaws = [...new Set(L.badQ.slice(-12).map(b => b.why))];
-    const prompt = `[question set request, not typed by me] Write ${n} ORIGINAL problems at JEE Advanced level on these chapters: ${names}. Test the same ideas JEE Advanced papers test, but never copy or lightly edit a real past question. Give all the data each problem needs. Each problem must have exactly one numeric final answer. Write maths in plain text with no LaTeX and no backslashes. ${flaws.length ? `I flagged past problems for: ${flaws.join(', ')}. Avoid that.` : ''} ${avoid.length ? `Don't repeat these: ${avoid.join(' | ')}.` : ''} Reply with ONLY minified JSON and nothing else: {"q":[{"t":"problem text","a":number,"u":"unit","tol":0.01,"c":chapter number from my list}]}`;
+    const prompt = `[question set request, not typed by me] Write ${n} ORIGINAL problems at JEE Advanced level on these chapters: ${names}. Test the same ideas JEE Advanced papers test, but never copy or lightly edit a real past question. Give all the data each problem needs.${focus ? ` Build the problems on these approved skills: ${String(focus).slice(0, 1500)}.` : ''} Each problem must have exactly one numeric final answer. Write maths in plain text with no LaTeX and no backslashes. ${flaws.length ? `I flagged past problems for: ${flaws.join(', ')}. Avoid that.` : ''} ${avoid.length ? `Don't repeat these: ${avoid.join(' | ')}.` : ''} Reply with ONLY minified JSON and nothing else: {"q":[{"t":"problem text","a":number,"u":"unit","tol":0.01,"c":chapter number from my list}]}`;
     for (let k = 0; k < 2; k++) {
       const r = await askWait(prompt + (k ? ' Your last reply was not valid JSON. Output the JSON object only.' : ''));
       if (r.error) return { error: r.error };
@@ -16426,6 +16426,16 @@ You entered 25</pre></div>
   }
   // chapters you have started (a lecture done) whose ingredients are weak
   const weakLinks = v => Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []).filter(g => g.done > 0).map(g => ({ g, weak: ingredientsOf(v, g).filter(i => i.weak) })).filter(r => r.weak.length);
+  // Loadouts: per Gu, sessions carried, questions answered while carried, and questions where you ticked it as used.
+  // "Rarely used" = carried in 2+ sessions and used in at most a quarter of the questions answered while carrying it.
+  function carryStats(loadouts) {
+    const out = {};
+    for (const l of loadouts || []) { const answered = (l.q || []).filter(q => q.v === 'right' || q.v === 'wrong');
+      for (const k of l.gu || []) { const o = out[k] = out[k] || { carried: 0, answered: 0, used: 0 }; o.carried++; o.answered += answered.length; }
+      for (const q of answered) for (const k of q.used || []) { const o = out[k] = out[k] || { carried: 0, answered: 0, used: 0 }; o.used++; } }
+    for (const o of Object.values(out)) o.rarely = o.carried >= 2 && o.answered > 0 && o.used <= o.answered / 4;
+    return out;
+  }
   // Mistakes devoured by a Gu (a passed re-solve). Evidence only: never changes a level or share.
   const devouredOf = (store, key) => Object.entries((store && store.devoured) || {}).filter(([, d]) => d && d.gu === key).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const feedView = () => cultivation(window.MoonLab && window.MoonLab.L, null, readStore(localStorage));
@@ -16433,7 +16443,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16484,7 +16494,7 @@ You entered 25</pre></div>
       ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
-        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}
+        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
         ${open === g.key ? ingBox(g, v) + devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
@@ -16504,7 +16514,65 @@ You entered 25</pre></div>
   if (linksOld) M.PANELS.links = () => { const st = store(), v = cultivation(M.L, null, st), w = weakLinks(v);
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">GU RECIPES · PROPOSED</p><h3>Chapters with a weak ingredient</h3>
       <p class="kl-small">Each chapter's Gu is built on earlier ones. An ingredient is weak when it isn't obtained yet, or isn't at Learning when the chapter is Rank 3 or higher. The recipes are proposed until you review them; these are suggestions, never blocks, and no study time is added.</p>
-      ${w.length ? w.map(r => `<div class="kl-li"><span>${esc(r.g.name)}<br><span class="kl-small">Revisit ${r.weak.map(i => `${esc(i.name)} (${esc(i.why)})`).join(', ')} first?</span></span><button class="kl-ghost" data-qdetail="${esc(r.weak[0].key || r.g.key)}">Open ${esc(r.weak[0].key ? r.weak[0].name : r.g.name)}</button></div>`).join('') : '<p class="kl-small">None of the chapters you have started has a weak ingredient.</p>'}</section>` + linksOld(); };
+      ${w.length ? w.map(r => `<div class="kl-li"><span>${esc(r.g.name)}<br><span class="kl-small">Revisit ${r.weak.map(i => `${esc(i.name)} (${esc(i.why)})`).join(', ')} first?</span></span><button class="kl-ghost" data-qdetail="${esc(r.weak[0].key || r.g.key)}">Open ${esc(r.weak[0].key ? r.weak[0].name : r.g.name)}</button></div>`).join('') : '<p class="kl-small">None of the chapters you have started has a weak ingredient.</p>'}
+      ${(() => { const cs = carryStats(st.loadouts), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), r = Object.entries(cs).filter(([, o]) => o.rarely);
+        return r.length ? `<h3>Carried but rarely used</h3><p class="kl-small">Gu you took into practice loadouts but ticked as used in a quarter of the questions or fewer. Worth checking whether you reach for them.</p>${r.map(([k, o]) => `<div class="kl-li"><span>${esc((all.find(g => g.key === k) || { name: k }).name)}<br><span class="kl-small">carried ${o.carried} times · used in ${o.used} of ${o.answered} questions</span></span></div>`).join('')}` : ''; })()}</section>` + linksOld(); };
+
+  // ---- Gu loadout: carry 2–4 obtained Gu into a practice set. Evidence only; never accuracy, level or share.
+  let carry = null; const carryPick = new Set();
+  const chOf = g => (LINKS[g.name] || [])[0] || '';
+  const pj = t => { const x = String(t || ''), i = x.indexOf('{'), j = x.lastIndexOf('}'); if (i < 0 || j <= i) return null; try { return JSON.parse(x.slice(i, j + 1)); } catch (e) { return null; } };
+  const carryRec = (s, at) => (s.loadouts || []).find(l => l.at === at);
+  function carryCard() {
+    const st = store(), v = cultivation(M.L, null, st), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), ok = all.filter(g => g.acq === 'obtained'), nameOf = k => (all.find(g => g.key === k) || { name: k }).name;
+    const foot = '<p class="kl-small">Questions are written from each Gu\'s approved skill list where you have one, otherwise from the chapter name. Iroha\'s method notes are a provisional AI assessment (Iroha). Loadouts are evidence only: they never change a Gu\'s level or share and are kept apart from your practice accuracy.</p>';
+    const head = '<section class="kl-card kl-stack"><p class="kl-eyebrow">CARRY GU · PRACTICE</p>';
+    if (!carry) { const usable = ok.filter(chOf), n = [...carryPick].filter(k => usable.some(g => g.key === k)).length;
+      if (usable.length < 2) return head + '<h3>Carry Gu into a practice set</h3><p class="kl-small">Obtain at least two Gu with a mapped question chapter to carry a loadout.</p></section>';
+      return head + `<h3>Carry 2–4 Gu into a practice set</h3><p class="kl-small">Iroha writes 4 problems from the Gu you carry and 1 surprise from another obtained Gu. After each answer, tick the Gu you actually used.</p>
+        <div class="kl-row" style="flex-wrap:wrap">${usable.map(g => `<button class="kl-ghost" data-a="carrypick" data-k="${esc(g.key)}" aria-pressed="${carryPick.has(g.key)}">${carryPick.has(g.key) ? '✓ ' : ''}${esc(g.name)}${st.skills[g.key] && st.skills[g.key].status === 'approved' ? '' : ' · chapter name only'}</button>`).join('')}</div>
+        <div class="kl-row"><button data-a="carrygo" ${n >= 2 && n <= 4 ? '' : 'disabled'}>Carry these (${n})</button></div>${foot}</section>`; }
+    if (carry.state === 'loading') return head + '<p>Iroha is writing and checking the set…</p></section>';
+    if (carry.state === 'error') return head + '<p>Couldn\'t get questions right now. Nothing was recorded.</p><div class="kl-row"><button class="kl-ghost" data-a="carryend">Back</button></div></section>';
+    if (carry.state === 'done') { const r = carryRec(st, carry.at) || { q: [] }, right = r.q.filter(q => q.v === 'right').length;
+      return head + `<h3>Loadout finished · ${right}/${r.q.length} right</h3><ul class="kl-small">${carry.qs.map(q => `<li>${esc(nameOf(q.gu))}${q.surprise ? ' (surprise)' : ''}: ${q.v || 'skipped'}${q.used && q.used.length ? ' · used ' + q.used.map(k => esc(nameOf(k))).join(', ') : ''}</li>`).join('')}</ul><div class="kl-row"><button class="kl-ghost" data-a="carryend">Done</button></div>${foot}</section>`; }
+    const q = carry.qs[carry.i], keys = carry.gu.concat(q.surprise && carry.sur ? [carry.sur] : []);
+    return head + `<p class="kl-small">Question ${carry.i + 1} of ${carry.qs.length} · ${q.surprise && !q.v ? 'surprise' : esc(nameOf(q.gu)) + (q.surprise ? ' (surprise)' : '')}${q.unv ? ' · not independently checked' : ''}</p><p>${esc(q.t)}</p>
+      ${!q.v ? `<form data-f="carryans" class="kl-row"><input name="x" inputmode="decimal" required placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" aria-label="Answer"><button>Check</button><button type="button" class="kl-ghost" data-a="carryskip">Skip</button></form>`
+      : `<p><b>${q.v === 'right' ? 'Right' : q.v === 'wrong' ? 'Not this time' : 'Skipped'}</b> · answer ${esc(String(+q.a.toPrecision(4)))}${q.u ? ' ' + esc(q.u) : ''}</p>
+        ${q.v !== 'skipped' ? `<p class="kl-small">Which Gu did you use?</p><div class="kl-row" style="flex-wrap:wrap">${keys.map(k => `<button class="kl-ghost" data-a="carryuse" data-k="${esc(k)}" aria-pressed="${q.used.includes(k)}">${q.used.includes(k) ? '✓ ' : ''}${esc(nameOf(k))}</button>`).join('')}</div>
+        <p class="kl-small">${q.method ? '<b>Iroha\'s method (provisional):</b> ' + esc(q.method) + (q.uses && q.uses.length ? ' · draws on ' + q.uses.map(esc).join(', ') : '') : q.mErr ? 'No method note this time.' : 'Iroha is suggesting a method…'}</p>` : ''}
+        <div class="kl-row"><button data-a="carrynext">${carry.i + 1 < carry.qs.length ? 'Next question' : 'Finish'}</button></div>`}
+      <div class="kl-row"><button class="kl-ghost" data-a="carryend">Stop here</button></div>${foot}</section>`;
+  }
+  const practiceOld = M.PANELS.practice;
+  if (practiceOld) M.PANELS.practice = () => carryCard() + practiceOld();
+  M.ACTIONS.carrypick = b => { const k = b.dataset.k; carryPick.has(k) ? carryPick.delete(k) : carryPick.size < 4 && carryPick.add(k); M.render(); };
+  M.ACTIONS.carrygo = async () => {
+    if (carry || !M.getSet) return; const st = store(), v = cultivation(M.L, null, st), ok = Object.values(v.subjects || {}).flatMap(s => s.gu || []).filter(g => g.acq === 'obtained' && chOf(g));
+    const pick = ok.filter(g => carryPick.has(g.key)); if (pick.length < 2 || pick.length > 4) return;
+    const rest = ok.filter(g => !carryPick.has(g.key)), sur = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
+    const focus = gs => gs.map(g => { const sk = st.skills[g.key]; return sk && sk.status === 'approved' && (sk.list || []).length ? g.name + ': ' + sk.list.map(x => x.name).join('; ') : ''; }).filter(Boolean).join(' | ');
+    carry = { at: Date.now(), gu: pick.map(g => g.key), sur: sur && sur.key, state: 'loading', qs: [], i: 0 }; M.render();
+    const r = await M.getSet(pick.map(chOf), sur ? 4 : 5, null, { focus: focus(pick) }).catch(() => null);
+    const r2 = sur ? await M.getSet([chOf(sur)], 1, null, { focus: focus([sur]) }).catch(() => null) : null;
+    if (!carry || carry.state !== 'loading') return;
+    const byCh = ch => (pick.find(g => chOf(g) === ch) || pick[0]).key, Q = (q, gu, surprise) => ({ gu, surprise, t: q.t, a: q.a, u: q.u, tol: q.tol, unv: !!q.unv, used: [] });
+    carry.qs = ((r && r.qs) || []).slice(0, sur ? 4 : 5).map(q => Q(q, byCh(q.ch), false)).concat(((r2 && r2.qs) || []).slice(0, 1).map(q => Q(q, sur.key, true)));
+    if (!carry.qs.length) { carry.state = 'error'; return M.render(); }
+    carry.state = 'open'; const s = store(); s.loadouts = (s.loadouts || []).concat({ at: carry.at, gu: carry.gu, q: [] }).slice(-200); put(s, 'loadout ' + carry.gu.join(', '));
+  };
+  M.FORMS.carryans = v => { const q = carry && carry.state === 'open' && carry.qs[carry.i]; if (!q || q.v) return; q.x = String(v.x || ''); q.v = M.right(q, q.x) ? 'right' : 'wrong'; M.render();
+    const names = carry.gu.concat(carry.sur ? [carry.sur] : []).map(k => k.split(':').slice(1).join(':'));
+    Promise.resolve(window.__kgAsk?.('iroha', `[loadout method note, not typed by me] A learner just answered this JEE problem. In one or two sentences, name the method that solves it and which of these chapters it draws on: ${names.join('; ')}. Do not give the full solution or the final answer. Reply with JSON only: {"method":"...","uses":["chapter names from the list"]}
+PROBLEM:
+${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; if (o && o.method) { q.method = String(o.method).slice(0, 400); q.uses = (Array.isArray(o.uses) ? o.uses : []).map(String).filter(n => names.includes(n)).slice(0, 4); } else q.mErr = true; M.render(); }, () => { q.mErr = true; M.render(); }); };
+  M.ACTIONS.carryuse = b => { const q = carry && carry.qs[carry.i]; if (!q || !q.v) return; const k = b.dataset.k; q.used = q.used.includes(k) ? q.used.filter(x => x !== k) : q.used.concat(k); M.render(); };
+  M.ACTIONS.carryskip = () => { const q = carry && carry.qs[carry.i]; if (!q || q.v) return; q.v = 'skipped'; M.ACTIONS.carrynext(); };
+  M.ACTIONS.carrynext = () => { const q = carry && carry.qs[carry.i]; if (!q || !q.v) return; const s = store(), rec = carryRec(s, carry.at);
+    if (rec) { rec.q.push({ gu: q.gu, used: q.used.slice(), v: q.v }); }
+    carry.i++; if (carry.i >= carry.qs.length) carry.state = 'done'; if (rec) put(s, 'loadout answer'); else M.render(); };
+  M.ACTIONS.carryend = () => { carry = null; carryPick.clear(); M.render(); };
   A.cinv = b => { const s = store(), it = inv(s, b.dataset.k).items[+b.dataset.i]; if (!it) return; it.status = b.dataset.s; it.by = 'you'; put(s, `item ${it.id} -> ${it.status}`); };
   A.cinvstat = b => { const s = store(), i = inv(s, b.dataset.k); if (b.dataset.s === 'verified' && i.items.some(x => x.status === 'proposed' && ACQ_KINDS.includes(x.kind))) return alert('Check the proposed items first: mark each one Assigned or Not assigned.'); i.status = b.dataset.s; put(s, `checklist ${b.dataset.k} -> ${i.status}`); };
   A.cpropose = b => { const s = store(), [cid, ...rest] = b.dataset.k.split(':'), c = M.L.syl.courses[cid]; const n = addItems(s, b.dataset.k, proposeFromLogged(M.L.syl, c.subj, rest.join(':'))); put(s, `proposed ${n} from logged questions`); };
