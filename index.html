@@ -6875,7 +6875,7 @@ window.KG_RECALL = {
   async function writeSet(chs, n, avoid, focus) {
     const names = chs.map((id, k) => `${k}: "${chName(id)}" (${chap(id).subj})`).join(', ');
     const flaws = [...new Set(L.badQ.slice(-12).map(b => b.why))];
-    const prompt = `[question set request, not typed by me] Write ${n} ORIGINAL problems at JEE Advanced level on these chapters: ${names}. Test the same ideas JEE Advanced papers test, but never copy or lightly edit a real past question. Give all the data each problem needs.${focus ? ` Build the problems on these approved skills: ${String(focus).slice(0, 1500)}.` : ''} Each problem must have exactly one numeric final answer. Write maths in plain text with no LaTeX and no backslashes. ${flaws.length ? `I flagged past problems for: ${flaws.join(', ')}. Avoid that.` : ''} ${avoid.length ? `Don't repeat these: ${avoid.join(' | ')}.` : ''} Reply with ONLY minified JSON and nothing else: {"q":[{"t":"problem text","a":number,"u":"unit","tol":0.01,"c":chapter number from my list}]}`;
+    const prompt = `[question set request, not typed by me] Write ${n} ORIGINAL problems at JEE Advanced level on these chapters: ${names}. Test the same ideas JEE Advanced papers test, but never copy or lightly edit a real past question. Give all the data each problem needs.${focus ? ' ' + String(focus).slice(0, 1800) : ''} Each problem must have exactly one numeric final answer. Write maths in plain text with no LaTeX and no backslashes. ${flaws.length ? `I flagged past problems for: ${flaws.join(', ')}. Avoid that.` : ''} ${avoid.length ? `Don't repeat these: ${avoid.join(' | ')}.` : ''} Reply with ONLY minified JSON and nothing else: {"q":[{"t":"problem text","a":number,"u":"unit","tol":0.01,"c":chapter number from my list}]}`;
     for (let k = 0; k < 2; k++) {
       const r = await askWait(prompt + (k ? ' Your last reply was not valid JSON. Output the JSON object only.' : ''));
       if (r.error) return { error: r.error };
@@ -16426,6 +16426,28 @@ You entered 25</pre></div>
   }
   // chapters you have started (a lecture done) whose ingredients are weak
   const weakLinks = v => Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []).filter(g => g.done > 0).map(g => ({ g, weak: ingredientsOf(v, g).filter(i => i.weak) })).filter(r => r.weak.length);
+  // Killer moves: 2–3 chapters combined. PROPOSED list for your review. Unlocking or clearing one awards nothing; a failed challenge is never a miss.
+  const MOVES = [
+    { id: 'proj-friction', name: 'Projectile with friction', ing: ['Vectors', 'Motion in a Plane', 'Laws of Motion'] },
+    { id: 'titration', name: 'Titration stoichiometry', ing: ['Basic Concepts', 'Redox'] },
+    { id: 'rot-energy', name: 'Energy in rotation', ing: ['Work, Power and Energy', 'Rotational Motion'] },
+    { id: 'orbit-energy', name: 'Orbits and energy', ing: ['Gravitation', 'Circular Motion', 'Work, Power and Energy'] },
+    { id: 'banked-curve', name: 'Banked curve', ing: ['Circular Motion', 'Laws of Motion'] },
+    { id: 'collision-com', name: 'Collisions about the centre of mass', ing: ['Centre of Mass', 'Work, Power and Energy'] },
+    { id: 'spring-block', name: 'Spring-block oscillator', ing: ['Oscillations', 'Laws of Motion'] },
+    { id: 'buffer-ph', name: 'Buffer pH', ing: ['Ionic Equilibrium', 'Chemical Equilibrium'] },
+    { id: 'gas-work', name: 'Gas work and heat', ing: ['States of Matter', 'Thermodynamics'] },
+    { id: 'conic-tangent', name: 'Tangents to a parabola', ing: ['Straight Lines', 'Parabola'] },
+    { id: 'trig-quadratic', name: 'Trigonometric quadratics', ing: ['Quadratic Equations', 'Trigonometric Equations'] },
+    { id: 'counting-prob', name: 'Counting probability', ing: ['Permutations', 'Probability'] }];
+  const MOVES_APPROVED = new Set(), MOVE_MIN = 'learning';
+  // locked until every ingredient is obtained and at the minimum level; cleared once a challenge was passed (2 of 3)
+  function moveState(v, m, cleared) {
+    const all = Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []), min = m.min || MOVE_MIN;
+    const need = m.ing.map(name => { const g = all.find(x => x.name === name); return { name, key: g && g.key, ok: !!g && g.acq === 'obtained' && LVN[g.level] >= LVN[min], level: g ? (g.acq === 'obtained' ? g.level : 'not obtained') : 'not catalogued' }; });
+    return { state: cleared && cleared[m.id] ? 'cleared' : need.every(x => x.ok) ? 'unlocked' : 'locked', need, min };
+  }
+  const movePassed = vs => (vs || []).filter(x => x === 'right').length >= 2;
   // Loadouts: per Gu, sessions carried, questions answered while carried, and questions where you ticked it as used.
   // "Rarely used" = carried in 2+ sessions and used in at most a quarter of the questions answered while carrying it.
   function carryStats(loadouts) {
@@ -16443,7 +16465,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16518,6 +16540,38 @@ You entered 25</pre></div>
       ${(() => { const cs = carryStats(st.loadouts), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), r = Object.entries(cs).filter(([, o]) => o.rarely);
         return r.length ? `<h3>Carried but rarely used</h3><p class="kl-small">Gu you took into practice loadouts but ticked as used in a quarter of the questions or fewer. Worth checking whether you reach for them.</p>${r.map(([k, o]) => `<div class="kl-li"><span>${esc((all.find(g => g.key === k) || { name: k }).name)}<br><span class="kl-small">carried ${o.carried} times · used in ${o.used} of ${o.answered} questions</span></span></div>`).join('')}` : ''; })()}</section>` + linksOld(); };
 
+  // ---- Killer moves shelf and challenge
+  let mv = null; // { id, state, qs, i, at }
+  const moveShelf = () => {
+    const st = store(), v = cultivation(M.L, null, st), cl = st.moves || {}, foot = '<p class="kl-small">The move list is proposed until you review it. A challenge is 3 problems that need every ingredient, written and checked by the practice question writer; clearing 2 of 3 records the move. Unlocking or clearing awards nothing, and a failed challenge is never counted as a miss.</p>';
+    if (mv) { const m = MOVES.find(x => x.id === mv.id), q = mv.qs && mv.qs[mv.i];
+      const body = mv.state === 'loading' ? '<p>Iroha is writing three combined problems…</p>' : mv.state === 'error' ? "<p>Couldn't get combined problems right now. Nothing was recorded.</p>"
+        : mv.state === 'done' ? `<p><b>${movePassed(mv.qs.map(x => x.v)) ? 'Move cleared' : 'Not cleared this time'}</b> · ${mv.qs.filter(x => x.v === 'right').length}/3 right.${movePassed(mv.qs.map(x => x.v)) ? '' : ' Nothing was recorded; try again whenever you like.'}</p>`
+        : `<p class="kl-small">Problem ${mv.i + 1} of 3${q.unv ? ' · not independently checked' : ''}</p><p>${esc(q.t)}</p>${q.v ? `<p><b>${q.v === 'right' ? 'Right' : 'Not this time'}</b> · answer ${esc(String(+q.a.toPrecision(4)))}${q.u ? ' ' + esc(q.u) : ''}</p><div class="kl-row"><button data-a="mvnext">${mv.i < 2 ? 'Next problem' : 'Finish'}</button></div>`
+          : `<form data-f="mvans" class="kl-row"><input name="x" inputmode="decimal" required placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" aria-label="Answer"><button>Check</button></form>`}`;
+      return `<section class="kl-card kl-stack"><p class="kl-eyebrow">KILLER MOVE · ${esc(m.name.toUpperCase())}</p><p class="kl-small">${m.ing.map(esc).join(' + ')}</p>${body}<div class="kl-row"><button class="kl-ghost" data-a="mvend">${mv.state === 'done' || mv.state === 'error' ? 'Back to the shelf' : 'Stop here'}</button></div>${foot}</section>`; }
+    const rows = MOVES.map(m => ({ m, s: moveState(v, m, cl) })), n = k => rows.filter(r => r.s.state === k).length;
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">KILLER MOVES · PROPOSED</p><h3>Combine Gu into moves</h3><p class="kl-small">${n('cleared')} cleared · ${n('unlocked')} unlocked · ${n('locked')} locked. A move unlocks when every ingredient Gu is at ${esc(MOVE_MIN)} or higher.</p>
+      ${rows.map(({ m, s }) => `<div class="kl-li"><span><b>${esc(m.name)}</b> · ${s.state}${s.state === 'cleared' ? ' ' + new Date(cl[m.id].at).toLocaleDateString() : ''}<br><span class="kl-small">${s.need.map(x => (s.state === 'cleared' && x.key ? `<button class="kl-ghost" data-qdetail="${esc(x.key)}">${esc(x.name)}</button>` : esc(x.name)) + (x.ok ? '' : ' (' + esc(x.level) + ')')).join(' + ')}</span></span>${s.state === 'unlocked' || s.state === 'cleared' ? `<button class="kl-ghost" data-a="mvgo" data-id="${m.id}">${s.state === 'cleared' ? 'Challenge again' : 'Take the challenge'}</button>` : ''}</div>`).join('')}${foot}</section>`;
+  };
+  window.KgMoves = { shelf: moveShelf };
+  M.ACTIONS.mvgo = async b => {
+    if (mv || !M.getSet) return; const st = store(), v = cultivation(M.L, null, st), m = MOVES.find(x => x.id === b.dataset.id); if (!m) return;
+    const s = moveState(v, m, st.moves); if (s.state === 'locked') return;
+    const all = Object.values(v.subjects || {}).flatMap(x => x.gu || []), chs = [...new Set(s.need.map(x => chOf(all.find(g => g.key === x.key) || {})).filter(Boolean))];
+    if (chs.length < 2) return alert('These chapters have no mapped question source yet, so a challenge can\'t be written. Nothing was changed.');
+    const skills = s.need.map(x => { const sk = st.skills[x.key]; return sk && sk.status === 'approved' ? x.name + ': ' + sk.list.map(y => y.name).join('; ') : ''; }).filter(Boolean).join(' | ');
+    mv = { id: m.id, state: 'loading', at: Date.now() }; M.render();
+    const r = await M.getSet(chs, 3, null, { focus: `Every problem must need all of these chapters together: ${m.ing.join(', ')} (the move "${m.name}").${skills ? ' Use these approved skills: ' + skills + '.' : ''}` }).catch(() => null);
+    if (!mv || mv.id !== m.id || mv.state !== 'loading') return;
+    const qs = ((r && r.qs) || []).slice(0, 3).map(q => ({ t: q.t, a: q.a, u: q.u, tol: q.tol, unv: !!q.unv }));
+    Object.assign(mv, qs.length === 3 ? { state: 'open', qs, i: 0 } : { state: 'error' }); M.render();
+  };
+  M.FORMS.mvans = v => { const q = mv && mv.state === 'open' && mv.qs[mv.i]; if (!q || q.v) return; q.v = M.right(q, String(v.x || '')) ? 'right' : 'wrong'; M.render(); };
+  M.ACTIONS.mvnext = () => { if (!mv || mv.state !== 'open' || !mv.qs[mv.i].v) return; if (mv.i < 2) { mv.i++; return M.render(); }
+    mv.state = 'done'; const vs = mv.qs.map(x => x.v);
+    if (movePassed(vs)) { const s = store(); s.moves = Object.assign({}, s.moves, { [mv.id]: { at: Date.now(), scores: vs.map(x => x === 'right' ? 1 : 0) } }); put(s, 'move cleared ' + mv.id); } else M.render(); };
+  M.ACTIONS.mvend = () => { mv = null; M.render(); };
   // ---- Gu loadout: carry 2–4 obtained Gu into a practice set. Evidence only; never accuracy, level or share.
   let carry = null; const carryPick = new Set();
   const chOf = g => (LINKS[g.name] || [])[0] || '';
@@ -16554,8 +16608,8 @@ You entered 25</pre></div>
     const rest = ok.filter(g => !carryPick.has(g.key)), sur = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
     const focus = gs => gs.map(g => { const sk = st.skills[g.key]; return sk && sk.status === 'approved' && (sk.list || []).length ? g.name + ': ' + sk.list.map(x => x.name).join('; ') : ''; }).filter(Boolean).join(' | ');
     carry = { at: Date.now(), gu: pick.map(g => g.key), sur: sur && sur.key, state: 'loading', qs: [], i: 0 }; M.render();
-    const r = await M.getSet(pick.map(chOf), sur ? 4 : 5, null, { focus: focus(pick) }).catch(() => null);
-    const r2 = sur ? await M.getSet([chOf(sur)], 1, null, { focus: focus([sur]) }).catch(() => null) : null;
+    const fs = t => t ? 'Build the problems on these approved skills: ' + t + '.' : '', r = await M.getSet(pick.map(chOf), sur ? 4 : 5, null, { focus: fs(focus(pick)) }).catch(() => null);
+    const r2 = sur ? await M.getSet([chOf(sur)], 1, null, { focus: fs(focus([sur])) }).catch(() => null) : null;
     if (!carry || carry.state !== 'loading') return;
     const byCh = ch => (pick.find(g => chOf(g) === ch) || pick[0]).key, Q = (q, gu, surprise) => ({ gu, surprise, t: q.t, a: q.a, u: q.u, tol: q.tol, unv: !!q.unv, used: [] });
     carry.qs = ((r && r.qs) || []).slice(0, sur ? 4 : 5).map(q => Q(q, byCh(q.ch), false)).concat(((r2 && r2.qs) || []).slice(0, 1).map(q => Q(q, sur.key, true)));
@@ -17436,6 +17490,7 @@ function serpentSVG(o) {
   // inspecting evidence keeps the selected specimen pinned in view
   M.PANELS.cultivation = () => { if (!peek) return cabinetView(prefs()); const g = sel && allGu(read().v).find(x => x.key === sel);
     return `<section class="kl-card kl-row kqc-pin"><button class="kl-ghost" data-qback="1">← Back to the Gu cabinet</button>${g ? `<span class="kqc-pin-l"><b>${esc(g.name)}</b> · ${esc(STATE_N[stateOf(g)])}</span>` : ''}</section>` + base(); };
+  { const cabOld = M.PANELS.cultivation; M.PANELS.cultivation = () => cabOld() + (!peek && window.KgMoves ? window.KgMoves.shelf() : ''); }
   const focusEl = id => requestAnimationFrame(() => { const el = document.getElementById(id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: prefs().still || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }); } });
   const toCabinet = () => { if (document.body.classList.contains('kg-sec-study') && document.querySelector('.kl-tabs [data-v="cultivation"][aria-current="page"]')) M.render(); else M.go('study', 'cultivation'); };
   // one listener for every quarters control, inside or outside the lab
