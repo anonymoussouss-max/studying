@@ -16426,6 +16426,16 @@ You entered 25</pre></div>
   }
   // chapters you have started (a lecture done) whose ingredients are weak
   const weakLinks = v => Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []).filter(g => g.done > 0).map(g => ({ g, weak: ingredientsOf(v, g).filter(i => i.weak) })).filter(r => r.weak.length);
+  // Mock battle reports. A question's Gu is proposed from the syllabus chapter it was written for (LINKS), and you confirm it.
+  const guForChapter = ch => { const hit = Object.entries(LINKS).find(([, ids]) => (ids || []).includes(ch)); return hit ? hit[0] : ''; };
+  // per Gu: right, wrong, blank; "held" = at least 70% of its questions right
+  function battleSummary(rows) {
+    const out = {};
+    for (const r of rows || []) { if (!r || !r.gu) continue; const o = out[r.gu] = out[r.gu] || { right: 0, wrong: 0, blank: 0, n: 0 }; o.n++; o[r.v === 'right' ? 'right' : r.v === 'wrong' ? 'wrong' : 'blank']++; }
+    for (const o of Object.values(out)) o.held = o.n > 0 && o.right / o.n >= 0.7;
+    return out;
+  }
+  const mockRecord = (battles, key) => (battles || []).reduce((a, b) => { const o = battleSummary(b.rows)[key]; return o ? [a[0] + o.right, a[1] + o.n] : a; }, [0, 0]);
   // Killer moves: 2–3 chapters combined. PROPOSED list for your review. Unlocking or clearing one awards nothing; a failed challenge is never a miss.
   const MOVES = [
     { id: 'proj-friction', name: 'Projectile with friction', ing: ['Vectors', 'Motion in a Plane', 'Laws of Motion'] },
@@ -16465,7 +16475,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { guForChapter, battleSummary, mockRecord, MOVES, MOVES_APPROVED, moveState, movePassed, carryStats, RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16516,7 +16526,7 @@ You entered 25</pre></div>
       ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
-        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
+        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}${mockRecord(st.battles, g.key)[1] ? ` · mock record ${mockRecord(st.battles, g.key).join('/')}` : ''}${(carryStats(st.loadouts)[g.key] || {}).used ? ` · used in practice ${carryStats(st.loadouts)[g.key].used} time${carryStats(st.loadouts)[g.key].used > 1 ? 's' : ''}` : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
         ${open === g.key ? ingBox(g, v) + devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
@@ -16540,6 +16550,42 @@ You entered 25</pre></div>
       ${(() => { const cs = carryStats(st.loadouts), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), r = Object.entries(cs).filter(([, o]) => o.rarely);
         return r.length ? `<h3>Carried but rarely used</h3><p class="kl-small">Gu you took into practice loadouts but ticked as used in a quarter of the questions or fewer. Worth checking whether you reach for them.</p>${r.map(([k, o]) => `<div class="kl-li"><span>${esc((all.find(g => g.key === k) || { name: k }).name)}<br><span class="kl-small">carried ${o.carried} times · used in ${o.used} of ${o.answered} questions</span></span></div>`).join('')}` : ''; })()}</section>` + linksOld(); };
 
+  // ---- Mock battle report: tag each question of a finished full mock to a Gu, then see which Gu held
+  let bt = null; // { mockId, tags: { i: key } }
+  const qv = q => !String(q.x || '').trim() ? 'blank' : q.ok ? 'right' : 'wrong';
+  function battleCard() {
+    const p = M.L && M.L.paper; if (!p || p.state !== 'done' || !p.mockId || !(p.qs || []).length) return '';
+    const st = store(), v = cultivation(M.L, null, st), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), nameOf = k => (all.find(g => g.key === k) || { name: k }).name;
+    const saved = (st.battles || []).find(b => b.mockId === p.mockId);
+    const head = '<section class="kl-card kl-stack"><p class="kl-eyebrow">BATTLE REPORT · GU</p>', foot = '<p class="kl-small">Each question\'s Gu is proposed from the chapter it was written for; you confirm or change it. Flagged questions are left out. "Held" means at least 70% of that Gu\'s questions right. A report is evidence only: it never changes a Gu\'s level or share.</p>';
+    if (!saved || (bt && bt.mockId === p.mockId)) {
+      if (!bt || bt.mockId !== p.mockId) return head + `<h3>Tag this mock's questions to Gu</h3><p class="kl-small">See which Gu held and which let questions through.</p><div class="kl-row"><button data-a="bttag">Tag questions to Gu</button></div>${foot}</section>`;
+      const opts = sel => '<option value="">Not a Class 11 Gu</option>' + all.map(g => `<option value="${esc(g.key)}"${g.key === sel ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
+      return head + `<h3>Confirm each question's Gu</h3>${p.qs.map((q, i) => q.bad ? '' : `<div class="kl-li"><span class="kl-small">Q${i + 1} · ${esc(q.sub || '')} · ${qv(q)} · ${esc(String(q.t || '').slice(0, 110))}${String(q.t || '').length > 110 ? '…' : ''}</span><select data-btq="${i}" aria-label="Gu for question ${i + 1}">${opts(bt.tags[i] || '')}</select></div>`).join('')}
+        <div class="kl-row"><button data-a="btsave">Save the battle report</button><button class="kl-ghost" data-a="btcancel">Cancel</button></div>${foot}</section>`;
+    }
+    const sum = battleSummary(saved.rows), rows = Object.entries(sum).sort((a, b) => b[1].n - a[1].n);
+    const through = saved.rows.filter(r => r.gu && r.v === 'wrong'), eaten = st.devoured || {};
+    return head + `<h3>${rows.filter(([, o]) => o.held).length} of ${rows.length} Gu held</h3>
+      ${rows.map(([k, o]) => `<div class="kl-li"><span><b>${esc(nameOf(k))}</b> · ${o.held ? 'held' : 'let questions through'}<br><span class="kl-small">${o.right} right · ${o.wrong} wrong · ${o.blank} skipped</span></span></div>`).join('') || '<p class="kl-small">No questions were tagged to a Gu.</p>'}
+      ${through.length ? `<h3>Let through · feed them to their Gu</h3><p class="kl-small">Re-solve a missed question; a right answer devours it as a mistake of that Gu (only an obtained Gu can take it).</p>${through.map(r => { const q = p.qs[r.i], id = 'mock:' + saved.mockId + '#' + r.i, ate = eaten[id];
+        return `<div class="kl-stack"><p class="kl-small">Q${r.i + 1} · ${esc(nameOf(r.gu))} · ${esc(String(q.t || '').slice(0, 200))}</p>${ate ? '<p class="kl-small"><b>Devoured.</b></p>' : `<form data-f="btfeed" data-i="${r.i}" class="kl-row"><input name="x" required placeholder="Your new answer" aria-label="New answer for question ${r.i + 1}"><button>Feed to ${esc(nameOf(r.gu))}</button></form>`}</div>`; }).join('')}` : ''}
+      <div class="kl-row"><button class="kl-ghost" data-a="bttag">Change the tags</button></div>${foot}</section>`;
+  }
+  const paperOld = M.PANELS.paper;
+  if (paperOld) M.PANELS.paper = () => paperOld() + battleCard();
+  M.ACTIONS.bttag = () => { const p = M.L && M.L.paper; if (!p || p.state !== 'done') return; const st = store(), saved = (st.battles || []).find(b => b.mockId === p.mockId), v = cultivation(M.L, null, st), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []);
+    const tags = {}; p.qs.forEach((q, i) => { const r = saved && saved.rows.find(x => x.i === i); const name = guForChapter(q.ch); tags[i] = r ? r.gu : ((all.find(g => g.name === name) || {}).key || ''); });
+    bt = { mockId: p.mockId, tags }; M.render(); };
+  document.addEventListener('change', e => { const t = e.target; if (bt && t && t.matches && t.matches('[data-btq]')) bt.tags[+t.dataset.btq] = t.value; });
+  M.ACTIONS.btcancel = () => { bt = null; M.render(); };
+  M.ACTIONS.btsave = () => { const p = M.L && M.L.paper; if (!bt || !p || p.mockId !== bt.mockId) return;
+    const rows = p.qs.map((q, i) => q.bad ? null : { i, gu: bt.tags[i] || '', v: qv(q) }).filter(Boolean), s = store();
+    s.battles = (s.battles || []).filter(b => b.mockId !== p.mockId).concat({ at: Date.now(), mockId: p.mockId, rows }).slice(-100); bt = null; put(s, 'battle report ' + p.mockId); };
+  M.FORMS.btfeed = (v, f) => { const p = M.L && M.L.paper, i = +f.dataset.i, q = p && p.qs[i], st = store(), b = p && (st.battles || []).find(x => x.mockId === p.mockId), r = b && b.rows.find(x => x.i === i);
+    if (!q || !r || !r.gu) return; if (!M.right(q, String(v.x || ''))) return alert('Not this time. Nothing changed; try again later.');
+    if (!window.KgGuFeed.devour('mock:' + b.mockId + '#' + i, { gu: r.gu, at: Date.now(), by: 'answer check', score: null, q: String(q.t || '').slice(0, 160), where: 'Full mock' })) return alert('Only an obtained Gu can take a mistake. Nothing changed.');
+    M.render(); };
   // ---- Killer moves shelf and challenge
   let mv = null; // { id, state, qs, i, at }
   const moveShelf = () => {
