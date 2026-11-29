@@ -864,6 +864,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       :t.type==='revision'?'Whole-lecture revision: first rebuild the main ideas from memory, then check your notes for missing or wrong parts, then rework a few examples on your own.'
       :t.type==='homework'?'Homework. Essential questions first. Park a question you are truly stuck on in Doubts with a note, and move on.'
       :t.type==='astro'?'Astrophysics course: the next step from Study · Astrophysics course. This time replaces part of today\'s PCM; it does not add to the day.'
+      :t.type==='courses'?'Courses: the course library, Coursera and the Astrophysics course. Outside the study budget: it never counts as PCM time and never takes it.'
       :t.type==='german'?'German: a mix of listening, saying things out loud, a little reading and recalling useful words. Not just flashcards.'
       :t.type==='explore'?'Play with Physics or Maths: a puzzle, a derivation, a simulation or a question you are curious about. Stop whenever you like.'
       :t.type==='diploma'?'Diploma work. This time replaces part of today\'s PCM, it does not add to the day.'
@@ -897,7 +898,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const loggedToday=()=>{const d=studyDate(),out={};let desk={},habit={};try{desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');}catch(_){}
     for(const [id,m] of Object.entries((desk.state||desk).days?.[d]?.completed||{}))if(Number.isFinite(+m)){const k=id.split('-')[0];out[k]=(out[k]||0)+ +m;}
     const hk={Maths:'maths',Physics:'physics',Chemistry:'chem'},hs={};for(const s of habit.sessions||[])if(s.date===d){const k=hk[s.subject]||'other';hs[k]=(hs[k]||0)+(+s.minutes||0);}
-    try{const w=(JSON.parse(root.localStorage.getItem('kg-library-v1')||'{}').watch||{})[d]||{};for(const k in w)hs[k]=(hs[k]||0)+Math.round((+w[k]||0)/60);}catch(_){} // course lectures, by subject (maths / physics / other)
+    // course-library watching is outside the study budget (29 Nov 2026) and no longer counts here
     for(const k in hs)out[k]=Math.max(out[k]||0,hs[k]); // two views of the same study: take the larger
     if(dayKind(d).t==='exam')return {exam:Object.values(out).reduce((a,b)=>a+b,0)};
     return out;};
@@ -963,7 +964,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const PLAN_NAME={normal:'Normal day',early:'Early day',late:'Late day',later:'Later day',verylate:'Very late day',sunday:'Sunday · light exploration',gentle:'Difficult day · 15 minutes of Physics',reduced:'Reduced day',stop:'Stopped for today'};
   const PLAN_WAKE={normal:720,early:600,late:780,later:840,verylate:900};
   const T_RD=[1430,1520]; // protected reading after dinner, 11:50 PM-1:20 AM (moved 29 Nov 2026; was 9:20-11:20 PM)
-  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{}},(L&&L.sched)||{});
+  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{}},(L&&L.sched)||{});
     for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize'])if(!s[k]||typeof s[k]!=='object')s[k]={};
     if(!s.diploma||typeof s.diploma!=='object')s.diploma={week:120,heavy:{}};if(!s.diploma.heavy)s.diploma.heavy={};if(!Array.isArray(s.exams))s.exams=[];
     s.german=Math.max(15,Math.min(90,Math.round((+s.german||30)/5)*5));return s;}
@@ -974,15 +975,18 @@ body.habit-shh #hb-session-card {text-align:center;}
   function skeleton(W,plan,o={}){
     W=Math.max(480,Math.min(1260,Math.round(W/5)*5));
     const seg=[],add=(s,e,kind,id,title,x={})=>{if(e-s>=1)seg.push(Object.assign({s,e,kind,id,title},x));};
-    add(W,W+30,'life','tea','Tea and freshening up');
-    const start=W+30,G=o.german===0?0:Math.max(15,Math.min(90,o.german||30)),Gb=Math.min(G,30);
+    // the real day's fixed times (29 Nov 2026) apply with reading on: tea 45 min, lunch 4:30-5, evening tea 7:30-7:45,
+    // the IRL commitment 8:30-9 PM (Fridays 9-9:30 PM, none on Sundays), dinner 11:20; reading off keeps the old layout
+    const PK=!!o.reading,TEA=PK?45:30,LUN=PK?[990,1020]:T_LUNCH,PER=!PK?T_PERSONAL:o.dow===0?null:o.dow===5?[1260,1290]:T_PERSONAL;
+    add(W,W+TEA,'life','tea','Tea and freshening up');
+    const start=W+TEA,G=o.german===0?0:Math.max(15,Math.min(90,o.german||30)),Gb=Math.min(G,30);
     // German above the 30-minute slot replaces the latest other study of the given roles; the day's total never changes
     const topUp=(study,roles)=>{let extra=G-study.filter(x=>x.role==='G').reduce((n,x)=>n+x.e-x.s,0);
       for(const role of roles)for(const x of study.slice().reverse()){if(extra<5)break;if(x.role!==role||x.ext)continue;const take=Math.min(extra,x.e-x.s);
         if(x.e-x.s-take<5){x.role='G';extra-=x.e-x.s;}else{study.push({s:x.e-take,e:x.e,role:'G'});x.e-=take;extra-=take;}}
       study.sort((a,b)=>a.s-b.s);for(let k=study.length-1;k>0;k--)if(study[k].role==='G'&&study[k-1].role==='G'&&study[k-1].e===study[k].s){study[k-1].e=study[k].e;study.splice(k,1);}};
     // anchors still ahead after waking (one that has started is clipped, never moved)
-    for(const [a,id,title] of [[T_LUNCH,'lunch','Lunch · away from the desk'],[T_SNACK,'snacks','Snacks'],[T_PERSONAL,'personal','Personal commitment'],[T_DINNER,'dinner','Dinner']])
+    for(const [a,id,title] of [[LUN,'lunch','Lunch · away from the desk'],[T_SNACK,'snacks',PK?'Evening tea':'Snacks'],...(PER?[[PER,'personal','Personal commitment']]:[]),[T_DINNER,'dinner','Dinner']])
       if(a[1]>start)add(Math.max(a[0],start),a[1],'life',id,title);
     add(T_READY,T_BED,'life','ready','Getting ready for bed');
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:50 PM-1:20 AM is protected reading; study ends by dinner (11:20 PM),
@@ -1005,6 +1009,7 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(plan==='reduced'&&G){const last=study[study.length-1];let g2=freeAfter(seg.concat(study.map(x=>({s:x.s,e:x.e}))),last?last.e+15:from,G,END);if(g2)put(g2.s,g2.s+G,'G');else{g2=freeAfter(seg.concat(study.map(x=>({s:x.s,e:x.e}))),last?last.e+15:from,Gb,END);if(g2)put(g2.s,g2.s+Gb,'G');}}}
       return finish(seg,study,o,W);
     }
+    if(PK&&Array.isArray(o.pkgs))return packDay(seg,o,W,start,END,PER);
     // before lunch: 90 + 60 minutes of lecture (an early day also fits revision and homework), 20-minute breaks between
     const early=W<=630,budget0=Math.max(60,Math.min(RD?480:360,+o.budget||(RD&&o.extend?480:360))),gRes=o.german===0?0:30,preCap=Math.min(early?270:150,budget0-gRes),sizes=[[90,'L'],[60,'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
     if(start<T_LUNCH[0]){
@@ -1045,6 +1050,48 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(x.e-x.s-take<5){x.role='A';need-=x.e-x.s;}else{study.push({s:x.e-take,e:x.e,role:'A'});x.e-=take;need-=take;}}
       study.sort((a,b)=>a.s-b.s);for(let k=study.length-1;k>0;k--)if(study[k].role==='A'&&study[k-1].role==='A'&&study[k-1].e===study[k].s){study[k-1].e=study[k].e;study.splice(k,1);}}
     return finish(seg,study,o,W);
+  }
+  // ---- lecture packages (29 Nov 2026): each package is one lecture in a single sitting plus its same-day follow-up.
+  // A lecture goes into one free window long enough for it and never crosses a fixed break; follow-up may continue across one.
+  // An earlier lecture's unfinished follow-up of that subject comes first. A package whose lecture and follow-up don't both fit
+  // before dinner moves whole to tomorrow. A 10-20 minute pause between subjects (15 by default, shorter when a fixed break is close).
+  // German and Courses sit outside the budget and go into the free time left; whatever doesn't fit is "no room today".
+  function packDay(seg,o,W,start,END,PER){
+    const fixed=seg.map(x=>[x.s,x.e]),study=[],noRoom=[],cap=o.pkgCap||1e9;
+    const freeList=(busy,from)=>{const b=busy.slice().sort((p,q)=>p[0]-q[0]),out=[];let t=from;
+      for(const [s,e] of b){if(e<=t)continue;if(s>=END)break;if(s>t)out.push([t,s]);t=Math.max(t,e);}if(t<END)out.push([t,END]);return out.filter(x=>x[1]-x[0]>=1);};
+    const span=(busy,from,m)=>{const parts=[];let got=0,end=from;for(const [a,b] of freeList(busy,from)){if(m-got<5)break;const take=Math.min(b-a,m-got);if(take<5)continue;parts.push([a,a+take]);got+=take;end=a+take;}return {got,end,parts};};
+    const nextFixed=t=>fixed.filter(x=>x[0]>=t).reduce((m,x)=>Math.min(m,x[0]),Infinity);
+    const lay=order=>{const busy=fixed.slice(),st=[],brk=[],moved=[];let t=start,any=false,mins=0,lecs=0;
+      for(const p of order){let t0=t,pz=null;
+        if(any){const nf=nextFixed(t0)-t0,len=nf<=20?0:nf<45?10:15;if(len){pz=[t0,t0+len];busy.push(pz);t0+=len;}}
+        const one=[];let owedGot=0;
+        const room=()=>Math.max(0,cap-mins-one.reduce((n,x)=>n+x[1]-x[0],0));
+        if(p.owed>=5){const r=span(busy,t0,Math.min(p.owed,room()));r.parts.forEach(x=>one.push([x[0],x[1],'fu0']));owedGot=r.got;if(r.parts.length)t0=r.end;}
+        if(p.prac>=5)span(busy,t0,Math.min(p.prac,room())).parts.forEach(x=>one.push([x[0],x[1],'fu']));
+        let lec=null,fuR=null;
+        if(p.lec>=5&&owedGot>=p.owed-4&&p.lec+p.fu<=room()){const b1=busy.concat(one),w=freeList(b1,t0).find(([a,b])=>b-a>=p.lec);
+          if(w){const le=w[0]+p.lec;fuR=p.fu>=5?span(b1.concat([[w[0],le]]),le,p.fu):{got:0,parts:[]};if(fuR.got>=p.fu-4)lec=[w[0],le];}}
+        if(lec){one.push([lec[0],lec[1],'lec']);fuR.parts.forEach(x=>one.push([x[0],x[1],'fu']));lecs++;}else if(p.lec>=5)moved.push(p);
+        if(!one.length){if(pz)busy.splice(busy.indexOf(pz),1);continue;}
+        if(pz)brk.push(pz);
+        for(const x of one){busy.push([x[0],x[1]]);st.push({s:x[0],e:x[1],role:'K',subj:p.subj,part:x[2]});mins+=x[1]-x[0];}
+        any=true;t=Math.max(...one.map(x=>x[1]));}
+      return {st,brk,moved,mins,lecs,end:t};};
+    const perms=a=>a.length<2?[a]:a.flatMap((x,i)=>perms(a.slice(0,i).concat(a.slice(i+1))).map(r=>[x].concat(r)));
+    let best=null;for(const ord of perms(o.pkgs)){const r=lay(ord);if(!best||r.lecs>best.lecs||(r.lecs===best.lecs&&r.mins>best.mins))best=r;}
+    best=best||{st:[],brk:[],moved:[]};
+    for(const x of best.st)study.push(Object.assign({},x));
+    for(const [s,e] of best.brk)seg.push({s,e,kind:'life',id:'brk-'+s,title:'Pause · between subjects',brk:true});
+    // extras, outside the study budget: Courses after evening tea when free, then German nearest 7:45 PM, then the rest of Courses
+    const bz=()=>seg.map(x=>[x.s,x.e]).concat(study.map(x=>[x.s,x.e]));
+    const near=(len,pref)=>{let c=null;for(const [a,b] of freeList(bz(),start)){if(b-a<len)continue;const x=Math.max(a,Math.min(pref,b-len));if(c==null||Math.abs(x-pref)<Math.abs(c-pref))c=x;}return c;};
+    const C=Math.max(0,Math.min(120,Math.round((o.courses==null?60:+o.courses)/5)*5)),G=o.german===0?0:Math.max(15,Math.min(90,o.german||30));let cGot=0;
+    if(C){const f=freeList(bz(),Math.max(start,T_SNACK[1])).find(x=>x[0]===Math.max(start,T_SNACK[1]));const m=f?Math.min(C,f[1]-f[0]):0;if(m>=15){study.push({s:f[0],e:f[0]+m,role:'C'});cGot=m;}}
+    if(G){const s=near(G,T_SNACK[1]);if(s!=null)study.push({s,e:s+G,role:'G'});else noRoom.push({what:'German',min:G});}
+    while(C-cGot>=15){const want=C-cGot;let s=near(want,T_SNACK[1]),m=want;if(s==null){for(m=want-5;m>=15;m-=5){s=near(m,T_SNACK[1]);if(s!=null)break;}}if(s==null)break;study.push({s,e:s+m,role:'C'});cGot+=m;}
+    if(C-cGot>=5)noRoom.push({what:'Courses',min:C-cGot});
+    const out=finish(seg,study,o,W);out.noRoom=noRoom;out.moved=best.moved.map(p=>({subj:p.subj,lec:p.lec,fu:p.fu,title:p.title}));return out;
   }
   // first free interval of at least `len` minutes at or after `from`, before `until`
   function freeAfter(seg,from,len,until){const busy=seg.map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);let t=from;
@@ -1098,9 +1145,16 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // ---- the queue: what each study block holds, from real progress ----
   // initial estimates (handoff §6), refined by the median of real records in syl.took once three exist
-  const REVMIN={maths:75,physics:45,chem:30},HWMIN={maths:45,physics:30,chem:30},LECMIN={maths:150,physics:105,chem:95},STAGEMIN={tah:60,ktk:30};
+  const REVMIN={maths:75,physics:30,chem:30},HWMIN={maths:45,physics:30,chem:30},LECMIN={maths:150,physics:105,chem:95},STAGEMIN={tah:60,ktk:30};
   const medianOf=a=>{const s=(Array.isArray(a)?a:[]).map(Number).filter(n=>n>0).slice(-15).sort((x,y)=>x-y);if(s.length<3)return 0;const k=s.length;return Math.ceil((k%2?s[(k-1)/2]:(s[k/2-1]+s[k/2])/2)/5)*5;};
   const lecMin=(syl,s)=>medianOf(((syl||{}).watch||{})[s])||LECMIN[s];
+  // one lecture of a given chapter: the chapter's listed core runtime ÷ its core lectures (Class 11 Khazana audit, Class 12 records),
+  // rounded up to 5 minutes and kept within 30 min-3 h; without a listed runtime, your own watch median, then the desk default
+  function chapterLecMin(syl,ref){if(!ref||!ref.course||!ref.chapter)return 0;let secs=0,n=0;const t=KHAZANA11.tracks[ref.course];
+    if(t){const r=t.rows.find(x=>x[5]===ref.chapter);if(r){secs=hsec(r[2])-hsec(r[4]);n=r[1]-r[3];}}
+    else{const y=(syl&&syl.c12)||L12['default'],r=REC12.find(x=>x.batch===y&&x.course===ref.course&&x.match===ref.chapter);if(r){secs=r.secs-r.extraSecs;n=r.timed-r.extras;}}
+    return n>0&&secs>0?Math.max(30,Math.min(180,Math.ceil(secs/n/60/5)*5)):0;}
+  function lecLen(syl,s,ref){return chapterLecMin(syl,ref)||lecMin(syl,s);}
   // the next lecture of a subject's active course, or null when its counts are missing or it is finished
   function nextLecture(syl,s){const order=((syl||{}).order||{})[s]||[];
     for(const id of order){const c=(syl.courses||{})[id];if(!c||!Array.isArray(c.chapters))continue;
@@ -1155,12 +1209,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     const open=all.filter(x=>!(x.tries||[]).length);return {total:all.length,open:open.length,retry:all.filter(x=>x.retry).length,next:open[0]?open[0].label+(open[0].part?' ('+open[0].part+')':''):'',ask:(syl&&syl.qs||[]).filter(x=>x.ask).length};}
   function buildTasks(L,day,opts={}){
     const syl=L.syl||{},pos=syl.pos||{},out=[],openHw=new Set((syl.hw||[]).filter(h=>h&&h.status==='open').map(h=>'hw:'+h.id)),openRv=new Set((syl.revs||[]).filter(r=>r&&!r.done).map(r=>'rv:'+r.id));
-    for(const s of SUB3){const a=pos[s];if(a&&a.active){out.push({type:'lecture',subj:s,cont:true,rem:Math.max(15,lecMin(syl,s)-(+a.spent||0)),title:`Finish ${a.chapter||SNAME[s]} · lecture ${a.lec||''}${a.at?' from '+a.at:''}`,ref:a});}}
+    for(const s of SUB3){const a=pos[s];if(a&&a.active){out.push({type:'lecture',subj:s,cont:true,rem:Math.max(15,lecLen(syl,s,a)-(+a.spent||0)),title:`Finish ${a.chapter||SNAME[s]} · lecture ${a.lec||''}${a.at?' from '+a.at:''}`,ref:a});}}
     for(const r of syl.revs||[])if(r&&!r.done&&SUB3.includes(r.subj)){const p=qProgress(syl,r.subj,r.title),at=p.next||(r.next||'');
       out.push({type:'revision',subj:r.subj,rem:Math.max(10,revMin(syl,r.subj)-(+r.spent||0)),title:`Revise ${r.title} · re-solve ALL class examples independently${at?' · resume at '+at:''}${p.total?' · '+p.open+' of '+p.total+' untouched':''}`,ref:r,ready:true,key:'rv:'+r.id});}
     for(const h of syl.hw||[])if(h&&h.status==='open'&&h.essential!==false&&SUB3.includes(h.subj)){const dep=h.after?(String(h.after).startsWith('rv')?'rv:':'hw:')+h.after:'',after=dep&&(openRv.has(dep)||openHw.has(dep))?dep:'';
       out.push({type:'homework',subj:h.subj,rem:Math.max(10,(+h.mins||stageMin(syl,h.stage,h.subj))-(+h.spent||0)),title:`Homework · ${h.title}${h.next&&!/^parked/.test(h.next)?' · next: '+h.next:''}`,ref:h,key:'hw:'+h.id,after});}
-    if(!opts.noNewLectures)for(const s of SUB3){if(out.some(x=>x.type==='lecture'&&x.subj===s))continue;const n=nextLecture(syl,s);if(n&&!n.missing)out.push({type:'lecture',subj:s,cont:false,rem:lecMin(syl,s),title:`Watch ${n.chapter} · lecture ${n.lec} of ${n.of}`,ref:n});}
+    if(!opts.noNewLectures)for(const s of SUB3){if(out.some(x=>x.type==='lecture'&&x.subj===s))continue;const n=nextLecture(syl,s);if(n&&!n.missing)out.push({type:'lecture',subj:s,cont:false,rem:lecLen(syl,s,n),title:`Watch ${n.chapter} · lecture ${n.lec} of ${n.of}`,ref:n});}
     return out;
   }
   // the day's heavy subject: chosen, or the one furthest below its share of the last 14 days of real study
@@ -1184,10 +1238,13 @@ body.habit-shh #hb-session-card {text-align:center;}
   // fill study segments in time order. A lecture finished in an earlier block makes its revision eligible later the same day.
   function assign(segs,tasks,focus,o={}){
     const pool=o.pool||tasks.map(t=>Object.assign({},t)),deficitOrder=[focus,...SUB3.filter(s=>s!==focus)],rows=[];let n=0;
-    // a stage waits for the one before it; a Maths lecture's homework stages begin the day after it is watched (a two-day cycle)
+    // a stage waits for the one before it; a Maths lecture's homework follows its re-solving the same day (29 Nov 2026)
     const waits=t=>(t.from!=null&&t.from>(o.dayNo||0))||(!!t.after&&pool.some(x=>x.key===t.after&&x.rem>=5));
-    const pick=role=>{const open=pool.filter(t=>t.rem>=5&&t.ready!==false&&!waits(t)&&!(o.examPrep&&t.type==='lecture'&&!t.cont)),owed=s=>open.some(x=>x.subj===s&&(x.type==='revision'||x.type==='homework'||(x.type==='lecture'&&x.cont)));
+    const pick=(role,g)=>{const open=pool.filter(t=>t.rem>=5&&t.ready!==false&&!waits(t)&&!(o.examPrep&&t.type==='lecture'&&!t.cont)),owed=s=>open.some(x=>x.subj===s&&(x.type==='revision'||x.type==='homework'||(x.type==='lecture'&&x.cont)));
       const live=open.filter(t=>!(t.type==='lecture'&&!t.cont&&owed(t.subj))),f=t=>t.subj===focus?0:1,by=(fn)=>live.filter(fn).sort((a,b)=>f(a)-f(b))[0];
+      // a package segment: only its subject's lecture (the one in progress first), or that subject's follow-up
+      if(role==='K'){const s=g&&g.subj,mine=open.filter(t=>t.subj===s);if(g&&g.part==='lec')return mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture')||null;
+        return mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='revision')||mine.find(t=>t.type==='homework')||null;}
       if(role==='L')return by(t=>t.type==='lecture'&&t.cont&&t.subj===focus)||by(t=>t.subj===focus&&t.type==='revision')||by(t=>t.subj===focus&&t.type==='homework')||by(t=>t.type==='lecture'&&t.subj===focus)||by(t=>t.type==='lecture'&&t.cont)||pick('P');
       // Sunday: only unfinished work of the subject most below its share; never a new lecture
       if(role==='SUN')return by(t=>t.subj===focus&&(t.cont||t.type==='revision'||t.type==='homework'))||null;
@@ -1198,23 +1255,24 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(g.kind!=='study'){rows.push(g);continue;}
       if(o.now!=null&&g.e<=o.now){rows.push(Object.assign({},g,{title:'Earlier study block',past:true,subj:null}));continue;}
       if(g.role==='G'){rows.push(Object.assign({},g,{subj:'german',title:o.germanUnit!=null?germanTitle(o.germanUnit):GERMAN[(o.dayNo||0)%4],task:{type:'german'}}));continue;}
+      if(g.role==='C'){rows.push(Object.assign({},g,{subj:'courses',title:'Courses · course library and Coursera'+(o.astroOn?' · Astrophysics: '+(o.astroTitle||'next step on the course page'):'')+' (outside the study budget)',task:{type:'courses'}}));continue;}
       if(g.role==='A'){rows.push(Object.assign({},g,{subj:'astro',title:'Astrophysics course · '+(o.astroTitle||'next step on the course page'),task:{type:'astro'}}));continue;}
       if(g.role==='X'){rows.push(Object.assign({},g,{subj:'explore',title:'Exploration · a puzzle, a derivation, a simulation or a question you like (stop whenever)',task:{type:'explore'}}));continue;}
       if(g.role==='CX'){rows.push(Object.assign({},g,{subj:'diploma',title:'C exam (IT23102) · '+g.cx,task:{type:'diploma'}}));continue;}
       if(g.role==='D'){rows.push(Object.assign({},g,{subj:'diploma',title:o.examPrep?'Diploma exam preparation':'Diploma work · assignments and submissions',task:{type:'diploma'}}));continue;}
       if(g.role==='Gphys'){rows.push(Object.assign({},g,{subj:'physics',title:'Physics · 15 minutes, then decide. Stopping after this is a complete day.',task:{type:'gentle'}}));continue;}
       let t=g.s;
-      while(g.e-t>=5){const k=pick(g.role);
+      while(g.e-t>=5){const k=pick(g.role,g);
         if(!k&&g.role==='SUN'){rows.push(Object.assign({},g,{s:t,subj:focus,title:'Sunday · '+SNAME[focus]+(o.provisional?' (provisional pick: not enough recorded PCM time yet to compare shares)':' (needs more attention)')+' · an unfinished example, an assigned question or one specific gap',task:{type:'practice',subj:focus,sunday:true}}));t=g.e;break;}
-        if(!k){rows.push(Object.assign({},g,{s:t,subj:focus,title:SNAME[focus]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:focus}}));t=g.e;break;}
+        if(!k){const fs=g.role==='K'&&g.subj?g.subj:focus;rows.push(Object.assign({},g,{s:t,subj:fs,title:SNAME[fs]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:fs}}));t=g.e;break;}
         const m=Math.min(k.rem,g.e-t),last=g.e-t-m<5?g.e:t+m;
         rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:{type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null}}));
         k.rem-=m;t=last;
         if(k.rem<5&&k.type==='lecture'){ // its whole-lecture revision becomes possible after this, never before
           const rk='sim:rv:'+(o.dayNo||0)+':'+(n++);pool.push({type:'revision',subj:k.subj,rem:revMin(o.syl,k.subj),title:`Revise ${k.ref?.chapter||SNAME[k.subj]} · lecture ${k.ref?.lec||''} · re-solve ALL class examples (once the lecture is finished)`,ref:k.ref,sim:true,key:rk});
-          if(o.week&&k.ref&&k.ref.course!=null){const nx=nextAfter(o.syl,Object.assign({subj:k.subj},k.ref));if(nx)pool.push({type:'lecture',subj:k.subj,cont:false,rem:lecMin(o.syl,k.subj),title:`Watch ${nx.chapter} · lecture ${nx.lec} of ${nx.of}`,ref:nx});}
+          if(o.week&&k.ref&&k.ref.course!=null){const nx=nextAfter(o.syl,Object.assign({subj:k.subj},k.ref));if(nx)pool.push({type:'lecture',subj:k.subj,cont:false,rem:lecLen(o.syl,k.subj,nx),title:`Watch ${nx.chapter} · lecture ${nx.lec} of ${nx.of}`,ref:nx});}
           if(k.subj==='maths'&&!o.noSimHomework){const lt=`${k.ref?.chapter||'Maths'} · lecture ${k.ref?.lec||''}`,tk=rk+':tah';
-            pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'tah','maths'),title:`Homework · TAH/KCLS · ${lt}`,sim:true,key:tk,after:rk,from:(o.dayNo||0)+1});
+            pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'tah','maths'),title:`Homework · TAH/KCLS · ${lt}`,sim:true,key:tk,after:rk});
             pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'ktk','maths'),title:`Homework · KTK · ${lt}`,sim:true,key:rk+':ktk',after:tk});}}
       }
     }
@@ -1222,6 +1280,16 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(o.firstOfDay){const r=rows.find(x=>x.kind==='study'&&!x.past&&x.task&&!['german','explore','diploma'].includes(x.task.type));if(r)r.entry=true;}
     return {rows,deferred};
   }
+  // the day's packages from its size (29 Nov 2026): 6 h is Maths, or Physics + Chemistry, by which is further behind its share;
+  // 8 h is Maths + whichever of Physics or Chemistry is further behind; 10 h is all three. A lighter week is one 2-hour package.
+  function packagesFor(L,S,hrs,budget,tasks,focus,actual14){
+    const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=L.syl||{};
+    const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
+    const set=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:focus==='maths'?['maths']:['physics','chem'];
+    return set.map(s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&t.rem>=5),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
+      const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
+      // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
+      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,owed:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu,title:lt?lt.title:''};});}
   // the whole day: plan choice (with mid-day switches), skeleton, diploma and exams, queue, then rows for the desk
   function templateDay(L,dayIso,dow,nowClock,ctx={}){
     const S=schedOf(L),W0=(S.wake||{})[dayIso]!=null?+S.wake[dayIso]:null,chosen=PLAN_IDS.includes((S.plan||{})[dayIso])?S.plan[dayIso]:'auto';
@@ -1231,10 +1299,16 @@ body.habit-shh #hb-session-card {text-align:center;}
     const examDays=[],prep=S.exams.find(x=>x&&x.from&&x.end&&x.from<=dayIso&&dayIso<=x.end);
     for(const x of S.exams)for(const d of (x&&x.days)||[])if(d&&d.d===dayIso){const at=+d.at,len=Math.max(180,+d.len||180),tr=(d.travel!=null&&d.travel!==''&&isFinite(+d.travel)?Math.max(0,+d.travel):45);if(at>0)examDays.push({s:at-tr,e:at+len+tr,id:'exam-'+at,title:`${x.name||'Diploma exam'} · travel, exam and breaks`});}
     const food=((S.food||{})[dayIso]||[]).filter(f=>f&&+f.at>0).map((f,i)=>({s:+f.at,e:+f.at+Math.max(10,Math.min(45,+f.len||20)),id:'food-'+i,title:'Food break'}));
-    const GR=gentleOf(S,dayIso),hrs=GR?0:dayHours(S,dayIso),rd=S.reading!==false,opt=p=>({astro:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
+    const GR=gentleOf(S,dayIso),hrs=GR?0:dayHours(S,dayIso),rd=S.reading!==false;
+    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep});
+    const focus=dayFocus(L,dayIso,ctx.actual14||{});
+    const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{}):null;
+    const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
+    const opt=p=>({dow,pkgCap,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:S.courses,astro:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
     const sw=((S.switches||{})[dayIso]||[]).filter(x=>x&&x.at>W).sort((a,b)=>a.at-b.at);let segs;
-    if(!sw.length){segs=skeleton(W,plan,Object.assign(opt(plan),{from:nowClock}));}
+    const pkInfo={moved:[],noRoom:[]};
+    if(!sw.length){segs=skeleton(W,plan,Object.assign(opt(plan),{from:nowClock}));pkInfo.moved=segs.moved||[];pkInfo.noRoom=segs.noRoom||[];}
     else{const parts=[];let prevPlan=resolve(sw[0].from||'auto',W),prevAt=W;
       for(let k=0;k<=sw.length;k++){const until=k<sw.length?sw[k].at:W+1440,p=k===0?prevPlan:resolve(sw[k-1].plan,W),Wp=k&&PLAN_WAKE[p]&&PLAN_WAKE[p]>W?PLAN_WAKE[p]:W,sk=skeleton(Wp,p,Object.assign(opt(p),{from:k?sw[k-1].at:W}));
         if(k&&Wp>W)sk.unshift({s:W,e:Wp,kind:'rest',id:'free-sw'+k,title:'Free time · nothing owed'});
@@ -1274,8 +1348,8 @@ body.habit-shh #hb-session-card {text-align:center;}
       segs.sort((a,c)=>a.s-c.s);segs.cuts=[];}}
     // diploma: the week's hours replace part of the PCM priority time (latest priority block first); exam preparation takes the lecture and priority blocks
     let dip=Math.max(0,Math.round((+ctx.diplomaToday||0)/5)*5);if(dip>0&&dip<15)dip=15;
-    for(const g of segs)if(g.kind==='study'&&prep&&(examDays.length?['L','P','R','H'].includes(g.role):(g.role==='L'||g.role==='P')))g.role='D';
-    for(const role of ['P','H'])for(const g of segs.slice().reverse()){if(dip<5)break;if(g.kind!=='study'||g.role!==role||g.ext||(nowClock!=null&&g.e<=nowClock))continue;const len=g.e-g.s;
+    for(const g of segs)if(g.kind==='study'&&prep&&(examDays.length?['L','P','R','H','K'].includes(g.role):(g.role==='L'||g.role==='P'||g.role==='K')))g.role='D';
+    for(const role of ['P','H','K'])for(const g of segs.slice().reverse()){if(dip<5)break;if(g.kind!=='study'||g.role!==role||g.ext||(role==='K'&&g.part==='lec')||(nowClock!=null&&g.e<=nowClock))continue;const len=g.e-g.s;
       if(len<=dip||len-dip<15){g.role='D';dip-=len;}else{const k=segs.indexOf(g);segs.splice(k+1,0,Object.assign({},g,{s:g.s+dip,role:g.role}));g.e=g.s+dip;g.role='D';dip=0;}}
 
     // automatic re-plan (handoff §11): when study ran past its planned time, the day's total stays inside today's allowance.
@@ -1287,22 +1361,20 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(!GR&&nowC>=0&&used!=null){const st=segs.filter(x=>x.kind==='study'),elapsed=st.reduce((n,x)=>n+Math.max(0,Math.min(x.e,nowC)-x.s),0);
         const undo=(((S.replanUndo||{})[dayIso])||[]).reduce((n,u)=>n+Math.max(0,+(u&&u.grant)||0),0),over=Math.round(used-elapsed-undo);
         if(over>=5){let left=over;const trimmed=[];
-          for(let i=segs.length-1;i>=0&&left>0;i--){const x=segs[i];if(x.kind!=='study'||x.s<nowC||!['L','P','R','H','SUN'].includes(x.role))continue;
-            const len=x.e-x.s,cut=len-Math.min(left,len)<15?len:Math.min(left,len);
+          for(let i=segs.length-1;i>=0&&left>0;i--){const x=segs[i];if(x.kind!=='study'||x.s<nowC||!['L','P','R','H','SUN','K'].includes(x.role))continue;
+            const len=x.e-x.s,cut=len-Math.min(left,len)<15||(x.role==='K'&&x.part==='lec')?len:Math.min(left,len); // a lecture is never cut short
             trimmed.push({s:x.e-cut,e:x.e});left-=cut;
             if(cut>=len)segs[i]={s:x.s,e:x.e,kind:'rest',id:'free-rp'+x.s,title:'Free time · re-planned'};
             else{segs.splice(i+1,0,{s:x.e-cut,e:x.e,kind:'rest',id:'free-rp'+(x.e-cut),title:'Free time · re-planned'});x.e-=cut;}}
           replan={at:nowC,over,freed:trimmed.reduce((n,t)=>n+t.e-t.s,0),trimmed:trimmed.reverse()};}}}
 
-    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep});
-    const focus=dayFocus(L,dayIso,ctx.actual14||{});
-    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,examPrep:!!prep,astroTitle:astroNext(L.astro,dayIso).text,pool:ctx.pool,week:!!ctx.pool,syl:L.syl||{},germanUnit:+S.germanUnit||0});
+    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,examPrep:!!prep,astroTitle:astroNext(L.astro,dayIso).text,astroOn:astroMinutes(S,dayIso)>0,pool:ctx.pool,week:!!ctx.pool,syl:L.syl||{},germanUnit:+S.germanUnit||0});
     const cut=(segs.cuts||[]).reduce((a,c)=>a+c.m,0);
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
-    return {rows,deferred,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
+    return {rows,deferred,moved:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
   }
-  const WEEK_BUDGET={lighter:270,minimal:150},DAY_HOURS=[4,5,6,7,8];
+  const WEEK_BUDGET={lighter:270,minimal:150},DAY_HOURS=[6,8,10],OK_HOURS=[4,5,6,7,8,10];
   // C exam (IT23102, Thu 26 Nov 2026, 10 AM): Ayan's dated timetable, added 23 Nov. After its last day nothing of it shows; no record is touched.
   const CXB=(a,b,c,o1,o2)=>[{s:1020,e:1060,t:'First topic: '+a},{s:1060,e:1080,brk:1},{s:1080,e:1120,t:'Second topic: '+b},{s:1120,e:1140,brk:1},{s:1140,e:1170,t:'Closed-book: '+c},{s:1185,e:1200,brk:1},
     {s:1200,e:1230,t:'Optional: '+o1,opt:1},{s:1260,e:1290,t:'Optional, only if still comfortable: '+o2,opt:1}];
@@ -1328,7 +1400,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     return Math.floor(Math.max(ses,blk)+1e-6);}
   // A day's own hours choice wins; otherwise a passed weekly review (S.allow8) makes eight hours the normal allowance from
   // its start day. It is capacity, not a quota; Gentle Return (GR) and Sunday ignore it where dayHours is read.
-  const dayHours=(S,d)=>{const h=+((S&&S.hours)||{})[d];if(DAY_HOURS.includes(h))return h;const a=S&&S.allow8;return a&&a.from&&d>=a.from&&DAY_HOURS.includes(8)?8:0;};
+  const dayHours=(S,d)=>{const h=+((S&&S.hours)||{})[d];if(OK_HOURS.includes(h))return h;const a=S&&S.allow8;return a&&a.from&&d>=a.from?8:0;};
   // ---- Weekly review for six to eight hours (handoff 25 Nov). R = S.review = {from, reports:{[week]:{feel,ready8,note,at}},
   // paused, stopped, ack112}. Week k runs from+7k .. from+7k+6; its report can be given only during the following seven
   // days, so older missing reports stay missing. A pass needs day 28+, four completed weeks, the four most recent all
@@ -1379,7 +1451,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       const st=t.rows.filter(r=>r.kind==='study'&&!r.past),items=[];
       for(const r of st){const key=r.title,last=items[items.length-1];if(last&&last.title===key)last.min+=r.e-r.s;else items.push({title:key,subj:r.subj,type:r.task&&r.task.type,min:r.e-r.s});}
       for(const i of items)if(SUB3.includes(i.subj))a14[i.subj]=(a14[i.subj]||0)+i.min;
-      out.push({d,dow,plan:t.plan,focus:t.focus,total:st.reduce((n,r)=>n+r.e-r.s,0),items,size:(S.weekSize||{})[mon]||'full'});}
+      out.push({d,dow,plan:t.plan,focus:t.focus,total:st.filter(r=>r.subj!=='german'&&r.subj!=='courses').reduce((n,r)=>n+r.e-r.s,0),items,size:(S.weekSize||{})[mon]||'full'});}
     return out;}
   // rows for the desk: [id,title,kind,minutes,bucket,meta], starting at the wake time
   function templateRows(L,dayIso,dow,nowClock,ctx){
@@ -1679,11 +1751,11 @@ body.habit-shh #hb-session-card {text-align:center;}
   function minutes(h, days, iso) {
     const d = days[iso] || {}; let schedule = 0;
     // every study chunk counts, whichever plan it came from: capped at its known length, or 180 minutes if the plan has changed since
-    const isStudy = id => !!subject(id) || /-(chunk|sp|rev|hw)\b/.test(id);
+    const isStudy = id => (!!subject(id) && !/^(astro|german)/.test(id)) || /-(chunk|sp|rev|hw)\b/.test(id); // Courses, Astrophysics and German sit outside the study budget
     for (const [id, min] of Object.entries(d.completed || {})) if (isStudy(id) && Number.isFinite(min)) schedule += Math.max(0, Math.min(P.limits[id] ?? limits[id] ?? P.full?.[id] ?? 180, min));
-    const sessions = h.sessions.filter(s=>s.date === iso && s.subject !== 'Other').reduce((n,s)=>n+s.minutes,0); // "Other stuff" (projects) isn't study
+    const sessions = h.sessions.filter(s=>s.date === iso && !['Other','Astrophysics','German'].includes(s.subject)).reduce((n,s)=>n+s.minutes,0); // "Other stuff" (projects) isn't study
     // course lectures: seconds the video actually played (never while a desk timer was running, which already counts it)
-    let lectures = 0; try { const w = (JSON.parse(globalThis.localStorage.getItem('kg-library-v1') || '{}').watch || {})[iso] || {}; for (const k in w) lectures += (+w[k] || 0) / 60; } catch (e) {}
+    const lectures = 0; // course-library videos are outside the study budget (29 Nov 2026)
     // These are two views of study; use the larger total to avoid double counting.
     return Math.max(schedule, Math.round(sessions + lectures));
   }
@@ -4395,7 +4467,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     if(other) {toast('Your rest day is already counted on '+other+'. You can still rest today; five minutes is never owed.');return;}
     if(!h.rests.includes(date))h.rests.push(date);patchDay(date,{rested:true});save();render();say('rest day counted! books closed. you’re allowed to stop, princess’s orders.');celebrate();
   }
-  const blockSubject=b=>b.id==='focus'?window.StudyPlan.focus[C.date(today()).getDay()]:({maths:'Maths',physics:'Physics',chemistry:'Chemistry'}[b.bucket]||(/^german/.test(b.id)?'German':/^astro/.test(b.id)?'Astrophysics':/^diploma|(^|-)cx\d/.test(b.id)?'Diploma':'Mixed'));
+  const blockSubject=b=>b.id==='focus'?window.StudyPlan.focus[C.date(today()).getDay()]:({maths:'Maths',physics:'Physics',chemistry:'Chemistry'}[b.bucket]||(/^german/.test(b.id)?'German':/^astro/.test(b.id)?'Astrophysics':/^courses/.test(b.id)?'Other':/^diploma|(^|-)cx\d/.test(b.id)?'Diploma':'Mixed'));
   const actions={
     // studied without the timer: ask the minutes, then save an ordinary session (only ever added; one per block per day)
     'block-done':el=>{const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(b=>b.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}
@@ -8856,8 +8928,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   }
   function deferredHTML(v) {
     const list = v.info.deferred || [], cut = v.info.cutMinutes || 0;
-    if (!list.length && !cut) return '';
-    return `<p class="kl-small"><b>Deferred to the next study day:</b> ${list.map(x => esc(x.title) + ' (' + dur(x.min) + ')').join('; ') || 'nothing'}${cut ? ` · ${dur(cut)} of study gave way to a food break or exam time` : ''}. Nothing is added to today to make up for it.</p>`;
+    const mv = v.info.moved || [], nr = v.info.noRoom || [], SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
+    const extra = (mv.length ? `<p class="kl-small"><b>Moves whole to tomorrow:</b> ${mv.map(p => esc(SN[p.subj] || p.subj) + ' lecture (' + dur(p.lec) + ') and its follow-up (' + dur(p.fu) + ')').join('; ')}. It doesn't fit before dinner today, so it isn't squeezed in.</p>` : '') + (nr.length ? `<p class="kl-small"><b>No room today:</b> ${nr.map(x => esc(x.what) + ' (' + dur(x.min) + ')').join('; ')}. Never moved into reading or sleep.</p>` : '');
+    if (!list.length && !cut) return extra;
+    return extra + `<p class="kl-small"><b>Deferred to the next study day:</b> ${list.map(x => esc(x.title) + ' (' + dur(x.min) + ')').join('; ') || 'nothing'}${cut ? ` · ${dur(cut)} of study gave way to a food break or exam time` : ''}. Nothing is added to today to make up for it.</p>`;
   }
   // automatic re-plan (§11): one line, with Undo. Undo keeps every minute already logged; it only brings the earlier blocks back.
   function replanHTML(v) {
@@ -14225,10 +14299,10 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   const next = () => SP().astroNext(C(), today(), ev);
   // planner time vs your timer, kept apart
   function times() {
-    const v = window.__kgDayView?.(), planned = v ? v.rows.filter(r => r.kind === 'study' && r.subj === 'astro').reduce((n, r) => n + r.minutes, 0) : 0;
+    const v = window.__kgDayView?.(), planned = v ? v.rows.filter(r => r.kind === 'study' && (r.subj === 'astro' || r.subj === 'courses')).reduce((n, r) => n + r.minutes, 0) : 0;
     let done = 0; try { const h = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}'); done = (h.sessions || []).filter(s => s.date === today() && s.subject === 'Astrophysics').reduce((n, s) => n + (+s.minutes || 0), 0); } catch (_) {}
     const a = window.__kgSession?.(); if (a && a.subject === 'Astrophysics') done += Math.min(+a.targetMs || Infinity, (+a.accruedMs || 0) + (a.running ? Date.now() - a.lastStart : 0)) / 60000;
-    const row = v && v.ahead.find(r => r.subj === 'astro');
+    const row = v && v.ahead.find(r => r.subj === 'astro' || r.subj === 'courses');
     return { planned, done: Math.round(done), row };
   }
   // ---- the page ----
@@ -14442,7 +14516,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   const S = () => (L.sched = L.sched || {});
   const hmLen = m => Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   const studyOf = t => t.rows.filter(r => r.kind === 'study');
-  const total = t => studyOf(t).reduce((n, r) => n + r.e - r.s, 0);
+  const total = t => studyOf(t).filter(r => r.subj !== 'german' && r.subj !== 'courses').reduce((n, r) => n + r.e - r.s, 0); // German and Courses sit outside the study budget
   // the day as it would be with a given target (0 = no target); the saved value is put back straight after
   function preview(d, h) {
     const s = S(), had = Object.prototype.hasOwnProperty.call(s.hours || {}, d), old = had ? s.hours[d] : undefined;
@@ -14479,8 +14553,8 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     const d = (tvDay = day()), sp = SP(), cur = sp.dayHours(S(), d), t = preview(d), gr = t.gentle, light = !!gr || ['sunday', 'gentle', 'reduced', 'stop'].includes(t.plan);
     const date = new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
     const opts = light ? '' : `<div class="kl-row kg-tmrw-h" role="group" aria-label="Study hours for tomorrow">${[0].concat(sp.DAY_HOURS).map(h => {
-      const m = total(preview(d, h)), short = h && m < h * 60;
-      return `<button type="button" data-a="tmrwhrs" data-v="${h}" aria-pressed="${h === cur}" title="${short ? 'The most that fits before bedtime with this wake time' : ''}"><b>${h ? h + 'h' : 'Plan default'}</b><small>${hmLen(m)}${short ? ' max' : ''}</small></button>`; }).join('')}</div>`;
+      const ph = preview(d, h), m = total(ph), short = (ph.moved || []).length > 0;
+      return `<button type="button" data-a="tmrwhrs" data-v="${h}" aria-pressed="${h === cur}" title="${short ? 'A package doesn\'t fit before dinner with this wake time and moves whole to tomorrow' : ''}"><b>${h ? h + 'h' : 'Plan default'}</b><small>${hmLen(m)}${short ? ' · one moves' : ''}</small></button>`; }).join('')}</div>`;
     const rows = studyOf(t).map(r => `<li><span>${sp.clk(r.s)}–${sp.clk(r.e)}</span> ${esc(r.title || '')}${r.optional ? ' <i>(optional)</i>' : ''}</li>`).join('');
     return `<section class="kl-card kg-tmrw"><p class="kl-eyebrow">TOMORROW'S PLAN · ${esc(date)}</p>
       <p class="kl-small">${esc(sp.PLAN_NAME[t.plan] || 'Your day')} · wake ${sp.clk(t.wake)} · <b>${hmLen(total(t))}</b> of study${t.extend ? ' (extended evening)' : ''} · bed by 1:30 AM</p>
@@ -14488,7 +14562,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
       <div class="kl-row kt-tv" role="group" aria-label="Terrace view">${[['day', 'Day'], ['week', 'Week'], ['forecast', 'Forecast']].map(([k, l]) => `<button type="button" data-ktv="${k}" aria-pressed="${tv === k}">${l}</button>`).join('')}</div>
       ${tv === 'week' ? weekView(d) : tv === 'forecast' ? forecastView() : dayLedger(t)}
       <details class="kg-tmrw-list"><summary>Study blocks only</summary><ol>${rows || '<li>No study blocks.</li>'}</ol></details>
-      <p class="kl-small">The real day still follows when you wake. 8h is the most that fits before bedtime, so it may show less.</p></section>`;
+      <p class="kl-small">The real day still follows when you wake. Each day size is a set of lecture packages: a package that doesn't fit before dinner moves whole to tomorrow. German and Courses sit outside the study time.</p></section>`;
   }
   const base = M.PANELS.countdown;
   M.PANELS.countdown = () => { let c = '', t = ''; try { c = card(); } catch (e) { c = ''; } try { t = M.deskTargetsHTML ? M.deskTargetsHTML() : ''; } catch (e) { t = ''; }

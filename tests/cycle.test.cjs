@@ -33,21 +33,22 @@ test('KTK waits while TAH/KCLS is open, and TAH/KCLS waits while re-attempts are
   assert.strictEqual(t2.find(x => /TAH/.test(x.title)).after, '', 'a done stage no longer blocks');
 });
 
-test('a new Maths lecture day: lecture first, then re-attempts; study never runs past 01:20', () => {
+test('a new Maths lecture day (package, 29 Nov 2026): lecture first, then re-attempts, then TAH/KCLS and KTK the same day; study ends by dinner', () => {
   const rows = day(SP.seedSyllabus()), t = studyTitles(rows), l = t.findIndex(x => /^Watch /.test(x) && /lecture 21/.test(x)), r = t.findIndex(x => /^Revise .*lecture 21/.test(x));
   assert.ok(l >= 0, 'the lecture is planned');
   assert.ok(r > l, 're-attempts begin after the lecture when time remains');
-  assert.ok(!t.some(x => /TAH\/KCLS|KTK/.test(x)), 'TAH/KCLS and KTK belong to day 2 of the cycle');
-  const bed = 25 * 60 + 20; for (const x of rows.filter(x => x.kind === 'study')) assert.ok(x.e <= bed, 'study ends by 01:20');
+  const a = t.findIndex(x => /TAH\/KCLS · Basic Mathematics · lecture 21/.test(x)), k = t.findIndex(x => /KTK · Basic Mathematics · lecture 21/.test(x));
+  assert.ok(a > r && k > a, 'homework follows the re-solving the same day');
+  const bed = 23 * 60 + 20; for (const x of rows.filter(x => x.kind === 'study')) assert.ok(x.e <= bed, 'study ends by dinner, 11:20 PM');
   assert.ok(rows.some(x => x.kind === 'sleep'), 'sleep stays');
 });
 
-test('over the week the same lecture reaches TAH/KCLS and then KTK on a later day', () => {
+test('over the week the same lecture reaches TAH/KCLS and then KTK, the same day or later, never before', () => {
   const syl = SP.seedSyllabus(), focus = {}; for (let k = 0; k < 7; k++) { const d = new Date(D + 'T12:00:00'); d.setDate(d.getDate() + k); focus[d.toISOString().slice(0, 10)] = 'maths'; }
   const days = SP.weekPreview({ syl, sched: { wake: {}, focus } }, D, -1, C0);
   const find = re => days.findIndex(x => (x.items || []).some(r => re.test(r.title || '')));
   const l = find(/^Watch Basic Mathematics · lecture 21/), a = find(/TAH\/KCLS · Basic Mathematics · lecture 21/), k = find(/KTK · Basic Mathematics · lecture 21/);
-  assert.ok(l >= 0 && a > l, 'TAH/KCLS on a later day than the lecture'); assert.ok(k >= a, 'KTK not before TAH/KCLS');
+  assert.ok(l >= 0 && a >= l, 'TAH/KCLS not before the lecture'); assert.ok(k >= a, 'KTK not before TAH/KCLS');
 });
 
 test('the next allocation resumes at the exact unattempted class example', () => {
@@ -61,7 +62,7 @@ test('the next allocation resumes at the exact unattempted class example', () =>
 
 test('estimates start from the handoff and are refined from real records', () => {
   const syl = SP.seedSyllabus();
-  assert.strictEqual(SP.revMin(syl, 'maths'), 75); assert.strictEqual(SP.revMin(syl, 'physics'), 45); assert.strictEqual(SP.revMin(syl, 'chem'), 30);
+  assert.strictEqual(SP.revMin(syl, 'maths'), 75); assert.strictEqual(SP.revMin(syl, 'physics'), 30); assert.strictEqual(SP.revMin(syl, 'chem'), 30);
   syl.took = { re: { maths: [40, 50, 60] } }; assert.strictEqual(SP.revMin(syl, 'maths'), 50);
 });
 

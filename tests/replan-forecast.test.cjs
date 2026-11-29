@@ -133,7 +133,7 @@ test('confirmed counts: Physics gains Units and Dimensions (10) and Vectors (14)
 test('the assumptions shown are rendered from the minutes the forecast calculates with, and agree with it', () => {
   const f = SP.forecast(lab(), {}, MON), d = f.durations, S = ['maths', 'physics', 'chem'];
   // class re-attempt defaults the calculation uses
-  assert.deepStrictEqual(S.map(s => d[s].reattempt[0]), [75, 45, 30]);
+  assert.deepStrictEqual(S.map(s => d[s].reattempt[0]), [75, 30, 30]); // Physics follow-up 30 min (packages, 29 Nov 2026)
   assert.ok(S.every(s => d[s].from.reattempt === 'default'), 'no logs yet: marked as defaults');
   // the parts total is exactly these minutes times the remaining lectures (+10% low, +25% high)
   for (const [part, key] of [['lecture', 'lecture'], ['revision', 'reattempt'], ['homework', 'homework'], ['reattempt', 'retries']])
