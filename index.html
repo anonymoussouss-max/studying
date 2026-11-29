@@ -9056,6 +9056,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgd12: v => { const y = String(v.y || ''); if (!SP().L12.years[y]) return; if (SP().applyScenario12(syl(), y)) { audit('Class 12 proxy scenario', y); redo('Class 12 proxy switched to the ' + y + ' planners. Progress kept by chapter 🌙'); } },
     kgdsyl: v => { const sy = syl(); for (const [id, c] of Object.entries(sy.courses)) { c.done = c.done || [];
         (c.chapters || []).forEach((x, k) => { const n = v['n_' + id + '_' + k], dn = v['d_' + id + '_' + k]; if (n !== undefined && n !== '') x[1] = Math.max(1, Math.min(400, +n)); if (dn !== undefined && dn !== '') c.done[k] = Math.max(0, Math.min(x[1] || 400, +dn)); });
+        for (const [subj, p] of Object.entries(sy.pos || {})) if (p && p.course === id && c.chapters[p.ci] && (c.done[p.ci] || 0) >= Math.min(+p.lec || 1, c.chapters[p.ci][1] || 999)) delete sy.pos[subj]; // the lecture in progress is now counted: the next one comes from the counts
         const an = String(v['addname_' + id] || '').trim(), nn = +v['addn_' + id]; if (an && nn > 0) { c.chapters = c.chapters.filter(x => x[1] != null || !/count missing/.test(x[0])); c.chapters.push([an.slice(0, 80), Math.min(400, nn)]); } }
       audit('syllabus', 'edited'); redo('syllabus saved 🌙'); }
   });
@@ -17159,7 +17160,7 @@ function serpentSVG(o) {
       ${ret ? `<button class="kl-ghost kqc-back" data-qret="1">← Back to cabinet</button>` : ''}<p class="kl-eyebrow">${esc((SUBJ[g.subj] || '').toUpperCase())} · ${esc(g.name.toUpperCase())}</p>
       <h2 class="kqc-name">${esc(guName(g))} <span class="kqc-st kqc-st-${st}">${STATE_N[st]}</span>${g.planned ? ' <span class="kl-small">· lecture count provisional</span>' : ''}</h2>
       <dl class="kqc-label"><dt>Chapter</dt><dd>${esc(g.name)}</dd><dt>Stage</dt><dd>${esc(STATE_N[st])}</dd></dl>
-      <div class="kqc-next"><p><b>Next:</b> ${esc(nx.t)}</p><div class="kl-row" style="flex-wrap:wrap">${nx.b ? `<button class="kl-primary" ${nx.b[1]}>${esc(nx.b[0])}</button>` : ''}${g.acq !== 'obtained' ? `<button data-qstudy="${esc(g.key)}">Guided session on this chapter</button>` : ''}</div></div>
+      <div class="kqc-next"><p><b>Next:</b> ${esc(nx.t)}</p><div class="kl-row" style="flex-wrap:wrap">${nx.b ? `<button class="kl-primary" ${nx.b[1]}>${esc(nx.b[0])}</button>` : ''}${g.acq !== 'obtained' ? `<button data-qstudy="${esc(g.key)}">Guided session on this chapter</button>` : ''}${g.acq === 'not-obtained' ? `<button data-qsyl="${esc(g.key)}">Watched them already? Update lecture counts</button>` : ''}</div></div>
       <p class="kl-small">${esc(rankLine(g))}${(() => { const A = window.KgGuArt && window.KgGuArt.ART[g.key]; return A && g.acq === 'obtained' ? ' · ' + esc(A.design) : ''; })()}</p>
       <div class="kqc-slip">${g.level === 'proof' || g.level === 'proven' ? `<span class="kt-stamp${ak === 'seal' ? ' kt-press' : ''}" aria-hidden="true">Sealed</span>` : ''}<p class="kl-small"><b>Acquisition</b> · ${esc(acqText(g))}</p><p class="kl-small"><b>Refinement</b> · ${esc(refineText(g))}</p>
       ${bm ? `<p class="kl-small">An illustrative sign diagram for the sample (x − 1)/(x + 2), not a graph: only the side of the gold line matters. At −2 the expression is undefined (open ring, a gap in the body); at 1 it is zero (filled bead).</p>` : ''}
@@ -17212,10 +17213,15 @@ function serpentSVG(o) {
   const toCabinet = () => { if (document.body.classList.contains('kg-sec-study') && document.querySelector('.kl-tabs [data-v="cultivation"][aria-current="page"]')) M.render(); else M.go('study', 'cultivation'); };
   // one listener for every quarters control, inside or outside the lab
   document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-qgo],[data-qsel],[data-qshow],[data-qdetail],[data-qsetup],[data-qback],[data-qpref],[data-qtable],[data-qpause],[data-qlabels],[data-qstudy],[data-qret]'); if (!t) return;
+    const t = e.target.closest && e.target.closest('[data-qgo],[data-qsel],[data-qshow],[data-qdetail],[data-qsetup],[data-qback],[data-qpref],[data-qtable],[data-qpause],[data-qlabels],[data-qstudy],[data-qret],[data-qsyl]'); if (!t) return;
     e.preventDefault(); const d = t.dataset;
     if (d.qgo) { const [a, b] = d.qgo.split(':'); return M.go(a, b); }
     if (d.qtable) return toTable();
+    if (d.qsyl) { const i = d.qsyl.indexOf(':'), cid = d.qsyl.slice(0, i), name = d.qsyl.slice(i + 1); M.go('plan');
+      return setTimeout(() => { const f = document.querySelector('form[data-f="kgdsyl"]'); if (!f) return; for (let x = f; x; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true;
+        const inp = [...f.querySelectorAll(`input[name^="d_${CSS.escape(cid)}_"]`)].find(x => (x.closest('li') || x.parentElement).textContent.includes(name)) || f.querySelector('input');
+        for (let x = inp; x && x !== f; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true;
+        if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus({ preventScroll: true }); } }, 250); }
     if (d.qstudy) { const g = allGu(read().v).find(x => x.key === d.qstudy); if (g) window.__kgGuPre = { subj: { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' }[g.subj] || 'Maths', topic: g.acq === 'not-obtained' ? `${g.name} · lecture ${g.done + 1} of ${g.lectures}` : g.name, at: Date.now() }; return M.go('study', 'session'); }
     if (d.qret) { const lb = document.querySelector('#kqc-gu .kqc-label'), from = lb && lb.getBoundingClientRect(); const r = ret; ret = null; M.render(); return setTimeout(() => { scrollTo(0, r ? r.y : 0); const b = r && document.querySelector(`#moon-lab [data-qrow] [data-qsel="${CSS.escape(r.key)}"]`); if (b) { b.focus({ preventScroll: true }); if (window.KtMotion && from) window.KtMotion.drawerClose(b.closest('[data-qrow]'), from); } }, 60); }
     if (d.qsel != null) { const row = t.closest && t.closest('[data-qrow]'), lb = row && (row.querySelector(':scope>span') || row), from = lb && lb.getBoundingClientRect ? lb.getBoundingClientRect() : t.getBoundingClientRect ? t.getBoundingClientRect() : null;
