@@ -16397,6 +16397,35 @@ You entered 25</pre></div>
     out.ed = edition(out, store, syl); out.skipped = alloc.skipped;
     return out;
   }
+  // Recipes: the Class 11 chapters each chapter is built on. PROPOSED until you approve them; a suggestion only, never a block.
+  const RECIPES = {
+    'Trigonometric Equations': ['Trigonometric Functions'], 'Quadratic Equations': ['Basic Mathematics'], 'Sequence and Series': ['Basic Mathematics'],
+    'Relations and Functions': ['Sets', 'Basic Mathematics'], 'Binomial Theorem': ['Permutations'], 'Probability': ['Permutations', 'Sets'],
+    'Limits and Derivatives': ['Relations and Functions', 'Trigonometric Functions'], 'Straight Lines': ['Coordinate Geometry', 'Trigonometric Functions'],
+    'Circles': ['Straight Lines'], 'Parabola': ['Straight Lines'], 'Ellipse': ['Straight Lines', 'Circles'], 'Hyperbola': ['Ellipse'],
+    'Complex Numbers': ['Quadratic Equations', 'Trigonometric Functions'], 'Solution of Triangles': ['Trigonometric Functions'], 'Statistics': ['Basic Mathematics'],
+    'Errors': ['Units and Dimensions'], 'Motion in a Plane': ['Vectors', 'Motion in a Straight Line'], 'Laws of Motion': ['Vectors', 'Motion in a Plane'],
+    'Circular Motion': ['Motion in a Plane', 'Laws of Motion'], 'Work, Power and Energy': ['Laws of Motion'], 'Centre of Mass': ['Laws of Motion', 'Work, Power and Energy'],
+    'Rotational Motion': ['Laws of Motion', 'Centre of Mass', 'Vectors'], 'Gravitation': ['Circular Motion', 'Work, Power and Energy'], 'Oscillations': ['Work, Power and Energy'],
+    'Waves': ['Oscillations'], 'Mechanical Properties of Fluids': ['Laws of Motion'], 'Thermodynamics and KTG': ['Thermal Properties of Matter'],
+    'Structure of Atom': ['Basic Concepts'], 'States of Matter': ['Basic Concepts'], 'Thermodynamics': ['States of Matter'], 'Chemical Equilibrium': ['Basic Concepts'],
+    'Ionic Equilibrium': ['Chemical Equilibrium'], 'Redox': ['Basic Concepts'], 'Classification of Elements and Periodicity in Properties': ['Structure of Atom'],
+    'Chemical Bonding and Molecular Structure': ['Structure of Atom', 'Classification of Elements and Periodicity in Properties'],
+    'p-Block Elements (Groups 13 and 14)': ['Chemical Bonding and Molecular Structure', 'Classification of Elements and Periodicity in Properties'], 's-Block Elements': ['Classification of Elements and Periodicity in Properties'],
+    'General Organic Chemistry': ['IUPAC Naming / Basic Principles and Techniques'], 'Isomerism': ['IUPAC Naming / Basic Principles and Techniques', 'General Organic Chemistry'],
+    'Hydrocarbons': ['General Organic Chemistry', 'IUPAC Naming / Basic Principles and Techniques'], 'Purification and Analysis of Organic Compounds': ['IUPAC Naming / Basic Principles and Techniques'] };
+  const RECIPES_APPROVED = new Set();
+  const LVN = { none: 0, obtained: 1, learning: 2, proof: 3, proven: 4 };
+  // each ingredient's state; weak = not obtained, or below Learning when the chapter is Rank 3 or higher. Uncatalogued ingredients are never called weak.
+  function ingredientsOf(v, g) {
+    const all = Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []), hi = (RANK[g.name] || 0) >= 3;
+    return (RECIPES[g.name] || []).map(name => { const x = all.find(y => y.name === name);
+      if (!x) return { name, state: 'not catalogued', weak: false };
+      const weak = x.acq !== 'obtained' || (hi && LVN[x.level] < LVN.learning);
+      return { name, key: x.key, state: x.acq === 'obtained' ? x.level : 'not obtained', weak, why: !weak ? '' : x.acq !== 'obtained' ? 'not obtained yet' : 'not at Learning yet (this chapter is Rank ' + RANK[g.name] + ')' }; });
+  }
+  // chapters you have started (a lecture done) whose ingredients are weak
+  const weakLinks = v => Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []).filter(g => g.done > 0).map(g => ({ g, weak: ingredientsOf(v, g).filter(i => i.weak) })).filter(r => r.weak.length);
   // Mistakes devoured by a Gu (a passed re-solve). Evidence only: never changes a level or share.
   const devouredOf = (store, key) => Object.entries((store && store.devoured) || {}).filter(([, d]) => d && d.gu === key).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const feedView = () => cultivation(window.MoonLab && window.MoonLab.L, null, readStore(localStorage));
@@ -16404,7 +16433,7 @@ You entered 25</pre></div>
     devour: (id, rec) => { const s = readStore(localStorage), v = feedView(), g = Object.values(v.subjects || {}).flatMap(x => x.gu || []).find(y => rec && y.key === rec.gu);
       if (!id || !g || g.acq !== 'obtained' || (s.devoured || {})[id]) return false;
       s.devoured = Object.assign({}, s.devoured, { [id]: rec }); s.log = (s.log || []).concat({ at: Date.now(), what: 'devoured ' + id + ' -> ' + rec.gu }).slice(-500); localStorage.setItem(STORE, JSON.stringify(s)); return true; } };
-  window.KgCult = { devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
+  window.KgCult = { RECIPES, RECIPES_APPROVED, ingredientsOf, weakLinks, devouredOf, cultivation, PLANNED, DRAFTS, SOURCES, STARTERS, TAGS, tagFor, RANK, RANK_APPROVED, LINKS, MULT, SHARE, DEPTH, STORE, genuine, invState, parseDPP, proposeFromLogged, legacyOf, allocate, refinement, edition, blankStore, readStore };
 
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const esc = M.esc, SN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
@@ -16428,6 +16457,12 @@ You entered 25</pre></div>
       <form data-f="citem" data-k="${esc(g.key)}" class="kl-row"><select name="kind" aria-label="Kind">${Object.entries(KIND_NAME).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><input name="label" required maxlength="120" placeholder="e.g. KTK lec 5 Q3" aria-label="Item"><input name="src" maxlength="120" placeholder="Source (sheet, page)" aria-label="Source"><button>Add item</button></form>
       <div class="kl-row">${g.inv.scope === 'verified' ? `<button class="kl-ghost" data-a="cinvstat" data-k="${esc(g.key)}" data-s="incomplete">Reopen the list</button>` : `<button data-a="cinvstat" data-k="${esc(g.key)}" data-s="verified">This list is complete</button>`}</div></div>`;
   }
+  function ingBox(g, v) {
+    const ing = ingredientsOf(v, g); if (!ing.length) return '';
+    const weak = ing.filter(i => i.weak);
+    return `<div class="kl-stack"><p class="kl-small"><b>Ingredients</b> (${RECIPES_APPROVED.has(g.name) ? 'approved' : 'proposed recipe, not yet reviewed by you'}): ${ing.map(i => `${esc(i.name)} · ${esc(i.state)}${i.weak ? ' (weak)' : ''}`).join('; ')}.</p>
+      ${weak.length && g.done > 0 ? `<p class="kl-small">Weak ingredient: revisit ${weak.map(i => esc(i.name)).join(' and ')} first? A suggestion only; nothing is blocked.</p>` : ''}</div>`;
+  }
   function devBox(g, st) {
     const d = devouredOf(st, g.key); if (!d.length) return '';
     return `<div class="kl-stack"><p class="kl-small"><b>Devoured mistakes: ${d.length}</b> · questions you once got wrong and later re-solved, graded by Iroha (provisional AI assessment). Evidence only: they never raise this Gu's level or share.</p>
@@ -16449,9 +16484,9 @@ You entered 25</pre></div>
       ${s.gu.map(g => `<div class="kl-li"><span><b>${esc(g.name)}</b>${g.rank ? ` · Rank ${g.rank} Gu (${RANK_APPROVED.has(g.name) ? 'approved' : 'proposed'})` : ''}${g.level !== 'none' ? ` · ${LEVEL[g.level]}` : ''}<br><span class="kl-small">${ACQ[g.acq]} · lectures ${g.done}/${g.lectures}${g.inv.total ? ` · assigned items attempted ${g.attempted}/${g.assigned}` : ''}${g.inv.assisted ? ` (${g.inv.assisted} with help)` : ''}${g.modules ? ` · ${g.modules} module item${g.modules > 1 ? 's' : ''} (not required)` : ''}${g.logged && g.inv.scope !== 'verified' ? ` · ${g.logged} logged question${g.logged > 1 ? 's' : ''} (not a checklist)` : ''}
         ${g.legacy === 'recognised' ? ' · <b>Legacy proof recognised — retention pending</b>' : g.legacy === 'uncertain' ? ` · <b>Legacy proof — scope uncertain</b> (medal kept; still needed: ${g.legacyInfo.missing.map(esc).join('; ')})` : ''}
         ${g.retention ? ` · retention: ${esc(g.retention.note)}${g.retention.next.length ? ' · next check (inside your Mix-in time): ' + g.retention.next.length + ' skill' + (g.retention.next.length > 1 ? 's' : '') : ''}` : ''}
-        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}
+        ${g.refine.defined ? ` · skills shown independently ${g.refine.shown.length}/${g.skills.length}` : ''}${devouredOf(st, g.key).length ? ` · devoured mistakes ${devouredOf(st, g.key).length}` : ''}${g.done > 0 && ingredientsOf(v, g).some(i => i.weak) ? ' · weak ingredient' : ''}
         ${g.links.length ? ` · evidence: ${g.evidence.map(e => esc(e.label || '—')).join(', ')}` : ' · linked chapters not yet mapped'}</span></span><span class="kl-row"><b>${g.share}%</b><button class="kl-ghost" data-a="copen" data-k="${esc(g.key)}" aria-expanded="${open === g.key}">${open === g.key ? 'Close' : 'Details'}</button></span></div>
-        ${open === g.key ? devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
+        ${open === g.key ? ingBox(g, v) + devBox(g, st) + checklist(g, st) + skillBox(g, st) + (window.KgCultProof && !st.proof ? window.KgCultProof(g.key) : '') : ''}`).join('')}</section>`).join('');
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
       <p class="kl-small">Nothing here changes your study record. A Gu is obtained when all its lectures are done and every item on its <b>verified</b> checklist (TAH/KCLS, KTK, homework, DPP) has a genuine attempt: working or a "stuck at" note, on your own or with help. Help counts for acquisition, never for mastery. Without a checklist you've confirmed, the scope shows as unverified, not as missing work. Shares: 40% obtained, rising towards 75% (Learning) as approved essential skills are shown independently, 90% after a proof. No extra study time is added for any of this.</p>
       <p class="kl-small"><b>Catalogue:</b> Class 11 edition 0 ${v.ed.complete ? '(complete)' : `(incomplete: ${v.ed.missing.map(esc).join(', ')})`}. Class 12: ${esc(v.ed.class12)}.</p>
@@ -16465,6 +16500,11 @@ You entered 25</pre></div>
   const addItems = (s, k, items) => { const i = inv(s, k), have = new Set(i.items.map(x => x.id)), fps = new Set(i.items.map(x => x.fp).filter(x => x && x.length > 20)); const dk = x => x.src && x.src.file ? norm(x.src.file).replace(/ pdf$/, '') + '|' + x.label : '', dks = new Set(i.items.map(dk).filter(Boolean)); const fresh = items.filter(x => { if (have.has(x.id) || (x.fp && x.fp.length > 20 && fps.has(x.fp)) || (dk(x) && dks.has(dk(x)))) return false; have.add(x.id); if (x.fp) fps.add(x.fp); if (dk(x)) dks.add(dk(x)); return true; }); i.items.push(...fresh); if (fresh.length && i.status === 'verified') i.status = 'incomplete'; return fresh.length; };
   A.copen = b => { open = open === b.dataset.k ? '' : b.dataset.k; M.render(); };
   window.KgCult.setOpen = k => { open = k || ''; }; // the quarters open a Gu's Details here
+  const linksOld = M.PANELS.links;
+  if (linksOld) M.PANELS.links = () => { const st = store(), v = cultivation(M.L, null, st), w = weakLinks(v);
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">GU RECIPES · PROPOSED</p><h3>Chapters with a weak ingredient</h3>
+      <p class="kl-small">Each chapter's Gu is built on earlier ones. An ingredient is weak when it isn't obtained yet, or isn't at Learning when the chapter is Rank 3 or higher. The recipes are proposed until you review them; these are suggestions, never blocks, and no study time is added.</p>
+      ${w.length ? w.map(r => `<div class="kl-li"><span>${esc(r.g.name)}<br><span class="kl-small">Revisit ${r.weak.map(i => `${esc(i.name)} (${esc(i.why)})`).join(', ')} first?</span></span><button class="kl-ghost" data-qdetail="${esc(r.weak[0].key || r.g.key)}">Open ${esc(r.weak[0].key ? r.weak[0].name : r.g.name)}</button></div>`).join('') : '<p class="kl-small">None of the chapters you have started has a weak ingredient.</p>'}</section>` + linksOld(); };
   A.cinv = b => { const s = store(), it = inv(s, b.dataset.k).items[+b.dataset.i]; if (!it) return; it.status = b.dataset.s; it.by = 'you'; put(s, `item ${it.id} -> ${it.status}`); };
   A.cinvstat = b => { const s = store(), i = inv(s, b.dataset.k); if (b.dataset.s === 'verified' && i.items.some(x => x.status === 'proposed' && ACQ_KINDS.includes(x.kind))) return alert('Check the proposed items first: mark each one Assigned or Not assigned.'); i.status = b.dataset.s; put(s, `checklist ${b.dataset.k} -> ${i.status}`); };
   A.cpropose = b => { const s = store(), [cid, ...rest] = b.dataset.k.split(':'), c = M.L.syl.courses[cid]; const n = addItems(s, b.dataset.k, proposeFromLogged(M.L.syl, c.subj, rest.join(':'))); put(s, `proposed ${n} from logged questions`); };
