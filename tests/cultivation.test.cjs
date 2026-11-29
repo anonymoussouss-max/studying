@@ -187,3 +187,9 @@ test('lecture counts are locked except lectures done in the five catch-up chapte
   assert.ok(!h.includes('name="addname_'), 'no adding chapters from the form');
   assert.ok(h.includes("need(o.count == null, 'chapter lecture totals are locked')"));
 });
+
+test('provisional skill drafts exist for all five catch-up chapters', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  for (const n of ['Basic Mathematics', 'Basic Concepts', 'Units and Dimensions', 'Motion in a Straight Line', 'Vectors']) assert.ok(h.includes(`    '${n}': { src: '`), n);
+  assert.ok(h.includes('Draft written by Claude from the usual JEE Class 11 scope, not from your lectures or worksheets'));
+});
