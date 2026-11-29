@@ -16856,7 +16856,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
     if (v.ed.provisional) return { now: 'provisional', why: 'the catalogue uses published plans you have not confirmed: ' + (v.ed.provisionalWhy || []).join('; '), have, left, tag: 'catalogue', cat: true };
     const needs12 = !!(t.cls && t.cls.includes(12) || t.pct12 != null), proxy = needs12 && !ctx.class12 ? ctx.class12proxy : null, c12 = ctx.class12 || proxy;
     if (needs12 && !c12) return { now: 'provisional', why: 'Class 12 catalogue incomplete (Lakshya JEE 2028 not catalogued)', have, left, tag: 'Class 12 catalogue', cat: true };
-    if (t.pct != null) for (const s of SUBS) { const p = v.subjects[s] ? v.subjects[s].pct || 0 : 0; (p >= t.pct ? have : left).push(`${SNM[s]}: ${p}% of ${t.pct}%`); }
+    if (t.pct != null) for (const s of SUBS) { const p = v.subjects[s] ? v.subjects[s].pct || 0 : 0; (p >= t.pct ? have : left).push(t.pct ? `${SNM[s]}: ${p}% of ${t.pct}%` : `${SNM[s]}: ${p}%`); }
     if (t.cls) for (const s of SUBS) {
       const floor = c => typeof t.min === 'object' ? t.min[c] : t.min, per = typeof t.min === 'object';
       for (const c of per ? t.cls : [t.cls]) {
@@ -16938,11 +16938,11 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   function stageRow(g) {
     const def = g.def !== 'proposed' ? DEF[g.def] : g.approved ? 'approved by you' : g.pending ? 'needs definition first' : g.src === BRIEF ? 'from your earlier brief' : 'new proposal';
     const prev = g.kind === 'proposed' ? `Preview, not counted: ${g.now === 'met' ? 'would be met' : g.now === 'not-yet' ? 'not yet' : 'insufficient data'}` : '';
-    return `<li class="krk-st krk-${g.kind}"><div class="krk-top"><b>${esc(g.stage[0].toUpperCase() + g.stage.slice(1))}</b><span class="krk-chip krk-c-${g.kind}">${KIND[g.kind]}${g.implied ? ' · implied by a later stage' : ''}</span><span class="krk-def">${esc(def)}</span></div>
+    return `<li class="krk-st krk-${g.kind}"><div class="krk-top"><b>${esc(g.stage[0].toUpperCase() + g.stage.slice(1))}</b><span class="krk-chip krk-c-${g.kind}">${g.kind === 'insufficient' && /2027 proxy/.test(g.tag || '') ? 'Estimate · not counted' : KIND[g.kind]}${g.implied ? ' · implied by a later stage' : ''}</span><span class="krk-def">${esc(def)}</span></div>
       <p class="krk-need">${esc(g.needs)}</p>
       ${g.have && g.have.length && g.kind !== 'roadmap' ? `<p class="kl-small">Evidence: ${g.have.map(esc).join(' · ')}</p>` : ''}
       ${g.kind === 'earned' ? (g.refresh ? `<p class="kl-small">${esc(g.refresh)}</p>` : '') : g.kind === 'roadmap' ? `<p class="kl-small">Missing specification: ${esc(g.missing)}</p>`
-        : g.cat && /2027 proxy/.test(g.tag || '') ? `<p class="kl-small">${esc(g.why)}. Not counted until your 2028 Class 12 chapters are confirmed.</p>` : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>` : ''}
+        : g.cat && /2027 proxy/.test(g.tag || '') ? `<p class="kl-small">Remaining (estimate): ${(g.left || []).map(esc).join(' · ')}</p>` : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>` : ''}
       ${prev ? `<p class="kl-small">${prev}</p>` : ''}
       ${g.why && g.def !== 'agreed' && g.src ? `<details class="kl-small"><summary>Rationale</summary>${esc(g.why || '')} <i>Source: ${esc(g.src)}.</i></details>` : ''}
       ${g.kind === 'current' && g.now === 'met' ? `<button class="kl-primary" data-a="rearn" data-g="${g.id}">Accept · earned stages are permanent</button>` : ''}
@@ -16974,13 +16974,14 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   M.PANELS.ranks = () => {
     const st = read(), v = K.cultivation(M.L, null, st), lad = ladder(v, ctxOf(st)), ld = land(st.earned, st.immortals);
     if (ev) { const g = lad.find(x => x.id === ev); if (g) return evView(g, v, st); ev = null; }
-    const gu = Object.values(v.subjects).flatMap(s => s.gu), cats = [...new Set(lad.filter(g => g.cat).map(g => g.why))];
+    const gu = Object.values(v.subjects).flatMap(s => s.gu), cats = [...new Set(lad.filter(g => g.cat && !/2027 proxy/.test(g.tag || '')).map(g => g.why))], est = lad.some(g => g.cat && /2027 proxy/.test(g.tag || ''));
     const count = k => lad.filter(g => g.def === k).length, cur = lad.find(g => g.kind === 'current' || g.kind === 'insufficient' && g.active && !lad.some(x => x.kind === 'current'));
     const rankBlock = r => { const rows = lad.filter(g => g.rank === r); return `<div class="krk-rank"><p class="kl-eyebrow">RANK ${r}</p><ol class="krk-stages">${rows.map(stageRow).join('')}</ol></div>`; };
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATOR RANK · FULL LADDER</p><h3>Ranks 1–9, Initial → Middle → Upper → Peak</h3>
       <p class="kl-small">Ranks never limit which Gu you study, and your academic region follows what you study. Earned stages are permanent; a later gap only asks for refreshing before the next advance. Missing data never counts as a low rank. Chapter weights stay provisional; changing one never revokes a stage.</p>
       <p class="kl-small">${count('agreed')} agreed stages count automatically. ${count('proposed')} are proposals: shown with a preview, counted only once you approve them. ${count('undefined')} are roadmap stages with requirements pending definition. ${cur ? `Working on: <b>${esc(cur.name)}</b>.` : ''}</p>
       <p class="krk-legend">${Object.entries(KIND).map(([k, t]) => `<span class="krk-chip krk-c-${k}">${t}</span>`).join(' ')}</p>
+      ${est ? `<div class="krk-warn"><b>Class 12 is estimated from the Lakshya JEE 2027 planner</b> until your 2028 chapters are confirmed. Stages that need Class 12 show an estimate of what remains; it is never counted and never failure.</div>` : ''}
       ${cats.length ? `<div class="krk-warn"><b>Some stages can't be evaluated yet: catalogue data is missing or unconfirmed.</b> They show “Insufficient data”, never failure. <details><summary>Source details</summary><ul>${cats.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details></div>` : ''}
       ${[1, 2, 3, 4, 5, 6].map(rankBlock).join('')}
       <details class="krk-road"><summary><b>Roadmap · Ranks 7–9</b> <span class="kl-small">· not earnable yet; Rank 9 is your agreed bachelor’s milestone</span></summary>${[7, 8, 9].map(rankBlock).join('')}</details></section>

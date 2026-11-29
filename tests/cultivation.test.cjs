@@ -217,5 +217,7 @@ test('Class 12 rank stages are estimated against the 2027 planner proxy and neve
   const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(h.includes("class12proxy: proxy12(M.L)"));
   assert.ok(h.includes("if (proxy) return { now: 'provisional', why: 'Estimate · Class 12 chapters from the Lakshya JEE 2027 planner"));
-  assert.ok(h.includes("Not counted until your 2028 Class 12 chapters are confirmed."));
+  assert.ok(h.includes("Estimate · not counted"));
+  assert.ok(h.includes("Remaining (estimate): "));
+  assert.ok(h.includes("<b>Class 12 is estimated from the Lakshya JEE 2027 planner</b> until your 2028 chapters are confirmed."));
 });
