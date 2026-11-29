@@ -16397,7 +16397,7 @@ You entered 25</pre></div>
     out.ed = edition(out, store, syl); out.skipped = alloc.skipped;
     return out;
   }
-  // Recipes: the Class 11 chapters each chapter is built on. PROPOSED until you approve them; a suggestion only, never a block.
+  // Recipes: the Class 11 chapters each chapter is built on. Approved by you as is on 29 Nov 2026; a suggestion only, never a block.
   const RECIPES = {
     'Trigonometric Equations': ['Trigonometric Functions'], 'Quadratic Equations': ['Basic Mathematics'], 'Sequence and Series': ['Basic Mathematics'],
     'Relations and Functions': ['Sets', 'Basic Mathematics'], 'Binomial Theorem': ['Permutations'], 'Probability': ['Permutations', 'Sets'],
@@ -16414,7 +16414,7 @@ You entered 25</pre></div>
     'p-Block Elements (Groups 13 and 14)': ['Chemical Bonding and Molecular Structure', 'Classification of Elements and Periodicity in Properties'], 's-Block Elements': ['Classification of Elements and Periodicity in Properties'],
     'General Organic Chemistry': ['IUPAC Naming / Basic Principles and Techniques'], 'Isomerism': ['IUPAC Naming / Basic Principles and Techniques', 'General Organic Chemistry'],
     'Hydrocarbons': ['General Organic Chemistry', 'IUPAC Naming / Basic Principles and Techniques'], 'Purification and Analysis of Organic Compounds': ['IUPAC Naming / Basic Principles and Techniques'] };
-  const RECIPES_APPROVED = new Set();
+  const RECIPES_APPROVED = new Set(Object.keys(RECIPES)), RECIPES_APPROVED_AT = '29 Nov 2026';
   const LVN = { none: 0, obtained: 1, learning: 2, proof: 3, proven: 4 };
   // each ingredient's state; weak = not obtained, or below Learning when the chapter is Rank 3 or higher. Uncatalogued ingredients are never called weak.
   function ingredientsOf(v, g) {
@@ -16447,7 +16447,7 @@ You entered 25</pre></div>
     return out;
   }
   const mockRecord = (battles, key) => (battles || []).reduce((a, b) => { const o = battleSummary(b.rows)[key]; return o ? [a[0] + o.right, a[1] + o.n] : a; }, [0, 0]);
-  // Killer moves: 2–3 chapters combined. PROPOSED list for your review. Unlocking or clearing one awards nothing; a failed challenge is never a miss.
+  // Killer moves: 2–3 chapters combined. All 12 approved by you as is on 29 Nov 2026. Unlocking or clearing one awards nothing; a failed challenge is never a miss.
   const MOVES = [
     { id: 'proj-friction', name: 'Projectile with friction', ing: ['Vectors', 'Motion in a Plane', 'Laws of Motion'] },
     { id: 'titration', name: 'Titration stoichiometry', ing: ['Basic Concepts', 'Redox'] },
@@ -16461,7 +16461,7 @@ You entered 25</pre></div>
     { id: 'conic-tangent', name: 'Tangents to a parabola', ing: ['Straight Lines', 'Parabola'] },
     { id: 'trig-quadratic', name: 'Trigonometric quadratics', ing: ['Quadratic Equations', 'Trigonometric Equations'] },
     { id: 'counting-prob', name: 'Counting probability', ing: ['Permutations', 'Probability'] }];
-  const MOVES_APPROVED = new Set(), MOVE_MIN = 'learning';
+  const MOVES_APPROVED = new Set(MOVES.map(m => m.id)), MOVE_MIN = 'learning';
   // locked until every ingredient is obtained and at the minimum level; cleared once a challenge was passed (2 of 3)
   function moveState(v, m, cleared) {
     const all = Object.values((v && v.subjects) || {}).flatMap(s => s.gu || []), min = m.min || MOVE_MIN;
@@ -16513,7 +16513,7 @@ You entered 25</pre></div>
   function ingBox(g, v) {
     const ing = ingredientsOf(v, g); if (!ing.length) return '';
     const weak = ing.filter(i => i.weak);
-    return `<div class="kl-stack"><p class="kl-small"><b>Ingredients</b> (${RECIPES_APPROVED.has(g.name) ? 'approved' : 'proposed recipe, not yet reviewed by you'}): ${ing.map(i => `${esc(i.name)} · ${esc(i.state)}${i.weak ? ' (weak)' : ''}`).join('; ')}.</p>
+    return `<div class="kl-stack"><p class="kl-small"><b>Ingredients</b> (${RECIPES_APPROVED.has(g.name) ? 'recipe approved by you, ' + RECIPES_APPROVED_AT : 'proposed recipe, not yet reviewed by you'}): ${ing.map(i => `${esc(i.name)} · ${esc(i.state)}${i.weak ? ' (weak)' : ''}`).join('; ')}.</p>
       ${weak.length && g.done > 0 ? `<p class="kl-small">Weak ingredient: revisit ${weak.map(i => esc(i.name)).join(' and ')} first? A suggestion only; nothing is blocked.</p>` : ''}</div>`;
   }
   let tc = null; // { key, step: write|ask|answer|check|done|error, text, turns: [{ q, a }], res, err }
@@ -16605,8 +16605,8 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
   window.KgCult.setOpen = k => { open = k || ''; }; // the quarters open a Gu's Details here
   const linksOld = M.PANELS.links;
   if (linksOld) M.PANELS.links = () => { const st = store(), v = cultivation(M.L, null, st), w = weakLinks(v);
-    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">GU RECIPES · PROPOSED</p><h3>Chapters with a weak ingredient</h3>
-      <p class="kl-small">Each chapter's Gu is built on earlier ones. An ingredient is weak when it isn't obtained yet, or isn't at Learning when the chapter is Rank 3 or higher. The recipes are proposed until you review them; these are suggestions, never blocks, and no study time is added.</p>
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">GU RECIPES</p><h3>Chapters with a weak ingredient</h3>
+      <p class="kl-small">Each chapter's Gu is built on earlier ones. An ingredient is weak when it isn't obtained yet, or isn't at Learning when the chapter is Rank 3 or higher. The recipes were approved by you on 29 Nov 2026; these are suggestions, never blocks, and no study time is added.</p>
       ${w.length ? w.map(r => `<div class="kl-li"><span>${esc(r.g.name)}<br><span class="kl-small">Revisit ${r.weak.map(i => `${esc(i.name)} (${esc(i.why)})`).join(', ')} first?</span></span><button class="kl-ghost" data-qdetail="${esc(r.weak[0].key || r.g.key)}">Open ${esc(r.weak[0].key ? r.weak[0].name : r.g.name)}</button></div>`).join('') : '<p class="kl-small">None of the chapters you have started has a weak ingredient.</p>'}
       ${(() => { const cs = carryStats(st.loadouts), all = Object.values(v.subjects || {}).flatMap(s => s.gu || []), r = Object.entries(cs).filter(([, o]) => o.rarely);
         return r.length ? `<h3>Carried but rarely used</h3><p class="kl-small">Gu you took into practice loadouts but ticked as used in a quarter of the questions or fewer. Worth checking whether you reach for them.</p>${r.map(([k, o]) => `<div class="kl-li"><span>${esc((all.find(g => g.key === k) || { name: k }).name)}<br><span class="kl-small">carried ${o.carried} times · used in ${o.used} of ${o.answered} questions</span></span></div>`).join('')}` : ''; })()}</section>` + linksOld(); };
@@ -16650,7 +16650,7 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
   // ---- Killer moves shelf and challenge
   let mv = null; // { id, state, qs, i, at }
   const moveShelf = () => {
-    const st = store(), v = cultivation(M.L, null, st), cl = st.moves || {}, foot = '<p class="kl-small">The move list is proposed until you review it. A challenge is 3 problems that need every ingredient, written and checked by the practice question writer; clearing 2 of 3 records the move. Unlocking or clearing awards nothing, and a failed challenge is never counted as a miss.</p>';
+    const st = store(), v = cultivation(M.L, null, st), cl = st.moves || {}, foot = '<p class="kl-small">The move list was approved by you on 29 Nov 2026. A challenge is 3 problems that need every ingredient, written and checked by the practice question writer; clearing 2 of 3 records the move. Unlocking or clearing awards nothing, and a failed challenge is never counted as a miss.</p>';
     if (mv) { const m = MOVES.find(x => x.id === mv.id), q = mv.qs && mv.qs[mv.i];
       const body = mv.state === 'loading' ? '<p>Iroha is writing three combined problems…</p>' : mv.state === 'error' ? "<p>Couldn't get combined problems right now. Nothing was recorded.</p>"
         : mv.state === 'done' ? `<p><b>${movePassed(mv.qs.map(x => x.v)) ? 'Move cleared' : 'Not cleared this time'}</b> · ${mv.qs.filter(x => x.v === 'right').length}/3 right.${movePassed(mv.qs.map(x => x.v)) ? '' : ' Nothing was recorded; try again whenever you like.'}</p>`
@@ -16658,7 +16658,7 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
           : `<form data-f="mvans" class="kl-row"><input name="x" inputmode="decimal" required placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" aria-label="Answer"><button>Check</button></form>`}`;
       return `<section class="kl-card kl-stack"><p class="kl-eyebrow">KILLER MOVE · ${esc(m.name.toUpperCase())}</p><p class="kl-small">${m.ing.map(esc).join(' + ')}</p>${body}<div class="kl-row"><button class="kl-ghost" data-a="mvend">${mv.state === 'done' || mv.state === 'error' ? 'Back to the shelf' : 'Stop here'}</button></div>${foot}</section>`; }
     const rows = MOVES.map(m => ({ m, s: moveState(v, m, cl) })), n = k => rows.filter(r => r.s.state === k).length;
-    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">KILLER MOVES · PROPOSED</p><h3>Combine Gu into moves</h3><p class="kl-small">${n('cleared')} cleared · ${n('unlocked')} unlocked · ${n('locked')} locked. A move unlocks when every ingredient Gu is at ${esc(MOVE_MIN)} or higher.</p>
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">KILLER MOVES</p><h3>Combine Gu into moves</h3><p class="kl-small">${n('cleared')} cleared · ${n('unlocked')} unlocked · ${n('locked')} locked. A move unlocks when every ingredient Gu is at ${esc(MOVE_MIN)} or higher.</p>
       ${rows.map(({ m, s }) => `<div class="kl-li"><span><b>${esc(m.name)}</b> · ${s.state}${s.state === 'cleared' ? ' ' + new Date(cl[m.id].at).toLocaleDateString() : ''}<br><span class="kl-small">${s.need.map(x => (s.state === 'cleared' && x.key ? `<button class="kl-ghost" data-qdetail="${esc(x.key)}">${esc(x.name)}</button>` : esc(x.name)) + (x.ok ? '' : ' (' + esc(x.level) + ')')).join(' + ')}</span></span>${s.state === 'unlocked' || s.state === 'cleared' ? `<button class="kl-ghost" data-a="mvgo" data-id="${m.id}">${s.state === 'cleared' ? 'Challenge again' : 'Take the challenge'}</button>` : ''}</div>`).join('')}${foot}</section>`;
   };
   window.KgMoves = { shelf: moveShelf };
