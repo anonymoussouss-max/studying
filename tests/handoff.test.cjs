@@ -63,7 +63,7 @@ test("Iroha's tutoring rules: assess first, clarify ambiguity, small hint first,
   const t = /const TUTOR_NOTE = "([^\n]*)";/.exec(html)[1];
   for (const s of ['Assess my latest attempt before anything else', 'electrons formed', "If you can't read an attempt, say so and don't grade it", 'start with one small hint', 'OFFER the worked solution and ask before showing it', 'that fresh attempt counts separately', 'ONE short reasoning check, unless my working already explains it', 'C code stays exactly as written'])
     assert.ok(t.includes(s), s);
-  assert.match(html, /window\.__kgTutorNote = \(\) => teachOn\(\) \? TEACH_NOTE : tutorOn\(\) \? TUTOR_NOTE : ASSESS_NOTE;/, 'assess-first applies outside tutor mode too');
+  assert.match(html, /window\.__kgTutorNote = \(\) => tutorOn\(\) \? TUTOR_NOTE : ASSESS_NOTE;/, 'assess-first applies outside tutor mode too');
 });
 
 test('forecast: a Sunday under Gentle Return or Done is not forecast as 60 + 30', () => {
