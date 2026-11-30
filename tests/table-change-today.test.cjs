@@ -41,3 +41,18 @@ test('the writing table panel offers hours, exam-only and the everyday switches,
   assert.ok(html.includes("window.__kgTableCtl?.()"), 'rendered inside the day map, which is all the table shows');
   assert.ok(html.includes('.kg-tq{display:none}body.kt-p-table .kg-tq{display:grid'), 'only on the writing table');
 });
+
+test('30 Nov evening follows the exam timeline: 5 h 45 of Applied Physics from 4 PM to 11:20, meals and bedtime unchanged', () => {
+  const T = '2026-11-30', SP = load(T, 15);
+  const run = sched => SP.templateDay({ syl: SP.seedSyllabus(), sched: Object.assign({ wake: { [T]: 630 } }, sched) }, T, 1, 15 * 60 + 55, { actual14: {}, noCExam: true });
+  const t = run({}), st = t.rows.filter(r => r.kind === 'study');
+  assert.strictEqual(t.special, 'Applied Physics exam evening');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(st.map(r => [r.s, r.e]))), [[960, 990], [1020, 1095], [1105, 1130], [1130, 1170], [1185, 1230], [1260, 1335], [1345, 1400]]);
+  assert.strictEqual(st.reduce((a, r) => a + r.e - r.s, 0), 345);
+  assert.ok(st.every(r => /^Applied Physics · /.test(r.title) && r.subj === 'diploma'));
+  const fixed = t.rows.filter(r => /Lunch|Evening tea|Personal commitment|Dinner|Reading|bed|Sleep/.test(r.title)).map(r => [r.s, r.title.split(' · ')[0]]);
+  for (const [s, n] of [[990, 'Lunch'], [1170, 'Evening tea'], [1230, 'Personal commitment'], [1400, 'Dinner'], [1430, 'Reading'], [1530, 'Sleep']]) assert.ok(fixed.some(f => f[0] === s && f[1] === n), n);
+  let at = t.rows[0].s; for (const r of t.rows) { assert.strictEqual(r.s, at, 'no gaps or overlaps at ' + r.s); at = r.e; }
+  assert.strictEqual(run({ plan: { [T]: 'stop' } }).special, '', 'Stop for today still wins');
+  assert.strictEqual(SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { '2026-12-01': 630 } } }, '2026-12-01', 2, -1, { actual14: {}, noCExam: true }).special, '', 'only that one day');
+});
