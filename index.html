@@ -1291,6 +1291,29 @@ body.habit-shh #hb-session-card {text-align:center;}
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
       return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,owed:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu,title:lt?lt.title:''};});}
   // the whole day: plan choice (with mid-day switches), skeleton, diploma and exams, queue, then rows for the desk
+  // ---- one-off timelines Ayan asked for (clock minutes). From 'from' to 'to' these blocks replace the day's own plan; everything before and after
+  // (meals, reading, bedtime) stays the template's. Stop / gentle / reduced still win.
+  const SPECIAL_DAYS={'2026-11-30':{from:960,to:1400,name:'Applied Physics exam evening',blocks:[
+    [960,990,'study','Applied Physics · Q1–3: optical fibre diagram, optical fibre applications, Ohm\'s law'],
+    [990,1020,'life','Lunch · away from the desk','lunch'],
+    [1020,1095,'study','Applied Physics · Q4–11: specific resistance, 16 Ω/4 Ω, electric and magnetic lines, equal-field point, Snell, centrifugal, good unit'],
+    [1095,1105,'life','Break · away from the desk','brk-ap1'],
+    [1105,1130,'study','Applied Physics · self-test Q1–11 with answers hidden; memorise only the points you missed'],
+    [1130,1170,'study','Applied Physics · Q12–14: Wheatstone bridge, Coulomb, Laplace'],
+    [1170,1185,'life','Evening tea','tea-pm'],
+    [1185,1230,'study','Applied Physics · Q15–23: the rest of the two-paper questions'],
+    [1230,1260,'life','Personal commitment','irl'],
+    [1260,1335,'study','Applied Physics · Q24–51, optics and current electricity first (cut from the bottom if behind)'],
+    [1335,1345,'life','Break · away from the desk','brk-ap2'],
+    [1345,1400,'study','Applied Physics · formula sheet, numericals from memory, Test me with Iroha, re-test misses'],
+  ]}};
+  function specialRows(sx,rows){const out=[];
+    // study the template planned before 'from' becomes free time, so the day's total is this evening's plan (logged minutes still count)
+    const free=r=>r.kind==='study'&&r.s<sx.from?{s:r.s,e:r.e,kind:'rest',id:'free-sp'+r.s,title:'Free time · nothing owed'}:r;
+    for(const r0 of rows){const r=free(r0);if(r.e<=sx.from||r.s>=sx.to){out.push(r);continue;}
+      if(r.s<sx.from)out.push(Object.assign({},r,{e:sx.from}));if(r.e>sx.to)out.push(Object.assign({},r,{s:sx.to}));}
+    for(const [s,e,kind,title,id] of sx.blocks)out.push(kind==='study'?{s,e,kind,title,subj:'diploma',role:'D',task:{type:'diploma'},special:true}:{s,e,kind,title,id:id||'sp-'+s});
+    return out.sort((a,b)=>a.s-b.s);}
   function templateDay(L,dayIso,dow,nowClock,ctx={}){
     const S=schedOf(L),W0=(S.wake||{})[dayIso]!=null?+S.wake[dayIso]:null,chosen=PLAN_IDS.includes((S.plan||{})[dayIso])?S.plan[dayIso]:'auto';
     const resolve=(p,W)=>p==='auto'?autoPlan(W,dow):p;
@@ -1372,7 +1395,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     const cut=(segs.cuts||[]).reduce((a,c)=>a+c.m,0);
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
-    return {rows,deferred,moved:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
+    const sx=SPECIAL_DAYS[dayIso],spOn=!!sx&&!['stop','gentle','reduced'].includes(plan)&&!GR;
+    return {rows:spOn?specialRows(sx,rows):rows,special:spOn?sx.name:'',deferred,moved:spOn?[]:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
   }
   const WEEK_BUDGET={lighter:270,minimal:150},DAY_HOURS=[6,8,10],OK_HOURS=[4,5,6,7,8,10];
   // C exam (IT23102, Thu 26 Nov 2026, 10 AM): Ayan's dated timetable, added 23 Nov. After its last day nothing of it shows; no record is touched.
@@ -1711,7 +1735,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const daysLeft=w===0?0:7-w,loggedAny=ss.some(s=>s&&s.date===day&&s.subject!=='Other'&&(+s.minutes||0)>0)||Object.values(((desk.state||desk).days||{})[day]?.completed||{}).some(x=>+x>0)||!!(habit.active&&habit.active.date===day);
     return {actual14:a14,loggedAny,diplomaToday:daysLeft?Math.max(0,Math.ceil((target-dipDone)/daysLeft/5)*5):0,diplomaTarget:target,diplomaDone:dipDone,monday:mon};}
   const nowClock=()=>{const n=new Date();let m=n.getHours()*60+n.getMinutes();if(m<240)m+=1440;return m;};
-  const api={movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
+  const api={SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
   if(typeof module!=='undefined')module.exports=api;else root.StudyPlan=api;
 })(globalThis);
 
