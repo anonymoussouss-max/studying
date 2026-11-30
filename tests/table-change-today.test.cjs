@@ -1,0 +1,43 @@
+// "Change today" on the writing table: today's hours, exam-only days, and the everyday switches. Run: node --test tests/table-change-today.test.cjs
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm'), path = require('path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('root.StudyPlan=api'));
+function load(dayIso, hour) {
+  const NOW = new Date(dayIso + 'T' + String(hour).padStart(2, '0') + ':00:00').getTime();
+  class FixedDate extends Date { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } }
+  const store = { 'kg-lab-v1': '{}' };
+  const ctx = { Date: FixedDate, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } } };
+  ctx.globalThis = ctx; ctx.__noCExam = true; vm.runInNewContext(src, ctx); return ctx.StudyPlan;
+}
+const D = '2026-12-02';
+const day = (SP, sched) => { const L = { syl: SP.seedSyllabus(), sched: Object.assign({ wake: { [D]: 630 } }, sched) }; return SP.templateDay(L, D, 3, -1, { actual14: {}, noCExam: true }); };
+const study = t => t.rows.filter(r => r.kind === 'study');
+
+test('an exam-only day makes every study block that exam\'s preparation and keeps meals and bedtime', () => {
+  const SP = load(D, 9), base = day(SP, {}), ex = day(SP, { exams: [{ id: 'x', name: 'Applied Physics', from: D, end: D, days: [], only: true }] });
+  const s = study(ex);
+  assert.ok(s.length > 0);
+  for (const r of s) assert.match(r.title, /^Applied Physics preparation$|German|Course|Astro/, r.title);
+  assert.ok(s.every(r => r.title === 'Applied Physics preparation'), 'no German, Courses or Astrophysics blocks: ' + s.map(r => r.title).join(' | '));
+  const life = t => JSON.stringify(t.rows.filter(r => r.kind !== 'study' && /lunch|tea|wind|sleep|dinner|meal/i.test(r.title + ' ' + r.id)).map(r => [r.s, r.e, r.title]));
+  assert.strictEqual(life(ex), life(base), 'meals, wind-down and sleep stay where they were');
+  assert.ok(Math.max(...ex.rows.filter(r => r.kind === 'study').map(r => r.e)) <= Math.max(...base.rows.filter(r => r.kind === 'study').map(r => r.e)));
+});
+
+test('a normal exam period still behaves as before (only lecture and priority blocks become diploma prep)', () => {
+  const SP = load(D, 9), t = day(SP, { exams: [{ id: 'x', name: 'Diploma exams', from: D, end: D, days: [] }] });
+  assert.ok(study(t).some(r => r.title === 'Diploma exam preparation'));
+  assert.ok(study(t).some(r => r.title !== 'Diploma exam preparation'));
+});
+
+test("today's hours follow the 6/8/10 choice", () => {
+  const SP = load(D, 9), min = h => study(day(SP, h ? { hours: { [D]: h } } : {})).filter(r => !/German|Course|Astro/.test(r.title)).reduce((a, r) => a + r.e - r.s, 0);
+  assert.ok(min(6) < min(8) && min(8) < min(10), [min(6), min(8), min(10)].join(' '));
+});
+
+test('the writing table panel offers hours, exam-only and the everyday switches, and asks before stopping', () => {
+  for (const s of ["b('kgdhrs', h", 'data-tqf="kgdexamonly"', "b('kgdexamdel', ex.id", "b('kgdwake', 'now'", "b('kgdfood'", "b('kgdtalk'", "b('kgdplan', 'stop'", "b('kgdoff'", 'CHANGE TODAY · bedtime stays 1:30 AM', "!confirm("])
+    assert.ok(html.includes(s), s);
+  assert.ok(html.includes("window.__kgTableCtl?.()"), 'rendered inside the day map, which is all the table shows');
+  assert.ok(html.includes('.kg-tq{display:none}body.kt-p-table .kg-tq{display:grid'), 'only on the writing table');
+});
