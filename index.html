@@ -9351,6 +9351,40 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     M.K?.('saved! i\'ll keep your if-then plan on Today, so you see it every day 🌙');
   };
   M.ACTIONS.kgwoopclear = () => { delete M.L.woop; M.save(); M.render(); };
+  // ---- Applied Physics exam (Tue 1 Dec 2026): a link to the answer bank with its tick count, and Iroha quizzing five questions. Shown until the exam day ends; changes no plan.
+  const AP_EXAM = '2026-12-01', AP_TOTAL = 51;
+  const AP_QUIZ = [
+    ['Draw and label the structure of an optical fibre.', 'Core (higher refractive index, light travels in it), cladding (lower refractive index, makes total internal reflection possible), protective jacket. Light zig-zags along the core by TIR.'],
+    ['Write four applications of optical fibre.', 'Telecommunication (internet, telephone), medical endoscopy, cable TV, industrial inspection.'],
+    ["State Ohm's law and write its equation.", 'Current through a conductor is directly proportional to the potential difference across it, at constant temperature and physical conditions. V = IR.'],
+    ['Define specific resistance; give its formula and SI unit.', 'Resistance of a conductor of unit length and unit cross-sectional area. ρ = RA/L, unit ohm-metre (Ω m).'],
+    ['Two resistances give 16 Ω in series and 4 Ω in parallel. Find each.', 'R1 + R2 = 16, R1R2 = 4 × 16 = 64, so (x − 8)² = 0: R1 = R2 = 8 Ω.'],
+    ['Write four properties of electric lines of force.', 'Start on + and end on − charges; never intersect; tangent gives the field direction; closer lines mean a stronger field.'],
+    ['Write four properties of magnetic lines of force.', 'Closed continuous curves; N to S outside the magnet (S to N inside); never intersect; crowded near the poles where the field is strong.'],
+    ['Charges 16 μC and 64 μC are 3 cm apart. Where between them are the electric fields equal?', '16/x² = 64/(3 − x)², so 4/x = 8/(3 − x), x = 1 cm from the 16 μC charge.'],
+    ["State Snell's law (laws of refraction).", 'Incident ray, refracted ray and normal lie in one plane; sin i / sin r = constant (μ) for a given pair of media.'],
+    ['Write applications of centrifugal force.', 'Cream separator, washing-machine dryer, laboratory centrifuge, centrifugal pump.'],
+    ['Write two requirements of a good unit.', 'Well defined; does not change with time, place or conditions (also reproducible, convenient size).'],
+    ['Obtain the balancing condition of a Wheatstone bridge.', 'At balance no current in the galvanometer, so V_B = V_D; I1P = I2R and I1Q = I2S; dividing gives P/Q = R/S.'],
+    ['Derive the prism formula.', 'At minimum deviation i = e, r1 = r2 = r, so r = A/2 and i = (A + δm)/2; μ = sin[(A + δm)/2] / sin(A/2).'],
+    ['State the conditions for total internal reflection.', 'Light goes from a denser to a rarer medium, and the angle of incidence is greater than the critical angle.'],
+    ['Derive v = rω.', 's = rθ; differentiate with r constant: ds/dt = r dθ/dt, so v = rω.'],
+    ["State Coulomb's law.", 'Force between two point charges is proportional to q1q2 and inversely proportional to r², along the line joining them: F = (1/4πε0) q1q2/r².'],
+  ];
+  function apLearned() { try { return Object.keys(JSON.parse(localStorage.getItem('ap-learned') || '{}') || {}).length; } catch (e) { return 0; } }
+  M.ACTIONS.apquiz = () => {
+    const pick = AP_QUIZ.map(q => [Math.random(), q]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(x => x[1]);
+    const text = 'Quiz me on Applied Physics for my exam on Tuesday 1 Dec. Ask these one at a time and wait for my answer each time. After each answer, compare it with the model answer and tell me briefly what I missed. Keep it short.\n\n'
+      + pick.map((q, i) => `${i + 1}. ${q[0]}\nModel answer: ${q[1]}`).join('\n\n');
+    if (window.__irohaAsk) window.__irohaAsk(text); else M.K?.('Iroha is not here right now. Open the answer bank and fold the answers to test yourself.');
+  };
+  M.TODAY.push(() => {
+    if (M.today() > AP_EXAM) return '';
+    const n = apLearned(), when = M.today() === AP_EXAM ? 'today' : 'Tuesday 1 Dec';
+    return `<section class="kl-card kl-mini kg-ap-card"><p class="kl-eyebrow">APPLIED PHYSICS EXAM · ${when.toUpperCase()}</p>
+      <p>All three past papers, merged and answered, with diagrams and a formula sheet. <b>${n} of ${AP_TOTAL}</b> ticked as written from memory.</p>
+      <p class="kl-row"><a class="kl-primary" href="applied-physics.html" target="_blank" rel="noopener" style="text-decoration:none;padding:8px 14px;border-radius:999px">Open the answer bank</a> <button type="button" class="kl-ghost" data-a="apquiz">Test me with Iroha (5 questions)</button></p></section>`;
+  });
   M.TODAY.push(() => M.L.woop ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">MY IF-THEN PLAN</p><p class="kg-woop-plan">${woopLine(M.L.woop)}</p></section>` : '');
   function wakefulRest() {
     if (document.getElementById('kg-wrest')) return;
