@@ -21,9 +21,15 @@ test('the key numerical answers match the checked values', () => {
 
 test('the desk card links the bank, counts ticks, offers an Iroha quiz, and goes away after the exam day', () => {
   assert.ok(html.includes("const AP_EXAM = '2026-12-01', AP_TOTAL = 51;"));
-  assert.ok(html.includes("if (M.today() > AP_EXAM) return '';"));
+  assert.ok(html.includes("if (Date.now() >= new Date(AP_EXAM + 'T16:00:00').getTime()) return '';"), 'gone at 4 PM on 1 Dec');
   assert.ok(html.includes('href="applied-physics.html"') && html.includes('data-a="apquiz"'));
   const quiz = html.slice(html.indexOf('const AP_QUIZ = ['), html.indexOf('function apLearned'));
   assert.ok((quiz.match(/^    \[/gm) || []).length >= 10);
   assert.ok(html.includes("localStorage.getItem('ap-learned')"));
+});
+
+test('questions run from most repeated to least, numbered 1 to 51 in page order', () => {
+  const qs = [...page.matchAll(/<span class="qno">(\d+)<\/span><span class="qt">[\s\S]*?<span class="freq[^"]*">×(\d)/g)].map(m => [+m[1], +m[2]]);
+  assert.strictEqual(qs.length, 51);
+  qs.forEach(([no, f], i) => { assert.strictEqual(no, i + 1); if (i) assert.ok(f <= qs[i - 1][1], 'order at ' + no); });
 });
