@@ -5,7 +5,7 @@ const html = fs.readFileSync(process.env.KG_INDEX || path.join(__dirname, '..', 
 const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('root.StudyPlan=api'));
 const ctx = { Date, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: () => null, setItem() {} } };
 ctx.globalThis = ctx; vm.runInNewContext(src, ctx); const SP = ctx.StudyPlan;
-const D = '2026-12-02', C0 = { actual14: {}, loggedAny: false, diplomaToday: 0 };
+const D = '2026-12-09', C0 = { actual14: {}, loggedAny: false, diplomaToday: 0 };
 const day = (syl, d = D, extra = {}) => SP.templateDay({ syl, sched: Object.assign({ wake: { [d]: 600 }, focus: { [d]: 'maths' } }, extra) }, d, new Date(d + 'T12:00:00').getDay(), -1, C0).rows;
 const studyTitles = rows => rows.filter(r => r.kind === 'study' && r.task).map(r => r.title);
 const finished = () => { const syl = SP.seedSyllabus(); syl.revs.push({ id: 'rvA', subj: 'maths', title: 'Basic Mathematics · lecture 21', done: false, made: D }); SP.cycleAfterLecture(syl, 'maths', 'Basic Mathematics · lecture 21', 'rvA', D); return syl; };
