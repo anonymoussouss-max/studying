@@ -57,14 +57,15 @@ test('30 Nov evening follows the exam timeline: 5 h 45 of Applied Physics from 4
   assert.strictEqual(SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { '2026-12-01': 630 } } }, '2026-12-01', 2, -1, { actual14: {}, noCExam: true }).special, '', 'only that one day');
 });
 
-test('2 Dec evening follows the maths timeline: 6 h 45 from 3 PM to 11:20, meals, IRL and bedtime unchanged', () => {
+test('2 Dec evening follows the maths timeline: 3 PM to the break, rest until 9 PM, then statistics; IRL, dinner and bedtime unchanged', () => {
   const T = '2026-12-02', SP = load(T, 14);
   const t = SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { [T]: 630 } } }, T, 3, 14 * 60 + 30, { actual14: {}, noCExam: true }), st = t.rows.filter(r => r.kind === 'study');
   assert.strictEqual(t.special, 'Maths exam evening');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(st.map(r => [r.s, r.e]))), [[900, 990], [1020, 1095], [1105, 1170], [1185, 1230], [1260, 1305], [1315, 1400]]);
-  assert.strictEqual(st.reduce((a, r) => a + r.e - r.s, 0), 405);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(st.map(r => [r.s, r.e]))), [[900, 990], [1020, 1095], [1260, 1335], [1345, 1380]]);
+  assert.strictEqual(st.reduce((a, r) => a + r.e - r.s, 0), 275);
   assert.ok(st.every(r => /^Maths · /.test(r.title) && r.subj === 'diploma'));
   const fixed = t.rows.filter(r => /Lunch|Evening tea|Personal commitment|Dinner|Reading|bed|Sleep/.test(r.title)).map(r => [r.s, r.title.split(' · ')[0]]);
-  for (const [s, n] of [[990, 'Lunch'], [1170, 'Evening tea'], [1230, 'Personal commitment'], [1400, 'Dinner'], [1430, 'Reading'], [1530, 'Sleep']]) assert.ok(fixed.some(f => f[0] === s && f[1] === n), n);
+  for (const [s, n] of [[990, 'Lunch'], [1230, 'Personal commitment'], [1400, 'Dinner'], [1430, 'Reading'], [1530, 'Sleep']]) assert.ok(fixed.some(f => f[0] === s && f[1] === n), n);
+  assert.ok(t.rows.some(r => r.s === 1105 && /^Rest/.test(r.title)), 'rest until 9 PM');
   let at = t.rows[0].s; for (const r of t.rows) { assert.strictEqual(r.s, at, 'no gaps or overlaps at ' + r.s); at = r.e; }
 });
