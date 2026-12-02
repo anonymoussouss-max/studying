@@ -9,7 +9,7 @@ function load(dayIso, hour) {
   const ctx = { Date: FixedDate, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } } };
   ctx.globalThis = ctx; ctx.__noCExam = true; vm.runInNewContext(src, ctx); return ctx.StudyPlan;
 }
-const D = '2026-12-02';
+const D = '2026-12-09';
 const day = (SP, sched) => { const L = { syl: SP.seedSyllabus(), sched: Object.assign({ wake: { [D]: 630 } }, sched) }; return SP.templateDay(L, D, 3, -1, { actual14: {}, noCExam: true }); };
 const study = t => t.rows.filter(r => r.kind === 'study');
 
@@ -55,4 +55,16 @@ test('30 Nov evening follows the exam timeline: 5 h 45 of Applied Physics from 4
   let at = t.rows[0].s; for (const r of t.rows) { assert.strictEqual(r.s, at, 'no gaps or overlaps at ' + r.s); at = r.e; }
   assert.strictEqual(run({ plan: { [T]: 'stop' } }).special, '', 'Stop for today still wins');
   assert.strictEqual(SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { '2026-12-01': 630 } } }, '2026-12-01', 2, -1, { actual14: {}, noCExam: true }).special, '', 'only that one day');
+});
+
+test('2 Dec evening follows the maths timeline: 6 h 45 from 3 PM to 11:20, meals, IRL and bedtime unchanged', () => {
+  const T = '2026-12-02', SP = load(T, 14);
+  const t = SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { [T]: 630 } } }, T, 3, 14 * 60 + 30, { actual14: {}, noCExam: true }), st = t.rows.filter(r => r.kind === 'study');
+  assert.strictEqual(t.special, 'Maths exam evening');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(st.map(r => [r.s, r.e]))), [[900, 990], [1020, 1095], [1105, 1170], [1185, 1230], [1260, 1305], [1315, 1400]]);
+  assert.strictEqual(st.reduce((a, r) => a + r.e - r.s, 0), 405);
+  assert.ok(st.every(r => /^Maths · /.test(r.title) && r.subj === 'diploma'));
+  const fixed = t.rows.filter(r => /Lunch|Evening tea|Personal commitment|Dinner|Reading|bed|Sleep/.test(r.title)).map(r => [r.s, r.title.split(' · ')[0]]);
+  for (const [s, n] of [[990, 'Lunch'], [1170, 'Evening tea'], [1230, 'Personal commitment'], [1400, 'Dinner'], [1430, 'Reading'], [1530, 'Sleep']]) assert.ok(fixed.some(f => f[0] === s && f[1] === n), n);
+  let at = t.rows[0].s; for (const r of t.rows) { assert.strictEqual(r.s, at, 'no gaps or overlaps at ' + r.s); at = r.e; }
 });
