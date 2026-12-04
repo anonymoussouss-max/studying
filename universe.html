@@ -174,6 +174,7 @@ body:has(#room)::after{content:"";position:fixed;inset:0;z-index:0;pointer-event
 @keyframes fly{0%,100%{opacity:0;transform:translate(0,0)}30%{opacity:.9}60%{opacity:.5;transform:translate(18px,-26px)}80%{opacity:.9;transform:translate(-10px,-40px)}}
 .landing{max-width:560px;margin:10vh auto;padding:1rem}
 /* lively: reactions, arrival sparkle, the warm glow of two lit cups */
+.tone{gap:.35rem;margin:.2rem 0}.tone button{min-height:40px;padding:0 .8em;font-size:.88rem}.tone button[aria-pressed=true]{background:#3f6b5ccc;border-color:#8fbfa8;color:#fff}
 .timer{margin-top:.5rem;gap:.35rem}.timer button{min-height:40px;padding:0 .7em;font-size:.85rem}.tonight h2{margin:.1em 0}
 .reacts{display:flex;gap:.3rem;flex-wrap:wrap;margin:.6rem 0 0}.reacts button{min-height:40px;min-width:44px;padding:0 .4em;font-size:1.15rem;border-radius:999px}
 .floaty{position:fixed;left:50%;bottom:28%;z-index:60;font-size:2.6rem;pointer-events:none;transform:translateX(-50%);animation:floatup 2.8s ease-out forwards;opacity:0}
@@ -391,7 +392,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     const count = N ? `<p class="small">${V.evenings ? `Evening #${V.evenings + (N.done ? 0 : 1)} together · ` : ''}Tonight: ${N.done}${N.target ? ' of ' + N.target : ''} game${(N.target || N.done) === 1 ? '' : 's'} · <button data-ui="target">change</button> <button data-ui="newnight">Start a new evening</button></p>` : '';
     const land = w ? `<div class="card stack"><p class="pill" style="background:${(MOOD[w.mood] || {}).color};color:#fff">${esc((MOOD[w.mood] || {}).name)}</p><h2>${esc(GT(w.game))}</h2>${w.wedge ? `<p><i>${esc(w.wedge.name)} put this one here.</i></p>` : ''}${w.q ? `<p>“${esc(w.q)}”</p>` : ''}
       <div class="row"><button class="pri" data-start="${w.game}">Play</button><button data-spin="1">Spin again</button></div></div>` : '';
-    return `<div class="card stack"><h2>The wheel</h2>${count}<p class="small">Spin for any mood, or pick one:</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-spin="1" data-mood="${m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}</div>
+    return `<div class="card stack"><h2>The wheel</h2>${count}<div class="row tone" role="group" aria-label="Tonight’s tone"><span class="small">Tonight’s tone:</span>${[['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']].map(([v, l]) => `<button data-tone="${v}" aria-pressed="${V.tone === v}">${l}</button>`).join('')}</div><p class="small">Spin for any mood, or pick one:</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-spin="1" data-mood="${m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}</div>
       <div class="row"><button class="pri" data-spin="1">Spin</button><button data-ui="dice">🎲 Roll the dice</button><button data-ui="picker">Choose a game</button><button data-a="easier">Something easier?</button>${V.wedgesWaiting ? `<span class="pill">${V.wedgesWaiting} left on the wheel</span>` : ''}</div></div>${land}`; }
   function soloHTML() { const p = P();
     return `<div class="card stack"><h2>${esc(nm(p))} isn’t here right now</h2><p class="small">You can sit, browse, try a Gu, or leave something for later. Nothing here uses tonight’s count.</p>
@@ -546,6 +547,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   document.addEventListener('click', e => {
     const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
     if (d.react) return act('react', { e: d.react });
+    if (d.tone) return act('tone', { v: d.tone });
     if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open);
     if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
     if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); } if (d.ui === 'target') return openSheet('target');
@@ -611,7 +613,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
       return `<h2>A lantern for a short visit</h2>${pl ? `<p>${esc(nm(p))} is around for a bit (until ${new Date(pl.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</p>` : ''}
         ${l ? `<p>Your lantern burns until ${new Date(l.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p><div class="chips"><button data-s="lantern" data-mins="15" data-extend="1">+15 min</button><button data-s="lantern" data-mins="0">Put it out</button></div>` : `<p>I’m around for a bit:</p><div class="chips">${[15, 30, 60].map(m => `<button data-s="lantern" data-mins="${m}">${m} minutes</button>`).join('')}</div>`}${closeBtn}`; },
-    picker() { return `<h2>All the games</h2><div class="dice"><span class="die" id="die" aria-hidden="true">⚄</span><p id="dicename" aria-live="polite">Can’t decide? Let the dice choose.</p><button class="pri" data-roll="1">🎲 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
+    picker() { return `<h2>All the games</h2><div class="row tone" role="group" aria-label="Tonight’s tone"><span class="small">Tonight’s tone:</span>${[['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']].map(([v, l]) => `<button data-tone="${v}" aria-pressed="${V.tone === v}">${l}</button>`).join('')}</div><div class="dice"><span class="die" id="die" aria-hidden="true">⚄</span><p id="dicename" aria-live="polite">Can’t decide? Let the dice choose.</p><button class="pri" data-roll="1">🎲 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
@@ -641,6 +643,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
       if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
       if (d.roll) return rollDice(t);
+      if (d.tone) { act('tone', { v: d.tone }); S.querySelectorAll('[data-tone]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); return; }
       if (d.pickGame) { sheet.close(); const g = O.GAME[d.pickGame]; if (!g.solo && !(P() && isHere(P()))) return openSheet('pcup'); return act('round.start', { game: d.pickGame }); }
       if (d.cup) { S.querySelectorAll('[data-cup]').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
       if (d.saveProfile) { const c = S.querySelector('[data-cup][aria-pressed="true"]'); act('profile', { name: $('pname').value, cup: c ? c.dataset.cup : null }); return toast('Saved'); }

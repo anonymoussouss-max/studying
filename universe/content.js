@@ -214,6 +214,50 @@
   C.date.treat.push('chai and biscuits', 'a box of mithai', 'popcorn with too much butter', 'warm jalebis', 'a mango lassi to share', 'homemade cookies');
   C.date.twist.push('the power goes out and we only have candles', 'we can only communicate in song lyrics for five minutes', 'there is a surprise guest: a very confident goose', 'it is somehow both of our birthdays', 'we must take one photo that looks like a painting', 'we forget the reason for the date halfway');
   C.radioWords.push('teacup', 'firefly', 'pancake', 'comet', 'hedgehog', 'parachute', 'blanket', 'meteor', 'dandelion', 'noodle', 'balloon', 'lighthouse keeper', 'rainboot', 'popcorn', 'jellyfish', 'sunflower', 'toaster', 'whistle', 'mittens', 'yo-yo');
+  // six more Last Ferry puzzles; tests prove each has a valid route within its fuel
+  C.ferry.push({ name: 'Firefly Canal', nodes: [ 'Lamp Steps', 'Bakery Wharf', 'Firefly Arch', 'Library Pier', 'Moon Garden' ], edges: [ [ 0, 1 ], [ 1, 2 ], [ 2, 4 ], [ 4, 3 ], [ 2, 3 ], [ 3, 1 ], [ 1, 4 ], [ 3, 0 ], [ 0, 2 ] ], max: 6, pax: [ { who: 'a librarian with overdue books', from: 1, to: 3, need: 'must not pass Moon Garden while aboard (the books get dewy)' }, { who: 'two sleepy fireflies', from: 2, to: 4, need: 'must reach Moon Garden before the boat visits Bakery Wharf a second time' } ], forgot: { item: 'a library card', at: 3 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'avoidWhileAboard', p: 0, node: 4 }, { t: 'dropBeforeSecond', p: 1, node: 1 } ]);
+  C.ferry.push({ name: 'Chai Harbour', nodes: [ 'Ghat', 'Spice Lane', 'Clock Tower', 'Tea Stall', 'Rooftop Pier' ], edges: [ [ 0, 1 ], [ 1, 2 ], [ 2, 0 ], [ 0, 3 ], [ 3, 4 ], [ 4, 1 ], [ 1, 3 ], [ 3, 2 ], [ 2, 4 ] ], max: 7, pax: [ { who: 'a chaiwala with a full kettle', from: 1, to: 3, need: 'must stop at the Clock Tower on the way (he promised someone a cup)' }, { who: 'a girl with a telescope', from: 2, to: 4, need: 'must be dropped before the boat reaches Spice Lane again' } ], forgot: { item: 'a tin of biscuits', at: 4 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'visitBeforeDrop', p: 0, node: 2 }, { t: 'dropBeforeSecond', p: 1, node: 1 } ]);
+  C.ferry.push({ name: 'Lotus Shallows', nodes: [ 'Boathouse', 'Lotus Bed', 'Heron Post', 'Old Temple', 'Village Steps' ], edges: [ [ 0, 1 ], [ 1, 3 ], [ 3, 4 ], [ 0, 2 ], [ 2, 3 ], [ 2, 1 ], [ 4, 2 ], [ 1, 4 ] ], max: 6, pax: [ { who: 'a heron who hates crowds', from: 2, to: 4, need: 'must not pass the Lotus Bed while aboard' }, { who: 'a monk with a bell', from: 1, to: 3, need: 'must be dropped before the boat ever reaches Village Steps' } ], forgot: { item: 'a string of prayer beads', at: 3 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'avoidWhileAboard', p: 0, node: 1 }, { t: 'dropBefore', p: 1, node: 4 } ]);
+  C.ferry.push({ name: 'Starlight Locks', nodes: [ 'Lock Gate', 'Observatory', 'Bridge of Bells', 'Willow Bank', 'Last Lamp' ], edges: [ [ 0, 1 ], [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 4, 2 ], [ 0, 3 ], [ 3, 1 ], [ 2, 0 ], [ 1, 4 ] ], max: 7, pax: [ { who: 'an astronomer late for a comet', from: 1, to: 4, need: 'must arrive before the boat has visited the Bridge of Bells twice' }, { who: 'a girl carrying a cake', from: 3, to: 2, need: 'must visit the Observatory on the way (it is someone’s birthday there)' } ], forgot: { item: 'a star chart', at: 2 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'maxVisits', node: 2, n: 1, untilDrop: 0 }, { t: 'visitBeforeDrop', p: 1, node: 1 } ]);
+  C.ferry.push({ name: 'Monsoon Bay', nodes: [ 'Pier', 'Umbrella Shop', 'Mango Grove', 'Light Rock', 'Sea Wall' ], edges: [ [ 0, 1 ], [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 4, 0 ], [ 0, 2 ], [ 2, 4 ], [ 3, 1 ], [ 4, 1 ], [ 1, 3 ] ], max: 7, pax: [ { who: 'a man with a broken umbrella', from: 1, to: 3, need: 'refuses to visit the Mango Grove again once he is aboard (he has had enough mangoes)' }, { who: 'a crate of ripe mangoes', from: 2, to: 4, need: 'must be dropped before the boat visits Light Rock' } ], forgot: { item: 'a yellow raincoat', at: 4 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'noRevisit', node: 2, afterPick: 0 }, { t: 'dropBefore', p: 1, node: 3 } ]);
+  C.ferry.push({ name: 'Paper Lantern Loop', nodes: [ 'Night Jetty', 'Kite Hill', 'Lantern Row', 'Quiet Cove', 'Festival Pier' ], edges: [ [ 0, 2 ], [ 2, 1 ], [ 1, 3 ], [ 3, 4 ], [ 4, 2 ], [ 2, 3 ], [ 0, 1 ], [ 3, 0 ], [ 1, 4 ] ], max: 6, pax: [ { who: 'a lantern maker with a sky lantern', from: 2, to: 4, need: 'must go past Quiet Cove first so the lantern can dry' }, { who: 'a boy with a runaway kite', from: 1, to: 3, need: 'must not pass Festival Pier while aboard (too much wind)' } ], forgot: { item: 'a box of matches', at: 1 } });
+  FERRY_RULES.push([ { t: 'deliver', p: 0 }, { t: 'deliver', p: 1 }, { t: 'visitBeforeDrop', p: 0, node: 3 }, { t: 'avoidWhileAboard', p: 1, node: 4 } ]);
+  // Tonight's tone: "Sweet" swaps these games' setups for softer, fonder ones. Lists not here stay as they are.
+  C.sweet = {
+    alibi: [
+      { charge: 'You are accused of smiling at your phone in public for no reason.', ev: ['A stranger asked if you were okay', 'Your cheeks hurt by evening', 'The message said only “hi”', 'You read it four times'] },
+      { charge: 'You are accused of keeping every single voice note.', ev: ['Your storage is full', 'A folder named “do not delete”', 'You replay one when you can’t sleep', 'You know which one is 47 seconds long'] },
+      { charge: 'You are accused of saving the last bite of something good to tell me about it.', ev: ['A photo of half a cake', 'A message drafted at dessert', 'You described the frosting in detail', 'You said “you would love this”'] },
+      { charge: 'You are accused of staying up late just to say goodnight.', ev: ['Your eyes were half closed on the call', 'You yawned mid-“I’m not tired”', 'The clock said 1:12 a.m.', 'You still said “one more minute”'] },
+      { charge: 'You are accused of picking a song because it reminded you of me.', ev: ['It has been on repeat for three days', 'You sent it without explanation', 'You hummed it while cooking', 'The lyrics are suspiciously accurate'] },
+      { charge: 'You are accused of telling a friend about me and blushing.', ev: ['The friend says you went pink', 'You changed the subject twice', 'You showed them a photo “just quickly”', 'You were grinning the whole time'] },
+      { charge: 'You are accused of planning our first trip in secret.', ev: ['Seventeen open tabs of hotels', 'A list called “places for us”', 'You know the train times by heart', 'You asked what my favourite window seat is'] },
+      { charge: 'You are accused of keeping a screenshot of my first message.', ev: ['It is in your favourites', 'You can recite it', 'You checked the date twice', 'You still think it was cute'] }],
+    tribunal: [
+      { kaguya: 'Is it unfair to be this cute on a bad camera?', iroha: 'Inconvenient fact: the call was 240p and it still worked.' },
+      { kaguya: 'Should “I miss you” count as a full conversation?', iroha: 'Inconvenient fact: it was followed by forty minutes of talking.' },
+      { kaguya: 'Is falling asleep on a call the highest form of trust?', iroha: 'Inconvenient fact: the other person stayed on to listen.' },
+      { kaguya: 'Who said “I like you” first, really?', iroha: 'Inconvenient fact: both of you hinted for weeks.' },
+      { kaguya: 'Is it cheating to win an argument by being sweet?', iroha: 'Inconvenient fact: it has worked every single time.' },
+      { kaguya: 'Should good morning texts be legally required?', iroha: 'Inconvenient fact: one was sent at 11:58 a.m. and still counted.' },
+      { kaguya: 'Does sharing the last biscuit count as a love language?', iroha: 'Inconvenient fact: it was broken exactly in half.' },
+      { kaguya: 'Is “you looked nice today” a valid reason to call?', iroha: 'Inconvenient fact: the call lasted two hours.' }],
+    radioProblems: ['I keep thinking of someone and losing my place in books.', 'I bought two of something without noticing.', 'Every sunset looks like it needs a second person.',
+      'I laughed at a message in a quiet library.', 'I have rehearsed what I’ll say when we finally meet and it is getting long.', 'I saved a seat for someone who lives very far away.',
+      'I practise saying their name in my head and smile like an idiot.', 'I can’t decide which of our songs is the best one.', 'I want to tell them about my day before it has even happened.',
+      'I counted the days until we meet and then counted again just to be sure.'],
+    scales: [['a small smile', 'grinning like an idiot'], ['nice to hear', 'made my whole week'], ['a little fond', 'completely smitten'], ['cute', 'unbearably adorable'],
+      ['a good memory', 'a memory I replay at night'], ['a sweet message', 'a message I screenshot'], ['warm', 'a hug in word form'], ['missed you a bit', 'missed you all day'],
+      ['a good call', 'the best call ever'], ['brave', 'heart-in-throat brave'], ['a kind thing', 'the kindest thing anyone did for me'], ['a nice idea', 'we have to do this together']],
+    dark: ['two people on a call under the same moon', 'a heart-shaped cloud', 'a letter with a stamp', 'two mugs side by side', 'a paper plane carrying a note', 'a sunflower facing someone',
+      'a train arriving at a platform', 'two shadows holding hands', 'a blanket for two', 'a phone with a heart on the screen', 'our pavilion with both cups lit', 'a little house with one window lit',
+      'a hug from a bear', 'two birds on one branch', 'a sky full of lanterns', 'a picnic on a hill']
+  };
   const API = { MOODS, CONCRETE, C, FERRY_RULES, GUEST, ROOM_PROPS };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_CONTENT = API;
 })(typeof self !== 'undefined' ? self : this);
