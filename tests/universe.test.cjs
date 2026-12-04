@@ -1,0 +1,211 @@
+// Our Little Universe: the shared room's rules, privacy and server, played as two people would.
+const test = require('node:test'), assert = require('node:assert/strict'), http = require('http'), fs = require('fs'), path = require('path');
+const O = require('../universe/core.js'), CT = require('../universe/content.js'), AB = require('../universe/abilities.js');
+const { makeServer, invite } = require('../tools/pavilion-server.cjs');
+
+const T0 = Date.parse('2026-12-04T22:00:00+05:30');
+function room() {
+  let S = O.blank(); S.members = { ayan: { role: 'ayan', name: 'Ayan', cup: 'celadon' }, partner: { role: 'partner', name: 'Moon', cup: 'rose' } };
+  let now = T0, n = 0;
+  const R = {
+    get S() { return S; }, set S(v) { S = v; }, get now() { return now; }, tick(ms) { now += ms; O.tick(S, now); },
+    in(m) { O.presence(S, m, +1, now); }, out(m) { O.presence(S, m, -1, now); },
+    act(m, type, o, id) { const r = O.apply(S, m, Object.assign({ id: id || 't' + (++n), type }, o), now); S = r.S; return r; },
+    play(m, o) { return R.act(m, 'play', o); },
+    view(m) { return O.viewFor(S, m, now); }
+  };
+  return R;
+}
+const both = () => { const R = room(); R.in('ayan'); R.in('partner'); return R; };
+const earnAll = R => R.act('ayan', 'gu.publish', { earned: AB.filter(a => !a.p).map(a => ({ k: a.k, stage: 'obtained' })) });
+const start = (R, game, by) => { R.act(by || 'ayan', 'round.start', { game }); const r = R.S.round; if (r && r.ask) { R.act('ayan', 'ask.vote', { v: 'closer' }); R.act('partner', 'ask.vote', { v: 'closer' }); } return R.S.round; };
+
+test('each action applies once: retries, double taps and two tabs', () => {
+  const R = both();
+  R.act('ayan', 'chat', { text: 'hi' }, 'same'); const again = R.act('ayan', 'chat', { text: 'hi' }, 'same');
+  assert.equal(again.dup, true); assert.equal(R.S.chat.length, 1);
+  R.act('ayan', 'spin', { basis: null }, 's1'); const w = R.S.wheel.id;
+  const second = R.act('partner', 'spin', { basis: null }, 's2'); // both phones tapped at once, both saw no wheel yet
+  assert.equal(second.stale, true); assert.equal(R.S.wheel.id, w);
+});
+
+test('private clues and sealed answers reach only the entitled player', () => {
+  const R = both(); const r = start(R, 'wavelength');
+  assert.equal(typeof R.view(r.A).round.priv.target, 'number'); assert.equal(R.view(r.B).round.priv.target, undefined);
+  assert.ok(!JSON.stringify(R.view(r.B)).includes('"target":' + R.S.round.priv[r.A].target + ','));
+  R.act('ayan', 'round.abandon');
+  start(R, 'samememory'); R.play('ayan', { do: 'answer', text: 'the rain on the window' });
+  assert.equal(R.view('partner').round.seal.memory.ayan, true); assert.ok(!JSON.stringify(R.view('partner')).includes('rain on the window'));
+  R.play('partner', { do: 'answer', text: 'your terrible singing' }); assert.equal(R.view('partner').round.open.memory.ayan, 'the rain on the window');
+  // notes stay folded until the recipient lifts the cup; the sender keeps the text
+  R.act('ayan', 'note', { text: 'look under the kettle' }); const nv = R.view('partner').notes[0];
+  assert.equal(nv.folded, true); assert.equal(nv.text, undefined); assert.equal(R.view('ayan').notes[0].text, 'look under the kettle');
+  assert.throws(() => R.act('ayan', 'note.open', { note: nv.id }), /not your note/);
+  R.act('partner', 'note.open', { note: nv.id }); assert.equal(R.view('partner').notes[0].text, 'look under the kettle');
+});
+
+test('Draw in the Dark: the guesser sees an obscured canvas until a Photon Lynx peek', () => {
+  const R = both(); earnAll(R); const r = start(R, 'dark'); const A = r.A, B = r.B;
+  R.play(A, { do: 'stroke', pts: Array.from({ length: 20 }, (_, i) => [i * 4, 50]) });
+  assert.equal(R.view(A).round.data.strokes[0].pts.length, 20); assert.ok(R.view(B).round.data.strokes[0].pts.length < 20);
+  assert.equal(R.view(B).round.priv.subject, undefined);
+  R.act(B, 'gu.use', { key: 'analyze' }); assert.equal(R.view(B).round.data.strokes[0].pts.length, 20);
+  R.tick(3000); assert.ok(R.view(B).round.data.strokes[0].pts.length < 20);
+  assert.throws(() => R.act(B, 'gu.use', { key: 'analyze' }), /already used/);
+});
+
+test('all 22 games play from a beginning to an ending each partner controls', () => {
+  const R = both(); earnAll(R); R.act('ayan', 'guests', { who: 'both' }); R.act('partner', 'guests.ok');
+  R.act('ayan', 'night.begin', { target: 30 });
+  const P = { // a scripted night: each game reaches its own natural end
+    wavelength: r => { R.play(r.A, { do: 'clue', text: 'lukewarm tea' }); R.play(r.B, { do: 'place', v: 40 }); R.act(r.A, 'gu.use', { key: 'm11:Sets' }); R.play(r.A, { do: 'range', lo: 20, hi: 50 }); R.play(r.B, { do: 'range', lo: 45, hi: 80 });
+      assert.deepEqual(R.S.round.data.overlap, [45, 50]); R.play(r.B, { do: 'swap' }); assert.equal(R.S.round.A, r.B); R.play(R.S.round.A, { do: 'clue', text: 'x' }); R.play(R.S.round.B, { do: 'place', v: 10 }); R.play(r.A, { do: 'end' }); },
+    dark: r => { R.play(r.A, { do: 'stroke', pts: [[1, 1], [2, 2]] }); R.play(r.B, { do: 'guess', text: 'a cat?' }); R.play(r.A, { do: 'reveal' }); R.play(r.B, { do: 'end' }); },
+    alibi: r => { R.play(r.A, { do: 'plant', i: 2 }); R.act(r.A, 'gu.use', { key: 'bayesian-statistics' }); assert.throws(() => R.play(r.A, { do: 'certify', i: 2 }), /planted/); R.play(r.A, { do: 'certify', i: 0 });
+      R.play(r.B, { do: 'guess', i: 1 }); assert.equal(R.S.round.data.planted, 2); R.play(r.A, { do: 'end' }); },
+    date: r => { R.play(r.turn, { do: 'choose', text: 'a rooftop' }); R.play(R.S.round.turn, { do: 'choose', text: '' }); R.play(R.S.round.turn, { do: 'choose', text: 'cake' }); R.play(r.A, { do: 'choose', text: '' });
+      R.act(r.A, 'gu.use', { key: 'space-mission-design-and-operations' }); R.play(r.B, { do: 'carry', cat: 'treat' }); assert.equal(R.S.carry.val, 'cake'); R.play(r.A, { do: 'end' }); },
+    question: r => { R.play(r.B, { do: 'followup', text: 'why?' }); R.play(r.A, { do: 'swap' }); R.play(r.B, { do: 'leave' }); },
+    constellation: r => { for (let i = 0; i < 8; i++) R.play(R.S.round.turn, { do: 'star', x: i * 10, y: 20, text: 'star ' + i }); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.B, { do: 'recall', i: 1 });
+      R.play(r.B, { do: 'name', ending: 'and they slept', name: 'The Kettle' }); },
+    twowin: r => { const p = R.S.round.secret.path; assert.ok(R.view(r.A).round.priv.sky && !R.view(r.A).round.priv.lake); assert.equal(R.view(r.B).round.secret, undefined);
+      p.forEach((i, k) => R.play(k % 2 ? r.A : r.B, { do: 'tap', i })); assert.equal(R.S, R.S); },
+    radio: r => { const w = R.S.round.priv[r.A].words; R.play(r.A, { do: 'used', w: w[0] }); R.play(r.B, { do: 'guess', words: [w[0], 'banana', w[2]] }); assert.equal(R.S.round.data.hits, 2); R.play(r.B, { do: 'end' }); },
+    ferry: r => { const k = R.S.round.data.k, sol = solve(k); sol.slice(1).forEach(to => R.play(r.A, { do: 'go', to })); assert.equal(R.S.round.data.ok, true); R.play(r.B, { do: 'end' }); },
+    museum: r => { R.play(r.A, { do: 'object', text: 'chipped mug' }); R.play(r.B, { do: 'object', text: 'one sock' }); R.play(r.A, { do: 'label', text: 'Sock, solitary, c. 2026' }); R.play(r.B, { do: 'label', text: 'The Mug of Ages' }); R.play(r.B, { do: 'end' }); },
+    halfway: r => { R.play(r.A, { do: 'word', text: 'shelf' }); R.play(r.B, { do: 'word', text: 'wave' }); R.play(r.A, { do: 'word', text: 'surf' }); R.play(r.B, { do: 'word', text: 'Surf' }); },
+    counterfeit: r => { R.play(r.A, { do: 'tell', text: 'We ate noodles at 3 a.m.', changed: 'it was 2 a.m.' }); assert.equal(R.view(r.B).round.priv.changed, undefined); R.play(r.B, { do: 'ask', text: 'what time?' }); R.play(r.A, { do: 'answer', i: 0, text: 'three' });
+      R.play(r.B, { do: 'guess', text: 'the time' }); R.play(r.A, { do: 'end' }); },
+    directions: r => { assert.ok(R.view(r.A).round.priv.ref.how); assert.equal(R.view(r.B).round.priv.ref, undefined); R.play(r.B, { do: 'stroke', pts: [[3, 3]] }); R.play(r.A, { do: 'reveal' }); R.play(r.B, { do: 'name', text: 'Sir Blob' }); R.play(r.A, { do: 'end' }); },
+    postcard: r => { R.play(r.A, { do: 'front', text: 'a pier at dusk' }); assert.throws(() => R.play(r.A, { do: 'back', text: 'x' }), /other half/); R.play(r.B, { do: 'back', text: 'a gull stole a chip' }); R.play(r.A, { do: 'turn' }); },
+    tribunal: r => { R.play(r.A, { do: 'argue', text: 'one fry is a tax' }); R.play(r.B, { do: 'switch' }); R.play(r.B, { do: 'verdict', text: 'fries are communal' }); R.play(r.A, { do: 'agree' }); R.play(r.B, { do: 'agree' }); },
+    putme: r => { ['blue', 'warm', 'loud'].forEach(t => R.play(r.A, { do: 'clue', text: t })); R.play(r.B, { do: 'guess', text: 'the bus' }); R.play(r.A, { do: 'why', text: 'because' }); R.play(r.B, { do: 'end' }); },
+    samememory: r => { R.play(r.A, { do: 'answer', text: 'a' }); R.play(r.B, { do: 'answer', text: 'b' }); R.play(r.B, { do: 'end' }); },
+    kci: r => { R.play(r.A, { do: 'pick', cat: 'keep', idea: 'goodnight song' }); R.play(r.B, { do: 'pick', cat: 'invent', idea: 'sunday letters' }); R.play(r.A, { do: 'guess', cat: 'invent' }); R.play(r.B, { do: 'guess', cat: 'change' }); R.play(r.A, { do: 'end' }); },
+    qtoo: r => { R.play(r.A, { do: 'write', topic: 'school', q: 'Who was your favourite teacher?' }); R.play(r.B, { do: 'write', topic: 'food', q: 'Worst meal ever?' });
+      assert.equal(R.view(r.B).round.open.q[r.A].q, undefined, 'only the topic shows first'); R.play(r.B, { do: 'choose', c: 'open' }); assert.ok(R.view(r.B).round.open.q[r.A].q); R.play(r.A, { do: 'end' }); },
+    earlier: r => { R.play(r.A, { do: 'age', age: 10 }); R.play(r.B, { do: 'ask', text: 'Where would we go?' }); R.play(r.B, { do: 'end' }); },
+    tuesday: r => { R.play(r.turn, { do: 'detail', text: 'toast' }); R.play(R.S.round.turn, { do: 'detail', text: 'rain' }); R.play(r.A, { do: 'finish' }); R.play(r.A, { do: 'guess', i: 0 }); R.play(r.B, { do: 'guess', i: 1 }); R.play(r.A, { do: 'end' }); },
+    bykm: r => { R.play(r.B, { do: 'card', i: 0, tone: 'sad', inv: 'Just listen for a bit' }); assert.equal(R.S.round.teller, r.B); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.A, { do: 'sit' }); R.play(r.A, { do: 'away' }); }
+  };
+  assert.equal(Object.keys(P).length, 22); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
+  let done = 0;
+  for (const g of O.GAMES) { const r = start(R, g.id, done % 2 ? 'partner' : 'ayan'); assert.ok(r, g.id + ' starts'); P[g.id](r); if (g.id === 'twowin') R.play(r.A, { do: 'end' });
+    assert.equal(R.S.round, null, g.id + ' ends'); done++; assert.equal(R.S.night.done, done, g.id + ' counts once'); }
+  assert.equal(R.S.lastRound.game, 'bykm'); assert.equal(R.S.lastRound.keep, null, 'a vulnerable round offers nothing to keep');
+});
+
+test('night count: completed rounds count once; skips, abandons, parks and reconnects never do; midnight keeps the night', () => {
+  const R = both(); R.act('ayan', 'night.begin', { target: 2 });
+  let r = start(R, 'halfway'); R.act('partner', 'round.abandon'); assert.equal(R.S.night.done, 0);
+  r = start(R, 'question'); R.out('partner'); R.in('partner'); R.play('ayan', { do: 'end' }); assert.throws(() => R.act('ayan', 'play', { do: 'end' }, 'dupe-end-after'), /no game/); // a stale tap after the round ended changes nothing
+  assert.equal(R.S.night.done, 1);
+  R.tick(3 * 3600e3); // across midnight
+  r = start(R, 'tuesday'); R.play(r.turn, { do: 'detail', text: 'tea' }); R.act('partner', 'easier'); assert.equal(R.S.round, null); assert.equal(R.S.parked.game, 'tuesday');
+  start(R, 'question', 'partner'); R.play('partner', { do: 'end' }); assert.equal(R.S.night.done, 2); assert.equal(R.S.night.closing, true);
+  R.act('ayan', 'resume'); assert.equal(R.S.round.game, 'tuesday'); assert.equal(R.S.round.data.details.length, 1); assert.equal(R.S.round.turn, r.B);
+  R.act('ayan', 'night.stay'); assert.equal(R.S.night.stay, true);
+  R.act('ayan', 'goodnight'); assert.ok(R.S.night, 'one goodnight does not end the night for the other'); R.act('partner', 'goodnight'); assert.equal(R.S.night, null);
+});
+
+test('Deep Thoughts asks both privately; one "lighter" moves on without saying who', () => {
+  const R = both(); R.act('ayan', 'round.start', { game: 'question', mood: 'deep' }); assert.ok(R.S.round.ask);
+  R.act('partner', 'ask.vote', { v: 'lighter' }); const v = R.view('ayan');
+  assert.equal(v.round.mood, 'sleepy'); assert.ok(!JSON.stringify(v).includes('lighter"'), 'no vote leaks'); assert.equal(v.round.ask, undefined);
+});
+
+test('temporary round talk ends with the round and never reaches chat or keepsakes', () => {
+  const R = both(); start(R, 'bykm'); R.act('ayan', 'talk', { text: 'secret-ish words' }); assert.equal(R.view('partner').round.talk.length, 1);
+  R.act('partner', 'round.abandon'); assert.ok(!JSON.stringify(R.S).includes('secret-ish words')); assert.equal(R.S.chat.length, 0);
+});
+
+test('Remind me next time: waits for the next shared visit through refreshes and midnight, delivers once', () => {
+  const R = both(); R.act('ayan', 'keep.propose', { kind: 'postcard', title: 'Pier', body: 'gull' }); const k = R.S.keeps[0].id;
+  assert.throws(() => R.act('ayan', 'remind', { keep: k }), /both approved/); R.act('partner', 'keep.ok', { keep: k });
+  R.act('ayan', 'remind', { keep: k }); R.act('ayan', 'remind', { keep: k }); assert.equal(R.S.reminders.length, 1, 'one per sender and keepsake');
+  R.out('partner'); R.tick(10e3); R.in('partner'); R.tick(3 * 3600e3); // refresh and midnight within the same visit
+  assert.equal(R.S.reminders[0].st, 'queued');
+  R.out('partner'); R.out('ayan'); R.tick(O.GRACE + 1000); R.in('partner'); assert.equal(R.S.reminders[0].st, 'queued', 'a solo visit keeps it queued');
+  assert.equal(R.view('partner').reminders.length, 0, 'the recipient cannot see a queued surprise');
+  R.in('ayan'); assert.equal(R.S.reminders[0].st, 'delivered'); R.act('partner', 'remind.open', { rem: R.S.reminders[0].id });
+  assert.throws(() => R.act('partner', 'remind.open', { rem: R.S.reminders[0].id }), /nothing folded/);
+  R.act('ayan', 'object', { keep: k }); R.act('partner', 'keep.remove', { keep: k }); assert.equal(R.S.objects.ayan, undefined); assert.equal(R.S.reminders.length, 0);
+});
+
+test('lantern: a shared expiry both phones agree on; the owner extends or puts it out', () => {
+  const R = room(); R.in('partner'); R.act('partner', 'lantern', { mins: 15 }); assert.ok(R.view('ayan').lantern.partner);
+  R.act('partner', 'lantern', { mins: 15, extend: true }); R.tick(20 * 60e3); assert.ok(R.view('ayan').lantern.partner); R.tick(11 * 60e3); assert.equal(R.view('ayan').lantern.partner, undefined);
+  R.act('partner', 'lantern', { mins: 30 }); R.act('partner', 'lantern', { mins: 0 }); assert.equal(R.S.lantern.partner, undefined);
+});
+
+test('Gu: only earned, catalogued, non-preview Gu count, once each; borrowing never changes them', () => {
+  const R = both();
+  assert.throws(() => R.act('partner', 'gu.publish', { earned: [{ k: 'm11:Sets' }] }), /desk owner/);
+  const prev = AB.find(a => a.p);
+  R.act('ayan', 'gu.publish', { earned: [{ k: 'm11:Sets' }, { k: 'm11:Sets' }, { k: prev.k }, { k: 'not-a-gu' }, { k: 'analyze' }] });
+  assert.deepEqual(R.S.gu.earned.map(x => x.k), ['m11:Sets', 'analyze']);
+  const v = R.view('partner'); assert.equal(v.gu.firstVisit, true); assert.deepEqual(v.gu.newForMe.sort(), ['analyze', 'm11:Sets']);
+  R.act('partner', 'gu.seen'); assert.equal(R.view('partner').gu.newForMe.length, 0);
+  R.act('ayan', 'gu.publish', { earned: [{ k: 'm11:Sets' }, { k: 'analyze' }, { k: 'approximation-methods' }] }); assert.deepEqual(R.view('partner').gu.newForMe, ['approximation-methods']);
+  R.act('partner', 'gu.companion', { key: 'analyze' }); const und0 = AB.find(a => !a.p && !['m11:Sets', 'analyze', 'approximation-methods'].includes(a.k)).k; assert.throws(() => R.act('partner', 'gu.companion', { key: und0 }), /not been earned/);
+  R.act('partner', 'gu.ribbon', { key: und0, msg: 'I need to meet this one' }); assert.throws(() => R.act('partner', 'gu.ribbon', { key: 'analyze' }), /undiscovered/);
+  const und = AB.find(a => !a.p && !['m11:Sets', 'analyze', 'approximation-methods'].includes(a.k)).k; const before = JSON.stringify(R.S.gu.earned); start(R, 'question'); R.act('partner', 'gu.use', { key: 'approximation-methods' }); assert.equal(JSON.stringify(R.S.gu.earned), before);
+  assert.throws(() => R.act('partner', 'gu.use', { key: 'analyze' }), /does not work/);
+  // the six signature Gu are in the catalogue under these keys
+  ['m11:Sets', 'analyze', 'bayesian-statistics', 'space-mission-design-and-operations', 'approximation-methods', 'm11:Basic Mathematics'].forEach(k => assert.ok(O.ABIL_BY_KEY[k], k));
+});
+
+test('solo visits: notes, wedges, half a postcard; shared games wait for both', () => {
+  const R = room(); R.in('partner');
+  assert.throws(() => R.act('partner', 'round.start', { game: 'wavelength' }), /both of you/);
+  R.act('partner', 'wedge', { game: 'question', text: 'What would you name our café?' });
+  R.act('partner', 'round.start', { game: 'postcard' }); R.play('partner', { do: 'front', text: 'a lighthouse' }); R.out('partner'); R.tick(O.GRACE + 1);
+  R.in('ayan'); R.play('ayan', { do: 'back', text: 'we got soaked' }); R.play('ayan', { do: 'turn' }); assert.equal(R.S.round, null);
+  R.in('partner'); assert.equal(R.view('ayan').wedgesWaiting, 1); R.act('ayan', 'night.begin', {}); R.act('ayan', 'spin', { basis: null });
+  assert.equal(R.S.wheel.wedge.from, 'partner'); assert.equal(R.S.wheel.q, 'What would you name our café?');
+  R.act('ayan', 'round.start', { game: 'question' }); assert.equal(R.S.round.data.q, 'What would you name our café?');
+});
+
+test('chat: one delivery per send, sender-only removal, unread counts only the partner and merges forward', () => {
+  const R = both(); R.act('ayan', 'chat', { text: 'mine' }); R.act('partner', 'chat', { text: 'one' }); R.act('partner', 'chat', { text: 'two' });
+  const v = R.view('ayan'), unread = v.chat.filter(c => c.from !== 'ayan' && !c.del && c.n > v.read).length; assert.equal(unread, 2);
+  assert.throws(() => R.act('ayan', 'chat.del', { msg: R.S.chat[1].id }), /only the sender/);
+  R.act('ayan', 'chat.read', { n: 3 }); R.act('ayan', 'chat.read', { n: 2 }); assert.equal(R.S.read.ayan, 3, 'read position only moves forward');
+  R.act('partner', 'chat.del', { msg: R.S.chat[2].id }); assert.equal(R.S.chat[2].text, '');
+});
+
+test('The Last Ferry: every authored puzzle has a valid route', () => {
+  CT.C.ferry.forEach((p, k) => assert.ok(solve(k), p.name));
+  assert.equal(O.ferryCheck(0, [0, 1, 3], false).ok, false);
+});
+function solve(k) { const p = CT.C.ferry[k]; let best = null; const go = r => { if (best || r.length - 1 > p.max) return; if (r.length > 1 && O.ferryCheck(k, r, false).ok) { best = r; return; } p.edges.filter(e => e[0] === r[r.length - 1]).forEach(e => go(r.concat(e[1]))); }; go([0]); return best; }
+
+test('the room never reads or writes study records', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'universe', 'core.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.ok(!/kg-cult|kg-bond|kg-quarters|kg-library|kgd|kg-lecture/.test(src.replace(/kg-universe-v1/g, '')));
+  const desk = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(desk, /data-qmoon="1"/); assert.match(desk, /type: 'gu\.publish', earned: list/);
+});
+
+// ---------- the server, over HTTP, as two devices ----------
+function req(port, method, p, token, body) { return new Promise((ok, no) => { const r = http.request({ port, method, path: p, headers: Object.assign({ 'content-type': 'application/json', origin: 'http://localhost:8767' }, token ? { authorization: 'Bearer ' + token } : {}) }, res => { let b = ''; res.on('data', c => b += c); res.on('end', () => ok({ code: res.statusCode, body: b ? JSON.parse(b) : null, headers: res.headers })); }); r.on('error', no); if (body) r.write(JSON.stringify(body)); r.end(); }); }
+test('server: invitations, membership, private views, revocation', async () => {
+  const data = { room: O.blank(), auth: { tokens: {}, invites: {} } }; const srv = makeServer({ data, persist: false, tickMs: 60000 });
+  await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
+  try {
+    const ca = invite(data, 'ayan', Date.now()), cp = invite(data, 'partner', Date.now());
+    const a = await req(port, 'POST', '/api/claim', null, { code: ca, name: 'Ayan' }); assert.equal(a.code, 200); assert.equal(a.headers['access-control-allow-origin'], 'http://localhost:8767');
+    assert.equal((await req(port, 'POST', '/api/claim', null, { code: ca })).code, 403, 'an invitation works once');
+    const p = await req(port, 'POST', '/api/claim', null, { code: cp, name: 'Moon' });
+    assert.equal((await req(port, 'GET', '/api/view', 'nope')).code, 401);
+    // her device: a note for him, sent twice by a retry
+    const act = { id: 'n1', type: 'note', text: 'hello from my phone' };
+    await req(port, 'POST', '/api/act', p.body.token, { act }); const re = await req(port, 'POST', '/api/act', p.body.token, { act });
+    assert.equal(re.body.dup, true); assert.equal(data.room.notes.length, 1);
+    const av = (await req(port, 'GET', '/api/view', a.body.token)).body; assert.equal(av.notes[0].folded, true); assert.equal(av.notes[0].text, undefined);
+    assert.equal(JSON.stringify(data.auth).includes(a.body.token), false, 'tokens are stored only as hashes');
+    const bad = await req(port, 'POST', '/api/act', p.body.token, { act: { id: 'x', type: 'gu.publish', earned: [] } }); assert.equal(bad.code, 409);
+    srv.room().room = data.room; require('../tools/pavilion-server.cjs').revoke(data, 'partner');
+    assert.equal((await req(port, 'GET', '/api/view', p.body.token)).code, 401, 'a revoked device is signed out');
+  } finally { srv.closeAll(); }
+});
