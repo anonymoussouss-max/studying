@@ -73,7 +73,7 @@
       <button type="button" data-m="change">Change playlist</button>${H.hasPartner() ? '<button type="button" data-m="share">Share with partner</button><button type="button" data-m="cue">Play for both</button>' : ''}
       <a class="mlink" href="${esc(openUrl(cur))}" target="_blank" rel="noopener noreferrer">Open in ${NAME[cur.provider]}</a></div>
       <p class="small">Each of you starts and stops music on your own device.</p>`;
-    const b = $('musicbtn'); if (b) { b.textContent = state === 'playing' ? '♫ Music · Playing' : '♫ Music'; b.setAttribute('aria-expanded', String(view === 'open')); }
+    const b = $('musicbtn'); if (b) { b.innerHTML = `♫<span class="lbl"> Music${state === 'playing' ? ' · Playing' : ''}</span>${state === 'playing' ? '<span class="ph" aria-hidden="true"> ▶</span>' : ''}`; b.setAttribute('aria-expanded', String(view === 'open')); }
     const st = $('musicstrip'); st.hidden = !(loaded && view === 'min');
     if (!st.hidden) st.innerHTML = `<span>♫ ${esc(label(cur))} · ${esc(statusText())}</span>${state === 'playing' ? '<button type="button" data-m="pause" aria-label="Pause music">⏸</button>' : state !== 'unavailable' ? '<button type="button" data-m="play" aria-label="Play music">▶</button>' : ''}<button type="button" data-m="open">Open</button>`;
   }
