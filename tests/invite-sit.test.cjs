@@ -26,3 +26,10 @@ test('sitting together: tea, a waiting note and getting up; nothing about study 
   assert.equal(O.viewFor(S, 'ayan', 31).sit.on, false);
   assert.equal(O.apply(S, 'ayan', { id: 'd', type: 'sit', op: 'end' }, 32).stale, true);
 });
+test('a plot keepsake keeps only a small clamped drawing, and still needs both to agree', () => {
+  let S = room(); const p = Array.from({ length: 400 }, (_, i) => [i, i === 5 ? 'x' : 500]);
+  S = O.apply(S, 'ayan', { id: 'k1', type: 'keep.propose', kind: 'plot', title: 'A transit I measured', body: 'Depth ≈ 1%', plot: { p, base: 480, dip: 9999, file: 'secret.csv' } }, 10).S;
+  const k = S.keeps[0]; assert.equal(k.plot.p.length, 299, 'at most 300, bad points dropped'); assert.equal(k.plot.base, 480); assert.equal(k.plot.dip, null);
+  assert.deepEqual(Object.keys(k.plot).sort(), ['base', 'dip', 'p']);
+  assert.equal(O.viewFor(S, 'partner', 11).keeps[0].approved, false);
+});

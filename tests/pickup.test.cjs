@@ -16,3 +16,10 @@ test('spending time with Claire pauses the timer, keeps the place and opens the 
 test('Visit Claire is offered when the plan is over and after Done for today, with nothing to earn', () => {
   assert.strictEqual(html.split('🌹 Visit Claire</a><span class="kl-small"> If you\'d like. Nothing needs to be earned first.').length, 3);
 });
+test('homework keeps its own Pick up here note, shown next time and to Iroha, with the same break with Claire', () => {
+  assert.ok(html.includes('value="${esc(h.note || \'\')}"'));
+  assert.ok(html.includes('if (n) h.note = n; else delete h.note;'));
+  assert.ok(html.includes("S().visit = { d: today(), from: Date.now(), hw: h.id }"));
+  assert.ok(html.includes('(hh.note ? `<p class="kg-pickup kl-small">📌 <b>Pick up here</b>: ${esc(hh.note)}</p>`'));
+  assert.ok(html.includes('.filter(h => h.status === \'open\' && h.note)'));
+});

@@ -403,6 +403,8 @@
       case 'fav': { const f = S.favs[mid] = S.favs[mid] || []; const q = txt(act.q, 300); const i = f.indexOf(q); if (i >= 0) f.splice(i, 1); else f.push(q); break; }
       // ----- keepsakes -----
       case 'keep.propose': { const k = { id: act.id, kind: txt(act.kind, 20) || 'note', title: txt(act.title, 80), body: txt(act.body, 2000), by: mid, ok: { [mid]: true }, at: now };
+        // a plot keepsake carries only a small drawing: at most 300 points on a 0-1000 grid, plus two guide lines
+        if (k.kind === 'plot' && act.plot && Array.isArray(act.plot.p)) { const ok = v => Number.isInteger(v) && v >= -200 && v <= 1200, p = act.plot.p.slice(0, 300).filter(q => Array.isArray(q) && ok(q[0]) && ok(q[1])).map(q => [q[0], q[1]]); if (p.length >= 2) k.plot = { p, base: ok(act.plot.base) ? act.plot.base : null, dip: ok(act.plot.dip) ? act.plot.dip : null }; }
         need(k.title || k.body, 'empty'); need(!/^talk/.test(act.from || ''), 'temporary round talk is never kept'); S.keeps.push(k); break; }
       case 'keep.ok': { const k = S.keeps.find(x => x.id === act.keep); need(k, 'gone'); k.ok[mid] = true; break; }
       case 'keep.remove': { const k = S.keeps.find(x => x.id === act.keep); need(k, 'gone'); S.keeps = S.keeps.filter(x => x !== k); Object.keys(S.objects).forEach(m => { if (S.objects[m] && S.objects[m].keep === k.id) delete S.objects[m]; }); S.reminders = S.reminders.filter(x => x.keep !== k.id); break; }

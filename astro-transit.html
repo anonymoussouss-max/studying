@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measure a transit · Kaguya Desk</title>
+<style>
+:root{--ink:#f2eeff;--dim:#b3a9e0;--line:#3b3470;--card:#1c1838;--pink:#ff6fae;--gold:#f5d27a;--cyan:#7fe3ff}
+*{box-sizing:border-box}body{margin:0;background:#120f26;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(960px,calc(100% - 24px));margin:16px auto 48px}
+h1{font:600 1.6rem Georgia,serif;margin:.2em 0}h2{font:600 1.15rem Georgia,serif;margin:1.2em 0 .3em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0}
+.small{font-size:.86rem;color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:inherit;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#262050;color:var(--ink);cursor:pointer}
+button.pri{background:var(--pink);border-color:var(--pink);color:#1a0d1a}button:disabled{opacity:.45;cursor:default}
+textarea,input[type=text]{width:100%;font:inherit;background:#0f0c22;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+svg{width:100%;height:auto;background:#0d0b1f;border-radius:12px;touch-action:none;cursor:crosshair}
+.num{font:600 1.25rem ui-monospace,monospace;color:var(--gold)}.warn{color:#ffb4a8}
+code{background:#0f0c22;padding:0 4px;border-radius:4px}
+ul{margin:.3em 0;padding-left:1.2em}
+</style>
+</head>
+<body>
+<main>
+<p class="small"><a href="index.html" style="color:var(--cyan)">← Back to the desk</a></p>
+<h1>🔭 Measure a transit</h1>
+<p>When a planet crosses its star, the starlight dips a little. The depth of the dip tells you how big the planet is compared with the star:</p>
+<p class="card"><b>depth ≈ (R<sub>p</sub> / R<sub>s</sub>)²</b>, so <b>R<sub>p</sub> / R<sub>s</sub> ≈ √depth</b>.<br><span class="small">Worked example: a 1% dip is a depth of 0.01, and √0.01 = 0.1. The planet is about a tenth of the star's radius, roughly Jupiter in front of the Sun.</span></p>
+
+<section class="card" id="load">
+  <h2>1 · Load a real light curve</h2>
+  <p class="small" id="missing"><b class="warn">No transit light curve was found in your local course files.</b> <code>Coursera/Astronomical Data in Python/data/</code> holds only the GD-1 stellar-stream files (<code>gd1_*.hdf5</code>, <code>gd1_photo.fits</code>, <code>gd1-joined-sample.csv</code>). None of them is a light curve. Choose a light-curve file you have, for example a Kepler or TESS light curve saved as text. Nothing here invents data.</p>
+  <p class="small">Format: plain text or CSV, one point per line, with <b>time</b> in the first column and <b>flux</b> in the second (more columns are ignored). Header and <code>#</code> lines are skipped.</p>
+  <div class="row"><input type="file" id="file" accept=".csv,.txt,.tsv,.dat,.tbl,text/plain,text/csv"><span class="small" id="fileinfo"></span></div>
+</section>
+
+<section class="card" id="plotcard" hidden>
+  <h2>2 · Mark the dip</h2>
+  <p class="small">Drag across the dip. Everything outside your selection is used as the star's normal brightness (the baseline). The middle half of your selection is used as the bottom of the dip.</p>
+  <svg id="plot" viewBox="0 0 900 360" role="img" aria-label="Light curve"></svg>
+  <div class="row" style="margin-top:8px"><button id="clear">Clear selection</button><span class="small" id="selinfo">No dip marked yet.</span></div>
+</section>
+
+<section class="card" id="resultcard" hidden>
+  <h2>3 · Estimate</h2>
+  <div class="row" style="gap:24px"><div>Baseline flux<br><span class="num" id="base">–</span></div><div>Dip flux<br><span class="num" id="dip">–</span></div><div>Depth<br><span class="num" id="depth">–</span></div><div>R<sub>p</sub>/R<sub>s</sub> ≈ √depth<br><span class="num" id="ratio">–</span></div></div>
+  <h2>Assumptions behind depth ≈ (R<sub>p</sub>/R<sub>s</sub>)²</h2>
+  <ul class="small">
+    <li>The whole planet is in front of the star at mid-transit. A grazing transit looks shallower and gives too small a planet.</li>
+    <li>The star's disk is equally bright everywhere. Real stars are dimmer at the edge (limb darkening), which rounds the dip's bottom.</li>
+    <li>The planet gives off no light of its own, and no other star's light is blended in. Extra light makes the dip look shallower.</li>
+    <li>The baseline is flat. Starspots or instrument drift can tilt it.</li>
+    <li>The dip is one planet's transit, not noise, an eclipsing binary or a data gap.</li>
+  </ul>
+  <h2>4 · Your reasoning</h2>
+  <textarea id="reason" rows="4" maxlength="2000" placeholder="What did you see? How did you pick the dip? Which assumption worries you most?"></textarea>
+  <div class="row" style="margin-top:8px"><button class="pri" id="save">Save plot and reasoning</button><button id="dl">Download the annotated plot (SVG)</button><span class="small" id="saved"></span></div>
+</section>
+
+<section class="card" id="sharecard" hidden>
+  <h2>Share with Claire (optional)</h2>
+  <p class="small">Claire sees only this plot, the depth and your own sentence. Your reasoning, file and study time stay here. It appears on the memory wall once you have both agreed to keep it.</p>
+  <input type="text" id="sentence" maxlength="200" placeholder="One sentence of your own, e.g. “I found a planet a tenth the size of its star.”">
+  <div class="row" style="margin-top:8px"><button id="share">Propose it for the memory wall</button><span class="small" id="shareinfo"></span></div>
+</section>
+
+<section class="card" id="history" hidden><h2>Saved measurements</h2><div id="hist"></div></section>
+</main>
+<script>
+(function () {
+  'use strict';
+  const KEY = 'kg-astro-transit-v1', $ = id => document.getElementById(id);
+  const W = 900, H = 360, PL = 70, PR = 16, PT = 16, PB = 40;
+  let pts = [], sel = null, fname = '', res = null, savedId = null;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const med = a => { if (!a.length) return NaN; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const store = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+  // parse "time, flux" text: header and comment lines are skipped; any separator of commas, tabs or spaces
+  function parse(text) { const out = [];
+    for (const line of text.split(/\r?\n/)) { const l = line.trim(); if (!l || l[0] === '#' || l[0] === '\\' || l[0] === '|') continue;
+      const c = l.split(/[\s,;]+/).map(Number); if (c.length < 2 || !isFinite(c[0]) || !isFinite(c[1])) continue; out.push([c[0], c[1]]); }
+    return out.sort((a, b) => a[0] - b[0]); }
+  const ext = () => { let t0 = Infinity, t1 = -Infinity, f0 = Infinity, f1 = -Infinity; for (const [t, f] of pts) { t0 = Math.min(t0, t); t1 = Math.max(t1, t); f0 = Math.min(f0, f); f1 = Math.max(f1, f); } const pad = (f1 - f0) * .08 || 1e-3; return { t0, t1, f0: f0 - pad, f1: f1 + pad }; };
+  let E; const X = t => PL + (t - E.t0) / (E.t1 - E.t0 || 1) * (W - PL - PR), Y = f => PT + (E.f1 - f) / (E.f1 - E.f0 || 1) * (H - PT - PB), T = x => E.t0 + (x - PL) / (W - PL - PR) * (E.t1 - E.t0);
+  function draw() { E = ext(); const step = Math.max(1, Math.floor(pts.length / 3000));
+    let s = `<rect x="${PL}" y="${PT}" width="${W - PL - PR}" height="${H - PT - PB}" fill="none" stroke="#3b3470"/>`;
+    for (let i = 0; i <= 4; i++) { const f = E.f0 + (E.f1 - E.f0) * i / 4, t = E.t0 + (E.t1 - E.t0) * i / 4;
+      s += `<text x="${PL - 6}" y="${Y(f) + 4}" fill="#b3a9e0" font-size="11" text-anchor="end">${f.toPrecision(5)}</text><text x="${X(t)}" y="${H - PB + 16}" fill="#b3a9e0" font-size="11" text-anchor="middle">${t.toPrecision(6)}</text>`; }
+    s += `<text x="${(W + PL) / 2}" y="${H - 4}" fill="#b3a9e0" font-size="12" text-anchor="middle">time</text><text x="14" y="${H / 2}" fill="#b3a9e0" font-size="12" transform="rotate(-90 14 ${H / 2})" text-anchor="middle">flux</text>`;
+    if (sel) { const a = X(Math.min(sel[0], sel[1])), b = X(Math.max(sel[0], sel[1])); s += `<rect x="${a}" y="${PT}" width="${Math.max(1, b - a)}" height="${H - PT - PB}" fill="#ff6fae22" stroke="#ff6fae66"/>`; }
+    let d = ''; for (let i = 0; i < pts.length; i += step) d += `M${X(pts[i][0]).toFixed(1)} ${Y(pts[i][1]).toFixed(1)}h1.2`;
+    s += `<path d="${d}" stroke="#7fe3ff" stroke-width="2" stroke-linecap="round"/>`;
+    if (res) { s += `<line x1="${PL}" x2="${W - PR}" y1="${Y(res.base)}" y2="${Y(res.base)}" stroke="#f5d27a" stroke-dasharray="6 4"/><text x="${W - PR - 4}" y="${Y(res.base) - 5}" fill="#f5d27a" font-size="12" text-anchor="end">baseline ${res.base.toPrecision(6)}</text>`;
+      const a = X(res.m0), b = X(res.m1); s += `<line x1="${a}" x2="${b}" y1="${Y(res.dip)}" y2="${Y(res.dip)}" stroke="#ff6fae" stroke-width="2"/><text x="${b + 6}" y="${Y(res.dip) + 4}" fill="#ff6fae" font-size="12">dip ${res.dip.toPrecision(6)} · depth ${(res.depth * 100).toFixed(3)}% · Rp/Rs ≈ ${res.ratio.toFixed(3)}</text>`; }
+    $('plot').innerHTML = s; }
+  function measure() { res = null; if (!sel) return show();
+    const a = Math.min(sel[0], sel[1]), b = Math.max(sel[0], sel[1]), q = (b - a) / 4, m0 = a + q, m1 = b - q;
+    const out = pts.filter(p => p[0] < a || p[0] > b).map(p => p[1]), mid = pts.filter(p => p[0] >= m0 && p[0] <= m1).map(p => p[1]);
+    if (out.length < 5 || mid.length < 3) { $('selinfo').textContent = 'Select a wider dip, with some normal brightness on either side.'; return show(); }
+    const base = med(out), dip = med(mid), depth = 1 - dip / base;
+    if (!(depth > 0)) { $('selinfo').textContent = 'That selection is not darker than the baseline. Try selecting just the dip.'; return show(); }
+    res = { a, b, m0, m1, base, dip, depth, ratio: Math.sqrt(depth), nOut: out.length, nIn: mid.length };
+    $('selinfo').textContent = `Dip from ${a.toPrecision(6)} to ${b.toPrecision(6)} · ${mid.length} points at the bottom, ${out.length} points of baseline.`; show(); }
+  function show() { draw(); $('resultcard').hidden = !res; $('sharecard').hidden = !(res && savedId);
+    if (res) { $('base').textContent = res.base.toPrecision(6); $('dip').textContent = res.dip.toPrecision(6); $('depth').textContent = (res.depth * 100).toFixed(3) + '%'; $('ratio').textContent = res.ratio.toFixed(3); } }
+  $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 40e6) return void ($('fileinfo').textContent = 'That file is over 40 MB; save a smaller slice around one transit.');
+    pts = parse(await f.text()); fname = f.name; sel = null; res = null; savedId = null;
+    if (pts.length < 20) { $('fileinfo').textContent = `Couldn't read time and flux from ${f.name} (${pts.length} usable lines). It needs two numeric columns.`; $('plotcard').hidden = true; return show(); }
+    $('fileinfo').textContent = `${f.name}: ${pts.length.toLocaleString()} points.`; $('missing').hidden = true; $('plotcard').hidden = false; $('saved').textContent = ''; show(); };
+  // drag (mouse or touch) to select the dip
+  const svgX = ev => { const r = $('plot').getBoundingClientRect(); return (ev.clientX - r.left) / r.width * W; };
+  let drag = false;
+  $('plot').addEventListener('pointerdown', ev => { if (!pts.length) return; drag = true; $('plot').setPointerCapture(ev.pointerId); const t = T(svgX(ev)); sel = [t, t]; draw(); });
+  $('plot').addEventListener('pointermove', ev => { if (!drag) return; sel[1] = T(Math.max(PL, Math.min(W - PR, svgX(ev)))); draw(); });
+  $('plot').addEventListener('pointerup', () => { if (!drag) return; drag = false; savedId = null; measure(); });
+  $('clear').onclick = () => { sel = null; res = null; savedId = null; $('selinfo').textContent = 'No dip marked yet.'; show(); };
+  const svgText = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" style="background:#0d0b1f;font-family:system-ui">${$('plot').innerHTML}<text x="${PL + 6}" y="${PT + 16}" fill="#f2eeff" font-size="13">${esc(fname)}</text></svg>`;
+  $('save').onclick = () => { if (!res) return; const list = store(), id = 'tr' + Date.now().toString(36);
+    list.push({ id, at: Date.now(), file: fname, points: pts.length, sel: [res.a, res.b], baseline: res.base, dip: res.dip, depth: res.depth, ratio: res.ratio, reasoning: $('reason').value.trim(), svg: svgText() });
+    try { localStorage.setItem(KEY, JSON.stringify(list.slice(-20))); savedId = id; $('saved').textContent = 'Saved on this device.'; } catch (e) { $('saved').textContent = 'Could not save: this device’s storage is full.'; }
+    show(); hist(); };
+  $('dl').onclick = () => { if (!res) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svgText()], { type: 'image/svg+xml' })); a.download = (fname.replace(/\.[^.]+$/, '') || 'transit') + '-annotated.svg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  // share: a keepsake proposal carrying a small copy of the plot (at most 240 points, scaled to 0-1000), the depth and Ayan's own sentence
+  $('share').onclick = async () => { if (!res) return; const sentence = $('sentence').value.trim(); if (!sentence) return void ($('shareinfo').textContent = 'Add your own sentence first.');
+    let cfg = null; try { cfg = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); } catch (e) {}
+    if (!cfg || !cfg.server || !cfg.token) return void ($('shareinfo').textContent = 'Open the pavilion once on this device first, then share from here.');
+    const step = Math.max(1, Math.ceil(pts.length / 240)), sm = []; for (let i = 0; i < pts.length; i += step) { const c = pts.slice(i, i + step); sm.push([X(med(c.map(p => p[0]))), Y(med(c.map(p => p[1])))]); }
+    const plot = { p: sm.map(([x, y]) => [Math.round((x - PL) / (W - PL - PR) * 1000), Math.round((y - PT) / (H - PT - PB) * 1000)]), base: Math.round((Y(res.base) - PT) / (H - PT - PB) * 1000), dip: Math.round((Y(res.dip) - PT) / (H - PT - PB) * 1000) };
+    const body = `${sentence}\nDepth ≈ ${(res.depth * 100).toFixed(2)}%, so Rp/Rs ≈ ${res.ratio.toFixed(2)}.`;
+    try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: { id: 'share-' + savedId, type: 'keep.propose', kind: 'plot', title: 'A transit I measured', body, plot } }) });
+      $('shareinfo').textContent = r.ok ? 'Proposed. It goes on the memory wall once Claire agrees to keep it too.' : 'The pavilion didn’t accept it (' + r.status + '). Nothing was shared.'; } catch (e) { $('shareinfo').textContent = 'Couldn’t reach the pavilion. Nothing was shared; try again later.'; } };
+  function hist() { const list = store(); $('history').hidden = !list.length;
+    $('hist').innerHTML = list.slice().reverse().map(m => `<details class="card"><summary>${esc(new Date(m.at).toLocaleString())} · ${esc(m.file)} · depth ${(m.depth * 100).toFixed(3)}% · Rp/Rs ≈ ${m.ratio.toFixed(3)}</summary>${m.svg}${m.reasoning ? `<p style="white-space:pre-wrap">${esc(m.reasoning)}</p>` : '<p class="small">No reasoning written.</p>'}</details>`).join(''); }
+  hist();
+  window.__transit = { parse, med };
+})();
+</script>
+</body>
+</html>
