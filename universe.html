@@ -216,13 +216,34 @@ dialog .sealed{background:rgb(125 59 82 / .06);border-color:rgb(170 120 110 / .3
 #musicstrip .mcover{width:42px;height:42px;border-radius:10px}#musicstrip .mtitle{flex:1;border:0;background:transparent;text-align:left;min-height:44px;padding:0;font:1.02rem/1.2 var(--head);color:#4a2433}
 #musicstrip .mbig{width:46px;height:46px;min-width:46px}
 .phleave{display:none}
+dialog .tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;color:#fff}
+.dice .rose{width:120px;height:120px;border-radius:14px;flex:none}.dice .rosename{flex:1 1 9em;margin:0;font:600 1.08rem/1.3 var(--head);color:#4a2433}
+#roseroll{position:fixed;z-index:40;left:50%;top:38%;transform:translate(-50%,-50%);width:min(300px,calc(100vw - 2rem));flex-direction:column;text-align:center;background:rgb(255 244 234 / .97);border:1px solid rgb(190 140 130 / .4);border-radius:24px;padding:1rem;box-shadow:0 12px 40px #69374733;animation:sheetup .32s cubic-bezier(.22,1,.36,1)}
+#roseroll[hidden]{display:none}#roseroll .rose{width:180px;height:180px}#roseroll .rosename{text-align:center;font-size:1.25rem}
+@keyframes sheetup{from{transform:translateY(48px);opacity:0}to{transform:none;opacity:1}}
+@keyframes stripdown{from{transform:translateY(-24px);opacity:0}to{transform:none;opacity:1}}
+#chat:not([hidden]),#music:not([hidden]):not(.tucked){animation:sheetup .32s cubic-bezier(.22,1,.36,1)}
+#musicstrip:not([hidden]){animation:stripdown .32s cubic-bezier(.22,1,.36,1)}
+#roseroll{animation-name:rosein}@keyframes rosein{from{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}
+@media (prefers-reduced-motion:reduce){#chat,#music,#musicstrip,#roseroll,#scene .stage{animation:none!important;transition:none!important}}
 #table .recent{display:inline-block;background:rgb(255 244 234 / .85);color:#7a5060;padding:.2em .8em;border-radius:999px}
 @media (max-width:700px){
   .phleave{display:flex}#leavebtn{display:none!important}
   .bar{margin:10px 10px 0;border-radius:999px;padding:.35rem .45rem .35rem 1.1rem;top:10px}
   .bar h1{font-size:1.28rem}.bar .row{gap:.35rem}.bar button{width:44px;height:44px;min-width:44px;padding:0;font-size:1.05rem}
   #room{padding:54px 12px 0}body.mstrip #room{padding-top:122px}
-  #table{width:min(100%,19rem)}
+  #table{width:min(100%,17rem)}
+  /* smaller boxes on phones so more of the painting shows */
+  .bar{padding:.25rem .35rem .25rem .95rem}.bar h1{font-size:1.12rem!important}.bar button{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px;font-size:.95rem!important}
+  #room{padding-top:50px}
+  #table .card{padding:.7rem .8rem;font-size:.88rem}#table .card h2{font-size:1.12rem}#table .card p{margin:.3em 0}
+  #table .card button{min-height:38px;padding:.2em .85em;font-size:.86rem}#table .card .row{gap:.4rem}
+  #table .recent{display:none!important}
+  #scene .hot{font-size:.76rem!important;min-height:26px!important;padding:.1em .7em!important}
+  #chat .msg{font-size:.9rem;padding:.45em .7em}#chat header b{font-size:1.25rem}#chat header button{font-size:.85rem}
+  #music{font-size:.92rem;padding:.8rem .9rem}
+  body:has(#music:not([hidden]):not(.tucked)) #scene .stage{transform:translate(-50%,calc(-50% - 10dvh))}
+  .presence{top:66px;left:12px;font-size:.84rem;padding:.2rem .8rem}body:has(.presence) #room{padding-top:96px}#musicstrip{top:104px!important}body.mstrip #room{padding-top:164px}
   /* the portrait painting fills the phone; labels sit by their painted objects at any size */
   #scene .stage{position:fixed;left:50%;top:50%;bottom:auto;right:auto;width:max(100vw,46.154dvh);height:auto;aspect-ratio:852/1846;transform:translate(-50%,-50%)}
   #scene .scene-art{-webkit-mask-image:none;mask-image:none}
@@ -374,7 +395,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   function render() {
     if (!V || !$('scene')) return;
     document.body.classList.toggle('playing', !!(R() && !ui.away));
-    renderScene(); renderTable(); renderChat(); status();
+    renderScene(); renderTable(); renderChat(); status(); watchRoll();
     if (ui.focusScene) { ui.focusScene = false; $('scene').focus({ preventScroll: true }); }
     lively(); lastSeq = V.seq;
   }
@@ -687,7 +708,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
       return `<h2>A lantern for a short visit</h2>${pl ? `<p>${esc(nm(p))} is around for a bit (until ${new Date(pl.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</p>` : ''}
         ${l ? `<p>Your lantern burns until ${new Date(l.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p><div class="chips"><button data-s="lantern" data-mins="15" data-extend="1">+15 min</button><button data-s="lantern" data-mins="0">Put it out</button></div>` : `<p>I’m around for a bit:</p><div class="chips">${[15, 30, 60].map(m => `<button data-s="lantern" data-mins="${m}">${m} minutes</button>`).join('')}</div>`}${closeBtn}`; },
-    picker() { return `<h2>All the games</h2><div class="row tone" role="group" aria-label="Tonight’s tone"><span class="small">Tonight’s tone:</span>${[['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']].map(([v, l]) => `<button data-tone="${v}" aria-pressed="${V.tone === v}">${l}</button>`).join('')}</div><div class="dice"><span class="die" id="die" aria-hidden="true">⚄</span><p id="dicename" aria-live="polite">Can’t decide? Let the dice choose.</p><button class="pri" data-roll="1">🎲 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
+    picker() { return `<h2>All the games</h2><div class="row tone" role="group" aria-label="Tonight’s tone"><span class="small">Tonight’s tone:</span>${[['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']].map(([v, l]) => `<button data-tone="${v}" aria-pressed="${V.tone === v}">${l}</button>`).join('')}</div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">Can’t decide? Let the rose choose.</p><button class="pri" data-roll="1"${rolling ? ' disabled aria-busy="true"' : ''}>🌹 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
@@ -697,15 +718,40 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
         <ul class="list">${V.prompts.map(x => `<li>${esc(x.text)} <span class="small">${esc((MOOD[x.mood] || {}).name)} · ${esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-s="prompt.del" data-prompt="${x.id}">Remove</button>` : ''}</li>`).join('')}</ul>
         <h3>Another device</h3><p class="small">Make a one-time link that signs another of your own devices in.</p><button data-device="1">Make a device link</button><p id="devlink" class="small" style="word-break:break-all"></p><h3>This device</h3><p class="small">Signed in as ${esc(m.name)}. Signing out only affects this device.</p><button data-signout="1">Sign out this device</button>${closeBtn}`; }
   };
-  // a short roll that lands on a random game, then starts it exactly as picking it would
-  let rolling = false;
-  function rollDice(btn) { if (rolling || !btn) return; const both = P() && isHere(P()), pool = O.GAMES.filter(g => both || g.solo); if (!pool.length) return openSheet('pcup');
-    const die = $('die'), out = $('dicename'), faces = '⚀⚁⚂⚃⚄⚅', calm = matchMedia('(prefers-reduced-motion: reduce)').matches, any = a => a[Math.floor(Math.random() * a.length)], g = any(pool);
-    rolling = true; btn.disabled = true; die.classList.remove('land'); die.classList.add('roll'); out.setAttribute('aria-live', 'off');
-    const spin = setInterval(() => { die.textContent = any(faces); out.textContent = any(pool).title; }, 90);
-    setTimeout(() => { clearInterval(spin); die.classList.remove('roll'); die.classList.add('land'); die.textContent = any(faces); out.setAttribute('aria-live', 'polite'); out.textContent = `🎲 ${g.title}!`;
-      setTimeout(() => { rolling = false; if (!sheet.open || sheet.dataset.kind !== 'picker') return; sheet.close(); act('round.start', { game: g.id }); }, calm ? 700 : 1000); }, calm ? 150 : 1500);
+  // ----- rose dice: the server picks one game per roll and starts it; every screen plays the same rose and reveals the same title -----
+  let rolling = null, roseGif = null;
+  const rollSeen = new Set((() => { try { return JSON.parse(sessionStorage.getItem('olu-rolls') || '[]'); } catch (e) { return []; } })());
+  const rollMark = id => { rollSeen.add(id); try { sessionStorage.setItem('olu-rolls', JSON.stringify([...rollSeen].slice(-20))); } catch (e) {} };
+  const calmNow = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the motion is kept as data so each roll restarts it from the first petal (same trick as the preview)
+  fetch('universe/rose-dice-roll.webp').then(r => r.blob()).then(b => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })).then(u => { roseGif = u.split(',')[1]; }).catch(() => {});
+  let rollN = 0;
+  function roseBox() { if (sheet.open && sheet.dataset.kind === 'picker') { const b = $('sheetin').querySelector('.dice'); if (b) return b; }
+    let o = $('roseroll'); if (!o) { o = document.createElement('div'); o.id = 'roseroll'; o.className = 'dice'; o.innerHTML = '<img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p class="rosename" aria-live="polite"></p>'; document.body.append(o); }
+    o.hidden = false; return o; }
+  function roseSpin(box) { const img = box.querySelector('.rose'); if (img && roseGif && !calmNow()) img.src = 'data:image/webp;roll=' + (++rollN) + ';base64,' + roseGif; }
+  function roseSay(box, text) { const img = box.querySelector('.rose'); if (img && text !== 'Rolling…') img.src = 'universe/rose-dice.webp'; const p = box.querySelector('.rosename'); if (p) p.textContent = text; }
+  const rollBtns = on => document.querySelectorAll('[data-roll]').forEach(b => { b.disabled = !on; b.toggleAttribute('aria-busy', !on); });
+  function rollDice(btn) { if (rolling || !btn) return;
+    const both = P() && isHere(P()), fit = O.GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || V.guests === 'both'));
+    if (!fit.length) return roseSay(roseBox(), 'No game fits right now. The rose is ready when you’re both here.');
+    if (R()) return roseSay(roseBox(), 'Finish or set aside the game on the table first.');
+    const id = act('dice', {}); rollMark(id); rolling = { id, t0: Date.now() }; rollBtns(false);
+    const box = roseBox(); roseSay(box, 'Rolling…'); roseSpin(box);
+    rolling.timer = setTimeout(() => { if (!rolling || rolling.id !== id) return; rolling = null; rollBtns(true); roseSay(roseBox(), 'The rose didn’t land. Try again in a moment.'); }, 9000);
   }
+  // called on every render: reveal the roll that is in the room (ours, the partner's, or one that won a simultaneous click)
+  function watchRoll() { const d = V.dice; if (!d) return;
+    if (rolling) { if (rollSeen.has(d.id) && d.id !== rolling.id) return; clearTimeout(rolling.timer); const w = calmNow() ? 0 : Math.max(0, 1400 - (Date.now() - rolling.t0)); rolling = null; rollMark(d.id); return finishRoll(d, w); }
+    if (rollSeen.has(d.id)) return; rollMark(d.id);
+    if (d.age > 6000) return; // came back long after: the game is already on the table
+    const box = roseBox(), left = calmNow() ? 0 : Math.max(0, 1400 - d.age);
+    if (left > 250) { roseSay(box, 'Rolling…'); roseSpin(box); }
+    finishRoll(d, left);
+  }
+  function finishRoll(d, wait) { rollBtns(false);
+    setTimeout(() => { roseSay(roseBox(), `${d.title}`); floaty('🌹', 2);
+      setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'picker') sheet.close(); const o = $('roseroll'); if (o) o.hidden = true; rollBtns(true); }, calmNow() ? 900 : 1500); }, wait); }
   function bindSheet(kind) { const S = $('sheetin');
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
