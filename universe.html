@@ -184,6 +184,7 @@ body:has(#room){color:#4a2433;background:#f2cdb8}
 #table .card button.pri,.tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;color:#fff}
 #table h2,#table h3{color:#4a2433}
 .presence{position:fixed;z-index:21;top:76px;left:14px;display:flex;align-items:center;gap:.5rem;padding:.3rem .95rem;border-radius:999px;background:rgb(255 244 234 / .9);color:#4a2433;font-size:.92rem;backdrop-filter:blur(6px);box-shadow:0 3px 12px #8a4a4a1c}
+button.presence{border:0;font:inherit;cursor:pointer;min-height:32px}.pwave{font-size:.85em;opacity:.75}button.presence:active{transform:scale(.96)}
 .pdot{width:9px;height:9px;border-radius:50%;background:#c4aab2}.pdot.on{background:#8a4a62}
 @media (min-width:701px){.presence{left:auto;right:1rem;top:72px}}
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
@@ -259,7 +260,9 @@ dialog .tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;c
   #musicstrip{top:122px;bottom:auto;left:12px;right:12px;transform:none;max-width:none}body.mstrip #musicstrip{top:118px}
   /* with chat open, the painting lifts so both cups stay above the sheet */
   #scene .stage{transition:transform .35s ease}body:has(#chat:not([hidden]):not(.big)) #scene .stage{transform:translate(-50%,calc(-50% - 10dvh))}
-  #musicplayer iframe{height:150px}
+  #musicplayer iframe{height:118px}
+  body:has(#chat:not([hidden]):not(.big)) #table{max-height:24dvh;overflow:auto;overscroll-behavior:contain;border-radius:14px}
+  body.mstrip:has(#chat:not([hidden]):not(.big)) #table{max-height:18dvh}
   #chat{left:10px;right:10px;bottom:10px;width:auto;height:max(236px,29dvh);border-radius:24px;border:1px solid rgb(190 140 130 / .4);background:rgb(255 244 234 / .96);color:#4a2433}
   #chat:before{background:#b08890}#chat header b{color:#4a2433}
   #chat header button{background:transparent;border-color:transparent;color:#7a5060}
@@ -437,7 +440,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     const scene = $('scene');
     const focused = scene.contains(document.activeElement) && document.activeElement.dataset.open;
     const button = ([key, label, x, y, lit], hotspot) => `<button type="button" data-open="${key}"${hotspot ? ` class="hot${lit ? ' lit' : ''}" style="--x:${x}%;--y:${y}%"` : ''}>${label}</button>`;
-    const pres = p ? `<div class="presence"><span class="pdot${cupLit ? ' on' : ''}" aria-hidden="true"></span>${esc(nm(p))} ${cupLit ? 'is here' : partnerState === 'away' ? 'is away' : esc(partnerState)}</div>` : '';
+    const pres = p ? (cupLit ? `<button type="button" class="presence" data-react="🫶" aria-label="${esc(nm(p))} is here. Send a little wave"><span class="pdot on" aria-hidden="true"></span>${esc(nm(p))} is here <span class="pwave" aria-hidden="true">🫶</span></button>` : `<div class="presence"><span class="pdot" aria-hidden="true"></span>${esc(nm(p))} ${partnerState === 'away' ? 'is away' : esc(partnerState)}</div>`) : '';
     scene.innerHTML = `<div class="stage"><picture><source media="(max-width:700px)" srcset="universe/rose-phone.webp"><img class="scene-art" src="universe/rose-desktop.webp" width="1672" height="941" alt=""></picture>${controls.map(c => button(c, true)).join('')}</div>${pres}
       <nav class="roomnav" aria-label="The pavilion">${controls.map(c => button(c, false)).join('')}</nav>`;
     if (focused) [...scene.querySelectorAll('[data-open]')].find(el => el.dataset.open === focused && el.offsetParent)?.focus({ preventScroll: true });
