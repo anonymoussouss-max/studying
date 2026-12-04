@@ -20,13 +20,13 @@ const ROLES = ['ayan', 'partner'];
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rid = () => crypto.randomBytes(18).toString('base64url');
 
-function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); for (const p of Object.values(d.room.pres || {})) if (p && p.on) { p.on = 0; p.last = Date.now(); } return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
+function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); for (const p of Object.values(d.room.pres || {})) if (p && p.on) p.on = 0; O.tick(d.room, Date.now()); return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
 function save(d) { fs.mkdirSync(path.dirname(DATA), { recursive: true }); const tmp = DATA + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d)); fs.renameSync(tmp, DATA); }
 
 // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
 const NAMES = { ayan: 'Ayan', partner: 'Claire' };
 function invite(d, role, now) { if (!ROLES.includes(role) && role !== 'either') throw new Error('role must be ayan, partner or either'); const code = rid(); d.auth.invites[sha(code)] = { role, exp: now + (role === 'either' ? 30 : 7) * 864e5 }; return code; }
-function revoke(d, role) { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === role) delete d.auth.invites[h]; }
+function revoke(d, role) { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === role || i.role === 'either') delete d.auth.invites[h]; }
 function claim(d, code, as, now) {
   const h = sha(code), inv = d.auth.invites[h]; if (!inv || inv.exp < now) return { err: 'This invitation has expired or was already used. Ask for a fresh one.' };
   if (inv.role === 'either' ? !ROLES.includes(as) : as && as !== inv.role) return { err: inv.role === 'either' ? 'Choose Ayan or Claire.' : `This link is for ${NAMES[inv.role]}.` };
@@ -41,7 +41,7 @@ function makeServer(opts) {
   const streams = new Set(); const rate = new Map();
   const push = () => { const now = clock(); for (const s of streams) { try { s.res.write(`event: view\ndata: ${JSON.stringify(O.viewFor(d.room, s.mid, now))}\n\n`); } catch (e) {} } };
   const tickT = setInterval(() => { if (O.tick(d.room, clock())) { persist(); push(); } }, opts.tickMs || 5000); tickT.unref && tickT.unref();
-  const ping = setInterval(() => { for (const s of streams) try { s.res.write(': ping\n\n'); } catch (e) {} }, 25000); ping.unref && ping.unref();
+  const ping = setInterval(() => { for (const s of streams) try { s.res.write('event: ping\ndata: 1\n\n'); } catch (e) {} }, 25000); ping.unref && ping.unref();
   function cors(req, res) { const o = req.headers.origin; if (o && ORIGINS.includes(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); } }
   const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   const body = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 256e3) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
@@ -63,14 +63,14 @@ function makeServer(opts) {
       }
       if (u.pathname === '/api/act' && req.method === 'POST') {
         const w = rate.get(mid) || []; const recent = w.filter(t => now - t < 1000); if (recent.length > 25) return json(res, 429, { err: 'slow down' }); recent.push(now); rate.set(mid, recent);
-        const b = await body(req); let out;
-        try { out = O.apply(d.room, mid, b.act, now); } catch (e) { if (e.room) return json(res, 409, { err: e.message, id: b.act && b.act.id }); throw e; }
+        const b = await body(req); if (!b.act || !b.act.id) return json(res, 400, { err: 'bad request' }); let out;
+        try { out = O.apply(d.room, mid, b.act, now); } catch (e) { return json(res, e.room ? 409 : 400, { err: e.room ? e.message : 'bad request', id: b.act.id }); }
         if (!out.dup && !out.stale) { d.room = out.S; persist(); push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) setTimeout(push, pk - now + 100); } // a Photon Lynx peek closes again on its own
         return json(res, 200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
       }
       if (u.pathname === '/api/leave' && req.method === 'POST') { O.presence(d.room, mid, 0, now, 'left'); persist(); push(); return json(res, 200, { ok: true }); }
       return json(res, 404, { err: 'not found' });
-    } catch (e) { return json(res, 400, { err: 'bad request' }); }
+    } catch (e) { return json(res, e instanceof SyntaxError ? 400 : 500, { err: e instanceof SyntaxError ? 'bad request' : 'The pavilion hit a snag. Trying again.' }); }
   });
   server.room = () => d; server.closeAll = () => { clearInterval(tickT); clearInterval(ping); for (const s of streams) try { s.res.end(); } catch (e) {} server.close(); };
   return server;
@@ -79,8 +79,8 @@ function makeServer(opts) {
 if (require.main === module) {
   const [cmd, a1, a2] = process.argv.slice(2), now = Date.now();
   if (cmd === 'invite') { const d = load(); const code = invite(d, a1, now); save(d); console.log(`${a2 || PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}`); }
-  else if (cmd === 'revoke') { const d = load(); revoke(d, a1); save(d); console.log('Signed out everywhere: ' + a1); }
+  else if (cmd === 'revoke') { const d = load(); revoke(d, a1); save(d); console.log(a1 === 'either' ? 'Shared links cancelled' : 'Signed out everywhere: ' + a1 + ' (shared links cancelled too)'); }
   else if (cmd === 'serve' || !cmd) { makeServer().listen(PORT, () => console.log(`Our Little Universe room on ${PUBLIC} · data ${DATA}`)); }
-  else console.log('usage: serve | invite ayan|partner|either [page] | revoke ayan|partner');
+  else console.log('usage: serve | invite ayan|partner|either [page] | revoke ayan|partner|either');
 }
 module.exports = { makeServer, invite, claim, revoke, who };

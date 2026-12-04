@@ -134,6 +134,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   try { pending = JSON.parse(localStorage.getItem(K + '-pending') || '[]'); } catch (e) {}
   const savePending = () => { try { localStorage.setItem(K + '-pending', JSON.stringify(pending)); } catch (e) {} };
   const nm = m => (V && V.members[m] && V.members[m].name) || 'Your partner';
+  const CUPS = { celadon: '#8fbfa8', rose: '#d99a95', indigo: '#6c7fb8', amber: '#d9a55b', ink: '#3b3a45', moon: '#e9e2cf' };
   const P = () => V && V.partner, ME = () => V && V.me;
   const isHere = m => !!(V && V.here[m] && V.here[m].here);
   const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
@@ -148,7 +149,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
       try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: a }) });
         if (r.status === 401) { signedOut(); break; }
         // a refused action is dropped with a note, so it can't block everything queued behind it; only busy or server trouble is retried
-        if (r.status >= 400 && r.status < 500 && r.status !== 429) { const j = await r.json().catch(() => ({})); toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done'); }
+        if (r.status === 400 || r.status === 409 || r.status === 422) { const j = await r.json().catch(() => ({})); toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done'); }
         else if (!r.ok) throw new Error('retry');
         pending.shift(); savePending(); a.failed = false;
       } catch (e) { a.failed = true; savePending(); status(); renderChat(); flushing = false; setTimeout(flush, 4000); return; } }
@@ -156,17 +157,18 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   }
 
   // ---------- connection ----------
-  let retryT = 0;
+  let retryT = 0, stopped = false, lastMsg = 0;
   function connect() {
-    clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
-    es.addEventListener('view', e => { V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); });
+    stopped = false; lastMsg = Date.now(); clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
+    es.addEventListener('ping', () => { lastMsg = Date.now(); });
+    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
       fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
       // the browser gives up on a hard failure; keep trying while signed in
-      if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg) connect(); }, 4000); } };
+      if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg && !stopped) connect(); }, 4000); } };
     es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
   }
-  function signedOut() { if (es) es.close(); localStorage.removeItem(K); cfg = null; V = null; landing('This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+  function signedOut() { stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); cfg = null; V = null; landing('This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
 
   // ---------- landing / join ----------
   function landing(msg) {
@@ -179,11 +181,14 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   async function join(code, server) {
     $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>Welcome to the pavilion</h2><p>Who’s this?</p><div class="row"><button class="pri" name="as" value="ayan">I’m Ayan</button><button class="pri" name="as" value="partner">I’m Claire</button></div><p class="small">This signs this device in and it stays signed in. Keep the link private.</p><p id="joinerr" class="small" role="alert"></p></form></section>`;
     $('joinf').querySelectorAll('[name=as]').forEach(b => b.onclick = () => { $('joinf').dataset.as = b.value; });
-    $('joinf').onsubmit = async e => { e.preventDefault(); const as = (e.submitter || document.activeElement || {}).value || e.target.dataset.as;
+    $('joinf').onsubmit = async e => { e.preventDefault(); const f = e.target, as = f.dataset.as || (e.submitter || {}).value;
+      if (!as || f.dataset.busy) return;
+      if (!confirm(`Sign this device in as ${as === 'ayan' ? 'Ayan' : 'Claire'}?`)) return;
+      f.dataset.busy = '1'; f.querySelectorAll('button').forEach(b => b.disabled = true); const err = t => { delete f.dataset.busy; f.querySelectorAll('button').forEach(b => b.disabled = false); const el = $('joinerr'); if (el) el.textContent = t; };
       try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, as }) }); const j = await r.json();
-        if (!r.ok) { $('joinerr').textContent = j.err || 'That link did not work.'; return; }
-        cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
-      } catch (x) { $('joinerr').textContent = 'The pavilion could not be reached. Check your connection and try again.'; } };
+        if (!r.ok) return err(j.err || 'That link did not work.');
+        pending = []; savePending(); cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
+      } catch (x) { err('The pavilion could not be reached. Check your connection and try again.'); } };
   }
 
   // ---------- arrival: a short journey for deliberate entries; refresh and reconnect restore directly ----------
@@ -503,7 +508,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
         <button data-save-profile="1">Save</button><h3>Sound</h3><label><input type="checkbox" id="chime" ${pr.chime ? 'checked' : ''}> Soft chime for new messages</label><label><input type="checkbox" id="mute" ${pr.mute ? 'checked' : ''}> Mute everything</label><button data-save-sound="1">Save sound</button>
         <h3>Custom prompts</h3><select id="pmood">${CT.MOODS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><input type="text" id="ptext" placeholder="A question in your own voice"><button data-add-prompt="1">Add</button>
         <ul class="list">${V.prompts.map(x => `<li>${esc(x.text)} <span class="small">${esc((MOOD[x.mood] || {}).name)} · ${esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-s="prompt.del" data-prompt="${x.id}">Remove</button>` : ''}</li>`).join('')}</ul>
-        <h3>Another device</h3><p class="small">Make a one-time link that signs another of your own devices in.</p><button data-device="1">Make a device link</button><p id="devlink" class="small" style="word-break:break-all"></p>${closeBtn}`; }
+        <h3>Another device</h3><p class="small">Make a one-time link that signs another of your own devices in.</p><button data-device="1">Make a device link</button><p id="devlink" class="small" style="word-break:break-all"></p><h3>This device</h3><p class="small">Signed in as ${esc(m.name)}. Signing out only affects this device.</p><button data-signout="1">Sign out this device</button>${closeBtn}`; }
   };
   function bindSheet(kind) { const S = $('sheetin');
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
@@ -520,6 +525,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
       if (d.saveProfile) { const c = S.querySelector('[data-cup][aria-pressed="true"]'); act('profile', { name: $('pname').value, cup: c ? c.dataset.cup : null }); return toast('Saved'); }
       if (d.saveSound) { act('settings', { chime: $('chime').checked, mute: $('mute').checked }); return toast('Saved'); }
       if (d.addPrompt) { act('prompt', { mood: $('pmood').value, text: $('ptext').value }); $('ptext').value = ''; return setTimeout(() => openSheet('menu'), 400); }
+      if (d.signout) { if (!confirm('Sign this device out of the pavilion? You will need the link again to come back.')) return; try { await fetch(cfg.server + '/api/leave', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }); } catch (e) {} try { $('sheet').close(); } catch (e) {} return signedOut(); }
       if (d.device) { const r = await fetch(cfg.server + '/api/device', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }).then(x => x.json()).catch(() => null); $('devlink').textContent = r && r.link ? r.link : 'Could not make a link right now.'; return; }
     };
     if (kind === 'case' && !(V.gu.firstVisit === false && !V.gu.newForMe.length)) act('gu.seen');
@@ -564,10 +570,12 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   async function leave(goodnight) {
     await flush(); if (pending.length && !confirm(`${pending.length} change${pending.length === 1 ? ' is' : 's are'} only on this device so far. Leave anyway? They will send next time this device connects.`)) return;
     try { await fetch(cfg.server + '/api/leave', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }); } catch (e) {}
-    if (es) es.close(); try { sessionStorage.removeItem('olu-in'); } catch (e) {}
+    stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
     if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing(goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion. Everything is saved.'); }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); if (cfg && (!es || es.readyState === 2)) connect(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); if (cfg && !stopped && es && (es.readyState === 2 || Date.now() - lastMsg > 45000)) connect(); } });
+  // the room sends a ping every 15-25 s; a connection silent for longer is dead even if the browser still calls it open
+  setInterval(() => { if (cfg && !stopped && es && !document.hidden && Date.now() - lastMsg > 45000) connect(); }, 10000);
   setInterval(() => { if (V && document.querySelector('#scene')) { const d = R() && R().data; if (d && d.peekUntil && Date.now() > d.peekUntil - 50) renderTable(); } }, 1000);
 
   // ---------- boot ----------
