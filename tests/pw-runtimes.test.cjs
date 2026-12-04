@@ -60,14 +60,15 @@ test('a lecture longer than any free window is spread over the next windows, aro
   assert.ok((late.moved || []).some(m => m.subj === 'chem' && m.lec === 173), 'carried forward: ' + JSON.stringify(late.moved));
 });
 
-test('Physics: Units and Dimensions 01 is exact; Motion in a Straight Line 12 and 12 Part 02 stay separate cards', () => {
+test('Physics: Units and Dimensions 01 is exact; Motion in a Straight Line 12 and 12 Part 02 stay separate cards, summed as the one lecture you confirmed', () => {
   const u = est(ref('p11', 'Units and Dimensions', 1, 10), 'physics'); assert.strictEqual(u.secs, 6499); assert.strictEqual(u.min, 109);
   const msl = SP.PW11.tracks.p11.ch['Motion in a Straight Line'].cards.filter(c => c[1] === 12);
   assert.strictEqual(JSON.stringify(msl.map(c => [c[2], c[3]]).sort()), '[[0,5792],[2,4948]]', '12 (01:36:32) and 12 Part 02 (01:22:28)');
   assert.notStrictEqual(msl[0][0], msl[1][0], 'different source cards');
   const e = est(ref('p11', 'Motion in a Straight Line', 12, 15), 'physics');
-  assert.strictEqual(e.src, 'chapter', 'two parts are never summed without a confirmed mapping');
-  assert.match(e.why, /1:36:32/); assert.match(e.why, /1:22:28/);
+  assert.deepStrictEqual([e.src, e.secs, e.min, e.label], ['video', 10740, 179, 'Motion in a Straight Line 12 + Motion in a Straight Line 12 (Part 02)'], '1:36:32 + 1:22:28, confirmed 4 Dec');
+  assert.deepStrictEqual([est(ref('p11', 'Motion in a Straight Line', 13, 15), 'physics').secs, est(ref('p11', 'Motion in a Plane', 7, 13), 'physics').secs], [11987, 8108], 'MSL 13 and MiP 07 parts summed too');
+  assert.strictEqual(SP.pwCard(SP.seedSyllabus(), ref('p11', 'Motion in a Straight Line', 12, 15)).parts.length, 2, 'each part card kept');
   assert.strictEqual(est(ref('p11', 'Motion in a Straight Line', 11, 15), 'physics').src, 'video', 'the neighbours still match');
 });
 
@@ -81,13 +82,13 @@ test('Chemistry: one real lecture from each branch, and each Thermodynamics draw
 });
 
 test('both fallbacks, labelled: chapter average when the card is unclear, subject estimate when there is no runtime file', () => {
-  const c = est(ref('p11', 'Motion in a Straight Line', 13, 15), 'physics');
-  assert.deepStrictEqual([c.src, c.min], ['chapter', 105], '29:34:33 over 17 cards, rounded up to 5 minutes');
+  const c = est(ref('oc11', 'Isomerism', 13, 13), 'chem');
+  assert.deepStrictEqual([c.src, c.min], ['chapter', 95], 'PW numbers Isomerism only to 12: 18:36:39 over 12 cards, rounded up to 5 minutes');
   const s = est(ref('m12', 'Class 12 Maths · 135 lectures (chapter split approximate)', 1, 135), 'maths');
   assert.deepStrictEqual([s.src, s.min], ['subject', 150]);
-  const syl = SP.seedSyllabus(); syl.courses.p11.done[0] = 12;
-  const t = SP.buildTasks({ syl }, MON).find(x => x.type === 'lecture' && x.subj === 'physics');
-  assert.match(t.title, /lecture 13 of 15 · about 105 min, chapter average$/);
+  const syl = SP.seedSyllabus(); syl.order.chem = ['oc11']; syl.courses.oc11.done = [10, 11, 12];
+  const t = SP.buildTasks({ syl }, MON).find(x => x.type === 'lecture' && x.subj === 'chem');
+  assert.match(t.title, /Isomerism · lecture 13 of 13 · about 95 min, chapter average$/);
 });
 
 test('a resumed lecture: timestamp first, else logged time; elapsed time subtracted once, a short remainder kept', () => {

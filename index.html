@@ -1160,6 +1160,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   // ---- one lookup for every lecture estimate (new, unfinished, week preview), 4 Dec 2026:
   // exact PW video runtime -> the chapter average above -> the subject estimate. The desk has no PW playback-speed setting, so 1x.
   const PW_SPEED=1;
+  // PW lecture numbers split into parts that you confirmed (4 Dec 2026) form one desk lecture each
+  const PW_PARTS={p11:{'Motion in a Straight Line':[12,13],'Motion in a Plane':[7]}};
   const plannedOf=(syl,ref)=>{if(ref&&ref.of!=null)return +ref.of;const c=((syl||{}).courses||{})[ref&&ref.course],x=c&&Array.isArray(c.chapters)&&(typeof ref.ci==='number'?c.chapters[ref.ci]:c.chapters.find(y=>y[0]===ref.chapter));return x?+x[1]:null;};
   // the PW card a desk lecture is: same course, same desk chapter, then its PW lecture number. A number shared by separate parts is
   // never summed (nothing confirms they are one desk lecture); an extra that shares a number with the one core card is left out.
@@ -1170,6 +1172,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(all.length===1&&!all[0][1]&&n===1&&plannedOf(syl,ref)===1)return {card:all[0]}; // the chapter's only card, and the plan has one lecture
     let c=all.filter(x=>x[1]===n);if(c.length>1){const core=c.filter(x=>!x[4]);if(core.length===1&&!core[0][2])c=core;}
     if(!c.length)return {why:'no PW card numbered '+n};
+    // parts you confirmed are watched together as one desk lecture (4 Dec 2026): their runtimes are summed, each card kept
+    if(c.length>1&&((PW_PARTS[ref.course]||{})[ref.chapter]||[]).includes(n)&&c.every(x=>!x[4])){const p=c.slice().sort((a,b)=>a[2]-b[2]);
+      return {card:[p[0][0],n,0,p.reduce((a,x)=>a+x[3],0),0,p.map(x=>x[5]).join(' + ')],parts:p};}
     if(c.length>1)return {why:'PW lecture '+n+' is split into '+c.length+' parts ('+c.map(x=>x[5]+' '+hms(x[3])).join(', ')+'), not confirmed as one desk lecture'};
     if(c[0][2])return {why:'only '+c[0][5]+' carries number '+n};
     return {card:c[0]};}
