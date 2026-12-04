@@ -992,7 +992,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:50 PM-1:20 AM is protected reading; study ends by dinner (11:20 PM),
     // the extended evening can run before dinner, but the after-dinner study block and piano are off,
     // and study the block displaces is simply not scheduled (no catch-up, no squeezed breaks, gaps stay free)
-    const RD=!!o.reading,END=RD?T_DINNER[0]:T_READY;if(RD)add(Math.max(T_RD[0],start),T_RD[1],'life','reading','Reading · protected personal time');
+    const RD=!!o.reading,END=RD?T_DINNER[0]:T_READY;if(RD)add(Math.max(T_RD[0],start),T_RD[1],'rest','free-open','Free time · open for planning'); // 5 Dec 2026: protected reading removed from the routine at Ayan's request; dinner and bedtime keep their own times
     const study=[],put=(s,e,role,x={})=>{if(e-s>=5)study.push(Object.assign({s,e,role},x));};
     // with reading after dinner the evening (9:00-10:30, 10:50-11:20 PM) is ordinary budgeted study, so the old fixed extension stays for reading-off days only
     const ext=!!o.extend&&!RD;
@@ -1123,7 +1123,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind==='life'&&!x.brk)continue;if(x.e<=s||x.s>=e)continue;if(x.s<s&&x.e>e){seg.splice(k+1,0,Object.assign({},x,{s:e,id:x.id+'b'}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else seg.splice(k,1);}
       seg.push({s,e,kind:'life',id:b.id,title:b.title,blocker:!b.meal});}
     // today's edits to a block's times, only when they don't collide with anything else
-    for(const ed of o.edits||[]){const x=study.find(y=>y.s===ed.from)||seg.find(y=>y.s===ed.from&&y.kind!=='sleep');if(!x)continue;const len=ed.e-ed.s;if(!(len>=5)||ed.s<W+30||ed.e>T_BED||(o.reading&&study.includes(x)&&ed.e>T_DINNER[0]))continue;
+    for(const ed of o.edits||[]){const x=study.find(y=>y.s===ed.from)||seg.find(y=>y.s===ed.from&&y.kind!=='sleep');if(!x)continue;const len=ed.e-ed.s;if(!(len>=5)||ed.s<W+30||ed.e>T_BED||(o.reading&&study.includes(x)&&ed.s<T_DINNER[1]&&ed.e>T_DINNER[0]))continue; // edits may use the freed evening, never dinner
       const others=seg.concat(study).filter(y=>y!==x&&!(y.kind==='rest'));if(others.some(y=>y.s<ed.e&&y.e>ed.s))continue;x.s=ed.s;x.e=ed.e;x.edited=true;}
     study.sort((a,b)=>a.s-b.s);
     const lastStudy=study.length?study[study.length-1].e:W+30;

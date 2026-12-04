@@ -19,7 +19,7 @@ const ref = (course, chapter, lec, of) => ({ course, chapter, lec, of });
 const est = (r, s) => SP.lecEst(SP.seedSyllabus(), s, r);
 const at = (syl, course, ci, done) => { syl.courses[course].done[ci] = done; return syl; };
 const lecRows = (t, subj, lec) => t.rows.filter(r => r.kind === 'study' && r.task && r.task.type === 'lecture' && r.subj === subj && (lec == null || (r.task.ref && r.task.ref.lec === lec)));
-const FIXED = /^(personal|reading|dinner|lunch|snacks|tea|ready|sleep)$/;
+const FIXED = /^(personal|dinner|lunch|snacks|tea|ready|sleep)$/;
 const fixed = rows => rows.filter(r => FIXED.test(r.id)).map(r => `${r.id}@${r.s}-${r.e}`).join(' ');
 
 test('the bundled data: 538 cards from the three verified files, kept apart by track', () => {
@@ -113,10 +113,10 @@ test('Day and Week agree: today\'s lectures, and every fixed commitment on all s
   }
 });
 
-test('late start and overrun: personal commitment, reading and dinner keep both clock times (Monday and Friday)', () => {
+test('late start and overrun: personal commitment and dinner keep both clock times (Monday and Friday)', () => {
   for (const d of [MON, FRI]) {
-    const L = lab(), base = day(L, 720, 0, d), keep = rows => rows.filter(r => /^(personal|reading|dinner)$/.test(r.id)).map(r => `${r.id}@${r.s}-${r.e}`).join(' ');
-    assert.match(keep(base.rows), /personal@\d+-\d+ dinner@1400-1430 reading@1430-1520/);
+    const L = lab(), base = day(L, 720, 0, d), keep = rows => rows.filter(r => /^(personal|dinner)$/.test(r.id)).map(r => `${r.id}@${r.s}-${r.e}`).join(' ');
+    assert.match(keep(base.rows), /personal@\d+-\d+ dinner@1400-1430$/);
     const late = day(lab(null, { wake: { [d]: 840 } }), 840, 0, d);
     assert.strictEqual(keep(late.rows), keep(base.rows), d + ' late start');
     const done = base.rows.filter(r => r.kind === 'study').reduce((n, r) => n + Math.max(0, Math.min(r.e, 1200) - r.s), 0), over = day(L, 1200, done + 45, d);

@@ -116,7 +116,7 @@ test('the desk keeps fixed clock times when Gentle Return shortens a study block
     const P = plan(iso(MON, now), lab);
     const explicit = P.templateDay(lab, MON, 1, now, CTX).rows;
     const rendered = P.fallback(1);
-    for (const id of ['lunch', 'snacks', 'personal', ...(reading ? ['reading'] : []), 'dinner', 'ready', 'sleep']) {
+    for (const id of ['lunch', 'snacks', 'personal', 'dinner', 'ready', 'sleep']) {
       const expected = explicit.find(r => r.id === id);
       const row = rendered.find(r => r.id === id);
       assert.deepStrictEqual([row.start + 630, row.end + 630], [expected.s, expected.e], `${id} with reading=${reading}, now=${now}, max=${max}`);

@@ -88,7 +88,7 @@ test('nothing is scheduled after dinner; reading, getting ready and bedtime are 
   for (const W of [600, 720, 900]) for (const h of [0, 8, 10]) {
     const t = day({ wake: { [TUE]: W }, hours: h ? { [TUE]: h } : {} });
     assert.ok(study(t).every(r => r.e <= 1400), W + ' ' + h + 'h: nothing after 11:20 PM');
-    const r = t.rows.find(x => x.id === 'reading'), g = t.rows.find(x => x.id === 'ready'), s = t.rows.find(x => x.kind === 'sleep');
+    const r = t.rows.find(x => x.id === 'free-open'), g = t.rows.find(x => x.id === 'ready'), s = t.rows.find(x => x.kind === 'sleep');
     assert.deepStrictEqual([r.s, r.e, g.s, g.e, s.s], [1430, 1520, 1520, 1530, 1530]);
   }
 });
