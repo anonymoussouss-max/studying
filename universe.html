@@ -144,15 +144,17 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   // ---------- sending: every action has a stable id, so a retry or a second tap applies once ----------
   function act(type, o) { const a = Object.assign({ id: uid(), type }, o || {}); pending.push(a); savePending(); status(); flush(); return a.id; }
   async function flush() {
-    if (flushing || !cfg) return; flushing = true;
+    if (flushing || !cfg) return; flushing = true; const c0 = cfg;
     while (pending.length) { const a = pending[0];
       try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: a }) });
+        // signed out or signed in as someone else meanwhile: this answer belongs to a queue that no longer exists
+        if (cfg !== c0 || pending[0] !== a) { flushing = false; return; }
         if (r.status === 401) { signedOut(); break; }
         // a refused action is dropped with a note, so it can't block everything queued behind it; only busy or server trouble is retried
         if (r.status === 400 || r.status === 409 || r.status === 422) { const j = await r.json().catch(() => ({})); toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done'); }
         else if (!r.ok) throw new Error('retry');
         pending.shift(); savePending(); a.failed = false;
-      } catch (e) { a.failed = true; savePending(); status(); renderChat(); flushing = false; setTimeout(flush, 4000); return; } }
+      } catch (e) { flushing = false; if (cfg !== c0) return; a.failed = true; savePending(); status(); renderChat(); setTimeout(flush, 4000); return; } }
     flushing = false; status(); renderChat();
   }
 
@@ -168,7 +170,11 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
       if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg && !stopped) connect(); }, 4000); } };
     es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
   }
-  function signedOut() { stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); cfg = null; V = null; landing('This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+  function signedOut(msg) { stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); flushing = false; cfg = null; V = null; landing(msg || 'This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+  // a request that gives up after a few seconds, so leaving never hangs on a bad network
+  const quick = (path, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 5000); return fetch(cfg.server + path, { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token }, signal: c.signal }).catch(() => null).finally(() => clearTimeout(t)); };
+  // "left" survives a reload of this tab, so a phone that reloads the page doesn't walk her back in
+  const LEFT = 'olu-left', setLeft = v => { try { v ? sessionStorage.setItem(LEFT, '1') : sessionStorage.removeItem(LEFT); } catch (e) {} }, hasLeft = () => { try { return !!sessionStorage.getItem(LEFT); } catch (e) { return false; } };
 
   // ---------- landing / join ----------
   function landing(msg) {
@@ -176,18 +182,23 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     $('main').innerHTML = `<section class="landing stack"><div class="card stack"><h2>Our Little Universe</h2><p>${esc(msg || 'A small pavilion above a valley at night, for two people.')}</p>
       ${cfg ? `<button class="pri" id="enter">Enter the pavilion</button>` : `<p class="small">To come in, open the private invitation link you were given on this device.</p>`}
       ${cfg && cfg.mid === 'ayan' ? `<p><a href="index.html" style="color:var(--jade2)">Back to the desk</a></p>` : ''}</div></section>`;
-    const b = $('enter'); if (b) b.onclick = () => { try { sessionStorage.removeItem('olu-in'); } catch (e) {} start(); };
+    const b = $('enter'); if (b) b.onclick = () => { setLeft(false); try { sessionStorage.removeItem('olu-in'); } catch (e) {} start(); };
   }
   async function join(code, server) {
     $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>Welcome to the pavilion</h2><p>Who’s this?</p><div class="row"><button class="pri" name="as" value="ayan">I’m Ayan</button><button class="pri" name="as" value="partner">I’m Claire</button></div><p class="small">This signs this device in and it stays signed in. Keep the link private.</p><p id="joinerr" class="small" role="alert"></p></form></section>`;
-    $('joinf').querySelectorAll('[name=as]').forEach(b => b.onclick = () => { $('joinf').dataset.as = b.value; });
-    $('joinf').onsubmit = async e => { e.preventDefault(); const f = e.target, as = f.dataset.as || (e.submitter || {}).value;
+    // tapping a name asks once more on the page itself (some in-app browsers silently refuse confirm dialogs)
+    const f = $('joinf'), row = f.querySelector('.row'), names = row.innerHTML;
+    const pick = () => f.querySelectorAll('[name=as]').forEach(b => b.onclick = e => { e.preventDefault(); if (f.dataset.busy) return; f.dataset.as = b.value; const who = b.value === 'ayan' ? 'Ayan' : 'Claire';
+      row.innerHTML = `<p style="flex-basis:100%;margin:0">Sign this device in as <b>${who}</b>?</p><button class="pri" type="submit">Yes, I’m ${who}</button><button type="button" id="joinback">Back</button>`;
+      $('joinback').onclick = () => { delete f.dataset.as; row.innerHTML = names; pick(); }; });
+    pick();
+    f.onsubmit = async e => { e.preventDefault(); const as = f.dataset.as;
       if (!as || f.dataset.busy) return;
-      if (!confirm(`Sign this device in as ${as === 'ayan' ? 'Ayan' : 'Claire'}?`)) return;
       f.dataset.busy = '1'; f.querySelectorAll('button').forEach(b => b.disabled = true); const err = t => { delete f.dataset.busy; f.querySelectorAll('button').forEach(b => b.disabled = false); const el = $('joinerr'); if (el) el.textContent = t; };
       try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, as }) }); const j = await r.json();
         if (!r.ok) return err(j.err || 'That link did not work.');
-        pending = []; savePending(); cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
+        // unsent changes belong to whoever made them: keep them only if this device stays the same person
+        if (!cfg || cfg.mid !== j.mid || cfg.server !== server) { pending = []; savePending(); } setLeft(false); cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
       } catch (x) { err('The pavilion could not be reached. Check your connection and try again.'); } };
   }
 
@@ -525,7 +536,9 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
       if (d.saveProfile) { const c = S.querySelector('[data-cup][aria-pressed="true"]'); act('profile', { name: $('pname').value, cup: c ? c.dataset.cup : null }); return toast('Saved'); }
       if (d.saveSound) { act('settings', { chime: $('chime').checked, mute: $('mute').checked }); return toast('Saved'); }
       if (d.addPrompt) { act('prompt', { mood: $('pmood').value, text: $('ptext').value }); $('ptext').value = ''; return setTimeout(() => openSheet('menu'), 400); }
-      if (d.signout) { if (!confirm('Sign this device out of the pavilion? You will need the link again to come back.')) return; try { await fetch(cfg.server + '/api/leave', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }); } catch (e) {} try { $('sheet').close(); } catch (e) {} return signedOut(); }
+      // two taps on the page itself rather than a confirm dialog, which some in-app browsers block
+      if (d.signout) { if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = pending.length ? `Tap again: sign out and drop ${pending.length} unsent change${pending.length === 1 ? '' : 's'}` : 'Tap again to sign out this device'; return; }
+        stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; await quick('/api/signout'); try { $('sheet').close(); } catch (e) {} return signedOut('This device is signed out. Open the invitation link again to come back.'); }
       if (d.device) { const r = await fetch(cfg.server + '/api/device', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }).then(x => x.json()).catch(() => null); $('devlink').textContent = r && r.link ? r.link : 'Could not make a link right now.'; return; }
     };
     if (kind === 'case' && !(V.gu.firstVisit === false && !V.gu.newForMe.length)) act('gu.seen');
@@ -568,10 +581,10 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   $('easierbtn').onclick = () => act('easier');
   $('leavebtn').onclick = () => leave(false);
   async function leave(goodnight) {
-    await flush(); if (pending.length && !confirm(`${pending.length} change${pending.length === 1 ? ' is' : 's are'} only on this device so far. Leave anyway? They will send next time this device connects.`)) return;
-    try { await fetch(cfg.server + '/api/leave', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }); } catch (e) {}
-    stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
-    if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing(goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion. Everything is saved.'); }
+    await flush(); const unsent = pending.length;
+    // stop first, so no reconnect can slip in while the server hears that she left
+    stopped = true; clearTimeout(retryT); setLeft(true); await quick('/api/leave'); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
+    if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing((goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion.') + (unsent ? ` ${unsent} change${unsent === 1 ? ' is' : 's are'} still on this device and will send next time you come in.` : ' Everything is saved.')); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); if (cfg && !stopped && es && (es.readyState === 2 || Date.now() - lastMsg > 45000)) connect(); } });
   // the room sends a ping every 15-25 s; a connection silent for longer is dead even if the browser still calls it open
@@ -580,7 +593,8 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 
   // ---------- boot ----------
   const h = location.hash.match(/^#join=([^@]+)@(.+)$/);
-  if (h) join(h[1], decodeURIComponent(h[2])); else if (cfg) start(); else landing();
+  if (/[?&]arrive=1/.test(location.search)) setLeft(false); // coming in through the Moon window is a deliberate entry
+  if (h) join(h[1], decodeURIComponent(h[2])); else if (cfg && hasLeft()) landing('You left the pavilion. Everything is saved.'); else if (cfg) start(); else landing();
 })();
 </script>
 </body>

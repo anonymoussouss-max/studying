@@ -20,7 +20,7 @@ const ROLES = ['ayan', 'partner'];
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rid = () => crypto.randomBytes(18).toString('base64url');
 
-function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); for (const p of Object.values(d.room.pres || {})) if (p && p.on) p.on = 0; O.tick(d.room, Date.now()); return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
+function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); for (const p of Object.values(d.room.pres || {})) if (p && p.on) p.on = 0; return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
 function save(d) { fs.mkdirSync(path.dirname(DATA), { recursive: true }); const tmp = DATA + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d)); fs.renameSync(tmp, DATA); }
 
 // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
@@ -48,7 +48,7 @@ function makeServer(opts) {
   const server = http.createServer(async (req, res) => {
     cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const u = new URL(req.url, 'http://x'), now = clock();
-    const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('t'), mid = who(d, token);
+    const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('t'), mid = who(d, token), th = token ? sha(token) : '';
     try {
       if (u.pathname === '/api/health') return json(res, 200, { ok: true });
       if (u.pathname === '/api/claim' && req.method === 'POST') { const b = await body(req); const c = claim(d, String(b.code || ''), b.as, now); if (c.err) return json(res, 403, c); persist(); push(); return json(res, 200, c); }
@@ -58,17 +58,20 @@ function makeServer(opts) {
       if (u.pathname === '/api/device' && req.method === 'POST') { const code = invite(d, mid, now); persist(); return json(res, 200, { link: `${PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}` }); }
       if (u.pathname === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-        const s = { res, mid }; streams.add(s); O.presence(d.room, mid, +1, now); persist(); push();
+        const s = { res, mid, th }; streams.add(s); O.presence(d.room, mid, +1, now); persist(); push();
         req.on('close', () => { streams.delete(s); O.presence(d.room, mid, -1, clock()); persist(); push(); }); return;
       }
       if (u.pathname === '/api/act' && req.method === 'POST') {
         const w = rate.get(mid) || []; const recent = w.filter(t => now - t < 1000); if (recent.length > 25) return json(res, 429, { err: 'slow down' }); recent.push(now); rate.set(mid, recent);
-        const b = await body(req); if (!b.act || !b.act.id) return json(res, 400, { err: 'bad request' }); let out;
+        const b = await body(req); if (!b || !b.act || !b.act.id) return json(res, 400, { err: 'bad request' }); let out;
         try { out = O.apply(d.room, mid, b.act, now); } catch (e) { return json(res, e.room ? 409 : 400, { err: e.room ? e.message : 'bad request', id: b.act.id }); }
         if (!out.dup && !out.stale) { d.room = out.S; persist(); push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) setTimeout(push, pk - now + 100); } // a Photon Lynx peek closes again on its own
         return json(res, 200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
       }
-      if (u.pathname === '/api/leave' && req.method === 'POST') { O.presence(d.room, mid, 0, now, 'left'); persist(); push(); return json(res, 200, { ok: true }); }
+      // leaving or signing out on one device only marks the person gone when none of their other devices is still open
+      const away = () => { if (![...streams].some(s => s.mid === mid && s.th !== th)) O.presence(d.room, mid, 0, now, 'left'); persist(); push(); };
+      if (u.pathname === '/api/leave' && req.method === 'POST') { away(); return json(res, 200, { ok: true }); }
+      if (u.pathname === '/api/signout' && req.method === 'POST') { delete d.auth.tokens[th]; for (const s of [...streams]) if (s.th === th) try { s.res.end(); } catch (e) {} away(); return json(res, 200, { ok: true }); }
       return json(res, 404, { err: 'not found' });
     } catch (e) { return json(res, e instanceof SyntaxError ? 400 : 500, { err: e instanceof SyntaxError ? 'bad request' : 'The pavilion hit a snag. Trying again.' }); }
   });
