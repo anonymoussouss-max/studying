@@ -29,9 +29,9 @@ test('a lecture is one block, never split, and never crosses a fixed break', () 
 test('the lecture length is the chapter\'s listed runtime per lecture, rounded up to 5 minutes', () => {
   const t = day({ wake: { [TUE]: 720 } }), m = lecs(t).find(r => r.subj === 'maths');
   assert.ok(/Basic Mathematics/.test(m.title));
-  assert.strictEqual(m.e - m.s, 150, 'Basic Mathematics: 56:18:33 over 23 lectures, about 2 h 27 min, rounded to 2 h 30');
+  assert.strictEqual(lecs(t).filter(r => r.subj === 'maths').reduce((n, r) => n + r.e - r.s, 0), 144, 'Basic Mathematics 21 is 2:23:20 of video: 144 minutes');
   const syl = SP.seedSyllabus(), n = SP.nextLecture(syl, 'physics'), pt = SP.buildTasks({ syl }, TUE).find(x => x.type === 'lecture' && x.subj === 'physics');
-  assert.strictEqual(n.chapter, 'Motion in a Straight Line'); assert.strictEqual(pt.rem, 105, '29:34:33 over 17 lectures');
+  assert.strictEqual(n.chapter, 'Motion in a Straight Line'); assert.strictEqual(pt.rem, 96, 'Motion in a Straight Line 08 is 1:35:16 of video');
 });
 
 test('each day size gets its package set', () => {

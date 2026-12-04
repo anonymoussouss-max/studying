@@ -54,22 +54,22 @@ test('4. more German replaces PCM time; the total and bedtime stay', () => {
   assert.strictEqual(rows.find(r => r.id === 'sleep').start, 1530 - 630);
 });
 
-test('5. a 2½-hour Maths lecture spans blocks, and an unfinished one continues from its timestamp', () => {
+test('5. a 2 h 24 Maths lecture spans blocks, and an unfinished one continues from its timestamp', () => {
   const d = day(seeded({ sched: { reading: false, wake: { [MON]: 720 }, focus: { [MON]: 'maths' } } }), 720);
   const lec = study(d.rows).filter(r => r.task?.type === 'lecture' && r.subj === 'maths' && !r.task.cont);
   assert.ok(lec.length >= 2, 'one lecture over several blocks');
   assert.strictEqual(new Set(lec.map(r => r.title)).size, 1);
-  assert.strictEqual(lec.reduce((n, r) => n + r.e - r.s, 0), 150);
+  assert.strictEqual(lec.reduce((n, r) => n + r.e - r.s, 0), 144, 'Basic Mathematics 21: 2:23:20 of video');
   const syl = P0.seedSyllabus(); syl.pos.maths = { course: 'm11', ci: 0, chapter: 'Basic Mathematics', lec: 21, active: true, at: '1:02:30', spent: 60 };
   const t = P0.buildTasks({ syl }, MON).find(x => x.subj === 'maths' && x.type === 'lecture');
-  assert.ok(t.cont && /from 1:02:30/.test(t.title) && t.rem === 90);
+  assert.ok(t.cont && /from 1:02:30/.test(t.title) && t.rem === 81, '2:23:20 minus the 1:02:30 timestamp, logged time not subtracted again: ' + t.rem);
 });
 
 test('6. a lecture is revised only after the whole lecture, never before', () => {
   for (const f of ['maths', 'physics', 'chem']) {
     const rows = study(day(seeded({ sched: { reading: false, wake: { [MON]: 720 }, focus: { [MON]: f } } }), 720).rows);
     rows.forEach((r, i) => { if (r.task?.type !== 'revision') return; const watched = rows.slice(0, i).filter(x => x.task?.type === 'lecture' && x.subj === r.subj).reduce((n, x) => n + x.e - x.s, 0);
-      assert.ok(watched >= { maths: 150, physics: 105, chem: 95 }[r.subj] - 5, `${f}: revision before the lecture ended`); });
+      assert.ok(watched >= { maths: 144, physics: 96, chem: 96 }[r.subj], `${f}: revision before the lecture ended`); });
   }
 });
 
