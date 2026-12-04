@@ -32,7 +32,7 @@
   function blank() {
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
-      notes: [], gifts: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
+      notes: [], gifts: [], invites: [], sit: null, wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
       gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
@@ -296,7 +296,7 @@
     if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
     if (!S0.members[mid]) E('not a member of this room');
     if (S0.applied[act.id]) return { S: S0, dup: true };
-    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = [];
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = [];
     const T = act.type;
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
@@ -381,6 +381,19 @@
       case 'petal': { need(P, 'no partner has joined yet'); const words = txt(act.words, 300);
         if (S.gifts.some(g => g.id === act.id)) return { S: S0, stale: true };
         const now2 = bothHere(S, now); S.gifts.push({ id: act.id, from: mid, to: P, words, at: now, st: now2 ? 'delivered' : 'queued', visit: S.visit.shared + 1, deliveredAt: now2 ? now : null }); break; }
+      // an invitation under the cup: undated, either direction; it arrives at once and stays until it is put away
+      case 'invite': { need(P, 'no partner has joined yet'); const words = txt(act.words, 140); need(words, 'empty invitation');
+        if (S.invites.some(g => g.id === act.id)) return { S: S0, stale: true };
+        S.invites.push({ id: act.id, from: mid, to: P, words, at: now, st: 'new' }); S.invites = S.invites.slice(-60); break; }
+      case 'invite.set': { const g = S.invites.find(x => x.id === act.inv); need(g && g.to === mid, 'not your invitation'); need(['open', 'saved', 'away'].includes(act.st), 'bad state');
+        if (g.st === act.st) return { S: S0, stale: true }; g.st = act.st; g.seenAt = g.seenAt || now; break; }
+      // sitting together: tea, a waiting note, nothing to earn and nothing counted
+      case 'sit': { const op = act.op; need(['start', 'tea', 'wait', 'end'].includes(op), 'bad sit');
+        if (op === 'end') { if (!S.sit || !S.sit.on) return { S: S0, stale: true }; S.sit.on = false; S.sit.endedAt = now; break; }
+        if (!S.sit || !S.sit.on) S.sit = { on: true, at: now, by: mid, tea: {}, wait: null };
+        if (op === 'tea') S.sit.tea[mid] = now;
+        if (op === 'wait') { const t = txt(act.text, 200); S.sit.wait = t ? { by: mid, text: t, at: now } : null; }
+        break; }
       case 'petal.open': { const g = S.gifts.find(x => x.id === act.petal); need(g && g.to === mid && g.st !== 'queued', 'not yours to open'); if (!g.openedAt) { g.openedAt = now; g.st = 'opened'; } break; }
       case 'note.open': { const n = S.notes.find(x => x.id === act.note); need(n && n.to === mid, 'not your note'); if (!n.openedAt) n.openedAt = now; break; }
       case 'wedge': { need(P, 'no partner yet'); const gid = act.game && GAME[act.game] ? act.game : 'question'; S.wedges.push({ id: act.id, from: mid, game: gid, text: gid === 'question' ? txt(act.text, 300) || null : null, mood: MOODS.find(x => x.id === act.mood) ? act.mood : null, at: now }); break; }
@@ -438,6 +451,8 @@
     V.notes = S.notes.filter(n => n.to === mid || n.from === mid).map(n => n.to === mid && !n.openedAt ? { id: n.id, from: n.from, to: n.to, at: n.at, folded: true, gu: n.gu } : n);
     V.wedges = S.wedges.filter(w => w.from === mid).map(w => ({ id: w.id, game: w.game, used: !!w.used, at: w.at, text: w.text })); V.wedgesWaiting = S.wedges.filter(w => w.from !== mid && !w.used).length;
     V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));
+    V.invites = (S.invites || []).filter(g => g.from === mid || g.to === mid);
+    V.sit = S.sit || null;
     V.gifts = (S.gifts || []).filter(g => g.from === mid || (g.to === mid && g.st !== 'queued')).map(g => g.to === mid && g.st === 'delivered' ? { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at } : { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at, words: g.words, openedAt: g.openedAt || null });
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
