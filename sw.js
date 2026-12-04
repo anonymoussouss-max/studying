@@ -15,11 +15,12 @@ self.addEventListener('fetch', e => {
   if (e.request.mode === 'navigate') {
     // only the desk itself is stored as index.html; another page (the shared pavilion) keeps its own entry
     const desk = !/\/universe\.html$/.test(url.pathname), key = desk ? 'index.html' : e.request;
-    e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); return r; }).catch(() => caches.match(key)));
+    // ask the server every time (a cheap check), so an update shows on the next reload instead of up to 10 minutes later
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); } return r; }).catch(() => caches.match(key)));
     return;
   }
   // the question bank is cached the first time it's used
-  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok && url.pathname.endsWith('.json')) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })));
+  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request, /.(js|css)$/.test(url.pathname) ? { cache: 'no-cache' } : {}).then(r => { if (r.ok && url.pathname.endsWith('.json')) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
