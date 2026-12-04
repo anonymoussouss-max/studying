@@ -319,6 +319,15 @@
         else { const pool = GAMES.filter(x => x.moods.includes(mood) && x.id !== 'tribunal' && !(S.recent || []).includes(x.id)); const gm = pick(rnd, pool.length ? pool : GAMES.filter(x => x.moods.includes(mood))); item = { game: gm.id, mood }; }
         S.wheel = Object.assign({ id: act.id, by: mid, at: now, angle: Math.floor(rnd() * 360) }, item); break; }
       // ----- rounds -----
+      // rose dice: one roll per request. The server picks from the games that fit right now and starts it, so both screens reveal the same game.
+      // A second click (or the partner clicking at the same moment) while that roll is still fresh just joins it.
+      case 'dice': { if (S.dice && now - S.dice.at < 8000 && r && r.status === 'active' && r.id === S.dice.id) return { S: S0, stale: true };
+        need(!r || r.status !== 'active', 'a game is already on the table');
+        const both = P && here(S, P, now), fit = GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || S.guests === 'both'));
+        need(fit.length, 'no game fits right now; the dice will be ready when someone joins');
+        const fresh = fit.filter(g => !(S.recent || []).includes(g.id)), gm = pick(seed(act.id), fresh.length ? fresh : fit);
+        S.dice = { id: act.id, game: gm.id, title: gm.title, by: mid, at: now }; act = Object.assign({}, act, { game: gm.id, mood: null }); }
+      // falls through: the rolled game starts exactly as if it had been picked
       case 'round.start': {
         const gid = act.game, gm = GAME[gid]; need(gm, 'unknown game'); need(!r || r.status !== 'active', 'a game is already on the table');
         if (!gm.solo) need(P && here(S, P, now), 'this game needs both of you here; leave it on the wheel for later instead');
@@ -412,6 +421,7 @@
       offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
     V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
     V.priv = S.priv[mid] || {};
+    V.dice = S.dice && now - S.dice.at < 60000 ? { id: S.dice.id, game: S.dice.game, title: S.dice.title, by: S.dice.by, age: now - S.dice.at } : null;
     V.tone = S.tone || 'playful'; V.evenings = S.evenings || 0; V.lastNight = S.lastNight || null;
     V.react = S.react && now - S.react.at < 15000 ? S.react : null;
     V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;

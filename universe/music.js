@@ -75,14 +75,14 @@
       <p class="small">Each of you starts and stops music on your own device.</p>`;
     const b = $('musicbtn'); if (b) { b.innerHTML = `♫<span class="lbl"> Music${state === 'playing' ? ' · Playing' : ''}</span>${state === 'playing' ? '<span class="ph" aria-hidden="true"> ▶</span>' : ''}`; b.setAttribute('aria-expanded', String(view === 'open')); }
     const st = $('musicstrip'); st.hidden = !(loaded && view === 'min');
-    if (!st.hidden) st.innerHTML = `<span class="mcover" aria-hidden="true"></span><button type="button" class="mtitle" data-m="open" aria-label="Open music: ${esc(songTitle())}, ${esc(statusText())}">${esc(songTitle())}</button>${big}`;
+    if (!st.hidden) st.innerHTML = `<span class="mcover" aria-hidden="true"></span><button type="button" class="mtitle" data-m="open" aria-label="Open music: ${esc(songTitle())}, ${esc(statusText())}">Our evening playlist</button>${big}`;
     document.body.classList.toggle('mstrip', !st.hidden);
   }
   const songTitle = () => { try { const d = yt && yt.getVideoData && yt.getVideoData(); if (d && d.title) return d.title; } catch (e) {} return 'Our evening playlist'; };
   // progress and the current song's title come from the real player once a second
   const mmss = s => (s = Math.max(0, Math.floor(s || 0)), Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'));
   setInterval(() => { if (!yt || !cur || typeof document === 'undefined') return; try { const t = yt.getCurrentTime(), d = yt.getDuration(); document.querySelectorAll('.mbar i').forEach(i => i.style.width = d ? Math.min(100, t / d * 100) + '%' : '0'); document.querySelectorAll('.mt0').forEach(x => x.textContent = mmss(t)); document.querySelectorAll('.mt1').forEach(x => x.textContent = d ? mmss(d) : '–');
-    const nt = songTitle(); document.querySelectorAll('.mtitle').forEach(x => { if (x.textContent !== nt) x.textContent = nt; }); } catch (e) {} }, 1000);
+    const nt = songTitle(); document.querySelectorAll('#musicfoot .mtitle').forEach(x => { if (x.textContent !== nt) x.textContent = nt; }); } catch (e) {} }, 1000);
   const statusText = () => ({ loading: 'loading…', ready: 'ready', playing: 'Playing', paused: 'paused', blocked: 'tap Play to start', unavailable: 'won’t play here' })[state] || '';
   const set = s => { if (state !== s) { state = s; draw(); } };
 
