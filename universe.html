@@ -147,10 +147,9 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     const b = $('enter'); if (b) b.onclick = () => { try { sessionStorage.removeItem('olu-in'); } catch (e) {} start(); };
   }
   async function join(code, server) {
-    $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>You’ve been invited to a little pavilion</h2><p class="small">This link signs this device in. Keep it private.</p>
-      <label>What should we call you?<input type="text" name="name" maxlength="30" required autocomplete="nickname"></label><button class="pri">Come in</button><p id="joinerr" class="small" role="alert"></p></form></section>`;
-    $('joinf').onsubmit = async e => { e.preventDefault(); const name = e.target.name.value.trim();
-      try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name }) }); const j = await r.json();
+    $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>Welcome to the pavilion</h2><p>Who’s this?</p><div class="row"><button class="pri" name="as" value="ayan">I’m Ayan</button><button class="pri" name="as" value="partner">I’m Claire</button></div><p class="small">This signs this device in and it stays signed in. Keep the link private.</p><p id="joinerr" class="small" role="alert"></p></form></section>`;
+    $('joinf').onsubmit = async e => { e.preventDefault(); const as = e.submitter && e.submitter.value;
+      try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, as }) }); const j = await r.json();
         if (!r.ok) { $('joinerr').textContent = j.err || 'That link did not work.'; return; }
         cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
       } catch (x) { $('joinerr').textContent = 'The pavilion could not be reached. Check your connection and try again.'; } };

@@ -26,6 +26,17 @@ test('Worker room: invitations, claims, private views, idempotent actions, live 
   const p = await call(worker, env, '/api/claim', { method: 'POST', headers: H(), body: JSON.stringify({ code: code(lp), name: 'Moon' }) });
   assert.ok(!JSON.stringify([...h.mem.values()]).includes(a.j.token), 'tokens are stored only as hashes');
 
+  // one shared link asks "Ayan or Claire?" and signs in any number of devices; a personal link refuses the other name
+  const ls = await inv('either'), cs = code(ls), claimAs = as => call(worker, env, '/api/claim', { method: 'POST', headers: H(), body: JSON.stringify({ code: cs, as }) });
+  assert.equal((await claimAs()).r.status, 403, 'a shared link needs a choice');
+  const c1 = await claimAs('partner'), c2 = await claimAs('partner'), c3 = await claimAs('ayan');
+  assert.deepEqual([c1.j.mid, c2.j.mid, c3.j.mid], ['partner', 'partner', 'ayan']); assert.notEqual(c1.j.token, c2.j.token);
+  assert.equal((await call(worker, env, '/api/view', { headers: H({ authorization: 'Bearer ' + c2.j.token }) })).j.members.partner.name, 'Claire');
+  const lx = await inv('ayan'); const wrong = await call(worker, env, '/api/claim', { method: 'POST', headers: H(), body: JSON.stringify({ code: code(lx), as: 'partner' }) });
+  assert.equal(wrong.r.status, 403); assert.match(wrong.j.err, /for Ayan/);
+  await call(worker, env, '/api/admin/revoke', { method: 'POST', headers: H({ 'x-admin-key': h.env.ADMIN_KEY }), body: '{"role":"either"}' });
+  assert.equal((await claimAs('ayan')).r.status, 403, 'a cancelled shared link stops working');
+
   // her phone opens the live view; his presence and her note arrive through it
   const ev = await call(worker, env, '/api/events?t=' + encodeURIComponent(p.j.token)); assert.equal(ev.r.headers.get('content-type'), 'text/event-stream');
   const rd = ev.r.body.getReader(), dec = new TextDecoder(); const first = dec.decode((await rd.read()).value); assert.match(first, /^event: view/);
