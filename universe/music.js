@@ -1,4 +1,4 @@
-/* Music in Our Little Universe: one official Spotify or YouTube player in a small drawer.
+/* Music in Our Little Universe: the official YouTube player in a small drawer (full songs, no sign-in needed).
    Only a provider name and a validated playlist id are ever stored or shared; the player address is built here from fixed hosts.
    Each listener controls their own device. A cue from either person counts down on both devices and then starts each one's player. */
 (function (g) {
@@ -10,24 +10,20 @@
     const s = String(raw || '').trim();
     if (!s) return { err: 'Paste a Spotify or YouTube playlist link first.' };
     const uri = s.match(/^spotify:playlist:([A-Za-z0-9]+)$/);
-    if (uri) return SPOTIFY_ID.test(uri[1]) ? { provider: 'spotify', list: uri[1] } : { err: 'That Spotify link does not look complete. Copy the playlist’s share link again.' };
+    if (uri) return { err: SPOTIFY_GONE };
     let u; try { u = new URL(/^[a-z]+:\/\//i.test(s) ? s : 'https://' + s); } catch (e) { return { err: 'That doesn’t look like a link. Copy the playlist’s share link and paste it here.' }; }
-    if (!/^https?:$/.test(u.protocol)) return { err: 'Only Spotify and YouTube playlist links work here.' };
+    if (!/^https?:$/.test(u.protocol)) return { err: 'Only YouTube playlist links work here.' };
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
-    if (host === 'open.spotify.com' || host === 'play.spotify.com') {
-      const m = u.pathname.match(/^\/(?:intl-[a-z-]+\/)?(?:embed\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]+)/i);
-      if (!m) return { err: 'That Spotify link isn’t a playlist. Open the playlist, tap Share, then Copy link.' };
-      if (m[1].toLowerCase() !== 'playlist') return { err: `That’s a Spotify ${m[1].toLowerCase()}, not a playlist. Share a playlist link instead.` };
-      return SPOTIFY_ID.test(m[2]) ? { provider: 'spotify', list: m[2] } : { err: 'That Spotify link does not look complete. Copy the playlist’s share link again.' };
-    }
+    if (host === 'open.spotify.com' || host === 'play.spotify.com') return { err: SPOTIFY_GONE };
     if (['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) {
       const list = u.searchParams.get('list');
       if (!list) return { err: 'That YouTube link is a single video. Open the playlist and copy its link (it has “list=” in it).' };
       if (/^(WL|LL)$/.test(list)) return { err: 'That’s a private list (Watch later or Liked videos), which can’t be played here. Use a public or unlisted playlist.' };
       return YT_LIST.test(list) ? { provider: 'youtube', list } : { err: 'That YouTube playlist id does not look right. Copy the playlist link again.' };
     }
-    return { err: 'Only Spotify and YouTube playlist links work here.' };
+    return { err: 'Only YouTube playlist links work here.' };
   }
+  const SPOTIFY_GONE = 'The pavilion plays YouTube now, so songs play in full for both of you. Paste a YouTube playlist link instead.';
   const NAME = { spotify: 'Spotify', youtube: 'YouTube' };
   const openUrl = p => p.provider === 'spotify' ? `https://open.spotify.com/playlist/${p.list}` : `https://www.youtube.com/playlist?list=${encodeURIComponent(p.list)}`;
   const label = p => `${NAME[p.provider]} playlist`;
@@ -44,7 +40,7 @@
   let view = 'closed';                  // closed | open | min
   let msg = '';                         // inline message under the field
   let sp = null, spApi = null, yt = null, ytReady = null, watch = 0, countT = 0, cueSeen = null, wantPlay = false;
-  const last = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); return x && (x.provider === 'spotify' ? SPOTIFY_ID : YT_LIST).test(x.list) ? x : null; } catch (e) { return null; } };
+  const last = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); return x && x.provider === 'youtube' && YT_LIST.test(x.list) ? x : null; } catch (e) { return null; } };
   const remember = p => { try { localStorage.setItem(KEY, JSON.stringify({ provider: p.provider, list: p.list })); } catch (e) {} };
   const seen = () => { try { return localStorage.getItem(SEEN) || ''; } catch (e) { return ''; } }, markSeen = id => { try { localStorage.setItem(SEEN, id); } catch (e) {} };
 
@@ -69,14 +65,14 @@
     $('musicplayer').hidden = !loaded;
     const lp = last();
     $('musichead').innerHTML = `<div class="mh"><h2>Music</h2><button type="button" data-m="${loaded ? 'min' : 'close'}">${loaded ? 'Minimise' : 'Close'}</button></div>` + (loaded ? `<p class="small mstatus">${esc(label(cur))} · ${esc(statusText())}</p>` :
-      `<p>Put something on while we sit.</p><form id="musicf" class="stack" novalidate><label for="musicin">Spotify or YouTube playlist link</label><input id="musicin" type="url" inputmode="url" autocomplete="off" placeholder="Paste a playlist link" value="">
+      `<p>Put something on while we sit.</p><form id="musicf" class="stack" novalidate><label for="musicin">YouTube playlist link</label><input id="musicin" type="url" inputmode="url" autocomplete="off" placeholder="Paste a YouTube playlist link" value="">
         <p id="musicmsg" class="small mmsg" role="alert">${esc(msg)}</p><div class="row"><button class="pri" type="submit">Play playlist</button>${lp ? `<button type="button" data-m="again">Play last time’s ${esc(label(lp))}</button>` : ''}</div></form>`);
     $('musicfoot').innerHTML = !loaded ? '' : `${state === 'blocked' ? `<p class="mmsg"><b>Tap Play to start.</b> This browser wants a tap on the player itself.</p>` : ''}
       ${state === 'unavailable' ? `<p class="mmsg">This playlist won’t play here. It may be private, unavailable or not allowed in other sites.</p>` : ''}
       <div class="row">${state === 'playing' ? '<button type="button" data-m="pause">Pause</button>' : state === 'paused' || state === 'ready' || state === 'blocked' ? '<button type="button" data-m="play">Play</button>' : ''}
       <button type="button" data-m="change">Change playlist</button>${H.hasPartner() ? '<button type="button" data-m="share">Share with partner</button><button type="button" data-m="cue">Play for both</button>' : ''}
       <a class="mlink" href="${esc(openUrl(cur))}" target="_blank" rel="noopener noreferrer">Open in ${NAME[cur.provider]}</a></div>
-      <p class="small">Each of you starts and stops music on your own device.${cur.provider === 'spotify' ? ' Spotify plays full songs when you’re signed in to Spotify in this browser, otherwise short previews.' : ''}</p>`;
+      <p class="small">Each of you starts and stops music on your own device.</p>`;
     const b = $('musicbtn'); if (b) { b.textContent = state === 'playing' ? '♫ Music · Playing' : '♫ Music'; b.setAttribute('aria-expanded', String(view === 'open')); }
     const st = $('musicstrip'); st.hidden = !(loaded && view === 'min');
     if (!st.hidden) st.innerHTML = `<span>♫ ${esc(label(cur))} · ${esc(statusText())}</span>${state === 'playing' ? '<button type="button" data-m="pause" aria-label="Pause music">⏸</button>' : state !== 'unavailable' ? '<button type="button" data-m="play" aria-label="Play music">▶</button>' : ''}<button type="button" data-m="open">Open</button>`;
