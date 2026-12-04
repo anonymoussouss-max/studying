@@ -43,3 +43,13 @@ test('an evening: finished games are remembered, both goodnights leave a summary
   go('partner', { type: 'goodnight' }); assert.equal(S.night, null);
   const LN = O.viewFor(S, 'partner', t).lastNight; assert.equal(LN.n, 1); assert.deepEqual(LN.games, ['One Little Question', 'One Little Question']);
 });
+
+test('tone: Sweet draws softer setups where a game has them, Playful goes back to the usual ones', () => {
+  let S = room(), t = 500; const go = (m, a) => { S = O.apply(S, m, Object.assign({ id: 't' + t }, a), t++).S; };
+  go('partner', { type: 'tone', v: 'sweet' }); assert.equal(O.viewFor(S, 'ayan', t).tone, 'sweet');
+  go('ayan', { type: 'round.start', game: 'alibi' }); assert.ok(C.sweet.alibi.some(a => a.charge === S.round.data.charge));
+  go('ayan', { type: 'round.abandon' }); go('ayan', { type: 'tone', v: 'playful' });
+  go('ayan', { type: 'round.start', game: 'alibi' }); assert.ok(C.alibi.some(a => a.charge === S.round.data.charge));
+  go('ayan', { type: 'round.abandon' }); go('ayan', { type: 'tone', v: 'sweet' });
+  go('ayan', { type: 'round.start', game: 'ferry' }); assert.ok(S.round.data.name, 'games without a sweet list still work');
+});

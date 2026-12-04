@@ -80,8 +80,9 @@
   const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
   // a game never repeats a prompt until it has shown every one in its list (kept per room, across nights)
   const keyOf = x => typeof x === 'string' ? x : JSON.stringify(x).slice(0, 80);
-  function fresh(S, rnd, list) { const a = C[list]; if (!S) return pick(rnd, a); S.seen = S.seen || {}; let used = (S.seen[list] || []).filter(k => a.some(x => keyOf(x) === k));
-    if (used.length >= a.length) used = []; const free = a.filter(x => !used.includes(keyOf(x))); const it = pick(rnd, free); S.seen[list] = used.concat(keyOf(it)); return it; }
+  // with tonight's tone set to Sweet, games that have a softer list draw from it instead
+  function fresh(S, rnd, list) { const sw = S && S.tone === 'sweet' && C.sweet && C.sweet[list], a = sw || C[list], key = sw ? 'sweet.' + list : list; if (!S) return pick(rnd, a); S.seen = S.seen || {}; let used = (S.seen[key] || []).filter(k => a.some(x => keyOf(x) === k));
+    if (used.length >= a.length) used = []; const free = a.filter(x => !used.includes(keyOf(x))); const it = pick(rnd, free); S.seen[key] = used.concat(keyOf(it)); return it; }
   const pickN = (rnd, a, n) => { const b = a.slice(), o = []; while (b.length && o.length < n) o.push(b.splice(Math.floor(rnd() * b.length), 1)[0]); return o; };
   function newRound(S, gid, by, now, id, mood) {
     const gm = GAME[gid]; if (!gm) E('unknown game');
@@ -115,7 +116,7 @@
       r.priv[r.B].lake = { stars: [...shownB].map(i => [i, st[i][0], 100 - st[i][1]]), lines: [[path[2], path[3]], [path[3], path[4]], [path[4], path[5]]] };
       r.data.trace = []; r.secret = { path, st }; },
     radio(r, rnd, S) { r.priv[r.A].words = pickN(rnd, C.radioWords, 3); r.data.problem = fresh(S, rnd, 'radioProblems'); r.data.used = []; r.step = 'call'; },
-    ferry(r, rnd, S) { const k = Math.floor(rnd() * C.ferry.length), p = C.ferry[k]; r.data.k = k; r.data.name = p.name; r.data.route = [0]; r.data.rescued = false;
+    ferry(r, rnd, S) { const p = fresh(S, rnd, 'ferry'), k = C.ferry.indexOf(p); r.data.k = k; r.data.name = p.name; r.data.route = [0]; r.data.rescued = false;
       r.priv[r.A].map = { nodes: p.nodes, edges: p.edges, max: p.max }; r.priv[r.B].pax = { nodes: p.nodes, pax: p.pax, forgot: p.forgot }; },
     museum(r, rnd, S) { r.data.prompt = fresh(S, rnd, 'museum'); r.step = 'object'; },
     halfway(r, rnd, S) { r.data.pair = fresh(S, rnd, 'halfway'); r.data.trail = []; },
@@ -334,6 +335,7 @@
         const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
       case 'round.redeal': { need(r && r.status === 'active', 'no game'); need(!r.acts, 'this round has started; end it to deal a new one'); need((r.deals || 0) < 20, 'that is plenty of deals');
         const nr = newRound(S, r.game, r.by, now, r.id.split('~')[0] + '~' + ((r.deals || 0) + 1), r.mood); nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
+      case 'tone': { S.tone = act.v === 'sweet' ? 'sweet' : 'playful'; break; }
       case 'round.timer': { need(r && r.status === 'active', 'no game'); const m = int(act.mins, 0, 10); r.timer = m ? { until: now + m * 60000, by: mid } : null; break; }
       case 'round.draft': { need(r && r.status === 'active', 'no game'); r.drafts[mid] = txt(act.text, 2000); break; }
       case 'round.abandon': { need(r, 'no game'); S.lastRound = Object.assign(summary(r), { abandoned: true }); S.round = null; break; } // sealed drafts and temporary talk go with it, uncounted
@@ -410,7 +412,7 @@
       offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
     V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
     V.priv = S.priv[mid] || {};
-    V.evenings = S.evenings || 0; V.lastNight = S.lastNight || null;
+    V.tone = S.tone || 'playful'; V.evenings = S.evenings || 0; V.lastNight = S.lastNight || null;
     V.react = S.react && now - S.react.at < 15000 ? S.react : null;
     V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;
     V.round = S.round ? roundView(S.round, mid, now) : null;
