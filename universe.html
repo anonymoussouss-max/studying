@@ -194,6 +194,23 @@ button.presence{border:0;font:inherit;cursor:pointer;min-height:32px}.pwave{font
 @keyframes petal{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:.9}50%{transform:translate(9vw,40vh) rotate(200deg)}90%{opacity:.8}100%{opacity:0;transform:translate(4vw,85vh) rotate(380deg)}}
 @media (max-width:700px){.stage .glow{left:13.5%;top:57.5%;width:28%}}
 @media (prefers-reduced-motion:reduce){.stage .glow,.stage .petals i{animation:none}.stage .petals{display:none}}
+body.nightfall #scene .stage{transition:filter 2.4s ease;filter:brightness(.62) saturate(.8) hue-rotate(-8deg)}body.nightfall .stage .glow{animation:none;opacity:.25;transition:opacity 2.4s}body.nightfall .stage .petals{display:none}
+body.nightfall #table,body.nightfall #chat,body.nightfall #music,body.nightfall #musicstrip{opacity:0;pointer-events:none;transition:opacity .8s}
+body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb0b4);color:#4a2433}body:not(:has(#room)) .landing .card{background:rgb(255 244 234 / .92);border-color:rgb(190 140 130 / .4);color:#4a2433}body:not(:has(#room)) .landing button.pri{background:#7d3b52;border-color:#7d3b52;color:#fff}
+#nightcard{position:fixed;z-index:50;left:50%;top:42%;transform:translate(-50%,-50%);width:min(320px,calc(100vw - 2rem));text-align:center;padding:1.2rem 1.3rem;border-radius:24px;background:rgb(255 244 234 / .94);color:#4a2433;border:1px solid rgb(190 140 130 / .4);box-shadow:0 14px 44px #2a102033;animation:nightin 1.2s ease both}
+#nightcard h2{font-size:1.5rem;margin:.1em 0 .3em}#nightcard .moon{font-size:2rem}#nightcard .small{color:#7a5060}
+@keyframes nightin{from{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}
+@media (prefers-reduced-motion:reduce){#nightcard{animation:none}body.nightfall #scene .stage{transition:none}}
+/* memory wall: the keepsake drawer as a scrapbook */
+.wall-filter{gap:.35rem;margin:.3rem 0 .6rem}.wall-filter button{min-height:36px;padding:0 .8em;font-size:.85rem}.wall-filter button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;color:#fff}
+.wall-month{font:600 .95rem var(--head);color:#7a5060;margin:.9rem 0 .4rem}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem}
+.memo{position:relative;background:#fffaf3;color:#4a2433;border:1px solid rgb(190 140 130 / .35);border-radius:6px;padding:.75rem .75rem .6rem;box-shadow:0 4px 14px #8a4a4a1f;transform:rotate(var(--tilt,0deg));transition:transform .2s}
+.memo:hover,.memo:focus-within{transform:rotate(0) scale(1.02);z-index:1}
+.memo::before{content:"";position:absolute;top:-8px;left:50%;width:46px;height:16px;transform:translateX(-50%) rotate(-3deg);background:rgb(233 160 170 / .55);border-radius:2px}
+.memo .mk{font-size:1.4rem;line-height:1}.memo b{display:block;font-family:var(--head);margin:.3rem 0 .2rem;line-height:1.25}.memo p{font-size:.86rem;margin:.2rem 0;white-space:pre-wrap;max-height:9em;overflow:auto}
+.memo .when{font-size:.72rem;color:#8a6070}.memo .row{gap:.3rem;margin-top:.4rem}.memo .row button{min-height:34px;padding:0 .6em;font-size:.78rem}
+.memo.waiting{border-style:dashed}
 .pdot{width:9px;height:9px;border-radius:50%;background:#c4aab2}.pdot.on{background:#8a4a62}
 @media (min-width:701px){.presence{left:auto;right:1rem;top:72px}}
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
@@ -412,7 +429,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     lively(); lastSeq = V.seq;
   }
   // the room comes alive: an arrival moment, a warm glow while you are both here, and reactions that float up on both screens
-  let wasHere = null, lastReact = null;
+  let wasHere = null, lastReact = null, wasGn = null;
   const hasSeen = (k, id) => { try { return localStorage.getItem('olu-seen-' + k) === id; } catch (e) { return false; } };
   const seen = (k, id) => { try { localStorage.setItem('olu-seen-' + k, id); } catch (e) {} };
   // the relaxed timer counts down on both screens; when it runs out, a small clock floats up once
@@ -424,6 +441,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   function lively() { const p = P(), h = !!(p && isHere(p));
     document.body.classList.toggle('together', h && isHere(ME()));
     if (wasHere === false && h) { toast(`✨ ${nm(p)} just arrived`); floaty('✨', 4); if (V.priv.chime && !V.priv.mute) chime(); }
+    const gn = !!(p && V.here[p] && V.here[p].gone === 'goodnight'); if (wasGn === false && gn) { toast(`🌙 ${nm(p)} said goodnight`); floaty('🌙', 2); } wasGn = gn;
     wasHere = h;
     const r = V.react; if (r && r.id !== lastReact) { if (lastReact !== null || Date.now() - r.at < 4000) floaty(r.e, r.from === ME() ? 1 : 3); } lastReact = r ? r.id : (lastReact || '');
   }
@@ -669,7 +687,8 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     if (d.keepLast) { const k = V.lastRound.keep; return act('keep.propose', { kind: k.kind, title: k.title, body: k.body }); }
     if (d.gu) return act('gu.use', { key: d.gu });
     if (d.talk) { const v = val('talk').trim(); if (v) { act('talk', { text: v }); clear('talk'); } return; }
-    if (d.a) { const o = {}; ['v', 'keep', 'who'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.a === 'goodnight' || d.leave) { act(d.a, o); return leave(true); } return act(d.a, o); }
+    if (d.a) { const o = {}; ['v', 'keep', 'who'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.a === 'goodnight') { act(d.a, o); return nightfall(); }
+    if (d.leave) { act(d.a, o); return leave(true); } return act(d.a, o); }
     if (d.do) return play(d);
   });
   function play(d) {
@@ -712,9 +731,13 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
         ${V.ribbons.length ? `<h3>Ribbons</h3><ul class="list">${V.ribbons.map(x => `<li>${esc(O.ABIL_BY_KEY[x.k].n)}: “${esc(x.msg)}” <span class="small">from ${esc(nm(x.from))}</span>${x.from !== ME() && !(x.seen || {})[ME()] ? ` <button data-s="gu.ribbon.seen" data-ribbon="${x.id}">Seen</button>` : ''}</li>`).join('')}</ul>` : ''}
         ${!isAyan ? `<details><summary>Undiscovered Gu (${und.length}) · tie a ribbon</summary><select id="rkey">${und.map(a => `<option value="${esc(a.k)}">${esc(a.n)}</option>`).join('')}</select><input type="text" id="rmsg" maxlength="200" placeholder="A message for ${esc(nm(ay))} (optional)"><button data-ribbon-tie="1">Tie a ribbon</button></details>` : ''}
         <p class="small">Borrowing never uses up a Gu or changes any study record.</p><div id="tryout" class="gu-moment" hidden></div>${closeBtn}`; },
-    drawer() { return `<h2>Keepsake drawer</h2><p class="small">Only things you both agreed to keep. Private letters stay under the cups.</p>${V.keeps.length ? '' : '<p>Empty for now.</p>'}
-      ${V.keeps.map(k => { const rem = V.reminders.find(x => x.keep === k.id && x.from === ME() && x.st === 'queued');
-        return `<div class="sealed"><b>${esc(k.title)}</b> <span class="pill">${esc(k.kind)}</span>${k.approved ? '' : ' <span class="pill">waiting for both</span>'}<p style="white-space:pre-wrap">${esc(k.body)}</p><div class="row">${k.approved ? (rem ? `<span class="small">Under ${esc(nm(P()))}’s cup next time you’re both here</span><button data-s="remind.cancel" data-rem="${rem.id}">Cancel reminder</button>` : `<button data-s="remind" data-keep="${k.id}">Remind me next time</button>`) + `<button data-s="object" data-keep="${k.id}">Pin by my cup</button>` : !k.ok[ME()] ? `<button data-s="keep.ok" data-keep="${k.id}">Keep it</button>` : ''}<button data-s="keep.remove" data-keep="${k.id}">Remove</button></div></div>`; }).join('')}${closeBtn}`; },
+    drawer() { const kinds = [...new Set(V.keeps.map(k => k.kind))], f = kinds.includes(ui.wall) ? ui.wall : '', shown = V.keeps.filter(k => !f || k.kind === f).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+      const icon = k => ({ evening: '🌙', chat: '💬', note: '✉️', drawing: '🎨', answer: '💭', story: '📖' })[k] || '🌹';
+      const month = k => k.at ? new Date(k.at).toLocaleDateString([], { month: 'long', year: 'numeric' }) : 'Earlier';
+      let last = null;
+      return `<h2>Our memory wall</h2><p class="small">Only things you both agreed to keep. Private letters stay under the cups.</p>${kinds.length > 1 ? `<div class="row wall-filter" role="group" aria-label="Show"><button data-wall="" aria-pressed="${!f}">Everything</button>${kinds.map(k => `<button data-wall="${esc(k)}" aria-pressed="${f === k}">${icon(k)} ${esc(k)}</button>`).join('')}</div>` : ''}${V.keeps.length ? '' : '<p>Empty for now. Anything you both choose to keep will be pinned here.</p>'}
+      ${shown.map((k, i) => { const rem = V.reminders.find(x => x.keep === k.id && x.from === ME() && x.st === 'queued'), m = month(k), head = m !== last ? `${last === null ? '' : '</div>'}<h3 class="wall-month">${esc(m)}</h3><div class="wall">` : ''; last = m;
+        return `${head}<article class="memo${k.approved ? '' : ' waiting'}" style="--tilt:${((i * 37) % 7) - 3}deg"><span class="mk" aria-hidden="true">${icon(k.kind)}</span><b>${esc(k.title || k.kind)}</b>${k.at ? `<span class="when">${esc(new Date(k.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }))}</span>` : ''}${k.approved ? '' : ' <span class="pill">waiting for both</span>'}<p>${esc(k.body)}</p><div class="row">${k.approved ? (rem ? `<span class="small">Under ${esc(nm(P()))}’s cup next time you’re both here</span><button data-s="remind.cancel" data-rem="${rem.id}">Cancel reminder</button>` : `<button data-s="remind" data-keep="${k.id}">Remind me next time</button>`) + `<button data-s="object" data-keep="${k.id}">Pin by my cup</button>` : !k.ok[ME()] ? `<button data-s="keep.ok" data-keep="${k.id}">Keep it</button>` : ''}<button data-s="keep.remove" data-keep="${k.id}">Remove</button></div></article>`; }).join('')}${shown.length ? '</div>' : ''}${closeBtn}`; },
     guests() { return `<h2>The cushions by the window</h2><p class="small">A guest joins only if you’re both comfortable. Either of you can return to just us at once.</p><div class="chips"><button data-s="guests" data-who="kaguya">Invite Kaguya</button><button data-s="guests" data-who="iroha">Invite Iroha</button><button data-s="guests" data-who="both">Invite both</button><button data-s="guests" data-who="none">Just us</button></div>
       <p class="small">They use written lines only. Nothing from your games, letters or chat is sent anywhere.</p>${closeBtn}`; },
     lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
@@ -775,6 +798,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
       if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
       if (d.roll) return rollDice(t);
+      if (d.wall != null) { ui.wall = d.wall; $('sheetin').innerHTML = SHEETS.drawer(); return; }
       if (d.leaveroom) { sheet.close(); return leave(false); }
       if (d.tone) { act('tone', { v: d.tone }); S.querySelectorAll('[data-tone]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); return; }
       if (d.pickGame) { sheet.close(); const g = O.GAME[d.pickGame]; if (!g.solo && !(P() && isHere(P()))) return openSheet('pcup'); return act('round.start', { game: d.pickGame }); }
@@ -835,7 +859,14 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   $('menubtn').onclick = () => openSheet('menu');
   $('easierbtn').onclick = () => act('easier');
   $('leavebtn').onclick = () => leave(false);
-  async function leave(goodnight) {
+  // the goodnight moment: the painting dims, the lantern settles, tonight's games are remembered, then the room is left as before
+  function nightfall() { if (document.body.classList.contains('nightfall')) return;
+    const N = V.night || {}, games = [...new Set(N.games || [])], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const played = games.length ? 'Tonight you played ' + games.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : 'Some evenings are just for sitting together.';
+    const o = document.createElement('div'); o.id = 'nightcard'; o.setAttribute('role', 'status');
+    o.innerHTML = `<div class="moon" aria-hidden="true">🌙</div><h2>Sleep well</h2><p>${played}</p><p class="small">The pavilion keeps your place.</p>`;
+    document.body.append(o); document.body.classList.add('nightfall'); setTimeout(() => leave(true), calm ? 1800 : 3600); }
+  async function leave(goodnight) { const nc = $('nightcard'); if (nc) nc.remove(); document.body.classList.remove('nightfall');
     await flush(); const unsent = pending.length;
     // stop first, so no reconnect can slip in while the server hears that she left
     stopped = true; clearTimeout(retryT); setLeft(true); OLUMusic.leave(); await quick('/api/leave'); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
