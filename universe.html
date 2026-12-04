@@ -93,6 +93,22 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 #arrival.go .lat{opacity:.0;transform:scale(1)}#arrival.mid .lat{opacity:.85}
 #arrival.done{opacity:0;transition:opacity .2s;pointer-events:none}
 #arrival .skip{position:absolute;right:1rem;bottom:1rem;z-index:2;background:rgba(0,0,0,.4)}
+/* Music: one official player in a translucent drawer that never unmounts while you are in the room */
+#music{position:fixed;left:clamp(.65rem,2vw,1.4rem);bottom:clamp(.65rem,2vw,1.4rem);z-index:28;width:min(400px,calc(100vw - 1.3rem));max-height:calc(100dvh - 80px);overflow:auto;padding:1rem 1.1rem;border-radius:14px;background:rgb(19 26 24 / .74);color:#f8efdc;border:1px solid rgb(220 205 175 / .36);backdrop-filter:blur(10px);box-shadow:0 10px 30px #0008}
+#music.tucked{left:-200vw!important;right:auto!important;opacity:0;pointer-events:none}
+#music[hidden],#musicstrip[hidden],#musiccue[hidden],#musiccard[hidden],#musicplayer[hidden]{display:none}
+#music .mh{display:flex;justify-content:space-between;align-items:center;gap:.5rem}#music h2{margin:0;font-size:1.35rem}
+#music button,#musicstrip button,#musiccue button,#musiccard button{background:rgb(20 26 24 / .5);color:#faf0dc;border:1px solid rgb(228 213 183 / .48);border-radius:8px;min-height:40px;padding:.3em .8em}
+#music button.pri,#musiccard button.pri{background:#3f6b5ccc;border-color:#8fbfa8}
+#music input{background:rgb(10 14 13 / .55);color:#f8efdc;border-color:rgb(228 213 183 / .5)}#music input::placeholder{color:#cfc3a8}
+#music label{font-weight:600}#music .small,#musiccue .small{color:#e1d7bf}#music .mmsg{color:#f2c9a8;min-height:1em;margin:.2rem 0}#music .mstatus{margin:.4rem 0}
+#music .row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}#music .mlink{color:#cfe6dc}
+#musicplayer{margin:.5rem 0;border-radius:12px;overflow:hidden;background:#0008}#musicplayer iframe{display:block;width:100%;border:0}
+#musicstrip{position:fixed;left:50%;transform:translateX(-50%);top:64px;z-index:27;display:flex;gap:.45rem;align-items:center;max-width:calc(100vw - 1rem);padding:.3rem .4rem .3rem .8rem;border-radius:999px;background:rgb(19 26 24 / .78);color:#f8efdc;border:1px solid rgb(220 205 175 / .36);backdrop-filter:blur(8px);font-size:.9rem}
+#musicstrip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#musiccue,#musiccard{position:fixed;left:50%;transform:translateX(-50%);top:30%;z-index:40;width:min(340px,92vw);padding:1rem 1.2rem;border-radius:16px;text-align:center;background:rgb(19 26 24 / .86);color:#f8efdc;border:1px solid rgb(220 205 175 / .45);backdrop-filter:blur(10px);box-shadow:0 10px 40px #000a}
+#musiccard{top:auto;bottom:clamp(1rem,10dvh,6rem)}#musiccard .row{justify-content:center;display:flex;gap:.45rem;flex-wrap:wrap}#musiccue p{margin:.25rem 0}#musiccue .mcount{font-size:2rem;font-family:Georgia,serif}
+@media (max-width:700px){#music{left:0;right:0;bottom:0;width:100%;max-height:78dvh;border-radius:16px 16px 0 0;padding-bottom:max(1rem,env(safe-area-inset-bottom))}#musicstrip{top:auto;bottom:calc(env(safe-area-inset-bottom) + 112px)}}
 @media (prefers-reduced-motion:reduce){#arrival{display:none}*{transition:none!important;animation:none!important}}
 /* phone */
 @media (max-width:1100px){
@@ -116,13 +132,13 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 <div id="arrival" hidden aria-hidden="true"><div class="L sky"></div><div class="L val"></div><div class="L lan"></div><div class="L lat"></div><button class="skip" type="button">Skip</button></div>
 <header class="bar"><h1>Our Little Universe</h1>
   <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
-    <button type="button" id="chatbtn" hidden>💬 Chat</button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden>Save &amp; leave</button></div></header>
+    <button type="button" id="chatbtn" hidden>💬 Chat</button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫ Music</button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden>Save &amp; leave</button></div></header>
 <main id="main"></main>
 <aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatclose">Close</button></div></header>
   <div id="chatlog" tabindex="0" aria-live="polite"></div>
   <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri" type="submit">Send</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -163,14 +179,14 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   function connect() {
     stopped = false; lastMsg = Date.now(); clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
     es.addEventListener('ping', () => { lastMsg = Date.now(); });
-    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); });
+    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
       fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
       // the browser gives up on a hard failure; keep trying while signed in
       if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg && !stopped) connect(); }, 4000); } };
     es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
   }
-  function signedOut(msg) { stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); flushing = false; cfg = null; V = null; landing(msg || 'This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+  function signedOut(msg) { OLUMusic.leave(); stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); flushing = false; cfg = null; V = null; landing(msg || 'This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
   // a request that gives up after a few seconds, so leaving never hangs on a bad network
   const quick = (path, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 5000); return fetch(cfg.server + path, { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token }, signal: c.signal }).catch(() => null).finally(() => clearTimeout(t)); };
   // "left" survives a reload of this tab, so a phone that reloads the page doesn't walk her back in
@@ -214,7 +230,8 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   function start() {
     if (!cfg) return landing();
     $('main').innerHTML = `<div id="room"><section id="scene" aria-label="The pavilion" tabindex="-1"></section><section id="table" aria-label="The table"></section></div>`;
-    ['chatbtn', 'easierbtn', 'menubtn', 'leavebtn'].forEach(i => $(i).hidden = false);
+    ['chatbtn', 'musicbtn', 'easierbtn', 'menubtn', 'leavebtn'].forEach(i => $(i).hidden = false);
+    OLUMusic.init({ act, toast, nm, me: ME, partner: P, hasPartner: () => !!(V && V.partner && V.members[V.partner]), focusBar: () => $('musicbtn').focus() });
     connect(); flush();
     arrive(() => { ui.focusScene = true; render(); });
   }
@@ -546,6 +563,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 
   // ---------- chat ----------
   let chatOpen = false, chatOlder = [];
+  $('musicbtn').onclick = () => OLUMusic.toggle();
   const chatbtn = $('chatbtn');
   function unread() { return V ? V.chat.filter(c => c.from !== ME() && !c.del && c.n > V.read).length : 0; }
   function renderChat() {
@@ -583,7 +601,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   async function leave(goodnight) {
     await flush(); const unsent = pending.length;
     // stop first, so no reconnect can slip in while the server hears that she left
-    stopped = true; clearTimeout(retryT); setLeft(true); await quick('/api/leave'); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
+    stopped = true; clearTimeout(retryT); setLeft(true); OLUMusic.leave(); await quick('/api/leave'); if (es) es.close(); es = null; try { sessionStorage.removeItem('olu-in'); } catch (e) {}
     if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing((goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion.') + (unsent ? ` ${unsent} change${unsent === 1 ? ' is' : 's are'} still on this device and will send next time you come in.` : ' Everything is saved.')); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); if (cfg && !stopped && es && (es.readyState === 2 || Date.now() - lastMsg > 45000)) connect(); } });

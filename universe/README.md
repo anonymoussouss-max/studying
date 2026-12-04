@@ -48,3 +48,5 @@ While someone has the room open, the Durable Object counts as active. An evening
 - The room never reads or writes study data, and playing there awards nothing academic.
 - Chat, letters, sealed answers and temporary round talk never go to an AI.
 - Kaguya and Iroha use written lines only.
+- Music (♫ Music, `universe/music.js`) uses the official Spotify or YouTube player, so those services see that this device loaded their player. The room stores only the provider name and the playlist id. The last playlist is remembered on the device that played it.
+- Spotify plays full songs only when that browser is signed in to Spotify; otherwise it plays previews. Each person starts and stops music on their own device. "Play for both" counts down and then starts each device's player; a phone may still ask for one tap on Play.

@@ -33,8 +33,12 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [] };
+      gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
+  // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
+  const MUSIC_ID = { spotify: /^[A-Za-z0-9]{22}$/, youtube: /^[A-Za-z0-9_-]{12,64}$/ };
+  const musicOk = (p, l) => typeof l === 'string' && !!MUSIC_ID[p] && MUSIC_ID[p].test(l);
+  const MUSIC_LEAD = 4000;
   const others = (S, mid) => Object.keys(S.members).filter(m => m !== mid);
   const partnerOf = (S, mid) => others(S, mid)[0] || null;
   const nameOf = (S, mid) => (S.members[mid] && S.members[mid].name) || 'Someone';
@@ -340,6 +344,9 @@
       case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
       // ----- chat -----
       case 'chat': { const text = txt(act.text, 2000); need(text, 'empty'); S.chat.push({ id: act.id, n: ++S.chatN, from: mid, text, at: now }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
+      // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
+      case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
+        S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
       case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true; break; }
       case 'chat.read': { const n = Math.max(0, +act.n || 0); S.read[mid] = Math.max(S.read[mid] || 0, Math.min(n, S.chatN)); break; }
       // ----- solo things -----
@@ -390,6 +397,7 @@
       offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
     V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
     V.priv = S.priv[mid] || {};
+    V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;
     V.round = S.round ? roundView(S.round, mid, now) : null;
     V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
     V.chat = S.chat.slice(-80); V.chatN = S.chatN; V.read = S.read[mid] || 0; V.readPartner = null; // a partner's read position is not shown
