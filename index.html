@@ -881,7 +881,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const r of rows)if(r[2]==='study'){const k=sub(r[0]);if(!by[k])plan.push(by[k]={k,title:r[1],b:r[4],m:0});by[k].m+=r[3];}
     const fixed=[];
     for(const r of rows){const s=t,e=t+r[3];t=e;
-      if(e>at&&isFixed(r))fixed.push([r[0],r[1],r[2],r[3],r[4],s]);
+      if(e>at&&isFixed(r))fixed.push([r[0],r[1],r[2],r[3],r[4],s,r[5]]); // keep the row's own clock (meta) so the screen never re-adds durations
       else if(s<at)out.push([r[0],r[2]==='study'?'Earlier block (re-planned)':r[1],r[2]==='study'?'rest':r[2],Math.min(e,at)-s,r[4],'past']);}
     const q=plan.map(p=>({...p,m:Math.max(0,p.m-(logged[p.k]||0))})).filter(p=>p.m>=15);
     t=at;let since=0,n=0;
@@ -891,7 +891,7 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(q.length&&since>=150&&end-t>=40){out.push(['brk-r'+n++,'Rest · 20 minutes away from the desk','life',20,null]);t+=20;since=0;}}
       if(f[5]>t)out.push(['free-r'+n++,'Free time · unfinished work can wait','rest',f[5]-t,null]);
       t=f[5];if(/^meal|^lunch|^nap|^college|^sleep/.test(f[0]))since=0;
-      out.push([f[0],f[1],f[2],f[3],f[4]]);t+=f[3];}
+      out.push(f[6]&&typeof f[6]==='object'?[f[0],f[1],f[2],f[3],f[4],f[6]]:[f[0],f[1],f[2],f[3],f[4]]);t+=f[3];}
     const moved=q.filter(p=>p.m>=15).map(p=>p.title.split(' · ')[0]+' '+p.m+' min'),fut=out.filter(r=>!r[5]),tag=fut.find(r=>r[0]==='meal-1')||fut.find(r=>r[0]==='wind')||fut[fut.length-1];
     if(moved.length&&tag)tag[1]=tag[1].split(' · ')[0]+' · moves to tomorrow: '+moved.join(', ');
     return out;};
