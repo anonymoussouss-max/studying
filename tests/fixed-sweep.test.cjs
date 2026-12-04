@@ -8,7 +8,7 @@ const D = '2026-12-09', DOW = 3, FIX = new Date('2026-12-09T15:00:00');
 function load(lab) { const RD = class extends Date { constructor(...a) { if (a.length) super(...a); else super(FIX.getTime()); } static now() { return FIX.getTime(); } };
   const mem = { 'kg-lab-v1': JSON.stringify(lab) }; const ctx = { Date: RD, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } } };
   ctx.globalThis = ctx; ctx.__noCExam = true; vm.runInNewContext(src, ctx); return ctx.StudyPlan; }
-const FIXED = { personal: [1230, 1260], dinner: [1400, 1430], reading: [1430, 1520], ready: [1520, 1530] };
+const FIXED = { personal: [1230, 1260], dinner: [1400, 1430], ready: [1520, 1530] };
 const SCEN = [['original plan', {}]];
 for (const w of [660, 733, 780, 845, 900]) SCEN.push(['late start ' + w, { sched: { wake: { [D]: w } } }]);
 for (const p of ['early', 'late', 'later', 'verylate', 'gentle', 'reduced', 'stop']) SCEN.push(['plan ' + p, { sched: { plan: { [D]: p } } }]);
