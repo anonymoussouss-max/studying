@@ -23,14 +23,24 @@ node tools/pavilion-server.cjs revoke partner         # a lost phone: signs that
 
 Inside the room, **☰ → Make a device link** signs in another device for the same person.
 
-## What a deployed room still needs
+## Free hosting on Cloudflare (recommended)
 
-The public page is served over HTTPS, so the server also has to be reachable over HTTPS. That needs one of:
+`worker/pavilion-worker.mjs` is the same room as a Cloudflare Worker with one Durable Object. It uses the same rules file and the same page. It runs on the free plan, needs no card, stays on so either person can visit alone, and is served over HTTPS at a `workers.dev` address.
 
-- any small Node host, with `OLU_PUBLIC_URL` set to its address, `OLU_PAGE` set to the public `universe.html` address, `OLU_ORIGINS` set to the site origin, and its storage kept private;
-- a tunnel from a machine that stays on.
+Run these from the repository folder:
 
-Both need an account that this repository does not have. Until one exists, the room works as a local preview only: two browser profiles on one machine.
+1. `npx wrangler login`: approve access in the browser window that opens.
+2. `npx wrangler secret put ADMIN_KEY --config worker/wrangler.toml`: a long random phrase. It only makes invitations, so keep it to yourself.
+3. `npx wrangler secret put OLU_ORIGINS --config worker/wrangler.toml`: your site's origin, for example `https://NAME.github.io`.
+4. `npx wrangler secret put OLU_PAGE --config worker/wrangler.toml`: the full address of `universe.html` on your site.
+5. `npx wrangler deploy --config worker/wrangler.toml`: this prints the room's `https://our-little-universe.<you>.workers.dev` address.
+6. Make the invitations by setting `OLU_URL` to that address and `OLU_ADMIN_KEY` to the phrase, then run `node tools/pavilion-admin.cjs invite ayan` and `node tools/pavilion-admin.cjs invite partner`. Use `revoke` in place of `invite` for a lost phone.
+
+While someone has the room open, the Durable Object counts as active. An evening for two is well inside the free daily allowance. Check the current limits on Cloudflare's pricing page if you're unsure.
+
+## Other hosts
+
+`tools/pavilion-server.cjs` also runs on any Node host that stays on and serves HTTPS. Set `OLU_PUBLIC_URL`, `OLU_PAGE` and `OLU_ORIGINS`, and keep its data file private.
 
 ## Privacy
 
