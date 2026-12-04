@@ -30,13 +30,15 @@ export class Room {
   constructor(state, env) { this.state = state; this.env = env; this.d = null; this.streams = new Set(); this.rate = new Map(); }
   async load() { if (!this.d) { const d = await this.state.storage.get('d'); this.d = d || { room: O.blank(), auth: { tokens: {}, invites: {} } }; this.d.room = Object.assign(O.blank(), this.d.room);
     // no live connection survives a restart: everyone's count starts at zero, keeping when they were last seen
-    for (const p of Object.values(this.d.room.pres || {})) if (p && p.on) p.on = 0;
-    O.tick(this.d.room, Date.now()); } return this.d; }
+    // (no tick here, so a quick reconnect by both carries on the same visit instead of starting a new one)
+    for (const p of Object.values(this.d.room.pres || {})) if (p && p.on) p.on = 0; } return this.d; }
   async save() { await this.state.storage.put('d', this.d); }
   json(code, o) { return new Response(JSON.stringify(o), { status: code, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
   push() { const now = Date.now(); for (const s of [...this.streams]) this.send(s, `event: view\ndata: ${JSON.stringify(O.viewFor(this.d.room, s.mid, now))}\n\n`); }
   // a write that fails means that phone has gone: count them out once
-  send(s, text) { try { s.w.write(enc.encode(text)).catch(() => this.drop(s)); } catch (e) { this.drop(s); } }
+  send(s, text) { const gone = () => this.drop(s).catch(() => {}); try { s.w.write(enc.encode(text)).catch(gone); } catch (e) { gone(); } }
+  // leaving or signing out on one device only marks the person gone when none of their other devices is still open
+  async away(mid, th, now) { if (![...this.streams].some(s => s.mid === mid && s.th !== th)) O.presence(this.d.room, mid, 0, now, 'left'); await this.save(); this.push(); }
   async drop(s) { if (!this.streams.delete(s)) return; try { s.w.close().catch(() => {}); } catch (e) {} O.presence(this.d.room, s.mid, -1, Date.now()); try { await this.save(); } catch (e) {} this.push(); }
   // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
   async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + (role === 'either' ? 30 : 7) * 864e5 }; await this.save(); return code; }
@@ -55,7 +57,9 @@ export class Room {
         if (u.pathname === '/api/admin/invite') return this.json(200, { link: this.link(await this.invite(b.role), base) });
         if (u.pathname === '/api/admin/revoke') { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === b.role) delete d.auth.tokens[h]; // revoking a person also cancels shared links, which could otherwise sign them straight back in
           for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === b.role || i.role === 'either') delete d.auth.invites[h];
-          for (const s of [...this.streams]) if (s.mid === b.role) await this.drop(s); await this.save(); return this.json(200, { ok: true }); }
+          for (const s of [...this.streams]) if (s.mid === b.role) await this.drop(s);
+          // no grace for a revoked person: they are gone at once
+          if (d.room.pres[b.role]) { d.room.pres[b.role].on = 0; d.room.pres[b.role].last = 0; O.tick(d.room, now); } await this.save(); this.push(); return this.json(200, { ok: true }); }
         return this.json(404, { err: 'not found' });
       }
       if (u.pathname === '/api/claim' && req.method === 'POST') {
@@ -66,13 +70,13 @@ export class Room {
         if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: NAMES[mid], cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
         const token = rid() + rid(); d.auth.tokens[await sha(token)] = { mid, at: now }; await this.save(); this.push(); return this.json(200, { token, mid });
       }
-      const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '') || u.searchParams.get('t') || '', t = token && d.auth.tokens[await sha(token)], mid = t && t.mid;
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '') || u.searchParams.get('t') || '', th = token && await sha(token), t = th && d.auth.tokens[th], mid = t && t.mid;
       if (!mid) return this.json(401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return this.json(200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return this.json(200, d.room.chat.filter(c => c.n < before).slice(-80)); }
       if (u.pathname === '/api/device' && req.method === 'POST') return this.json(200, { link: this.link(await this.invite(mid), base) });
       if (u.pathname === '/api/events') {
-        const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid }; this.streams.add(s);
+        const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid, th }; this.streams.add(s);
         s.w.closed.catch(() => {}).finally(() => this.drop(s).catch(() => {}));
         if (req.signal) { if (req.signal.aborted) { this.streams.delete(s); return this.json(499, { err: 'closed' }); } req.signal.addEventListener('abort', () => this.drop(s).catch(() => {})); }
         O.presence(d.room, mid, +1, now);
@@ -85,10 +89,13 @@ export class Room {
         const b = await req.json().catch(() => null); if (!b || !b.act || !b.act.id) return this.json(400, { err: 'bad request' }); let out;
         // a refused or malformed action is a 4xx the page drops; anything else (storage trouble) is a 5xx it retries
         try { out = O.apply(d.room, mid, b.act, now); } catch (e) { return this.json(e.room ? 409 : 400, { err: e.room ? e.message : 'bad request', id: b.act.id }); }
-        if (!out.dup && !out.stale) { d.room = out.S; await this.save(); this.push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) await this.state.storage.setAlarm(pk + 100); }
+        // keep the old state if it cannot be stored, so the retry applies it again instead of being taken as a duplicate
+        if (!out.dup && !out.stale) { const prev = d.room; d.room = out.S; try { await this.save(); } catch (e) { d.room = prev; throw e; } this.push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) await this.state.storage.setAlarm(pk + 100); }
         return this.json(200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
       }
-      if (u.pathname === '/api/leave' && req.method === 'POST') { O.presence(d.room, mid, 0, now, 'left'); await this.save(); this.push(); return this.json(200, { ok: true }); }
+      if (u.pathname === '/api/leave' && req.method === 'POST') { await this.away(mid, th, now); return this.json(200, { ok: true }); }
+      // sign out this device only: its token stops working and its streams close
+      if (u.pathname === '/api/signout' && req.method === 'POST') { delete d.auth.tokens[th]; for (const s of [...this.streams]) if (s.th === th) await this.drop(s); await this.away(mid, th, now); return this.json(200, { ok: true }); }
       return this.json(404, { err: 'not found' });
     } catch (e) { return this.json(500, { err: 'The pavilion hit a snag. Trying again.' }); }
   }

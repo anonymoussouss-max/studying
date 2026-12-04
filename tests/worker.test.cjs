@@ -60,10 +60,20 @@ test('Worker room: invitations, claims, private views, idempotent actions, live 
   assert.equal((await call(worker, env, '/api/act', { method: 'POST', headers: auth(a.j.token), body: '{"act":{"type":"note"}}' })).r.status, 400);
   assert.equal((await call(worker, env, '/api/act', { method: 'POST', headers: auth(a.j.token), body: 'not json' })).r.status, 400);
 
+  // leaving or signing out on one device leaves her other device in the room
+  const phone = c1.j.token, laptop = c2.j.token, evL = await call(worker, env, '/api/events?t=' + encodeURIComponent(laptop)); evL.r.body.getReader();
+  const evP = await call(worker, env, '/api/events?t=' + encodeURIComponent(phone)); evP.r.body.getReader();
+  await call(worker, env, '/api/leave', { method: 'POST', headers: auth(phone) }); assert.equal(room.d.room.pres.partner.gone, null, 'one device leaving does not mark her gone');
+  await call(worker, env, '/api/signout', { method: 'POST', headers: auth(phone) });
+  assert.equal((await call(worker, env, '/api/view', { headers: auth(phone) })).r.status, 401, 'a signed-out device loses its token');
+  assert.equal((await call(worker, env, '/api/view', { headers: auth(laptop) })).r.status, 200, 'her other device stays signed in');
+  assert.equal(room.d.room.pres.partner.gone, null); assert.ok([...room.streams].some(s => s.mid === 'partner'));
+
   const ev2 = await call(worker, env, '/api/events?t=' + encodeURIComponent(p.j.token)); ev2.r.body.getReader();
   const shared = code(await inv('either'));
   await call(worker, env, '/api/admin/revoke', { method: 'POST', headers: H({ 'x-admin-key': h.env.ADMIN_KEY }), body: '{"role":"partner"}' });
   assert.equal([...room.streams].filter(s => s.mid === 'partner').length, 0); assert.equal(room.d.room.pres.partner.on, 0, 'a revoked person is counted out');
+  assert.equal(require('../universe/core.js').viewFor(room.d.room, 'ayan', Date.now()).here.partner.here, false, 'with no grace minute');
   assert.equal((await call(worker, env, '/api/claim', { method: 'POST', headers: H(), body: JSON.stringify({ code: shared, as: 'partner' }) })).r.status, 403, 'revoking a person cancels shared links too');
   assert.equal((await call(worker, env, '/api/view', { headers: auth(p.j.token) })).r.status, 401, 'a revoked phone is signed out');
   assert.equal((await call(worker, env, '/api/view', { headers: auth(a.j.token) })).r.status, 200);
