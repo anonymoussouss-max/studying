@@ -5,7 +5,8 @@
 
    node tools/pavilion-server.cjs serve                         start (PORT, OLU_DATA, OLU_ORIGINS from the environment)
    node tools/pavilion-server.cjs invite ayan|partner [page]    print a one-time invite link (valid 7 days)
-   node tools/pavilion-server.cjs revoke ayan|partner           sign that person out everywhere and cancel their invites
+   node tools/pavilion-server.cjs invite either [page]           one shared link that asks "Ayan or Claire?" (any number of devices, 30 days)
+   node tools/pavilion-server.cjs revoke ayan|partner|either    sign that person out everywhere and cancel their invites (either: cancel shared links)
 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -22,11 +23,15 @@ const rid = () => crypto.randomBytes(18).toString('base64url');
 function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
 function save(d) { fs.mkdirSync(path.dirname(DATA), { recursive: true }); const tmp = DATA + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d)); fs.renameSync(tmp, DATA); }
 
-function invite(d, role, now) { if (!ROLES.includes(role)) throw new Error('role must be ayan or partner'); const code = rid(); d.auth.invites[sha(code)] = { role, exp: now + 7 * 864e5 }; return code; }
+// a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
+const NAMES = { ayan: 'Ayan', partner: 'Claire' };
+function invite(d, role, now) { if (!ROLES.includes(role) && role !== 'either') throw new Error('role must be ayan, partner or either'); const code = rid(); d.auth.invites[sha(code)] = { role, exp: now + (role === 'either' ? 30 : 7) * 864e5 }; return code; }
 function revoke(d, role) { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === role) delete d.auth.invites[h]; }
-function claim(d, code, name, now) {
-  const h = sha(code), inv = d.auth.invites[h]; if (!inv || inv.exp < now) return null; delete d.auth.invites[h];
-  const mid = inv.role; if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: String(name || (mid === 'ayan' ? 'Ayan' : 'You')).slice(0, 30), cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
+function claim(d, code, as, now) {
+  const h = sha(code), inv = d.auth.invites[h]; if (!inv || inv.exp < now) return { err: 'This invitation has expired or was already used. Ask for a fresh one.' };
+  if (inv.role === 'either' ? !ROLES.includes(as) : as && as !== inv.role) return { err: inv.role === 'either' ? 'Choose Ayan or Claire.' : `This link is for ${NAMES[inv.role]}.` };
+  const mid = inv.role === 'either' ? as : inv.role; if (inv.role !== 'either') delete d.auth.invites[h];
+  if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: NAMES[mid], cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
   const token = rid() + rid(); d.auth.tokens[sha(token)] = { mid, at: now }; return { token, mid };
 }
 const who = (d, token) => { const t = token && d.auth.tokens[sha(token)]; return t ? t.mid : null; };
@@ -46,7 +51,7 @@ function makeServer(opts) {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('t'), mid = who(d, token);
     try {
       if (u.pathname === '/api/health') return json(res, 200, { ok: true });
-      if (u.pathname === '/api/claim' && req.method === 'POST') { const b = await body(req); const c = claim(d, String(b.code || ''), b.name, now); if (!c) return json(res, 403, { err: 'This invitation has expired or was already used. Ask for a fresh one.' }); persist(); push(); return json(res, 200, c); }
+      if (u.pathname === '/api/claim' && req.method === 'POST') { const b = await body(req); const c = claim(d, String(b.code || ''), b.as, now); if (c.err) return json(res, 403, c); persist(); push(); return json(res, 200, c); }
       if (!mid) return json(res, 401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return json(res, 200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return json(res, 200, d.room.chat.filter(c => c.n < before).slice(-80)); }
@@ -76,6 +81,6 @@ if (require.main === module) {
   if (cmd === 'invite') { const d = load(); const code = invite(d, a1, now); save(d); console.log(`${a2 || PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}`); }
   else if (cmd === 'revoke') { const d = load(); revoke(d, a1); save(d); console.log('Signed out everywhere: ' + a1); }
   else if (cmd === 'serve' || !cmd) { makeServer().listen(PORT, () => console.log(`Our Little Universe room on ${PUBLIC} · data ${DATA}`)); }
-  else console.log('usage: serve | invite ayan|partner [page] | revoke ayan|partner');
+  else console.log('usage: serve | invite ayan|partner|either [page] | revoke ayan|partner');
 }
 module.exports = { makeServer, invite, claim, revoke, who };

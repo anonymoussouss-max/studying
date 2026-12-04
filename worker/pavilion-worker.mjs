@@ -3,7 +3,7 @@
    Vars: OLU_ORIGINS (comma list), OLU_PAGE (the public universe.html address). */
 import O from '../universe/core.js';
 
-const ROLES = ['ayan', 'partner'];
+const ROLES = ['ayan', 'partner'], NAMES = { ayan: 'Ayan', partner: 'Claire' };
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(String(s))));
@@ -32,7 +32,8 @@ export class Room {
   async save() { await this.state.storage.put('d', this.d); }
   json(code, o) { return new Response(JSON.stringify(o), { status: code, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
   push() { const now = Date.now(); for (const s of this.streams) { try { s.w.write(enc.encode(`event: view\ndata: ${JSON.stringify(O.viewFor(this.d.room, s.mid, now))}\n\n`)); } catch (e) { this.streams.delete(s); } } }
-  async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + 7 * 864e5 }; await this.save(); return code; }
+  // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
+  async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + (role === 'either' ? 30 : 7) * 864e5 }; await this.save(); return code; }
   link(code, base) { return `${this.env.OLU_PAGE || ''}#join=${code}@${encodeURIComponent(base)}`; }
   // keep presence grace, lanterns and Photon Lynx peeks moving while anyone is connected
   async alarm() { await this.load(); if (O.tick(this.d.room, Date.now())) { await this.save(); this.push(); } for (const s of this.streams) try { s.w.write(enc.encode(': ping\n\n')); } catch (e) {} if (this.streams.size) await this.state.storage.setAlarm(Date.now() + 15000); }
@@ -44,7 +45,7 @@ export class Room {
       // admin: invitations and revocation, only with the ADMIN_KEY secret
       if (u.pathname.startsWith('/api/admin/')) {
         const k = req.headers.get('x-admin-key') || ''; if (!this.env.ADMIN_KEY || k.length < 16 || (await sha(k)) !== (await sha(this.env.ADMIN_KEY))) return this.json(403, { err: 'forbidden' });
-        const b = await req.json().catch(() => ({})); if (!ROLES.includes(b.role)) return this.json(400, { err: 'role must be ayan or partner' });
+        const b = await req.json().catch(() => ({})); if (!ROLES.includes(b.role) && b.role !== 'either') return this.json(400, { err: 'role must be ayan, partner or either' });
         if (u.pathname === '/api/admin/invite') return this.json(200, { link: this.link(await this.invite(b.role), base) });
         if (u.pathname === '/api/admin/revoke') { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === b.role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === b.role) delete d.auth.invites[h];
           for (const s of [...this.streams]) if (s.mid === b.role) { try { s.w.close(); } catch (e) {} this.streams.delete(s); } await this.save(); return this.json(200, { ok: true }); }
@@ -53,8 +54,9 @@ export class Room {
       if (u.pathname === '/api/claim' && req.method === 'POST') {
         const b = await req.json().catch(() => ({})), h = await sha(String(b.code || '')), inv = d.auth.invites[h];
         if (!inv || inv.exp < now) return this.json(403, { err: 'This invitation has expired or was already used. Ask for a fresh one.' });
-        delete d.auth.invites[h]; const mid = inv.role;
-        if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: String(b.name || (mid === 'ayan' ? 'Ayan' : 'You')).slice(0, 30), cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
+        const any = inv.role === 'either'; if (any ? !ROLES.includes(b.as) : b.as && b.as !== inv.role) return this.json(403, { err: any ? 'Choose Ayan or Claire.' : `This link is for ${NAMES[inv.role]}.` });
+        const mid = any ? b.as : inv.role; if (!any) delete d.auth.invites[h];
+        if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: NAMES[mid], cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
         const token = rid() + rid(); d.auth.tokens[await sha(token)] = { mid, at: now }; await this.save(); this.push(); return this.json(200, { token, mid });
       }
       const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '') || u.searchParams.get('t') || '', t = token && d.auth.tokens[await sha(token)], mid = t && t.mid;
