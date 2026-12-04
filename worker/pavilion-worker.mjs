@@ -29,19 +29,20 @@ export default {
 export class Room {
   constructor(state, env) { this.state = state; this.env = env; this.d = null; this.streams = new Set(); this.rate = new Map(); }
   async load() { if (!this.d) { const d = await this.state.storage.get('d'); this.d = d || { room: O.blank(), auth: { tokens: {}, invites: {} } }; this.d.room = Object.assign(O.blank(), this.d.room);
-    // no live connection survives a restart: start everyone's count at zero (the short grace still covers a quick reconnect)
-    for (const p of Object.values(this.d.room.pres || {})) if (p && p.on) { p.on = 0; p.last = Date.now(); } } return this.d; }
+    // no live connection survives a restart: everyone's count starts at zero, keeping when they were last seen
+    for (const p of Object.values(this.d.room.pres || {})) if (p && p.on) p.on = 0;
+    O.tick(this.d.room, Date.now()); } return this.d; }
   async save() { await this.state.storage.put('d', this.d); }
   json(code, o) { return new Response(JSON.stringify(o), { status: code, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
   push() { const now = Date.now(); for (const s of [...this.streams]) this.send(s, `event: view\ndata: ${JSON.stringify(O.viewFor(this.d.room, s.mid, now))}\n\n`); }
   // a write that fails means that phone has gone: count them out once
   send(s, text) { try { s.w.write(enc.encode(text)).catch(() => this.drop(s)); } catch (e) { this.drop(s); } }
-  async drop(s) { if (!this.streams.delete(s)) return; try { s.w.close(); } catch (e) {} O.presence(this.d.room, s.mid, -1, Date.now()); await this.save(); this.push(); }
+  async drop(s) { if (!this.streams.delete(s)) return; try { s.w.close().catch(() => {}); } catch (e) {} O.presence(this.d.room, s.mid, -1, Date.now()); try { await this.save(); } catch (e) {} this.push(); }
   // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
   async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + (role === 'either' ? 30 : 7) * 864e5 }; await this.save(); return code; }
   link(code, base) { return `${this.env.OLU_PAGE || ''}#join=${code}@${encodeURIComponent(base)}`; }
   // keep presence grace, lanterns and Photon Lynx peeks moving while anyone is connected
-  async alarm() { await this.load(); if (O.tick(this.d.room, Date.now())) { await this.save(); this.push(); } for (const s of [...this.streams]) this.send(s, ': ping\n\n'); if (this.streams.size) await this.state.storage.setAlarm(Date.now() + 15000); }
+  async alarm() { await this.load(); if (O.tick(this.d.room, Date.now())) { await this.save(); this.push(); } for (const s of [...this.streams]) this.send(s, 'event: ping\ndata: 1\n\n'); if (this.streams.size) await this.state.storage.setAlarm(Date.now() + 15000); }
 
   async fetch(req) {
     const d = await this.load(), u = new URL(req.url), now = Date.now(), base = u.origin;
@@ -52,8 +53,9 @@ export class Room {
         const k = req.headers.get('x-admin-key') || ''; if (!this.env.ADMIN_KEY || k.length < 16 || (await sha(k)) !== (await sha(this.env.ADMIN_KEY))) return this.json(403, { err: 'forbidden' });
         const b = await req.json().catch(() => ({})); if (!ROLES.includes(b.role) && b.role !== 'either') return this.json(400, { err: 'role must be ayan, partner or either' });
         if (u.pathname === '/api/admin/invite') return this.json(200, { link: this.link(await this.invite(b.role), base) });
-        if (u.pathname === '/api/admin/revoke') { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === b.role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === b.role) delete d.auth.invites[h];
-          for (const s of [...this.streams]) if (s.mid === b.role) { try { s.w.close(); } catch (e) {} this.streams.delete(s); } await this.save(); return this.json(200, { ok: true }); }
+        if (u.pathname === '/api/admin/revoke') { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === b.role) delete d.auth.tokens[h]; // revoking a person also cancels shared links, which could otherwise sign them straight back in
+          for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === b.role || i.role === 'either') delete d.auth.invites[h];
+          for (const s of [...this.streams]) if (s.mid === b.role) await this.drop(s); await this.save(); return this.json(200, { ok: true }); }
         return this.json(404, { err: 'not found' });
       }
       if (u.pathname === '/api/claim' && req.method === 'POST') {
@@ -71,20 +73,23 @@ export class Room {
       if (u.pathname === '/api/device' && req.method === 'POST') return this.json(200, { link: this.link(await this.invite(mid), base) });
       if (u.pathname === '/api/events') {
         const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid }; this.streams.add(s);
-        O.presence(d.room, mid, +1, now); await this.save(); this.push(); await this.state.storage.setAlarm(now + 15000);
-        s.w.closed.catch(() => {}).finally(() => this.drop(s));
-        req.signal && req.signal.addEventListener('abort', () => this.drop(s));
+        s.w.closed.catch(() => {}).finally(() => this.drop(s).catch(() => {}));
+        if (req.signal) { if (req.signal.aborted) { this.streams.delete(s); return this.json(499, { err: 'closed' }); } req.signal.addEventListener('abort', () => this.drop(s).catch(() => {})); }
+        O.presence(d.room, mid, +1, now);
+        try { await this.save(); await this.state.storage.setAlarm(now + 15000); } catch (e) { await this.drop(s); throw e; }
+        this.push();
         return new Response(ts.readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
       }
       if (u.pathname === '/api/act' && req.method === 'POST') {
         const recent = (this.rate.get(mid) || []).filter(x => now - x < 1000); if (recent.length > 25) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(mid, recent);
-        const b = await req.json(); let out;
-        try { out = O.apply(d.room, mid, b.act, now); } catch (e) { if (e.room) return this.json(409, { err: e.message, id: b.act && b.act.id }); throw e; }
+        const b = await req.json().catch(() => null); if (!b || !b.act || !b.act.id) return this.json(400, { err: 'bad request' }); let out;
+        // a refused or malformed action is a 4xx the page drops; anything else (storage trouble) is a 5xx it retries
+        try { out = O.apply(d.room, mid, b.act, now); } catch (e) { return this.json(e.room ? 409 : 400, { err: e.room ? e.message : 'bad request', id: b.act.id }); }
         if (!out.dup && !out.stale) { d.room = out.S; await this.save(); this.push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) await this.state.storage.setAlarm(pk + 100); }
         return this.json(200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
       }
       if (u.pathname === '/api/leave' && req.method === 'POST') { O.presence(d.room, mid, 0, now, 'left'); await this.save(); this.push(); return this.json(200, { ok: true }); }
       return this.json(404, { err: 'not found' });
-    } catch (e) { return this.json(400, { err: 'bad request' }); }
+    } catch (e) { return this.json(500, { err: 'The pavilion hit a snag. Trying again.' }); }
   }
 }
