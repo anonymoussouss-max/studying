@@ -36,7 +36,7 @@
       gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
-  const MUSIC_ID = { spotify: /^[A-Za-z0-9]{22}$/, youtube: /^[A-Za-z0-9_-]{12,64}$/ };
+  const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
   const musicOk = (p, l) => typeof l === 'string' && !!MUSIC_ID[p] && MUSIC_ID[p].test(l);
   const MUSIC_LEAD = 4000;
   const others = (S, mid) => Object.keys(S.members).filter(m => m !== mid);
