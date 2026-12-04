@@ -176,6 +176,7 @@
 
   g.OLUMusic = Object.assign(API, {
     init(hooks) { H = hooks; shell(); draw(); },
+    hide() { if (view === 'open') { view = cur ? 'min' : 'closed'; draw(); } },
     toggle() { view = view === 'open' ? (cur ? 'min' : 'closed') : 'open'; draw(); if (view === 'open' && !cur) { const i = $('musicin'); if (i) i.focus(); } },
     onView,
     // leaving the pavilion: stop the sound and put everything away; the last playlist stays remembered on this device

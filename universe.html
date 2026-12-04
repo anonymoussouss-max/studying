@@ -82,7 +82,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
 @keyframes dieland{0%{transform:scale(1.5)}100%{transform:scale(1)}}
 #dicename{flex:1 1 9em;margin:0;font-weight:700}
 #chat{position:fixed;right:0;top:56px;bottom:0;width:min(400px,100vw);z-index:30;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-8px 0 30px rgba(0,0,0,.4)}
-#chat[hidden]{display:none}#chat header{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;border-bottom:1px solid var(--paper2)}
+#chat[hidden]{display:none}.phonly{display:none}@media (max-width:700px){.phonly{display:inline-block}}#chat header{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;border-bottom:1px solid var(--paper2)}
 #chat button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}#chat button.pri{background:var(--jade2);color:#fff}
 #chatlog{flex:1;overflow:auto;padding:.6rem .8rem}
 .msg{max-width:85%;margin:.3rem 0;padding:.45em .7em;border-radius:12px;background:#fffaf0;border:1px solid #e3d3b5;word-wrap:break-word}
@@ -136,6 +136,35 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   .hidewide{display:none}
   #chat{top:auto;height:min(78dvh,100%);width:100%;border-radius:16px 16px 0 0}
 }
+/* phone room: the sky fills the screen, the whole table sits at the bottom, each control beside its object */
+@media (max-width:700px){
+  body:has(#room){background:linear-gradient(transparent 52%,#232a21 82%,#1a1a14),url(universe/pavilion.webp) 72% 30%/auto 125% no-repeat,#1a1a14}
+  #room{padding:12px 12px 0}
+  #scene{position:static;margin:0}
+  #scene .stage{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));width:100%;transform:none}
+  #scene .scene-art{-webkit-mask-image:linear-gradient(transparent 22%,#000 62%);mask-image:linear-gradient(transparent 22%,#000 62%)}
+  #scene .hot{display:block;font-size:.74rem;padding:.2em .6em;min-height:44px;max-width:13ch;white-space:normal;overflow-wrap:normal;line-height:1.15}
+  #scene .hot[data-open=lantern]{--x:15%!important;--y:58%!important}
+  #scene .hot[data-open=case]{--x:13%!important;--y:96%!important}
+  #scene .hot[data-open=mycup]{--x:34%!important;--y:89%!important}
+  #scene .hot[data-open=wheel]{--x:50%!important;--y:66%!important;border-color:#dac395;background:rgb(50 68 55 / .8)}
+  #scene .hot[data-open=pcup]{--x:66%!important;--y:89%!important}
+  #scene .hot[data-open=drawer]{--x:85%!important;--y:60%!important}
+  .scene-tools{display:block;position:fixed;right:10px;bottom:calc(2px + env(safe-area-inset-bottom));z-index:2}
+  .scene-tools button{min-height:44px;font-size:.74rem}
+  .roomnav,body.playing .roomnav{display:none}
+  #table{width:min(100%,17rem)}body.playing #table{width:100%}
+  .waiting h2{font-size:1.3rem}.waiting .row{margin-top:.6rem}
+  #musicstrip{top:auto;left:8px;transform:none;bottom:calc(2px + env(safe-area-inset-bottom));max-width:calc(100vw - 160px);font-size:.8rem}
+  /* chat: a translucent sheet about half the screen, composer pinned to its bottom */
+  #chat{top:auto;left:0;right:0;bottom:0;width:100%;height:45dvh;border-radius:18px 18px 0 0;background:rgb(23 37 30 / .9);color:#f6ecd5;border:1px solid rgb(201 188 154 / .45);border-bottom:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 -10px 30px #0007;padding-bottom:env(safe-area-inset-bottom)}
+  #chat.big{height:85dvh}
+  #chat:before{content:"";display:block;width:36px;height:3px;border-radius:4px;background:#b4b7a8;margin:7px auto 0}
+  #chat header{border-bottom:0;padding:.2rem .8rem}#chat header b{font:normal 1.4rem Georgia,serif}
+  #chat button{background:rgb(20 26 24 / .5);color:#faf0dc;border-color:rgb(228 213 183 / .48)}#chat button.pri{background:#486752;border-color:#8fbfa8}
+  #chat .msg{background:rgb(235 223 192 / .08);border-color:rgb(228 215 180 / .16);color:#f6ecd5}#chat .msg.me{background:rgb(120 150 126 / .22)}#chat .msg .meta{color:#d1c6ac}
+  #chat form{border-top:0}#chat textarea{background:rgb(16 28 21 / .65);color:#f6ecd5;border-color:rgb(201 188 154 / .4);max-height:8em}
+}
 .landing{max-width:560px;margin:10vh auto;padding:1rem}
 </style>
 </head>
@@ -145,7 +174,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
     <button type="button" id="chatbtn" hidden>💬<span class="lbl"> Chat</span></button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫<span class="lbl"> Music</span></button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden><span class="lbl">Save &amp; leave</span><span class="ph" aria-hidden="true">Leave</span></button></div></header>
 <main id="main"></main>
-<aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatclose">Close</button></div></header>
+<aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatbig" class="phonly" aria-pressed="false">Expand</button><button type="button" id="chatclose">Minimise</button></div></header>
   <div id="chatlog" tabindex="0" aria-live="polite"></div>
   <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri" type="submit">Send</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
@@ -477,7 +506,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   const clear = (...ks) => ks.forEach(k => { const i = document.querySelector(`#table [data-k="${k}"]`); if (i) i.value = ''; });
   document.addEventListener('click', e => {
     const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
-    if (d.open) return openSheet(d.open);
+    if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open);
     if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
     if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); } if (d.ui === 'target') return openSheet('target');
     if (d.custom) { const n = +val('cust'); return act('night.begin', { target: n >= 1 && n <= 30 ? n : 2, remember: $('rememberN') && $('rememberN').checked }); }
@@ -584,7 +613,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
 
   // ---------- chat ----------
   let chatOpen = false, chatOlder = [];
-  $('musicbtn').onclick = () => OLUMusic.toggle();
+  $('musicbtn').onclick = () => { if (chatOpen) closeChat(true); OLUMusic.toggle(); };
   const chatbtn = $('chatbtn');
   function unread() { return V ? V.chat.filter(c => c.from !== ME() && !c.del && c.n > V.read).length : 0; }
   function renderChat() {
@@ -600,8 +629,16 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   function markRead() { if (!chatOpen || document.hidden) return; const log = $('chatlog'), b = log.getBoundingClientRect(); let max = 0;
     log.querySelectorAll('.msg[data-n]').forEach(m => { const r = m.getBoundingClientRect(); if (r.top < b.bottom - 8) max = Math.max(max, +m.dataset.n); }); // only what was actually reached
     if (max > V.read && !markRead.t) markRead.t = setTimeout(() => { markRead.t = null; act('chat.read', { n: max }); }, 700); }
-  function openChat() { chatOpen = true; $('chat').hidden = false; ui.chatJump = true; renderChat(); $('chatin').value = (V.priv && V.priv.draft) || $('chatin').value; $('chatin').focus(); }
-  function closeChat() { chatOpen = false; $('chat').hidden = true; chatbtn.focus(); }
+  // one sheet at a time; on a phone the chat opens with the keyboard closed, and comes back where it was left
+  const phone = () => matchMedia('(max-width:700px)').matches; let chatScroll = null;
+  function openChat() { OLUMusic.hide(); chatOpen = true; $('chat').hidden = false; ui.chatJump = !!unread() || chatScroll == null; renderChat(); if (!ui.chatJump && chatScroll != null) $('chatlog').scrollTop = chatScroll; ui.chatJump = false; if (!$('chatin').value) $('chatin').value = (V.priv && V.priv.draft) || ''; (phone() ? $('chatlog') : $('chatin')).focus({ preventScroll: true }); }
+  function closeChat(quiet) { chatScroll = $('chatlog').scrollTop; chatOpen = false; $('chat').hidden = true; fitChat(); if (quiet !== true) chatbtn.focus(); }
+  // with the keyboard up, the sheet fits the space above it so Send stays reachable; it goes back when the keyboard closes
+  function fitChat() { const c = $('chat'), vv = window.visualViewport, typing = chatOpen && phone() && vv && document.activeElement === $('chatin') && vv.height < innerHeight - 80;
+    if (!typing) { c.style.height = ''; c.style.bottom = ''; return; } c.style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'; c.style.height = Math.min(vv.height - 56, c.classList.contains('big') ? 9e9 : Math.max(240, vv.height * .62)) + 'px'; }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fitChat); visualViewport.addEventListener('scroll', fitChat); }
+  $('chatin').addEventListener('focus', () => setTimeout(fitChat, 250)); $('chatin').addEventListener('blur', () => setTimeout(fitChat, 100));
+  $('chatbig').onclick = () => { const on = $('chat').classList.toggle('big'); $('chatbig').setAttribute('aria-pressed', String(on)); $('chatbig').textContent = on ? 'Smaller' : 'Expand'; fitChat(); };
   chatbtn.onclick = () => chatOpen ? closeChat() : openChat(); $('chatclose').onclick = closeChat; $('jumpnew').onclick = () => { ui.chatJump = true; renderChat(); };
   $('chatlog').addEventListener('scroll', () => { markRead(); const nd = $('newdiv'); $('jumpnew').hidden = !nd || nd.getBoundingClientRect().top > 0 && nd.getBoundingClientRect().top < $('chatlog').getBoundingClientRect().bottom; });
   $('chatlog').addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
