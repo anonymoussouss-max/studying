@@ -30,3 +30,16 @@ test('the bigger lists have no duplicates', () => {
   for (const k of ['scales', 'dark', 'alibi', 'radioProblems', 'halfway', 'counterfeit', 'creatures', 'tribunal', 'sameMemory', 'museum', 'radioWords'])
     assert.equal(new Set(C[k].map(key)).size, C[k].length, k);
 });
+
+test('an evening: finished games are remembered, both goodnights leave a summary, and each evening is counted once', () => {
+  let S = room(), t = 100; const go = (m, a) => { S = O.apply(S, m, Object.assign({ id: 'e' + t }, a), t++).S; };
+  go('ayan', { type: 'night.begin' });
+  go('ayan', { type: 'round.start', game: 'question' }); go('partner', { type: 'round.timer', mins: 5 });
+  assert.ok(S.round.timer.until > t); go('ayan', { type: 'round.timer', mins: 0 }); assert.equal(S.round.timer, null);
+  go('ayan', { type: 'play', do: 'end' });
+  go('ayan', { type: 'round.start', game: 'question' }); go('partner', { type: 'play', do: 'end' });
+  assert.equal(O.viewFor(S, 'ayan', t).evenings, 1, 'two games, one evening');
+  go('ayan', { type: 'goodnight' }); assert.ok(S.night, 'one goodnight does not end it');
+  go('partner', { type: 'goodnight' }); assert.equal(S.night, null);
+  const LN = O.viewFor(S, 'partner', t).lastNight; assert.equal(LN.n, 1); assert.deepEqual(LN.games, ['One Little Question', 'One Little Question']);
+});

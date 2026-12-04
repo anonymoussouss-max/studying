@@ -174,6 +174,7 @@ body:has(#room)::after{content:"";position:fixed;inset:0;z-index:0;pointer-event
 @keyframes fly{0%,100%{opacity:0;transform:translate(0,0)}30%{opacity:.9}60%{opacity:.5;transform:translate(18px,-26px)}80%{opacity:.9;transform:translate(-10px,-40px)}}
 .landing{max-width:560px;margin:10vh auto;padding:1rem}
 /* lively: reactions, arrival sparkle, the warm glow of two lit cups */
+.timer{margin-top:.5rem;gap:.35rem}.timer button{min-height:40px;padding:0 .7em;font-size:.85rem}.tonight h2{margin:.1em 0}
 .reacts{display:flex;gap:.3rem;flex-wrap:wrap;margin:.6rem 0 0}.reacts button{min-height:40px;min-width:44px;padding:0 .4em;font-size:1.15rem;border-radius:999px}
 .floaty{position:fixed;left:50%;bottom:28%;z-index:60;font-size:2.6rem;pointer-events:none;transform:translateX(-50%);animation:floatup 2.8s ease-out forwards;opacity:0}
 @keyframes floatup{0%{opacity:0;transform:translate(-50%,0) scale(.6)}15%{opacity:1;transform:translate(calc(-50% + var(--dx) * .2),-6vh) scale(1.15)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),-48vh) scale(1)}}
@@ -304,6 +305,13 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   }
   // the room comes alive: an arrival moment, a warm glow while you are both here, and reactions that float up on both screens
   let wasHere = null, lastReact = null;
+  const hasSeen = (k, id) => { try { return localStorage.getItem('olu-seen-' + k) === id; } catch (e) { return false; } };
+  const seen = (k, id) => { try { localStorage.setItem('olu-seen-' + k, id); } catch (e) {} };
+  // the relaxed timer counts down on both screens; when it runs out, a small clock floats up once
+  let timerDone = null;
+  setInterval(() => { const el = document.querySelector('#table [data-until]'); if (!el) return; const left = +el.dataset.until - Date.now();
+    if (left > 0) { el.textContent = '⏳ ' + (left < 60000 ? Math.ceil(left / 1000) + ' s' : Math.ceil(left / 60000) + ' min') + ' left'; return; }
+    if (timerDone !== el.dataset.until) { timerDone = el.dataset.until; floaty('⏰', 2); renderTable(); } }, 1000);
   function floaty(e, n = 1) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return toast(e); for (let i = 0; i < n; i++) { const s = document.createElement('div'); s.className = 'floaty'; s.textContent = e; s.style.setProperty('--dx', Math.round((Math.random() - .5) * 46) + 'vw'); s.style.animationDelay = i * 180 + 'ms'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); setTimeout(() => s.remove(), 3200 + i * 180); } }
   function lively() { const p = P(), h = !!(p && isHere(p));
     document.body.classList.toggle('together', h && isHere(ME()));
@@ -359,8 +367,11 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     if (r && ui.away) out.push(`<div class="card stack"><h3>Resume our game</h3><p>${esc(GT(r.game))} · ${r.turn ? (r.turn === ME() ? 'your turn' : esc(nm(r.turn)) + '’s turn') : ''}${N ? ` · tonight ${N.done}${N.target ? ' of ' + N.target : ''}` : ''}</p><div class="row"><button class="pri" data-ui="back">Resume our game</button></div></div>`);
     if (r && !ui.away) out.push(roundHTML(r));
     else if (!r) {
+      const LN = V.lastNight; if (LN && !N && !hasSeen('night', LN.id) && Date.now() - LN.end < 36 * 3600e3) { const uniq = [...new Set(LN.games)]; const when = new Date(LN.start).toLocaleDateString([], { weekday: 'long' });
+        out.push(`<div class="card stack tonight"><p class="small">Evening #${LN.n} together · ${esc(when)}</p><h2>Last time, we…</h2><p>played ${uniq.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}${LN.games.length > uniq.length ? ` (${LN.games.length} games in all)` : ''}.</p><div class="row"><button class="pri" data-save-night="1">Save to keepsakes</button><button data-seen-night="${esc(LN.id)}">Close</button></div></div>`); }
       if (V.parked) out.push(`<div class="card stack"><h3>Set aside: ${esc(V.parked.title)}</h3><p class="small">${esc(V.parked.turnName)}’s turn when you come back to it.</p><div class="row"><button class="pri" data-a="resume">Resume our game</button><button data-a="parked.end">${V.parked.endOk[ME()] ? 'Waiting for ' + esc(nm(p)) + ' to agree' : 'End it (both must agree)'}</button></div></div>`);
       if (V.easier && V.easier.by) out.push(`<div class="card stack"><h3>Something easier</h3><p class="small">Nothing is counted. Pick something gentle, or just sit.</p><div class="row"><button data-offer="question" data-mood="sleepy">One light question</button><button data-offer="halfway">A quick silly game</button><button data-ui="chat">Sit with chat</button><button data-a="offer.decline" data-clear-easier="1">Just sit</button></div></div>`);
+      if (V.lastRound && !V.lastRound.abandoned && !V.lastRound.keep && Date.now() - V.lastRound.at < 30 * 60e3 && !O.GAME[V.lastRound.game].vulnerable) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished. 🎉</p><div class="row"><button class="pri" data-start="${esc(V.lastRound.game)}">▶ Play again</button><button data-ui="dice">🎲 Roll for another</button></div></div>`);
       if (V.lastRound && V.lastRound.keep && !V.lastRound.abandoned && !V.keeps.some(k => k.from === V.lastRound.id)) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished.</p><button data-keep-last="1">Save “${esc(V.lastRound.keep.title)}” to keepsakes</button><p class="small">It is kept only if you both agree.</p></div>`);
       const toOk = V.keeps.filter(k => !k.approved && !k.ok[ME()]); if (toOk.length) out.push(`<div class="card stack"><h3>Keep these?</h3>${toOk.map(k => `<div class="row"><span><b>${esc(k.title)}</b> · ${esc(k.kind)}</span><button data-a="keep.ok" data-keep="${k.id}">Keep it</button><button data-a="keep.remove" data-keep="${k.id}">No thanks</button></div>`).join('')}</div>`);
       if (N && N.closing && !N.stay) out.push(`<div class="card stack"><h2>That was ${N.done} game${N.done === 1 ? '' : 's'}</h2><div class="row"><button data-a="night.more">One more?</button><button class="pri" data-a="night.stay">Stay a little longer ♡</button><button data-a="goodnight" data-leave="1">Goodnight</button></div></div>`);
@@ -377,7 +388,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       <span class="row"><label class="sr" for="cust">Custom number</label><input id="cust" data-k="cust" type="number" min="1" max="30" value="${pref || 2}" style="width:5em"><button data-custom="1">Custom</button></span><button data-a="night.begin">Just spin</button></div>
       <label class="small"><input type="checkbox" id="rememberN"> Make this our usual number</label>${pref ? `<p class="small">Your usual: ${pref}.</p>` : ''}</div>`; }
   function wheelHTML() { const N = V.night, w = V.wheel;
-    const count = N ? `<p class="small">Tonight: ${N.done}${N.target ? ' of ' + N.target : ''} game${(N.target || N.done) === 1 ? '' : 's'} · <button data-ui="target">change</button> <button data-ui="newnight">Start a new evening</button></p>` : '';
+    const count = N ? `<p class="small">${V.evenings ? `Evening #${V.evenings + (N.done ? 0 : 1)} together · ` : ''}Tonight: ${N.done}${N.target ? ' of ' + N.target : ''} game${(N.target || N.done) === 1 ? '' : 's'} · <button data-ui="target">change</button> <button data-ui="newnight">Start a new evening</button></p>` : '';
     const land = w ? `<div class="card stack"><p class="pill" style="background:${(MOOD[w.mood] || {}).color};color:#fff">${esc((MOOD[w.mood] || {}).name)}</p><h2>${esc(GT(w.game))}</h2>${w.wedge ? `<p><i>${esc(w.wedge.name)} put this one here.</i></p>` : ''}${w.q ? `<p>“${esc(w.q)}”</p>` : ''}
       <div class="row"><button class="pri" data-start="${w.game}">Play</button><button data-spin="1">Spin again</button></div></div>` : '';
     return `<div class="card stack"><h2>The wheel</h2>${count}<p class="small">Spin for any mood, or pick one:</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-spin="1" data-mood="${m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}</div>
@@ -405,6 +416,8 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
     if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
     if (!r.ask) h += guButtons(r);
+    const tl = r.timer ? Math.max(0, r.timer.until - Date.now()) : 0;
+    h += `<div class="row timer">${r.timer ? (tl ? `<span class="pill" data-until="${r.timer.until}">⏳ ${Math.ceil(tl / 60000)} min left</span>` : '<span class="pill">⏰ Time’s up, no rush</span>') + '<button data-timer="0">Clear timer</button>' : `<span class="small">Relaxed timer:</span>${[2, 5, 10].map(m => `<button data-timer="${m}">${m} min</button>`).join('')}`}</div>`;
     h += `<div class="reacts" role="group" aria-label="Send a reaction">${['❤️', '😂', '🥺', '✨', '👏', '🫶'].map(e => `<button data-react="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
     if (deep) h += `<details class="stack"${r.talk.length ? ' open' : ''}><summary>Talk for this round</summary><p class="small">A separate typed conversation. It clears when the round ends and is never saved or kept.</p>${r.talk.map(t => `<p><b>${who(r, t.from)}:</b> ${esc(t.text)}</p>`).join('')}<div class="row">${box('talk', 'Type here')}<button data-talk="1">Send</button></div></details>`;
     h += `<div class="row" style="margin-top:.8rem">${!r.acts && !r.ask && !g.vulnerable && REDEAL.has(r.game) ? '<button data-a="round.redeal" title="Same game, a different setup">🃏 Deal another</button>' : ''}<button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
@@ -539,6 +552,9 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     if (d.custom) { const n = +val('cust'); return act('night.begin', { target: n >= 1 && n <= 30 ? n : 2, remember: $('rememberN') && $('rememberN').checked }); }
     if (d.a === 'night.begin') return act('night.begin', { target: d.target ? +d.target : null, remember: $('rememberN') && $('rememberN').checked });
     if (d.spin) return act('spin', { mood: d.mood || null, basis: V.wheel ? V.wheel.id : null });
+    if (d.saveNight) { const LN = V.lastNight; seen('night', LN.id); return act('keep.propose', { kind: 'evening', title: `Evening #${LN.n} · ${new Date(LN.start).toLocaleDateString([], { day: 'numeric', month: 'short' })}`, body: 'We played ' + [...new Set(LN.games)].join(', ') + '.' }); }
+    if (d.seenNight) { seen('night', d.seenNight); return render(); }
+    if (d.timer != null) return act('round.timer', { mins: +d.timer });
     if (d.start) { const g = O.GAME[d.start]; if (!g.solo && !(P() && isHere(P()))) return toast('This game needs you both here'); return act('round.start', { game: d.start }); }
     if (d.offer) return act(R() ? 'offer' : 'offer', { game: d.offer });
     if (d.keepLast) { const k = V.lastRound.keep; return act('keep.propose', { kind: k.kind, title: k.title, body: k.body }); }

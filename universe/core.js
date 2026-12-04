@@ -68,8 +68,12 @@
   function countRound(S, r, now) {
     if (!r || r.counted || r.status !== 'done') return;
     r.counted = true; if (!S.night) S.night = { id: 'n' + now, start: now, target: null, done: 0, closing: false, stay: false };
-    S.night.done++; if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
+    S.night.done++; S.night.games = (S.night.games || []).concat(GAME[r.game].title).slice(-30); if (S.night.done === 1) S.evenings = (S.evenings || 0) + 1;
+    if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
   }
+
+  // when an evening ends, keep a small summary of it for the 'tonight we…' card
+  function closeNight(S, now) { const N = S.night; if (N && N.games && N.games.length) S.lastNight = { id: N.id, start: N.start, end: now, games: N.games.slice(), n: S.evenings || 1 }; }
 
   // ---------------- rounds ----------------
   function seed(str) { let h = 1779033703; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19; return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
@@ -298,14 +302,14 @@
       case 'settings': { S.priv[mid] = Object.assign({}, S.priv[mid], { mute: !!act.mute, chime: !!act.chime }); break; }
       case 'draft': { S.priv[mid] = Object.assign({}, S.priv[mid], { draft: txt(act.text, 2000) }); break; }
       // ----- night -----
-      case 'night.begin': { S.night = { id: act.id, start: now, target: act.target == null ? null : int(act.target, 1, 30), done: 0, closing: false, stay: false }; if (act.remember) S.prefTarget = S.night.target; S.recent = []; say(S, me + ' began the evening', now); break; }
+      case 'night.begin': { closeNight(S, now); S.night = { id: act.id, start: now, target: act.target == null ? null : int(act.target, 1, 30), done: 0, closing: false, stay: false }; if (act.remember) S.prefTarget = S.night.target; S.recent = []; say(S, me + ' began the evening', now); break; }
       case 'night.target': { need(S.night, 'no evening yet'); if (!bothHere(S, now)) { S.night.target = act.target == null ? null : int(act.target, 1, 30); S.night.closing = !!S.night.target && S.night.done >= S.night.target; break; }
         S.night.ask = { by: mid, target: act.target == null ? null : int(act.target, 1, 30) }; break; }
       case 'night.agree': { need(S.night && S.night.ask && S.night.ask.by !== mid, 'nothing to agree to'); S.night.target = S.night.ask.target; delete S.night.ask; S.night.closing = !!S.night.target && S.night.done >= S.night.target; break; }
       case 'night.more': { need(S.night && S.night.closing, 'not yet'); S.night.target = (S.night.target || S.night.done) + 1; S.night.closing = false; S.night.stay = false; break; }
       case 'night.stay': { need(S.night, 'no evening yet'); S.night.stay = true; break; }
       case 'goodnight': { S.pres[mid] = Object.assign({ on: 0, last: now }, S.pres[mid], { gone: 'goodnight', on: 0, last: now });
-        if (S.night) { S.night.gn = Object.assign({}, S.night.gn, { [mid]: true }); if (Object.keys(S.members).every(m => S.night.gn[m])) S.night = null; } tick(S, now); break; } // the evening ends when both have said goodnight; midnight never ends it
+        if (S.night) { S.night.gn = Object.assign({}, S.night.gn, { [mid]: true }); if (Object.keys(S.members).every(m => S.night.gn[m])) { closeNight(S, now); S.night = null; } } tick(S, now); break; } // the evening ends when both have said goodnight; midnight never ends it
       // ----- wheel -----
       case 'spin': { need(!r || r.status !== 'active', 'finish or set aside the current game first'); if (act.basis !== undefined && (S.wheel ? S.wheel.id : null) !== act.basis) return { S: S0, stale: true };
         const rnd = seed(act.id), mood = act.mood && MOODS.find(x => x.id === act.mood) ? act.mood : pick(rnd, MOODS).id;
@@ -330,6 +334,7 @@
         const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
       case 'round.redeal': { need(r && r.status === 'active', 'no game'); need(!r.acts, 'this round has started; end it to deal a new one'); need((r.deals || 0) < 20, 'that is plenty of deals');
         const nr = newRound(S, r.game, r.by, now, r.id.split('~')[0] + '~' + ((r.deals || 0) + 1), r.mood); nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
+      case 'round.timer': { need(r && r.status === 'active', 'no game'); const m = int(act.mins, 0, 10); r.timer = m ? { until: now + m * 60000, by: mid } : null; break; }
       case 'round.draft': { need(r && r.status === 'active', 'no game'); r.drafts[mid] = txt(act.text, 2000); break; }
       case 'round.abandon': { need(r, 'no game'); S.lastRound = Object.assign(summary(r), { abandoned: true }); S.round = null; break; } // sealed drafts and temporary talk go with it, uncounted
       case 'talk': { need(r && r.status === 'active', 'no game'); r.talk.push({ id: act.id, from: mid, text: txt(act.text, 1000), at: now }); if (r.talk.length > 200) r.talk.shift(); break; }
@@ -405,6 +410,7 @@
       offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
     V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
     V.priv = S.priv[mid] || {};
+    V.evenings = S.evenings || 0; V.lastNight = S.lastNight || null;
     V.react = S.react && now - S.react.at < 15000 ? S.react : null;
     V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;
     V.round = S.round ? roundView(S.round, mid, now) : null;
