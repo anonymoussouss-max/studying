@@ -175,7 +175,7 @@ test('handoff skill tags ride on DPP proposals as unapproved content tags, with 
 test('lectures watched outside the desk: cabinet links to the counts, and a counted lecture in progress is let go', () => {
   const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(h.includes('<button data-qsyl="${esc(g.key)}">Watched them already? Update lecture counts</button>'));
-  assert.ok(h.includes("[data-qstudy],[data-qret],[data-qsyl]'); if (!t) return;"));
+  assert.ok(h.includes("[data-qstudy],[data-qret],[data-qsyl],[data-qmoon]'); if (!t) return;"));
   assert.ok(h.includes("(c.done[p.ci] || 0) >= Math.min(+p.lec || 1, c.chapters[p.ci][1] || 999)) delete sy.pos[subj];"));
 });
 

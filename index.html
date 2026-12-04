@@ -17854,7 +17854,7 @@ function serpentSVG(o) {
       ${subjects.map(k => `<div data-qgroup="${k}"><h3 class="kqc-sub">${SUBJ[k]} <span class="kl-small">· ${all.filter(x => x.subj === k && x.acq === 'obtained').length} obtained of ${all.filter(x => x.subj === k).length}</span></h3><ul class="kl-list">${all.filter(x => x.subj === k).map(row).join('')}</ul></div>`).join('') || '<p class="kl-small">No chapters catalogued yet.</p>'}</section>
       ${window.KgCourses && window.KgCourses.shelfHTML ? window.KgCourses.shelfHTML() : ''}
       <section class="kl-card kl-stack"><details><summary><b>How cultivation works</b></summary><p class="kl-small">A Gu is obtained when all its lectures are done and every item on its verified assigned-work checklist has a genuine attempt (working, or a “stuck at” note; help counts for acquisition, never for mastery). Refinement follows the chapter’s approved skill list: shown independently, then a proof, then a later retention check. Study minutes never count towards rank or mastery. Ranks are fixed milestones and permanent once earned. Blessed Land opens at Rank 4 or with your first Immortal Gu. Nothing has upkeep or decays, and rest days never create debt.</p></details>
-      <div class="kl-row" style="flex-wrap:wrap"><button class="kl-ghost" data-qsetup="1">Records, sources and catalogue setup</button><button class="kl-ghost" data-a="go" data-v="progress:ranks">⛰ Cultivator rank</button></div>
+      <div class="kl-row" style="flex-wrap:wrap"><button class="kl-ghost" data-qmoon="1" title="A little window to the pavilion you share">🌙 Moon window · Our Little Universe</button><button class="kl-ghost" data-qsetup="1">Records, sources and catalogue setup</button><button class="kl-ghost" data-a="go" data-v="progress:ranks">⛰ Cultivator rank</button></div>
       <details><summary><b>Room settings</b></summary><div class="kl-row" style="flex-wrap:wrap">${[['home', 'Painted home room'], ['showLabels', 'Always show labels'], ['gu', 'Gu in the room'], ['still', 'Reduced motion'], ['simplify', 'Simplify']].map(([k, l]) => `<button class="kl-ghost" data-qpref="${k}" aria-pressed="${!!p[k]}">${l}</button>`).join('')}</div>
         <p class="kl-small">Settings with no object in the room:</p><div class="kl-row" style="flex-wrap:wrap">${MENU.filter(x => has(x[1])).map(([l, t]) => `<button class="kl-ghost" data-a="go" data-v="${t}">${esc(l)}</button>`).join('')}</div></details></section>
       ${p.simplify ? PLACES.map(placeHTML).join('') : ''}`;
@@ -17879,9 +17879,10 @@ function serpentSVG(o) {
   const toCabinet = () => { if (document.body.classList.contains('kg-sec-study') && document.querySelector('.kl-tabs [data-v="cultivation"][aria-current="page"]')) M.render(); else M.go('study', 'cultivation'); };
   // one listener for every quarters control, inside or outside the lab
   document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-qgo],[data-qsel],[data-qshow],[data-qdetail],[data-qsetup],[data-qback],[data-qpref],[data-qtable],[data-qpause],[data-qlabels],[data-qstudy],[data-qret],[data-qsyl]'); if (!t) return;
+    const t = e.target.closest && e.target.closest('[data-qgo],[data-qsel],[data-qshow],[data-qdetail],[data-qsetup],[data-qback],[data-qpref],[data-qtable],[data-qpause],[data-qlabels],[data-qstudy],[data-qret],[data-qsyl],[data-qmoon]'); if (!t) return;
     e.preventDefault(); const d = t.dataset;
     if (d.qgo) { const [a, b] = d.qgo.split(':'); return M.go(a, b); }
+    if (d.qmoon) { try { sessionStorage.removeItem('olu-in'); } catch (x) {} return void (location.href = 'universe.html?arrive=1'); }
     if (d.qtable) return toTable();
     if (d.qsyl) { const i = d.qsyl.indexOf(':'), cid = d.qsyl.slice(0, i), name = d.qsyl.slice(i + 1); M.go('plan');
       return setTimeout(() => { const f = document.querySelector('form[data-f="kgdsyl"]'); if (!f) return; for (let x = f; x; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true;
@@ -18307,7 +18308,9 @@ ${String(text).slice(0, 16000)}`;
     if (rest.length) groups.push({ h: 'Other courses', items: rest });
     return groups.filter(g => g.items.length);
   }
-  window.KgCourses = { shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, mistakeId, devourChoices, devourRecord, markVerdict, PASS_PCT, quoteOk, quoteCheck, applyRecheck, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
+  // Our Little Universe: only each earned course Gu's stable id and stage leave the desk (never assessments, notes or progress)
+  const earnedGu = () => { const cat = cached(), s = store(); return cat ? cat.courses.map(c => { let g = null; try { g = courseGu(c, s); } catch (e) {} return g && g.stage !== 'none' ? { k: c.id, stage: g.stage } : null; }).filter(Boolean) : []; };
+  window.KgCourses = { earnedGu, shelfHTML: (...a) => shelfHTML(...a), courseGu, WS, WS_FINAL, wsQuestion, CGU_RANK, CGU_RANK_APPROVED, CGU_RANK_DATES, RETAIN_DAYS, modOf, ARRANGE, arrange, TIERS, mkey, moduleDone, ensureDue, applyGrade, asmLabel, asmBlank, parseJSON: t => parseJ(t), KEY, srtToVtt, lecState, courseState, availOf, resumeOf, record, lecturesOf, migrateIds, mistakesOf, mistakeId, devourChoices, devourRecord, markVerdict, PASS_PCT, quoteOk, quoteCheck, applyRecheck, subjectOf, addWatch, watchTick, dayAdd, REV_GAPS, REV_CAP, revSync, revRate, revDue, notePrompt, cleanNote };
   if (!M || !M.PANELS) return;
 
   // ---- where the files come from: a folder you chose (File System Access) or the local server ----
@@ -19552,6 +19555,21 @@ body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}
   setTimeout(show, 900); // once per visit
   new MutationObserver(() => { const t = B.classList.contains('kt-p-table'); if (t && !onTable && Date.now() - t0 > 2500) show(); onTable = t; })
     .observe(B, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+<script id="kg-universe-bridge">
+/* Our Little Universe bridge (Ayan's desk only). When this device is signed in to the room as Ayan, publish the earned Gu list:
+   stable catalogue keys and stages, nothing else. Previews, outlines and proposals are never sent and never grant anything. */
+(() => {
+  const K = 'kg-universe-v1'; let c = null; try { c = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) {}
+  if (!c || c.mid !== 'ayan' || !c.server || !c.token) return;
+  const earned = () => { const out = [];
+    try { Object.values(window.KgGuFeed.view().subjects || {}).flatMap(x => x.gu || []).filter(g => g.acq === 'obtained' && g.key).forEach(g => out.push({ k: g.key, stage: g.level || 'obtained' })); } catch (e) {}
+    try { out.push(...window.KgCourses.earnedGu()); } catch (e) {} return out; };
+  const send = () => { const list = earned(), sig = JSON.stringify(list); if (sig === localStorage.getItem(K + '-sent')) return;
+    fetch(c.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.token }, body: JSON.stringify({ act: { id: 'gp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), type: 'gu.publish', earned: list } }) })
+      .then(r => { if (r.ok) localStorage.setItem(K + '-sent', sig); }).catch(() => {}); };
+  setTimeout(send, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) send(); });
 })();
 </script>
 </body></html>

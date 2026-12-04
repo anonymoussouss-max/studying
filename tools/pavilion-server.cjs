@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/* Our Little Universe: the shared room server. Zero dependencies (Node 18+).
+   It holds the two memberships, the room state and the keepsakes; every action is checked by universe/core.js.
+   Secrets (tokens, invite codes) live only in the data file, stored as SHA-256 hashes. Keep that file outside the repository.
+
+   node tools/pavilion-server.cjs serve                         start (PORT, OLU_DATA, OLU_ORIGINS from the environment)
+   node tools/pavilion-server.cjs invite ayan|partner [page]    print a one-time invite link (valid 7 days)
+   node tools/pavilion-server.cjs revoke ayan|partner           sign that person out everywhere and cancel their invites
+*/
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const O = require('../universe/core.js');
+const DATA = process.env.OLU_DATA || path.join(os.homedir(), '.our-little-universe', 'room.json');
+const PORT = +process.env.PORT || 8790;
+const ORIGINS = (process.env.OLU_ORIGINS || 'http://localhost:8767,http://127.0.0.1:8767').split(',').map(s => s.trim()).filter(Boolean);
+const PUBLIC = process.env.OLU_PUBLIC_URL || `http://127.0.0.1:${PORT}`;
+const PAGE = process.env.OLU_PAGE || 'http://localhost:8767/universe.html';
+const ROLES = ['ayan', 'partner'];
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const rid = () => crypto.randomBytes(18).toString('base64url');
+
+function load() { try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); d.room = Object.assign(O.blank(), d.room); return d; } catch (e) { if (e.code !== 'ENOENT') throw e; return { room: O.blank(), auth: { tokens: {}, invites: {} } }; } }
+function save(d) { fs.mkdirSync(path.dirname(DATA), { recursive: true }); const tmp = DATA + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d)); fs.renameSync(tmp, DATA); }
+
+function invite(d, role, now) { if (!ROLES.includes(role)) throw new Error('role must be ayan or partner'); const code = rid(); d.auth.invites[sha(code)] = { role, exp: now + 7 * 864e5 }; return code; }
+function revoke(d, role) { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === role) delete d.auth.tokens[h]; for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === role) delete d.auth.invites[h]; }
+function claim(d, code, name, now) {
+  const h = sha(code), inv = d.auth.invites[h]; if (!inv || inv.exp < now) return null; delete d.auth.invites[h];
+  const mid = inv.role; if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: String(name || (mid === 'ayan' ? 'Ayan' : 'You')).slice(0, 30), cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
+  const token = rid() + rid(); d.auth.tokens[sha(token)] = { mid, at: now }; return { token, mid };
+}
+const who = (d, token) => { const t = token && d.auth.tokens[sha(token)]; return t ? t.mid : null; };
+
+function makeServer(opts) {
+  opts = opts || {}; const clock = opts.now || Date.now; let d = opts.data || load(); const persist = opts.persist === false ? () => {} : () => save(d);
+  const streams = new Set(); const rate = new Map();
+  const push = () => { const now = clock(); for (const s of streams) { try { s.res.write(`event: view\ndata: ${JSON.stringify(O.viewFor(d.room, s.mid, now))}\n\n`); } catch (e) {} } };
+  const tickT = setInterval(() => { if (O.tick(d.room, clock())) { persist(); push(); } }, opts.tickMs || 5000); tickT.unref && tickT.unref();
+  const ping = setInterval(() => { for (const s of streams) try { s.res.write(': ping\n\n'); } catch (e) {} }, 25000); ping.unref && ping.unref();
+  function cors(req, res) { const o = req.headers.origin; if (o && ORIGINS.includes(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); } }
+  const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  const body = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 256e3) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
+  const server = http.createServer(async (req, res) => {
+    cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    const u = new URL(req.url, 'http://x'), now = clock();
+    const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('t'), mid = who(d, token);
+    try {
+      if (u.pathname === '/api/health') return json(res, 200, { ok: true });
+      if (u.pathname === '/api/claim' && req.method === 'POST') { const b = await body(req); const c = claim(d, String(b.code || ''), b.name, now); if (!c) return json(res, 403, { err: 'This invitation has expired or was already used. Ask for a fresh one.' }); persist(); push(); return json(res, 200, c); }
+      if (!mid) return json(res, 401, { err: 'Not signed in to this room.' });
+      if (u.pathname === '/api/view') return json(res, 200, O.viewFor(d.room, mid, now));
+      if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return json(res, 200, d.room.chat.filter(c => c.n < before).slice(-80)); }
+      if (u.pathname === '/api/device' && req.method === 'POST') { const code = invite(d, mid, now); persist(); return json(res, 200, { link: `${PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}` }); }
+      if (u.pathname === '/api/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        const s = { res, mid }; streams.add(s); O.presence(d.room, mid, +1, now); persist(); push();
+        req.on('close', () => { streams.delete(s); O.presence(d.room, mid, -1, clock()); persist(); push(); }); return;
+      }
+      if (u.pathname === '/api/act' && req.method === 'POST') {
+        const w = rate.get(mid) || []; const recent = w.filter(t => now - t < 1000); if (recent.length > 25) return json(res, 429, { err: 'slow down' }); recent.push(now); rate.set(mid, recent);
+        const b = await body(req); let out;
+        try { out = O.apply(d.room, mid, b.act, now); } catch (e) { if (e.room) return json(res, 409, { err: e.message, id: b.act && b.act.id }); throw e; }
+        if (!out.dup && !out.stale) { d.room = out.S; persist(); push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) setTimeout(push, pk - now + 100); } // a Photon Lynx peek closes again on its own
+        return json(res, 200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
+      }
+      if (u.pathname === '/api/leave' && req.method === 'POST') { O.presence(d.room, mid, 0, now, 'left'); persist(); push(); return json(res, 200, { ok: true }); }
+      return json(res, 404, { err: 'not found' });
+    } catch (e) { return json(res, 400, { err: 'bad request' }); }
+  });
+  server.room = () => d; server.closeAll = () => { clearInterval(tickT); clearInterval(ping); for (const s of streams) try { s.res.end(); } catch (e) {} server.close(); };
+  return server;
+}
+
+if (require.main === module) {
+  const [cmd, a1, a2] = process.argv.slice(2), now = Date.now();
+  if (cmd === 'invite') { const d = load(); const code = invite(d, a1, now); save(d); console.log(`${a2 || PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}`); }
+  else if (cmd === 'revoke') { const d = load(); revoke(d, a1); save(d); console.log('Signed out everywhere: ' + a1); }
+  else if (cmd === 'serve' || !cmd) { makeServer().listen(PORT, () => console.log(`Our Little Universe room on ${PUBLIC} · data ${DATA}`)); }
+  else console.log('usage: serve | invite ayan|partner [page] | revoke ayan|partner');
+}
+module.exports = { makeServer, invite, claim, revoke, who };

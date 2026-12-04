@@ -1,0 +1,418 @@
+/* Our Little Universe: the shared room's rules. The server runs apply() for every action and sends each member viewFor().
+   Pure functions over plain JSON, so the same file runs in Node (server, tests) and the browser (labels, helpers).
+   Privacy: private clues, sealed answers, drafts, notes and temporary round talk leave the server only for the member entitled to them.
+   Nothing here touches study records: the room never awards or changes academic progress. */
+(function (g) {
+  'use strict';
+  const CT = typeof module === 'object' && module.exports ? require('./content.js') : g.OLU_CONTENT;
+  const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
+  const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
+  const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
+  const E = m => { const e = new Error(m); e.room = 1; throw e; };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const txt = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n || 500);
+
+  // ---------------- games ----------------
+  // kind: play (playful), deep (deeper conversation). solo: may begin or continue with one person present.
+  const GAMES = [
+    ['wavelength', 'Same Wavelength', 'play', ['us', 'chaos', 'her']], ['dark', 'Draw in the Dark', 'play', ['chaos', 'sleepy']], ['alibi', 'The Alibi', 'play', ['chaos']],
+    ['date', 'Build a Date', 'play', ['us', 'stars', 'her']], ['question', 'One Little Question', 'play', ['sleepy', 'us', 'deep', 'her', 'chaos', 'stars']],
+    ['constellation', 'Finish the Constellation', 'play', ['stars', 'sleepy']], ['twowin', 'Two Windows, One Sky', 'play', ['stars']], ['radio', 'Midnight Radio', 'play', ['chaos', 'sleepy']],
+    ['ferry', 'The Last Ferry', 'play', ['stars', 'chaos']], ['museum', 'Museum of Us', 'play', ['us', 'chaos']], ['halfway', 'Meet Me Halfway', 'play', ['us', 'sleepy', 'her']],
+    ['counterfeit', 'The Counterfeit Memory', 'play', ['us', 'chaos']], ['directions', 'Draw From My Directions', 'play', ['chaos', 'stars']], ['postcard', 'Tomorrow’s Postcard', 'play', ['us', 'stars', 'sleepy'], 1],
+    ['tribunal', 'The Pavilion Tribunal', 'play', ['chaos']], ['putme', 'Put Me There', 'deep', ['us', 'her']], ['samememory', 'Same Memory, Two Sides', 'deep', ['us', 'deep']],
+    ['kci', 'Keep, Change, Invent', 'deep', ['us', 'deep']], ['qtoo', 'A Question I’d Answer Too', 'deep', ['deep', 'her']], ['earlier', 'The Earlier You', 'deep', ['her', 'deep', 'sleepy']],
+    ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1]
+  ].map(([id, title, kind, moods, solo, vulnerable]) => ({ id, title, kind, moods, solo: !!solo, vulnerable: !!vulnerable }));
+  const GAME = Object.fromEntries(GAMES.map(x => [x.id, x]));
+  const ABIL_BY_KEY = Object.fromEntries(AB.map(a => [a.k, a]));
+  const SIGNATURE = { 'm11:Sets': 'venn', analyze: 'lynx', 'bayesian-statistics': 'cuttle', 'space-mission-design-and-operations': 'tern', 'approximation-methods': 'moth', 'm11:Basic Mathematics': 'serpent' };
+
+  // ---------------- state ----------------
+  function blank() {
+    return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
+      night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
+      notes: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
+      gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [] };
+  }
+  const others = (S, mid) => Object.keys(S.members).filter(m => m !== mid);
+  const partnerOf = (S, mid) => others(S, mid)[0] || null;
+  const nameOf = (S, mid) => (S.members[mid] && S.members[mid].name) || 'Someone';
+  const here = (S, mid, now) => { const p = S.pres[mid]; return !!p && !p.gone && (p.on > 0 || now - (p.last || 0) < GRACE); };
+  const bothHere = (S, now) => { const ms = Object.keys(S.members); return ms.length === 2 && ms.every(m => here(S, m, now)); };
+  const say = (S, t, now) => { S.log.push({ at: now, t }); if (S.log.length > 40) S.log.splice(0, S.log.length - 40); };
+
+  // presence is driven by the server's live connections; a refresh or a short drop keeps the seat for GRACE
+  function presence(S, mid, delta, now, gone) {
+    const p = S.pres[mid] = S.pres[mid] || { on: 0, last: 0, gone: null };
+    if (delta > 0) { if (p.gone || !here(S, mid, now)) p.since = now; p.gone = null; }
+    p.on = Math.max(0, (p.on || 0) + delta); p.last = now; if (gone) { p.gone = p.gone === 'goodnight' ? 'goodnight' : gone; p.on = 0; }
+    return tick(S, now);
+  }
+  // a new shared visit begins when both become present; queued reminders for that visit are delivered once
+  function tick(S, now) {
+    const b = bothHere(S, now); let changed = false;
+    if (b && !S.visit.both) { S.visit.shared++; changed = true;
+      S.reminders.forEach(r => { if (r.st === 'queued' && S.visit.shared >= r.visit) { r.st = 'delivered'; r.deliveredAt = now; } }); }
+    if (b !== S.visit.both) { S.visit.both = b; changed = true; }
+    Object.entries(S.lantern).forEach(([m, l]) => { if (l && l.until <= now) { delete S.lantern[m]; changed = true; } });
+    return changed;
+  }
+
+  // ---------------- night ----------------
+  function countRound(S, r, now) {
+    if (!r || r.counted || r.status !== 'done') return;
+    r.counted = true; if (!S.night) S.night = { id: 'n' + now, start: now, target: null, done: 0, closing: false, stay: false };
+    S.night.done++; if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
+  }
+
+  // ---------------- rounds ----------------
+  function seed(str) { let h = 1779033703; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19; return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+  const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
+  const pickN = (rnd, a, n) => { const b = a.slice(), o = []; while (b.length && o.length < n) o.push(b.splice(Math.floor(rnd() * b.length), 1)[0]); return o; };
+  function newRound(S, gid, by, now, id, mood) {
+    const gm = GAME[gid]; if (!gm) E('unknown game');
+    const ms = Object.keys(S.members); const a = by, b = partnerOf(S, by);
+    const r = { id, game: gid, mood: mood || gm.moods[0], by, at: now, status: 'active', step: 'play', A: a, B: b, turn: a, data: {}, priv: {}, seal: {}, open: {}, gu: {}, talk: [], drafts: {}, n: 0, counted: false };
+    ms.forEach(m => { r.priv[m] = {}; r.drafts[m] = null; });
+    const rnd = seed(id);
+    START[gid](r, rnd, S);
+    if (!TURNS.has(gid)) r.turn = null; // only games that alternate turns name whose turn it is; the others show who is awaited
+    if (MOODS.find(x => x.id === r.mood && x.deep) || gm.id === 'bykm') { r.ask = { votes: {} }; }
+    return r;
+  }
+  const swap = r => { const t = r.A; r.A = r.B; r.B = t; r.turn = r.turn ? r.A : null; };
+  const TURNS = new Set(['date', 'constellation', 'tuesday']);
+  const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
+  const sealDone = (r, key) => !!r.open[key];
+
+  const START = {
+    wavelength(r, rnd) { r.data.scale = pick(rnd, C.scales); r.priv[r.A].target = Math.round(5 + rnd() * 90); r.step = 'clue'; },
+    dark(r, rnd) { r.priv[r.A].subject = pick(rnd, C.dark); r.data.strokes = []; r.data.guesses = []; r.step = 'draw'; },
+    alibi(r, rnd) { const a = pick(rnd, C.alibi); r.data.charge = a.charge; r.data.ev = a.ev; r.step = 'plant'; },
+    date(r, rnd, S) { r.data.parts = {}; r.data.order = ['place', 'activity', 'treat', 'twist']; r.data.opts = { place: pickN(rnd, C.date.place, 3), activity: pickN(rnd, C.date.activity, 3), treat: pickN(rnd, C.date.treat, 3), twist: pickN(rnd, C.date.twist, 1) };
+      if (S.carry && S.carry.cat) { r.data.parts[S.carry.cat] = S.carry.val + ' (carried by Waystation Tern)'; S.carry = null; } },
+    question(r, rnd, S) { const m = MOODS.find(x => x.id === r.mood) || MOODS[0]; const own = S.prompts.filter(p => p.mood === m.id).map(p => p.text);
+      r.data.q = pick(rnd, m.qs.concat(own)); r.data.alt = CONCRETE[r.data.q] || null; r.data.useAlt = false; r.data.asked = []; },
+    constellation(r) { r.data.stars = []; r.data.limit = 8; },
+    twowin(r, rnd) { const st = []; for (let i = 0; i < 12; i++) st.push([Math.round(8 + rnd() * 84), Math.round(10 + rnd() * 70)]); r.data.n = 12;
+      const path = pickN(rnd, [...Array(12).keys()], 6); const shownA = new Set(path.slice(0, 4)), shownB = new Set(path.slice(2));
+      [...Array(12).keys()].forEach(i => { if (rnd() < .45) shownA.add(i); if (rnd() < .45) shownB.add(i); });
+      r.priv[r.A].sky = { stars: [...shownA].map(i => [i, ...st[i]]), lines: [[path[0], path[1]], [path[1], path[2]], [path[2], path[3]]] };
+      r.priv[r.B].lake = { stars: [...shownB].map(i => [i, st[i][0], 100 - st[i][1]]), lines: [[path[2], path[3]], [path[3], path[4]], [path[4], path[5]]] };
+      r.data.trace = []; r.secret = { path, st }; },
+    radio(r, rnd) { r.priv[r.A].words = pickN(rnd, C.radioWords, 3); r.data.problem = pick(rnd, C.radioProblems); r.data.used = []; r.step = 'call'; },
+    ferry(r, rnd) { const k = Math.floor(rnd() * C.ferry.length), p = C.ferry[k]; r.data.k = k; r.data.name = p.name; r.data.route = [0]; r.data.rescued = false;
+      r.priv[r.A].map = { nodes: p.nodes, edges: p.edges, max: p.max }; r.priv[r.B].pax = { nodes: p.nodes, pax: p.pax, forgot: p.forgot }; },
+    museum(r, rnd) { r.data.prompt = pick(rnd, C.museum); r.step = 'object'; },
+    halfway(r, rnd) { r.data.pair = pick(rnd, C.halfway); r.data.trail = []; },
+    counterfeit(r, rnd) { r.data.prompt = pick(rnd, C.counterfeit); r.data.qs = []; r.step = 'tell'; },
+    directions(r, rnd) { r.priv[r.A].ref = pick(rnd, C.creatures); r.data.strokes = []; r.step = 'draw'; },
+    postcard(r) { r.data.front = ''; r.data.back = ''; r.step = 'front'; },
+    tribunal(r, rnd) { const c = pick(rnd, C.tribunal); r.data.case = c.kaguya; r.data.fact = c.iroha; r.data.sides = { [r.A]: 'For', [r.B]: 'Against' }; r.data.args = []; r.data.verdict = ''; r.data.half = false; r.data.ok = {}; },
+    putme(r) { r.data.prompt = C.putMeThere; r.data.clues = []; r.data.guesses = []; r.step = 'clues'; },
+    samememory(r, rnd) { r.data.prompt = pick(rnd, C.sameMemory); },
+    kci(r) { r.step = 'pick'; r.data.guess = {}; r.data.keep = {}; },
+    qtoo(r) { r.step = 'write'; r.data.choice = {}; },
+    earlier(r, rnd) { r.data.age = pick(rnd, C.earlierAges); r.data.asked = []; },
+    tuesday(r) { r.data.details = []; r.step = 'add'; },
+    bykm(r, rnd) { r.data.cards = pickN(rnd, C.bykmOpen, 3); r.data.card = null; r.data.tone = null; r.data.inv = null; r.step = 'choose'; }
+  };
+
+  // each handler validates who may act; returns true when the round reached its natural end
+  function A_(r, mid) { if (r.A !== mid) E('not your part of this round'); }
+  function B_(r, mid) { if (r.B !== mid) E('not your part of this round'); }
+  function T_(r, mid) { if (r.turn !== mid) E('not your turn'); }
+  const ACT = {
+    wavelength(r, m, a) {
+      if (a.do === 'clue' && r.step === 'clue') { A_(r, m); r.data.clue = txt(a.text, 80); r.step = 'place'; return; }
+      if (a.do === 'place' && r.step === 'place') { B_(r, m); r.data.marker = clamp(a.v); r.data.target = r.priv[r.A].target; r.step = 'reveal'; return; }
+      if (a.do === 'range' && r.step === 'reveal' && r.gu.venn) { const lo = clamp(Math.min(a.lo, a.hi)), hi = clamp(Math.max(a.lo, a.hi)); if (sealPut(r, 'range', m, [lo, hi])) { const [x, y] = [r.open.range[r.A], r.open.range[r.B]]; const o = [Math.max(x[0], y[0]), Math.min(x[1], y[1])]; r.data.overlap = o[0] <= o[1] ? o : null; r.data.pearl = o[0] <= o[1] ? null : Math.round((Math.min(x[1], y[1]) + Math.max(x[0], y[0])) / 2); } return; }
+      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); r.priv[r.A].target = Math.round(5 + seed(r.id + r.n)() * 90); r.priv[r.B] = {}; r.data = { scale: pick(seed(r.id + 's' + r.n), C.scales) }; r.step = 'clue'; delete r.open.range; delete r.gu.venn; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    dark(r, m, a) {
+      if (a.do === 'stroke' && r.step === 'draw') { A_(r, m); addStroke(r, a); return; }
+      if (a.do === 'undo' && r.step === 'draw') { A_(r, m); r.data.strokes.pop(); return; }
+      if (a.do === 'guess' && r.step === 'draw') { B_(r, m); r.data.guesses.push(txt(a.text, 60)); r.data.guesses = r.data.guesses.slice(-12); return; }
+      if (a.do === 'reveal' && r.step === 'draw') { r.data.subject = r.priv[r.A].subject; r.step = 'reveal'; return; }
+      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); r.priv[r.A] = { subject: pick(seed(r.id + r.n), C.dark) }; r.priv[r.B] = {}; r.data = { strokes: [], guesses: [] }; r.step = 'draw'; delete r.data.peekUntil; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    alibi(r, m, a) {
+      if (a.do === 'plant' && r.step === 'plant') { A_(r, m); const i = int(a.i, 0, r.data.ev.length - 1); r.priv[r.A].planted = i; r.step = 'question'; return; }
+      if (a.do === 'certify' && r.step === 'question' && r.gu.cuttle && r.data.certified == null) { A_(r, m); const i = int(a.i, 0, r.data.ev.length - 1); if (i === r.priv[r.A].planted) E('a planted card cannot be certified true'); r.data.certified = i; return; }
+      if (a.do === 'guess' && r.step === 'question') { B_(r, m); r.data.guess = int(a.i, 0, r.data.ev.length - 1); r.data.planted = r.priv[r.A].planted; r.step = 'reveal'; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    date(r, m, a, S) {
+      const next = r.data.order.find(k => !r.data.parts[k]);
+      if (a.do === 'choose' && next) { if (next !== 'twist') T_(r, m); r.data.parts[next] = txt(a.text, 120) || (r.data.opts[next] || [])[0]; r.turn = partnerOf(S, m) || m; return; }
+      if (a.do === 'carry' && !next && r.gu.tern && a.cat && r.data.parts[a.cat]) { S.carry = { cat: a.cat, val: r.data.parts[a.cat].replace(/ \(carried by Waystation Tern\)$/, '') }; r.data.carried = a.cat; return; }
+      if (a.do === 'end' && !next) return true; E('not now'); },
+    question(r, m, a) {
+      if (a.do === 'wording' && r.gu.moth && r.data.alt) { r.data.useAlt = !!a.alt; return; }
+      if (a.do === 'followup') { r.data.asked.push(txt(a.text, 200) || 'Tell me more?'); return; }
+      if (a.do === 'swap') { swap(r); return; }
+      if (a.do === 'leave') { r.data.left = true; return true; }
+      if (a.do === 'end') return true; E('not now'); },
+    constellation(r, m, a) {
+      if (a.do === 'star' && r.data.stars.length < r.data.limit) { T_(r, m); const s = { x: clamp(a.x), y: clamp(a.y), text: txt(a.text, 200), by: m }; if (!s.text) E('add a sentence with your star'); r.data.stars.push(s); r.turn = r.turn === r.A ? r.B : r.A; if (r.data.stars.length === r.data.limit) r.step = 'name'; return; }
+      if (a.do === 'recall' && r.gu.serpent) { r.data.recall = int(a.i, 0, r.data.stars.length - 1); return; }
+      if (a.do === 'name' && r.step === 'name') { r.data.ending = txt(a.ending, 300); r.data.name = txt(a.name, 60); if (!r.data.name) E('give it a name'); r.step = 'done'; return true; }
+      if (a.do === 'end') return true; E('not now'); },
+    twowin(r, m, a) {
+      if (a.do === 'tap') { const i = int(a.i, 0, r.data.n - 1); const t = r.data.trace; if (t[t.length - 1] === i) return; t.push(i); if (t.length > 10) t.shift();
+        const p = r.secret.path, s = t.slice(-p.length).join(','); if (s === p.join(',') || s === p.slice().reverse().join(',')) { r.data.solved = true; r.data.path = p; r.step = 'done'; } return; }
+      if (a.do === 'clear') { r.data.trace = []; return; }
+      if (a.do === 'light' && r.gu.lynx && !r.data.lit) { const p = r.secret.path, shown = new Set(((r.priv[m].sky || r.priv[m].lake).stars).map(x => x[0])); const miss = p.find(i => !shown.has(i));
+        if (miss == null) E('your chart already shows every star of it'); const st = r.secret.st[miss]; (r.priv[m].sky || r.priv[m].lake).stars.push([miss, st[0], r.priv[m].lake ? 100 - st[1] : st[1]]); r.data.lit = m; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    radio(r, m, a) {
+      if (a.do === 'problem' && r.step === 'call') { B_(r, m); r.data.problem = txt(a.text, 200) || r.data.problem; return; }
+      if (a.do === 'used' && r.step === 'call') { A_(r, m); const w = txt(a.w, 30); if (r.priv[r.A].words.includes(w) && !r.data.used.includes(w)) r.data.used.push(w); return; }
+      if (a.do === 'guess' && r.step === 'call') { B_(r, m); r.data.guess = (Array.isArray(a.words) ? a.words : []).slice(0, 3).map(w => txt(w, 30).toLowerCase()); r.data.words = r.priv[r.A].words; r.data.hits = r.data.guess.filter(w => r.data.words.includes(w)).length; r.step = 'reveal'; return; }
+      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); r.priv[r.A] = { words: pickN(seed(r.id + r.n), C.radioWords, 3) }; r.priv[r.B] = {}; r.data = { problem: pick(seed(r.id + 'p' + r.n), C.radioProblems), used: [] }; r.step = 'call'; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    ferry(r, m, a) {
+      const p = C.ferry[r.data.k];
+      if (a.do === 'go') { const to = int(a.to, 0, p.nodes.length - 1), from = r.data.route[r.data.route.length - 1]; if (r.data.route.length > p.max + 1) E('out of fuel; undo or restart');
+        if (!p.edges.some(([x, y]) => x === from && y === to)) E('the current does not run that way'); r.data.route.push(to); const v = ferryCheck(r.data.k, r.data.route, r.data.rescued); r.data.ok = v.ok; if (v.ok) r.step = 'done'; return; }
+      if (a.do === 'undo') { if (r.data.route.length > 1) r.data.route.pop(); r.data.ok = false; r.step = 'play'; return; }
+      if (a.do === 'restart') { r.data.route = [0]; r.data.ok = false; r.step = 'play'; return; }
+      if (a.do === 'rescue' && r.gu.tern) { r.data.rescued = true; const v = ferryCheck(r.data.k, r.data.route, true); r.data.ok = v.ok; if (v.ok) r.step = 'done'; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    museum(r, m, a) {
+      if (a.do === 'object' && r.step === 'object') { if (sealPut(r, 'object', m, txt(a.text, 80))) r.step = 'label'; return; }
+      if (a.do === 'label' && r.step === 'label') { if (sealPut(r, 'label', m, txt(a.text, 400))) r.step = 'hall'; return; }
+      if (a.do === 'end' && r.step === 'hall') return true; E('not now'); },
+    halfway(r, m, a) {
+      if (a.do === 'word') { const k = 'w' + r.data.trail.length; if (sealPut(r, k, m, txt(a.text, 30).toLowerCase())) { const w = r.open[k], x = w[r.A], y = w[r.B]; r.data.trail.push({ pair: r.data.pair, a: x, b: y }); delete r.open[k]; if (x && x === y) { r.data.match = x; r.step = 'done'; return true; } r.data.pair = [x, y]; } return; }
+      if (a.do === 'end') return true; E('not now'); },
+    counterfeit(r, m, a) {
+      if (a.do === 'tell' && r.step === 'tell') { A_(r, m); r.data.story = txt(a.text, 1500); r.priv[r.A].changed = txt(a.changed, 200); if (!r.priv[r.A].changed) E('note which detail you changed'); r.step = 'ask'; return; }
+      if (a.do === 'certify' && r.step === 'ask' && r.gu.cuttle && !r.data.certified) { A_(r, m); r.data.certified = txt(a.text, 200); return; }
+      if (a.do === 'ask' && r.step === 'ask') { B_(r, m); if (r.data.qs.length >= 2) E('two questions only'); r.data.qs.push({ q: txt(a.text, 200), ans: '' }); return; }
+      if (a.do === 'answer' && r.step === 'ask') { A_(r, m); const q = r.data.qs[int(a.i, 0, 1)]; if (q) q.ans = txt(a.text, 300); return; }
+      if (a.do === 'guess' && r.step === 'ask') { B_(r, m); r.data.guess = txt(a.text, 200); r.data.changed = r.priv[r.A].changed; r.step = 'reveal'; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    directions(r, m, a) {
+      if (a.do === 'stroke' && r.step === 'draw') { B_(r, m); addStroke(r, a); return; }
+      if (a.do === 'undo' && r.step === 'draw') { B_(r, m); r.data.strokes.pop(); return; }
+      if (a.do === 'reveal' && r.step === 'draw') { r.data.ref = r.priv[r.A].ref; r.step = 'reveal'; return; }
+      if (a.do === 'name' && r.step === 'reveal') { r.data.named = txt(a.text, 60); return; }
+      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); r.priv[r.A] = { ref: pick(seed(r.id + r.n), C.creatures) }; r.priv[r.B] = {}; r.data = { strokes: [] }; r.step = 'draw'; return; }
+      if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
+    postcard(r, m, a) {
+      if (a.do === 'front' && r.step === 'front') { r.data.front = txt(a.text, 300); r.data.frontBy = m; r.step = 'back'; return; }
+      if (a.do === 'back' && r.step === 'back') { if (m === r.data.frontBy) E('the other half is for your partner'); r.data.back = txt(a.text, 300); r.data.backBy = m; r.step = 'turn'; return; }
+      if (a.do === 'turn' && r.step === 'turn') { r.step = 'done'; return true; }
+      if (a.do === 'end') return true; E('not now'); },
+    tribunal(r, m, a, S) {
+      if (S.guests !== 'both') E('the Tribunal needs Kaguya and Iroha on their cushions');
+      if (a.do === 'argue') { r.data.args.push({ by: m, side: r.data.sides[m], text: txt(a.text, 300) }); return; }
+      if (a.do === 'switch' && !r.data.half) { r.data.half = true; const s = r.data.sides; r.data.sides = { [r.A]: s[r.B], [r.B]: s[r.A] }; return; }
+      if (a.do === 'verdict') { r.data.verdict = txt(a.text, 400); r.data.ok = {}; return; }
+      if (a.do === 'agree' && r.data.verdict) { r.data.ok[m] = true; if (Object.keys(r.data.ok).length >= 2) { r.step = 'done'; return true; } return; }
+      if (a.do === 'end') return true; E('not now'); },
+    putme(r, m, a) {
+      if (a.do === 'clue' && r.step === 'clues') { A_(r, m); if (r.data.clues.length >= 3) E('three clues'); r.data.clues.push(txt(a.text, 160)); if (r.data.clues.length === 3) r.step = 'guess'; return; }
+      if (a.do === 'guess' && (r.step === 'guess' || r.step === 'clues')) { B_(r, m); r.data.guesses.push(txt(a.text, 160)); return; }
+      if (a.do === 'why') { A_(r, m); r.data.why = txt(a.text, 800); r.step = 'told'; return; }
+      if (a.do === 'swap') { swap(r); r.data.clues = []; r.data.guesses = []; delete r.data.why; r.step = 'clues'; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    samememory(r, m, a) {
+      if (a.do === 'answer') { sealPut(r, 'memory', m, txt(a.text, 800)); return; }
+      if (a.do === 'end') return true; E('not now'); },
+    kci(r, m, a) {
+      if (a.do === 'pick' && r.step === 'pick') { const cat = ['keep', 'change', 'invent'].includes(a.cat) ? a.cat : E('keep, change or invent'); if (sealPut(r, 'pick', m, { cat, idea: txt(a.idea, 300) })) r.step = 'guess'; return; }
+      if (a.do === 'guess' && r.step === 'guess') { r.data.guess[m] = ['keep', 'change', 'invent'].includes(a.cat) ? a.cat : null; if (Object.keys(r.data.guess).length >= 2) r.step = 'reveal'; return; }
+      if (a.do === 'keep' && r.step === 'reveal') { r.data.keep[m] = a.which; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    qtoo(r, m, a) {
+      if (a.do === 'write' && r.step === 'write') { if (sealPut(r, 'q', m, { topic: txt(a.topic, 60), q: txt(a.q, 300) })) r.step = 'topics'; return; }
+      if (a.do === 'choose' && r.step === 'topics') { const c = ['open', 'trade', 'pass'].includes(a.c) ? a.c : E('open, trade or pass'); r.data.choice[m] = c; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    earlier(r, m, a) {
+      if (a.do === 'age') { A_(r, m); r.data.age = int(a.age, 3, 25); return; }
+      if (a.do === 'ask') { B_(r, m); r.data.asked.push(txt(a.text, 200)); return; }
+      if (a.do === 'swap') { swap(r); r.data.asked = []; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    tuesday(r, m, a) {
+      if (a.do === 'detail' && r.step === 'add') { T_(r, m); r.data.details.push({ by: m, text: txt(a.text, 200) }); r.turn = r.turn === r.A ? r.B : r.A; return; }
+      if (a.do === 'finish' && r.step === 'add') { if (r.data.details.length < 2) E('add a few details first'); r.step = 'guess'; return; }
+      if (a.do === 'guess' && r.step === 'guess') { if (sealPut(r, 'want', m, int(a.i, 0, r.data.details.length - 1))) r.step = 'reveal'; return; }
+      if (a.do === 'end') return true; E('not now'); },
+    bykm(r, m, a, S, now) {
+      if (a.do === 'card' && r.step === 'choose') { r.teller = m; r.data.card = a.own ? txt(a.own, 300) : r.data.cards[int(a.i, 0, r.data.cards.length - 1)]; r.data.tone = C.bykmTone.includes(a.tone) ? a.tone : null; r.data.inv = C.bykmInvite.includes(a.inv) ? a.inv : null; r.step = 'story'; return; }
+      if (a.do === 'invite' && r.step === 'story') { if (m !== r.teller) E('the storyteller chooses'); r.data.inv = C.bykmInvite.includes(a.inv) ? a.inv : null; return; }
+      if (a.do === 'sit' && r.gu.serpent) { r.data.sit = { by: m, at: now }; return; }
+      if (a.do === 'hold' && r.gu.tern) { if (m !== r.teller) E('only the speaker can hold their question'); S.priv[m] = Object.assign({}, S.priv[m], { held: r.data.card }); return; }
+      if (a.do === 'end' || a.do === 'away') return true; E('not now'); }
+  };
+  const clamp = v => Math.max(0, Math.min(100, Math.round(+v || 0)));
+  const int = (v, lo, hi) => { const n = Math.round(+v); if (!Number.isFinite(n) || n < lo || n > hi) E('out of range'); return n; };
+  function addStroke(r, a) { const pts = (Array.isArray(a.pts) ? a.pts : []).slice(0, 400).map(p => [clamp(p[0]), clamp(p[1])]); if (pts.length < 1) return; r.data.strokes.push({ c: /^#[0-9a-f]{6}$/i.test(a.c || '') ? a.c : '#3b2a20', w: Math.max(1, Math.min(8, +a.w || 2)), pts }); if (r.data.strokes.length > 400) r.data.strokes.shift(); }
+
+  // The Last Ferry: a route is valid when it follows the currents, every passenger rides from their stop to their destination,
+  // every passenger's need holds, and the forgotten object is collected (unless Waystation Tern rescued it).
+  function ferryCheck(k, route, rescued) {
+    const p = C.ferry[k], rules = FERRY_RULES[k], why = [];
+    for (let i = 1; i < route.length; i++) if (!p.edges.some(([x, y]) => x === route[i - 1] && y === route[i])) return { ok: false, why: ['against the current'] };
+    if (route.length - 1 > p.max) why.push('out of fuel');
+    const pickAt = p.pax.map(x => route.indexOf(x.from)), dropAt = p.pax.map((x, j) => pickAt[j] < 0 ? -1 : route.indexOf(x.to, pickAt[j] + 1));
+    const visits = (node, lo, hi) => route.slice(lo, hi).filter(n => n === node).length;
+    rules.forEach(r => { const pi = pickAt[r.p], di = dropAt[r.p];
+      if (r.t === 'deliver' && (pi < 0 || di < 0)) why.push(p.pax[r.p].who + ' is not delivered');
+      if (r.t === 'maxVisits' && di >= 0 && visits(r.node, 0, di + 1) > r.n) why.push(p.pax[r.untilDrop].who + ': too late');
+      if (r.t === 'noRevisit' && pickAt[r.afterPick] >= 0) { const d = dropAt[r.afterPick] < 0 ? route.length : dropAt[r.afterPick]; if (visits(r.node, pickAt[r.afterPick] + 1, d) > 0) why.push(p.pax[r.afterPick].who + ' refuses'); }
+      if (r.t === 'dropBefore' && di >= 0) { const f = route.indexOf(r.node); if (f >= 0 && f < di) why.push(p.pax[r.p].who + ' needed to be dropped first'); }
+      if (r.t === 'avoidWhileAboard' && pi >= 0) { const d = di < 0 ? route.length : di; if (visits(r.node, pi + 1, d) > 0) why.push(p.pax[r.p].who + ' passed a stop they could not'); }
+      if (r.t === 'visitBeforeDrop' && pi >= 0 && di >= 0 && visits(r.node, pi + 1, di) === 0) why.push(p.pax[r.p].who + ' missed a stop');
+      if (r.t === 'dropBeforeSecond' && di >= 0) { const f = route.indexOf(r.node), s = f < 0 ? -1 : route.indexOf(r.node, f + 1); if (s >= 0 && s < di) why.push(p.pax[r.p].who + ' was too late'); } });
+    if (!rescued && route.indexOf(p.forgot.at) < 0) why.push(p.forgot.item + ' is still at ' + p.nodes[p.forgot.at]);
+    return { ok: !why.length, why };
+  }
+
+  // ---------------- Gu ----------------
+  const earnedKeys = S => new Set((S.gu.earned || []).map(x => x.k));
+  function guUsable(S, key, gid) { const a = ABIL_BY_KEY[key]; if (!a || a.p) return null; if (!earnedKeys(S).has(key)) return null; return gid ? (a.w.includes(GAME[gid] ? GAME[gid].title : gid) ? a : null) : a; }
+
+  // ---------------- apply ----------------
+  // act = { id, type, ... }. Each id applies at most once: a retry, a double tap or a second tab returns the first result.
+  function apply(S0, mid, act, now) {
+    if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
+    if (!S0.members[mid]) E('not a member of this room');
+    if (S0.applied[act.id]) return { S: S0, dup: true };
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid);
+    const T = act.type;
+    const need = (c, m) => { if (!c) E(m); };
+    switch (T) {
+      case 'profile': { const p = S.members[mid]; if (act.name != null) p.name = txt(act.name, 30) || p.name; if (act.cup != null) p.cup = txt(act.cup, 20); break; }
+      case 'settings': { S.priv[mid] = Object.assign({}, S.priv[mid], { mute: !!act.mute, chime: !!act.chime }); break; }
+      case 'draft': { S.priv[mid] = Object.assign({}, S.priv[mid], { draft: txt(act.text, 2000) }); break; }
+      // ----- night -----
+      case 'night.begin': { S.night = { id: act.id, start: now, target: act.target == null ? null : int(act.target, 1, 30), done: 0, closing: false, stay: false }; if (act.remember) S.prefTarget = S.night.target; S.recent = []; say(S, me + ' began the evening', now); break; }
+      case 'night.target': { need(S.night, 'no evening yet'); if (!bothHere(S, now)) { S.night.target = act.target == null ? null : int(act.target, 1, 30); S.night.closing = !!S.night.target && S.night.done >= S.night.target; break; }
+        S.night.ask = { by: mid, target: act.target == null ? null : int(act.target, 1, 30) }; break; }
+      case 'night.agree': { need(S.night && S.night.ask && S.night.ask.by !== mid, 'nothing to agree to'); S.night.target = S.night.ask.target; delete S.night.ask; S.night.closing = !!S.night.target && S.night.done >= S.night.target; break; }
+      case 'night.more': { need(S.night && S.night.closing, 'not yet'); S.night.target = (S.night.target || S.night.done) + 1; S.night.closing = false; S.night.stay = false; break; }
+      case 'night.stay': { need(S.night, 'no evening yet'); S.night.stay = true; break; }
+      case 'goodnight': { S.pres[mid] = Object.assign({ on: 0, last: now }, S.pres[mid], { gone: 'goodnight', on: 0, last: now });
+        if (S.night) { S.night.gn = Object.assign({}, S.night.gn, { [mid]: true }); if (Object.keys(S.members).every(m => S.night.gn[m])) S.night = null; } tick(S, now); break; } // the evening ends when both have said goodnight; midnight never ends it
+      // ----- wheel -----
+      case 'spin': { need(!r || r.status !== 'active', 'finish or set aside the current game first'); if (act.basis !== undefined && (S.wheel ? S.wheel.id : null) !== act.basis) return { S: S0, stale: true };
+        const rnd = seed(act.id), mood = act.mood && MOODS.find(x => x.id === act.mood) ? act.mood : pick(rnd, MOODS).id;
+        const wedge = bothHere(S, now) ? S.wedges.find(w => !w.used) : null;
+        let item; if (wedge) { wedge.used = now; item = { game: wedge.game || 'question', q: wedge.text || null, wedge: { from: wedge.from, name: nameOf(S, wedge.from) }, mood: wedge.mood || mood }; }
+        else { const pool = GAMES.filter(x => x.moods.includes(mood) && x.id !== 'tribunal' && !(S.recent || []).includes(x.id)); const gm = pick(rnd, pool.length ? pool : GAMES.filter(x => x.moods.includes(mood))); item = { game: gm.id, mood }; }
+        S.wheel = Object.assign({ id: act.id, by: mid, at: now, angle: Math.floor(rnd() * 360) }, item); break; }
+      // ----- rounds -----
+      case 'round.start': {
+        const gid = act.game, gm = GAME[gid]; need(gm, 'unknown game'); need(!r || r.status !== 'active', 'a game is already on the table');
+        if (!gm.solo) need(P && here(S, P, now), 'this game needs both of you here; leave it on the wheel for later instead');
+        if (gid === 'tribunal') need(S.guests === 'both', 'invite both Kaguya and Iroha first');
+        const nr = newRound(S, gid, mid, now, act.id, act.mood || (S.wheel && S.wheel.game === gid ? S.wheel.mood : null));
+        if (S.wheel && S.wheel.q && S.wheel.game === gid && gid === 'question') { nr.data.q = S.wheel.q; nr.data.alt = CONCRETE[nr.data.q] || null; }
+        if (S.wheel && S.wheel.wedge && S.wheel.game === gid) nr.wedge = S.wheel.wedge;
+        S.round = nr; S.wheel = null; S.easier = {}; if (S.night) { S.night.stay = false; } S.recent = (S.recent || []).concat(gid).slice(-6); break; }
+      case 'ask.vote': { need(r && r.ask, 'nothing to answer'); const v = act.v === 'closer' ? 'closer' : 'lighter'; r.ask.votes[mid] = v;
+        if (v === 'lighter') { const nr = newRound(S, 'question', r.by, now, r.id + 'L', 'sleepy'); delete nr.ask; nr.step = 'play'; nr.quiet = 'Something lighter, then.'; S.round = nr; break; }
+        if (Object.keys(r.ask.votes).length >= Object.keys(S.members).length) delete r.ask; break; }
+      case 'play': { need(r && r.status === 'active', 'no game on the table'); need(!r.ask, 'waiting for both to choose'); need(Object.keys(S.members).includes(mid), 'not a player');
+        if (!GAME[r.game].solo && !(P && here(S, P, now)) && !['end', 'away'].includes(act.do)) E('your partner stepped away; the round is saved for when you are both here');
+        const fin = ACT[r.game](r, mid, act, S, now); r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
+      case 'round.draft': { need(r && r.status === 'active', 'no game'); r.drafts[mid] = txt(act.text, 2000); break; }
+      case 'round.abandon': { need(r, 'no game'); S.lastRound = Object.assign(summary(r), { abandoned: true }); S.round = null; break; } // sealed drafts and temporary talk go with it, uncounted
+      case 'talk': { need(r && r.status === 'active', 'no game'); r.talk.push({ id: act.id, from: mid, text: txt(act.text, 1000), at: now }); if (r.talk.length > 200) r.talk.shift(); break; }
+      case 'easier': { // pause my participation: the round is parked, a lighter option is offered, nothing is counted
+        if (r && r.status === 'active') { if (GAME[r.game].vulnerable) { S.round = null; } else { need(!S.parked, 'one game is already set aside'); r.parkedAt = now; S.parked = r; S.round = null; } }
+        S.easier = { by: mid, at: now }; break; }
+      case 'offer': { need(!r || r.status !== 'active', 'a game is on the table'); need(GAME[act.game], 'unknown game'); S.offer = { id: act.id, by: mid, game: act.game, at: now }; break; }
+      case 'offer.accept': { need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); S.easier = {}; break; }
+      case 'offer.decline': { S.offer = null; S.easier = {}; break; }
+      case 'resume': { need(S.parked, 'nothing set aside'); need(!r || r.status !== 'active', 'finish the current game first'); S.round = S.parked; delete S.round.parkedAt; S.parked = null; S.easier = {}; break; }
+      case 'parked.end': { need(S.parked, 'nothing set aside'); S.parked.endOk = Object.assign({}, S.parked.endOk, { [mid]: true });
+        if (Object.keys(S.parked.endOk).length >= Object.keys(S.members).length || !P) { S.parked = null; } break; }
+      case 'gu.use': { need(r && r.status === 'active', 'no game'); const key = act.key; const a = guUsable(S, key, r.game); need(a, 'that Gu is not here or does not work in this game'); need(!r.gu[SIGNATURE[key] || key], 'already used this round');
+        r.gu[SIGNATURE[key] || key] = { by: mid, at: now }; r.guMoment = { name: a.n, action: a.a, effect: a.e, by: mid };
+        if (SIGNATURE[key] === 'lynx' && r.game === 'dark') r.data.peekUntil = now + 2500; break; }
+      // ----- guests -----
+      case 'guests': { const g2 = ['kaguya', 'iroha', 'both', 'none'].includes(act.who) ? act.who : 'none';
+        if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
+      case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
+      // ----- chat -----
+      case 'chat': { const text = txt(act.text, 2000); need(text, 'empty'); S.chat.push({ id: act.id, n: ++S.chatN, from: mid, text, at: now }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
+      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true; break; }
+      case 'chat.read': { const n = Math.max(0, +act.n || 0); S.read[mid] = Math.max(S.read[mid] || 0, Math.min(n, S.chatN)); break; }
+      // ----- solo things -----
+      case 'note': { need(P, 'no partner has joined yet'); const text = txt(act.text, 2000); need(text, 'empty note'); S.notes.push({ id: act.id, from: mid, to: P, text, at: now, gu: act.gu && guUsable(S, act.gu) ? act.gu : null, replyTo: act.replyTo || null }); break; }
+      case 'note.open': { const n = S.notes.find(x => x.id === act.note); need(n && n.to === mid, 'not your note'); if (!n.openedAt) n.openedAt = now; break; }
+      case 'wedge': { need(P, 'no partner yet'); const gid = act.game && GAME[act.game] ? act.game : 'question'; S.wedges.push({ id: act.id, from: mid, game: gid, text: gid === 'question' ? txt(act.text, 300) || null : null, mood: MOODS.find(x => x.id === act.mood) ? act.mood : null, at: now }); break; }
+      case 'lantern': { const mins = [15, 30, 60].includes(+act.mins) ? +act.mins : 0; if (!mins) delete S.lantern[mid]; else S.lantern[mid] = { until: (act.extend && S.lantern[mid] ? S.lantern[mid].until : now) + mins * 60e3, since: now }; break; }
+      case 'prompt': { const text = txt(act.text, 300); need(text, 'empty'); S.prompts.push({ id: act.id, by: mid, mood: MOODS.find(x => x.id === act.mood) ? act.mood : 'her', text }); break; }
+      case 'prompt.del': { S.prompts = S.prompts.filter(p => !(p.id === act.prompt && p.by === mid)); break; }
+      case 'fav': { const f = S.favs[mid] = S.favs[mid] || []; const q = txt(act.q, 300); const i = f.indexOf(q); if (i >= 0) f.splice(i, 1); else f.push(q); break; }
+      // ----- keepsakes -----
+      case 'keep.propose': { const k = { id: act.id, kind: txt(act.kind, 20) || 'note', title: txt(act.title, 80), body: txt(act.body, 2000), by: mid, ok: { [mid]: true }, at: now };
+        need(k.title || k.body, 'empty'); need(!/^talk/.test(act.from || ''), 'temporary round talk is never kept'); S.keeps.push(k); break; }
+      case 'keep.ok': { const k = S.keeps.find(x => x.id === act.keep); need(k, 'gone'); k.ok[mid] = true; break; }
+      case 'keep.remove': { const k = S.keeps.find(x => x.id === act.keep); need(k, 'gone'); S.keeps = S.keeps.filter(x => x !== k); Object.keys(S.objects).forEach(m => { if (S.objects[m] && S.objects[m].keep === k.id) delete S.objects[m]; }); S.reminders = S.reminders.filter(x => x.keep !== k.id); break; }
+      case 'remind': { const k = S.keeps.find(x => x.id === act.keep); need(k && approved(S, k), 'only keepsakes you both approved'); need(P, 'no partner yet');
+        if (S.reminders.some(x => x.keep === k.id && x.from === mid && x.st !== 'opened')) break; S.reminders.push({ id: act.id, keep: k.id, from: mid, to: P, st: 'queued', visit: S.visit.shared + 1, at: now }); break; }
+      case 'remind.cancel': { const x = S.reminders.find(y => y.id === act.rem); need(x && x.from === mid && x.st === 'queued', 'cannot cancel'); S.reminders = S.reminders.filter(y => y !== x); break; }
+      case 'remind.open': { const x = S.reminders.find(y => y.id === act.rem); need(x && x.to === mid && x.st === 'delivered', 'nothing folded here'); x.st = 'opened'; x.openedAt = now; break; }
+      case 'object': { if (!act.prop && !act.keep) { delete S.objects[mid]; break; } if (act.keep) { const k = S.keeps.find(x => x.id === act.keep); need(k && approved(S, k), 'only shared keepsakes'); S.objects[mid] = { keep: k.id }; } else { S.objects[mid] = { prop: CT.ROOM_PROPS.some(p => p[0] === act.prop) ? act.prop : CT.ROOM_PROPS[0][0] }; } break; }
+      // ----- Gu -----
+      case 'gu.publish': { need(S.members[mid].role === 'ayan', 'only the desk owner publishes earned Gu');
+        const seen = new Set(), list = []; (Array.isArray(act.earned) ? act.earned : []).forEach(x => { const k = txt(x && x.k, 120); const a = ABIL_BY_KEY[k]; if (!a || a.p || seen.has(k)) return; seen.add(k); list.push({ k, n: a.n, stage: txt(x.stage, 20) }); });
+        S.gu = { earned: list, at: now }; Object.keys(S.comp).forEach(m => { if (S.comp[m] && !seen.has(S.comp[m])) delete S.comp[m]; }); break; }
+      case 'gu.seen': { const keys = new Set(S.welcomed[mid] || []); (S.gu.earned || []).forEach(x => keys.add(x.k)); S.welcomed[mid] = [...keys]; break; }
+      case 'gu.companion': { if (!act.key) { delete S.comp[mid]; break; } need(guUsable(S, act.key), 'that Gu has not been earned'); S.comp[mid] = act.key; break; }
+      case 'gu.ribbon': { const a = ABIL_BY_KEY[act.key]; need(a && !earnedKeys(S).has(act.key), 'ribbons go on undiscovered Gu'); S.ribbons = S.ribbons.filter(x => !(x.k === act.key && x.from === mid)); S.ribbons.push({ id: act.id, k: act.key, from: mid, msg: txt(act.msg, 200), at: now }); break; }
+      case 'gu.ribbon.seen': { const x = S.ribbons.find(y => y.id === act.ribbon); need(x, 'gone'); x.seen = Object.assign({}, x.seen, { [mid]: now }); break; }
+      default: E('unknown action');
+    }
+    S.applied[act.id] = ++S.seq; const ids = Object.keys(S.applied); if (ids.length > APPLIED_KEEP) ids.slice(0, ids.length - APPLIED_KEEP).forEach(k => delete S.applied[k]);
+    tick(S, now);
+    return { S };
+  }
+  const approved = (S, k) => Object.keys(S.members).every(m => k.ok[m]);
+  function summary(r) { const g2 = GAME[r.game]; const d = r.data || {};
+    return { id: r.id, game: r.game, title: g2.title, at: r.doneAt || Date.now(), keep: r.game === 'constellation' && d.name ? { kind: 'constellation', title: d.name, body: (d.stars || []).map(s => s.text).join(' ') + (d.ending ? ' — ' + d.ending : '') }
+      : r.game === 'postcard' && d.back ? { kind: 'postcard', title: 'Postcard', body: 'Front: ' + d.front + '\nBack: ' + d.back }
+      : r.game === 'museum' && r.open.label ? { kind: 'museum', title: 'Museum of Us', body: Object.values(r.open.label).join('\n\n') }
+      : r.game === 'date' && d.parts ? { kind: 'date', title: 'A date to try', body: Object.entries(d.parts).map(([k, v]) => k + ': ' + v).join('\n') }
+      : r.game === 'tribunal' && d.verdict ? { kind: 'verdict', title: 'Tribunal verdict', body: d.case + '\n' + d.verdict }
+      : r.game === 'directions' && d.named ? { kind: 'doodle', title: d.named, body: d.ref ? 'Drawn from directions for ' + d.ref.name : '' }
+      : r.game === 'kci' && r.open.pick ? { kind: 'ritual', title: 'A ritual we chose', body: Object.values(r.open.pick).map(p => p.cat + ': ' + p.idea).join('\n') } : null }; } // vulnerable rounds offer nothing to keep
+
+  // ---------------- what each member may see ----------------
+  function viewFor(S, mid, now) {
+    const V = { me: mid, partner: partnerOf(S, mid), members: S.members, seq: S.seq, night: S.night, prefTarget: S.prefTarget, wheel: S.wheel, guests: S.guests, guestAsk: S.guestAsk,
+      offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
+    V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
+    V.priv = S.priv[mid] || {};
+    V.round = S.round ? roundView(S.round, mid, now) : null;
+    V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
+    V.chat = S.chat.slice(-80); V.chatN = S.chatN; V.read = S.read[mid] || 0; V.readPartner = null; // a partner's read position is not shown
+    V.notes = S.notes.filter(n => n.to === mid || n.from === mid).map(n => n.to === mid && !n.openedAt ? { id: n.id, from: n.from, to: n.to, at: n.at, folded: true, gu: n.gu } : n);
+    V.wedges = S.wedges.filter(w => w.from === mid).map(w => ({ id: w.id, game: w.game, used: !!w.used, at: w.at, text: w.text })); V.wedgesWaiting = S.wedges.filter(w => w.from !== mid && !w.used).length;
+    V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));
+    V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
+    V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
+    V.ribbons = S.ribbons;
+    return V;
+  }
+  function roundView(r, mid, now) {
+    const v = clone(r); delete v.secret; v.priv = r.priv[mid] || {}; v.drafts = { [mid]: r.drafts[mid] };
+    v.seal = Object.fromEntries(Object.entries(r.seal).map(([k, o]) => [k, Object.fromEntries(Object.keys(o).map(m => [m, m === mid ? o[m] : true]))])); // the other side shows only "submitted"
+    if (r.ask) v.ask = { mine: r.ask.votes[mid] || null, waiting: Object.keys(r.ask.votes).length };
+    // Draw in the Dark: the guesser sees an obscured canvas (sparse, shaken points) except during a Photon Lynx peek
+    if (r.game === 'dark' && r.step === 'draw' && mid !== r.A && !(r.data.peekUntil > now)) v.data.strokes = r.data.strokes.map((s, i) => ({ c: s.c, w: s.w, pts: s.pts.filter((p, j) => j % 4 === 0).map((p, j) => [clamp(p[0] + ((i * 7 + j * 13) % 9) - 4), clamp(p[1] + ((i * 5 + j * 11) % 9) - 4)]) }));
+    if (r.game === 'twowin') v.data.trace = r.data.trace; // stars each person sees are in their own priv
+    // A Question I'd Answer Too: only the topic shows until the reader chooses to open or trade
+    if (r.game === 'qtoo' && v.open.q) Object.keys(v.open.q).forEach(m => { if (m !== mid && !['open', 'trade'].includes(r.data.choice[mid])) v.open.q[m] = { topic: r.open.q[m].topic }; });
+    return v;
+  }
+
+  const API = { GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
+})(typeof self !== 'undefined' ? self : this);

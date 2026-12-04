@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>Our Little Universe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=Shippori+Mincho+B1:wght@600;800&display=swap">
+<style>
+:root{--ink:#21160f;--wood:#5b3a24;--wood2:#7a5236;--paper:#f3e8d2;--paper2:#e7d8b9;--moon:#f7f0dc;--jade:#6f9e8a;--jade2:#3f6b5c;--night:#0e1424;--night2:#1b2440;--lamp:#f2b65c;--rose:#c9837a;--muted:#8a7a68;
+  --head:'Shippori Mincho B1',Georgia,serif;--body:'M PLUS Rounded 1c',system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{font:16px/1.5 var(--body);color:var(--paper);background:var(--night);overflow-x:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid rgba(243,232,210,.35);background:rgba(243,232,210,.08);border-radius:10px;padding:.5em .9em;min-height:44px}
+button:hover{background:rgba(243,232,210,.16)}button.pri{background:var(--jade2);border-color:var(--jade);color:#fff}button.pri:hover{background:var(--jade)}
+button[aria-disabled=true],button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+h1,h2,h3{font-family:var(--head);font-weight:800;margin:.2em 0}h2{font-size:1.3rem}h3{font-size:1.05rem}
+.small{font-size:.86rem;color:#d8c9ad}.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.stack>*+*{margin-top:.6rem}
+input[type=text],textarea,input[type=number],select{width:100%;background:#fffaf0;color:var(--ink);border:1px solid var(--paper2);border-radius:8px;padding:.55em .7em}
+textarea{min-height:5.5em;resize:vertical}
+/* top bar */
+.bar{position:sticky;top:0;z-index:20;display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.4rem .7rem;background:rgba(14,20,36,.92);border-bottom:1px solid rgba(243,232,210,.12);backdrop-filter:blur(6px)}
+.bar h1{font-size:1.05rem;margin:0}.bar .row{gap:.35rem}.bar button{min-height:40px;padding:.3em .7em;font-size:.9rem}
+#saved{font-size:.8rem;color:#cfe3d8}#saved.warn{color:#ffd38a}#conn{font-size:.8rem;color:#ffd38a}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lamp);margin-left:4px;vertical-align:middle}
+/* room */
+#room{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:0;min-height:calc(100% - 56px)}
+#scene{position:relative;min-height:420px;overflow:hidden;background:linear-gradient(#0b1020,#18213b 55%,#24304d)}
+#scene svg{position:absolute;inset:0;width:100%;height:100%}
+.hot{position:absolute;transform:translate(-50%,-50%);background:rgba(20,14,10,.55);border-color:rgba(243,232,210,.45);font-size:.85rem;padding:.25em .6em;white-space:nowrap}
+.hot b{font-weight:700}.hot.lit{box-shadow:0 0 18px 4px rgba(242,182,92,.55);border-color:var(--lamp)}
+.fold{display:inline-block;width:14px;height:14px;background:linear-gradient(135deg,var(--paper) 50%,var(--paper2) 50%);margin-left:6px;vertical-align:-2px;border-radius:2px}
+#table{background:linear-gradient(#2a1c12,#21160f);border-left:1px solid rgba(243,232,210,.1);padding:1rem;overflow:auto;max-height:calc(100vh - 56px)}
+.card{background:var(--paper);color:var(--ink);border-radius:14px;padding:1rem;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.card .small{color:#5d4d3c}.card button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}.card button:hover{background:#fff}.card button.pri{background:var(--jade2);color:#fff;border-color:var(--jade2)}
+.card + .card{margin-top:.8rem}
+.chips{display:flex;gap:.4rem;flex-wrap:wrap}.chips button{min-height:40px}
+.moodbtn{border-left:6px solid var(--c)}
+.pill{display:inline-block;padding:.1em .6em;border-radius:99px;background:#e9dcc2;color:#4a3a2a;font-size:.8rem}
+.turn{font-weight:700;color:var(--jade2)}
+.sealed{background:#efe3c9;border:1px dashed #b39a74;border-radius:8px;padding:.4em .6em;font-size:.9rem}
+.gu-moment{background:#e3efe8;border-left:4px solid var(--jade2);padding:.5em .7em;border-radius:8px;font-size:.92rem}
+.guest{font-style:italic;color:#6b4e3a}
+canvas.draw{width:100%;aspect-ratio:4/3;background:#fffaf0;border-radius:10px;border:1px solid #cdb894;touch-action:none;display:block}
+.obscured{filter:blur(3px)}
+svg.mini{width:100%;height:auto;background:#141c33;border-radius:10px;display:block}
+.scale{position:relative;height:46px;background:linear-gradient(90deg,#d9e7df,#f1d9c9);border-radius:10px;margin:.4rem 0}
+.scale i{position:absolute;top:-4px;width:4px;height:54px;border-radius:2px;transform:translateX(-50%)}
+.list{margin:.3rem 0;padding-left:1.2rem}.list li+li{margin-top:.2rem}
+/* sheets and chat */
+dialog{border:none;border-radius:16px;padding:0;max-width:min(680px,96vw);width:100%;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(5,8,16,.6)}
+dialog .in{padding:1rem 1.1rem;max-height:84vh;overflow:auto}dialog .in .small{color:#5d4d3c}
+dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog button.pri{background:var(--jade2);color:#fff}
+#chat{position:fixed;right:0;top:56px;bottom:0;width:min(400px,100vw);z-index:30;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-8px 0 30px rgba(0,0,0,.4)}
+#chat[hidden]{display:none}#chat header{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;border-bottom:1px solid var(--paper2)}
+#chat button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}#chat button.pri{background:var(--jade2);color:#fff}
+#chatlog{flex:1;overflow:auto;padding:.6rem .8rem}
+.msg{max-width:85%;margin:.3rem 0;padding:.45em .7em;border-radius:12px;background:#fffaf0;border:1px solid #e3d3b5;word-wrap:break-word}
+.msg.me{margin-left:auto;background:#e3efe8;border-color:#bcd6c8}.msg .meta{font-size:.72rem;color:#7a6a58;display:flex;gap:.5rem;align-items:center}
+.msg .meta button{min-height:28px;padding:0 .4em;font-size:.72rem}
+.divider{display:flex;align-items:center;gap:.5rem;color:var(--rose);font-size:.8rem;margin:.6rem 0}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid var(--rose)}
+#chat form{display:flex;gap:.4rem;padding:.5rem;border-top:1px solid var(--paper2)}#chat textarea{min-height:44px;height:44px}
+/* arrival */
+#arrival{position:fixed;inset:0;z-index:50;overflow:hidden;background:#070b16;pointer-events:auto}
+#arrival .L{position:absolute;inset:-10%;transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .7s ease-out}
+#arrival .sky{background:radial-gradient(ellipse at 50% 30%,#22305a,#070b16 70%)}
+#arrival .val{background:linear-gradient(transparent 55%,#0d1426 56%,#121a30);clip-path:polygon(0 60%,20% 52%,38% 58%,55% 50%,72% 57%,100% 49%,100% 100%,0 100%)}
+#arrival .lan{inset:auto;left:50%;top:48%;width:14px;height:20px;border-radius:5px;background:var(--lamp);box-shadow:0 0 30px 12px rgba(242,182,92,.6);transform:translate(-50%,40px) scale(.6)}
+#arrival .lat{background:repeating-linear-gradient(90deg,transparent 0 46px,rgba(40,24,14,.95) 46px 60px),repeating-linear-gradient(0deg,transparent 0 70px,rgba(40,24,14,.9) 70px 80px);opacity:0;transform:scale(1.6)}
+#arrival.go .sky{transform:scale(1.25)}#arrival.go .val{transform:translateY(12%) scale(1.3)}#arrival.go .lan{transform:translate(-50%,-30px) scale(1.4)}
+#arrival.go .lat{opacity:.0;transform:scale(1)}#arrival.mid .lat{opacity:.85}
+#arrival.done{opacity:0;transition:opacity .2s;pointer-events:none}
+#arrival .skip{position:absolute;right:1rem;bottom:1rem;z-index:2;background:rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:reduce){#arrival{display:none}*{transition:none!important;animation:none!important}}
+/* phone */
+@media (max-width:820px){#room{grid-template-columns:1fr}#scene{min-height:300px}#table{max-height:none;border-left:0;padding:.8rem;padding-bottom:5rem}
+  body.playing #scene{min-height:150px;height:150px}.bar h1{font-size:.9rem;max-width:5.5em;line-height:1.15}.bar button{min-height:40px;padding:.2em .55em}.hidewide{display:none}#chat{top:auto;height:min(78vh,100%);width:100vw;border-radius:16px 16px 0 0}}
+.landing{max-width:560px;margin:10vh auto;padding:1rem}
+</style>
+</head>
+<body>
+<div id="arrival" hidden aria-hidden="true"><div class="L sky"></div><div class="L val"></div><div class="L lan"></div><div class="L lat"></div><button class="skip" type="button">Skip</button></div>
+<header class="bar"><h1>Our Little Universe</h1>
+  <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
+    <button type="button" id="chatbtn" hidden>💬 Chat</button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden>Save &amp; leave</button></div></header>
+<main id="main"></main>
+<aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatclose">Close</button></div></header>
+  <div id="chatlog" tabindex="0" aria-live="polite"></div>
+  <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri" type="submit">Send</button></form></aside>
+<dialog id="sheet"><div class="in" id="sheetin"></div></dialog>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script>
+<script>
+'use strict';
+(() => {
+  const O = window.OLU, CT = window.OLU_CONTENT, AB = window.OLU_ABILITIES, K = 'kg-universe-v1';
+  const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cfg = null; try { cfg = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) {}
+  let V = null, es = null, conn = 'off', pending = [], flushing = false, ui = { away: false, cupLift: false, placing: null }, lastSeq = -1;
+  try { pending = JSON.parse(localStorage.getItem(K + '-pending') || '[]'); } catch (e) {}
+  const savePending = () => { try { localStorage.setItem(K + '-pending', JSON.stringify(pending)); } catch (e) {} };
+  const nm = m => (V && V.members[m] && V.members[m].name) || 'Your partner';
+  const P = () => V && V.partner, ME = () => V && V.me;
+  const isHere = m => !!(V && V.here[m] && V.here[m].here);
+  const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  const toast = t => { const s = $('saved'); s.textContent = t; s.className = 'warn'; setTimeout(() => { if (s.textContent === t) status(); }, 4000); };
+  function status() { const s = $('saved'); if (pending.length) { s.className = 'warn'; s.textContent = conn === 'on' ? 'Saving…' : `Not saved yet · ${pending.length} change${pending.length === 1 ? '' : 's'} on this device only`; } else { s.className = ''; s.textContent = V ? 'Saved' : ''; } }
+
+  // ---------- sending: every action has a stable id, so a retry or a second tap applies once ----------
+  function act(type, o) { const a = Object.assign({ id: uid(), type }, o || {}); pending.push(a); savePending(); status(); flush(); return a.id; }
+  async function flush() {
+    if (flushing || !cfg) return; flushing = true;
+    while (pending.length) { const a = pending[0];
+      try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: a }) });
+        if (r.status === 401) { signedOut(); break; }
+        if (r.status === 409) { const j = await r.json().catch(() => ({})); toast(j.err || 'That could not be done'); }
+        else if (!r.ok) throw new Error('retry');
+        pending.shift(); savePending(); a.failed = false;
+      } catch (e) { a.failed = true; savePending(); status(); renderChat(); flushing = false; setTimeout(flush, 4000); return; } }
+    flushing = false; status(); renderChat();
+  }
+
+  // ---------- connection ----------
+  function connect() {
+    if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
+    es.addEventListener('view', e => { V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); });
+    es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
+      fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {}); };
+    es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
+  }
+  function signedOut() { if (es) es.close(); localStorage.removeItem(K); cfg = null; V = null; landing('This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+
+  // ---------- landing / join ----------
+  function landing(msg) {
+    document.querySelectorAll('.bar button').forEach(b => b.hidden = true);
+    $('main').innerHTML = `<section class="landing stack"><div class="card stack"><h2>Our Little Universe</h2><p>${esc(msg || 'A small pavilion above a valley at night, for two people.')}</p>
+      ${cfg ? `<button class="pri" id="enter">Enter the pavilion</button>` : `<p class="small">To come in, open the private invitation link you were given on this device.</p>`}
+      ${cfg && cfg.mid === 'ayan' ? `<p><a href="index.html" style="color:var(--jade2)">Back to the desk</a></p>` : ''}</div></section>`;
+    const b = $('enter'); if (b) b.onclick = () => { try { sessionStorage.removeItem('olu-in'); } catch (e) {} start(); };
+  }
+  async function join(code, server) {
+    $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>You’ve been invited to a little pavilion</h2><p class="small">This link signs this device in. Keep it private.</p>
+      <label>What should we call you?<input type="text" name="name" maxlength="30" required autocomplete="nickname"></label><button class="pri">Come in</button><p id="joinerr" class="small" role="alert"></p></form></section>`;
+    $('joinf').onsubmit = async e => { e.preventDefault(); const name = e.target.name.value.trim();
+      try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name }) }); const j = await r.json();
+        if (!r.ok) { $('joinerr').textContent = j.err || 'That link did not work.'; return; }
+        cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
+      } catch (x) { $('joinerr').textContent = 'The pavilion could not be reached. Check your connection and try again.'; } };
+  }
+
+  // ---------- arrival: a short journey for deliberate entries; refresh and reconnect restore directly ----------
+  function arrive(done) {
+    let first = true; try { first = !sessionStorage.getItem('olu-in'); sessionStorage.setItem('olu-in', '1'); } catch (e) {}
+    const el = $('arrival'); if (!first || RM) return done();
+    el.hidden = false; let over = false; const end = () => { if (over) return; over = true; el.classList.add('done'); setTimeout(() => { el.hidden = true; el.className = ''; }, 220); removeEventListener('keydown', end); done(); };
+    el.onclick = end; addEventListener('keydown', end); setTimeout(end, 1000); // never strands anyone behind the journey
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('go'); setTimeout(() => el.classList.add('mid'), 250); setTimeout(() => el.classList.remove('mid'), 520); setTimeout(end, 760); }));
+  }
+
+  function start() {
+    if (!cfg) return landing();
+    $('main').innerHTML = `<div id="room"><section id="scene" aria-label="The pavilion"></section><section id="table" aria-label="The table"></section></div>`;
+    ['chatbtn', 'easierbtn', 'menubtn', 'leavebtn'].forEach(i => $(i).hidden = false);
+    connect(); flush();
+    arrive(() => { ui.focusCup = true; render(); });
+  }
+
+  // ---------- rendering ----------
+  const MOOD = Object.fromEntries(CT.MOODS.map(m => [m.id, m]));
+  const GT = id => (O.GAME[id] || {}).title || id;
+  const R = () => V && V.round;
+  function render() {
+    if (!V || !$('scene')) return;
+    document.body.classList.toggle('playing', !!(R() && !ui.away));
+    renderScene(); renderTable(); renderChat(); status();
+        if (ui.focusCup) { ui.focusCup = false; const c = document.querySelector('[data-open="pcup"]'); if (c) c.focus(); }
+    lastSeq = V.seq;
+  }
+  function renderScene() {
+    const p = P(), me = ME(), lan = V.lantern || {}, pl = p && lan[p], mine = lan[me];
+    const myFold = (V.notes || []).some(n => n.to === me && n.folded) || (V.reminders || []).some(x => x.to === me && x.st === 'delivered');
+    const obj = m => { const o = V.objects[m]; if (!o) return ''; if (o.prop) return o.prop; const k = V.keeps.find(x => x.id === o.keep); return k ? '🗂️' : ''; };
+    const cupLit = p && isHere(p), recon = p && V.here[p] && V.here[p].reconnecting;
+    $('scene').innerHTML = `<svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><radialGradient id="glow"><stop offset="0" stop-color="#f2b65c" stop-opacity=".9"/><stop offset="1" stop-color="#f2b65c" stop-opacity="0"/></radialGradient>
+        <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a5236"/><stop offset="1" stop-color="#4a2f1d"/></linearGradient></defs>
+      <circle cx="820" cy="90" r="38" fill="#f7f0dc" opacity=".9"/>
+      ${[...Array(40)].map((_, i) => `<circle cx="${(i * 137) % 1000}" cy="${(i * 71) % 260}" r="${i % 3 ? 1 : 1.8}" fill="#fff" opacity=".7"/>`).join('')}
+      <path d="M0 330 L160 280 L300 310 L470 260 L640 300 L820 250 L1000 290 V600 H0Z" fill="#141c33"/>
+      <circle cx="610" cy="300" r="${pl ? 34 : 16}" fill="url(#glow)"/><rect x="604" y="292" width="12" height="16" rx="3" fill="${pl ? '#f2b65c' : '#a8874f'}"/>
+      <path d="M0 380 L1000 380 L1000 600 L0 600Z" fill="#2a1c12" opacity=".92"/>
+      <rect x="40" y="70" width="26" height="520" fill="url(#wood)"/><rect x="934" y="70" width="26" height="520" fill="url(#wood)"/>
+      <path d="M0 70 L1000 70 L1000 40 L500 0 L0 40Z" fill="#3a2516"/>
+      ${[...Array(9)].map((_, i) => `<rect x="${80 + i * 105}" y="70" width="6" height="56" fill="#4a2f1d"/>`).join('')}<rect x="66" y="120" width="868" height="6" fill="#4a2f1d"/>
+      <ellipse cx="500" cy="470" rx="330" ry="92" fill="url(#wood)"/><ellipse cx="500" cy="458" rx="318" ry="84" fill="#8a603f"/>
+      <circle cx="500" cy="455" r="62" fill="#e7d8b9" stroke="#6f9e8a" stroke-width="5"/>${CT.MOODS.map((m, i) => { const a = (i / 6) * Math.PI * 2 + (V.wheel ? V.wheel.angle * Math.PI / 180 : 0); return `<line x1="500" y1="455" x2="${500 + 62 * Math.cos(a)}" y2="${455 + 62 * Math.sin(a)}" stroke="${m.color}" stroke-width="4"/>`; }).join('')}
+      <g opacity="${cupLit ? 1 : .55}"><path d="M470 395 h40 l-6 30 h-28z" fill="${cupColor(p)}"/>${cupLit ? '<path d="M484 385 q6 -12 0 -22" stroke="#f7f0dc" stroke-width="2" fill="none" opacity=".7"/>' : ''}</g>
+      <path d="M470 520 h40 l-6 30 h-28z" fill="${cupColor(me)}"/>
+      <rect x="120" y="470" width="110" height="60" rx="8" fill="#5b3a24" stroke="#6f9e8a" stroke-width="3"/><rect x="790" y="480" width="120" height="56" rx="6" fill="#4a2f1d"/>
+      <ellipse cx="800" cy="350" rx="44" ry="16" fill="#7b4f6e" opacity="${/kaguya|both/.test(V.guests) ? 1 : .5}"/><ellipse cx="900" cy="350" rx="44" ry="16" fill="#4f5f7b" opacity="${/iroha|both/.test(V.guests) ? 1 : .5}"/>
+    </svg>
+    <button class="hot${cupLit ? ' lit' : ''}" data-open="pcup" style="left:50%;top:66%">${p ? `<b>${esc(nm(p))}</b>’s cup${recon ? ' · reconnecting…' : cupLit ? ' · here' : V.here[p] && V.here[p].gone === 'goodnight' ? ' · said goodnight' : ' · away'}` : 'An empty cup · waiting for an invitation'} ${obj(p)}</button>
+    <button class="hot" data-open="mycup" style="left:50%;top:94%">Your cup ${obj(me)}${myFold ? '<span class="fold" title="Something is tucked underneath"></span><span class="sr"> · something is tucked underneath</span>' : ''}</button>
+    <button class="hot" data-open="wheel" style="left:50%;top:76%">The wheel</button>
+    <button class="hot" data-open="case" style="left:17%;top:88%">Gu case${V.gu.newForMe.length && V.me !== 'ayan' ? ' <span class="dot"></span>' : ''}</button>
+    <button class="hot" data-open="drawer" style="left:85%;top:90%">Keepsake drawer</button>
+    <button class="hot" data-open="guests" style="left:85%;top:58%">Cushions · ${V.guests === 'none' ? 'just us' : V.guests === 'both' ? 'Kaguya &amp; Iroha' : V.guests === 'kaguya' ? 'Kaguya' : 'Iroha'}</button>
+    <button class="hot${mine ? ' lit' : ''}" data-open="lantern" style="left:61%;top:44%">${pl ? `${esc(nm(p))} is around for a bit` : mine ? 'Your lantern is lit' : 'Lantern'}</button>`;
+  }
+  const CUPS = { celadon: '#8fbfa8', rose: '#d99a95', indigo: '#6c7fb8', amber: '#d9a55b', ink: '#3b3a45', moon: '#e9e2cf' };
+  const cupColor = m => CUPS[(V.members[m] || {}).cup] || '#b9a58a';
+
+  function renderTable() {
+    const el = $('table'); const keep = keepInputs(el);
+    el.innerHTML = tableHTML(); restoreInputs(el, keep); mountCanvas();
+  }
+  // keep what someone is typing (and the caret) when the shared state redraws the table
+  function keepInputs(el) { const o = {}; el.querySelectorAll('[data-k]').forEach(i => o[i.dataset.k] = i.value); const a = document.activeElement; return { o, a: a && el.contains(a) && a.dataset.k, s: a && a.selectionStart }; }
+  function restoreInputs(el, k) { el.querySelectorAll('[data-k]').forEach(i => { if (k.o[i.dataset.k] != null && i.type !== 'range') i.value = k.o[i.dataset.k]; }); if (k.a) { const i = el.querySelector(`[data-k="${k.a}"]`); if (i) { i.focus(); try { i.setSelectionRange(k.s, k.s); } catch (e) {} } } }
+
+  function tableHTML() {
+    const p = P(), r = R(), N = V.night, both = p && isHere(p) && isHere(ME());
+    const out = [];
+    if (!p) out.push(`<div class="card stack"><h2>Welcome</h2><p>Your partner has not joined yet. When they open their invitation, their cup appears across the table.</p><p class="small">Until then you can sit, look through the Gu case, or prepare something for later.</p></div>`);
+    if (V.offer && V.offer.by !== ME()) out.push(`<div class="card stack"><p><b>${esc(nm(V.offer.by))}</b> would like to play <b>${esc(GT(V.offer.game))}</b>.</p><div class="row"><button class="pri" data-a="offer.accept">Yes, let’s</button><button data-a="offer.decline">Not now</button></div></div>`);
+    if (V.offer && V.offer.by === ME()) out.push(`<div class="card"><p class="small">You offered ${esc(GT(V.offer.game))}. Waiting for ${esc(nm(p))}.</p><button data-a="offer.decline">Withdraw</button></div>`);
+    if (V.guestAsk && V.guestAsk.by !== ME()) out.push(`<div class="card stack"><p>${esc(nm(V.guestAsk.by))} would like to invite ${V.guestAsk.who === 'both' ? 'Kaguya and Iroha' : V.guestAsk.who === 'kaguya' ? 'Kaguya' : 'Iroha'} to the cushions.</p><div class="row"><button class="pri" data-a="guests.ok">Sure</button><button data-a="guests" data-who="none">Just us</button></div></div>`);
+    if (N && N.ask && N.ask.by !== ME()) out.push(`<div class="card row"><p>${esc(nm(N.ask.by))} suggests ${N.ask.target ? N.ask.target + ' game' + (N.ask.target === 1 ? '' : 's') : 'no set number'} tonight.</p><button class="pri" data-a="night.agree">Agree</button></div>`);
+    // returning to an unfinished game
+    if (r && ui.away) out.push(`<div class="card stack"><h3>Resume our game</h3><p>${esc(GT(r.game))} · ${r.turn ? (r.turn === ME() ? 'your turn' : esc(nm(r.turn)) + '’s turn') : ''}${N ? ` · tonight ${N.done}${N.target ? ' of ' + N.target : ''}` : ''}</p><div class="row"><button class="pri" data-ui="back">Resume our game</button></div></div>`);
+    if (r && !ui.away) out.push(roundHTML(r));
+    else if (!r) {
+      if (V.parked) out.push(`<div class="card stack"><h3>Set aside: ${esc(V.parked.title)}</h3><p class="small">${esc(V.parked.turnName)}’s turn when you come back to it.</p><div class="row"><button class="pri" data-a="resume">Resume our game</button><button data-a="parked.end">${V.parked.endOk[ME()] ? 'Waiting for ' + esc(nm(p)) + ' to agree' : 'End it (both must agree)'}</button></div></div>`);
+      if (V.easier && V.easier.by) out.push(`<div class="card stack"><h3>Something easier</h3><p class="small">Nothing is counted. Pick something gentle, or just sit.</p><div class="row"><button data-offer="question" data-mood="sleepy">One light question</button><button data-offer="halfway">A quick silly game</button><button data-ui="chat">Sit with chat</button><button data-a="offer.decline" data-clear-easier="1">Just sit</button></div></div>`);
+      if (V.lastRound && V.lastRound.keep && !V.lastRound.abandoned && !V.keeps.some(k => k.from === V.lastRound.id)) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished.</p><button data-keep-last="1">Save “${esc(V.lastRound.keep.title)}” to keepsakes</button><p class="small">It is kept only if you both agree.</p></div>`);
+      const toOk = V.keeps.filter(k => !k.approved && !k.ok[ME()]); if (toOk.length) out.push(`<div class="card stack"><h3>Keep these?</h3>${toOk.map(k => `<div class="row"><span><b>${esc(k.title)}</b> · ${esc(k.kind)}</span><button data-a="keep.ok" data-keep="${k.id}">Keep it</button><button data-a="keep.remove" data-keep="${k.id}">No thanks</button></div>`).join('')}</div>`);
+      if (N && N.closing && !N.stay) out.push(`<div class="card stack"><h2>That was ${N.done} game${N.done === 1 ? '' : 's'}</h2><div class="row"><button data-a="night.more">One more?</button><button class="pri" data-a="night.stay">Stay a little longer ♡</button><button data-a="goodnight" data-leave="1">Goodnight</button></div></div>`);
+      else if (N && N.stay) out.push(`<div class="card stack"><p>The cups stay on the table. Nothing else needs doing.</p><div class="row"><button data-a="night.more">Back to the wheel</button><button data-a="goodnight" data-leave="1">Goodnight</button></div></div>`);
+      else if (both && !N) out.push(nightHTML());
+      else if (both) out.push(wheelHTML());
+      else if (p) out.push(soloHTML());
+    }
+    if (V.recent && V.recent.length && !r) out.push(`<p class="small">Recently: ${V.recent.slice().reverse().map(GT).map(esc).join(' · ')}</p>`);
+    return out.join('');
+  }
+  function nightHTML() { const pref = V.prefTarget;
+    return `<div class="card stack"><h2>How does tonight look?</h2><div class="chips"><button data-a="night.begin" data-target="1">1 game</button><button data-a="night.begin" data-target="3">3 games</button>
+      <span class="row"><label class="sr" for="cust">Custom number</label><input id="cust" data-k="cust" type="number" min="1" max="30" value="${pref || 2}" style="width:5em"><button data-custom="1">Custom</button></span><button data-a="night.begin">Just spin</button></div>
+      <label class="small"><input type="checkbox" id="rememberN"> Make this our usual number</label>${pref ? `<p class="small">Your usual: ${pref}.</p>` : ''}</div>`; }
+  function wheelHTML() { const N = V.night, w = V.wheel;
+    const count = N ? `<p class="small">Tonight: ${N.done}${N.target ? ' of ' + N.target : ''} game${(N.target || N.done) === 1 ? '' : 's'} · <button data-ui="target">change</button> <button data-ui="newnight">Start a new evening</button></p>` : '';
+    const land = w ? `<div class="card stack"><p class="pill" style="background:${(MOOD[w.mood] || {}).color};color:#fff">${esc((MOOD[w.mood] || {}).name)}</p><h2>${esc(GT(w.game))}</h2>${w.wedge ? `<p><i>${esc(w.wedge.name)} put this one here.</i></p>` : ''}${w.q ? `<p>“${esc(w.q)}”</p>` : ''}
+      <div class="row"><button class="pri" data-start="${w.game}">Play</button><button data-spin="1">Spin again</button></div></div>` : '';
+    return `<div class="card stack"><h2>The wheel</h2>${count}<p class="small">Spin for any mood, or pick one:</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-spin="1" data-mood="${m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}</div>
+      <div class="row"><button class="pri" data-spin="1">Spin</button><button data-ui="picker">Choose a game</button><button data-a="easier">Something easier?</button>${V.wedgesWaiting ? `<span class="pill">${V.wedgesWaiting} left on the wheel</span>` : ''}</div></div>${land}`; }
+  function soloHTML() { const p = P();
+    return `<div class="card stack"><h2>${esc(nm(p))} isn’t here right now</h2><p class="small">You can sit, browse, try a Gu, or leave something for later. Nothing here uses tonight’s count.</p>
+      <div class="row"><button data-open="pcup">Leave something under ${esc(nm(p))}’s cup</button><button data-open="lantern">I’m around for a bit</button><button data-start="postcard">Start half a postcard</button><button data-ui="picker">Browse the games</button></div></div>`; }
+
+  // ---------- games ----------
+  const me = () => ME();
+  const who = (r, m) => m === me() ? 'You' : esc(nm(m));
+  const box = (k, ph, rows) => rows ? `<textarea data-k="${k}" placeholder="${esc(ph)}"></textarea>` : `<input type="text" data-k="${k}" placeholder="${esc(ph)}">`;
+  const btn = (doo, label, extra, pri) => `<button ${pri ? 'class="pri" ' : ''}data-do="${doo}"${extra || ''}>${label}</button>`;
+  const waitFor = m => `<p class="small">Waiting for ${who(null, m)}…</p>`;
+  function guButtons(r) { const keys = (V.gu.earned || []).map(x => x.k).filter(k => O.guUsable({ gu: V.gu }, k, r.game) && !r.gu[O.SIGNATURE[k] || k]);
+    return keys.length ? `<div class="chips">${keys.map(k => { const a = O.ABIL_BY_KEY[k]; return `<button data-gu="${esc(k)}" title="${esc(a.e)}">${esc(a.n)}: ${esc(a.a)}</button>`; }).join('')}</div>` : ''; }
+  function roundHTML(r) {
+    const g = O.GAME[r.game], A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
+    let h = `<div class="card stack" aria-live="polite"><div class="row" style="justify-content:space-between"><h2>${esc(g.title)}</h2>${r.turn ? `<span class="turn">${r.turn === Ime ? 'Your turn' : esc(nm(r.turn)) + '’s turn'}</span>` : ''}</div>`;
+    if (r.wedge) h += `<p class="small"><i>${esc(r.wedge.name)} put this one here.</i></p>`;
+    if (r.quiet) h += `<p class="small">${esc(r.quiet)}</p>`;
+    const gl = V.guests !== 'none' ? guestLine(r) : ''; if (gl) h += `<p class="guest">${gl}</p>`;
+    if (r.ask) h += r.ask.mine ? `<p>Thanks. Waiting for the other answer…</p>` : `<p>Do you feel like a closer question tonight?</p><p class="small">Only the outcome is shared, never who chose what.</p><div class="row"><button class="pri" data-a="ask.vote" data-v="closer">A closer one</button><button data-a="ask.vote" data-v="lighter">Something lighter</button></div>`;
+    else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
+    if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
+    if (!r.ask) h += guButtons(r);
+    if (deep) h += `<details class="stack"${r.talk.length ? ' open' : ''}><summary>Talk for this round</summary><p class="small">A separate typed conversation. It clears when the round ends and is never saved or kept.</p>${r.talk.map(t => `<p><b>${who(r, t.from)}:</b> ${esc(t.text)}</p>`).join('')}<div class="row">${box('talk', 'Type here')}<button data-talk="1">Send</button></div></details>`;
+    h += `<div class="row" style="margin-top:.8rem"><button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
+    return h;
+  }
+  function guestLine(r) { const G = CT.GUEST, g = V.guests, vul = O.GAME[r.game].vulnerable, k = g === 'iroha' ? 'iroha' : 'kaguya';
+    if (vul) return esc(G[k].soft); if (r.game === 'radio' && /kaguya|both/.test(g)) return esc(G.kaguya.radio); if (r.game === 'ferry' && /iroha|both/.test(g)) return esc(G.iroha.ferry);
+    if (r.game === 'museum') return esc(/iroha/.test(g) ? G.iroha.museum : G.kaguya.museum); if (r.game === 'tribunal') return '';
+    const L = G[k].intro; return esc(L[(r.id.length + r.n) % L.length]); }
+  const GV = {
+    wavelength(r, I, A, B) { const d = r.data, s = d.scale || ['', ''];
+      const scl = (marks) => `<div class="row small" style="justify-content:space-between"><span>${esc(s[0])}</span><span>${esc(s[1])}</span></div><div class="scale">${marks}</div>`;
+      if (r.step === 'clue') return I === A ? scl(`<i style="left:${r.priv.target}%;background:#3f6b5c"></i>`) + `<p>The target is the green line. Give a clue over the call or here.</p><div class="row">${box('clue', 'Your clue')}${btn('clue', 'Send clue', ' data-text="clue"', 1)}</div>` : scl('') + waitFor(A);
+      if (r.step === 'place') return I === B ? scl('') + `<p>Clue: <b>${esc(d.clue)}</b></p><label>Where is it?<input type="range" min="0" max="100" value="50" data-k="mark" style="width:100%"></label>${btn('place', 'Place my marker', ' data-v="mark"', 1)}` : scl('') + `<p>Clue: <b>${esc(d.clue)}</b></p>` + waitFor(B);
+      let h = scl(`<i style="left:${d.target}%;background:#3f6b5c" title="target"></i><i style="left:${d.marker}%;background:#c9837a" title="marker"></i>`) + `<p>Target ${d.target} · marker ${d.marker}. Talk about the difference.</p>`;
+      if (r.gu.venn) { const mine = r.seal.range && r.seal.range[I]; h += r.open.range ? `<p class="gu-moment">${d.overlap ? `Venn Mussel opens its shell from ${d.overlap[0]} to ${d.overlap[1]}: that’s where you both still fit the clue.` : `No overlap. A pearl rests at ${d.pearl}, between your nearest edges.`}</p>`
+        : mine ? `<p class="small">Your range is in. Waiting…</p>` : `<p>Mark the range that still fits the clue for you:</p><div class="row"><input type="range" min="0" max="100" value="30" data-k="lo"><input type="range" min="0" max="100" value="70" data-k="hi">${btn('range', 'Set my range', ' data-lohi="1"')}</div>`; }
+      return h + `<div class="row">${btn('swap', 'Swap roles')}${btn('end', 'Finish', '', 1)}</div>`; },
+    dark(r, I, A, B) { const d = r.data;
+      if (r.step === 'draw') return (I === A ? `<p>Draw: <b>${esc(r.priv.subject)}</b> (secret)</p><div data-canvas="draw"></div><div class="row">${btn('undo', 'Undo')}${btn('reveal', 'Reveal', '', 1)}</div>`
+        : `<p>${esc(nm(A))} is drawing something. The canvas is in the dark.</p><div data-canvas="${d.peekUntil > Date.now() ? 'view' : 'dark'}"></div><div class="row">${box('guess', 'Your guess')}${btn('guess', 'Guess', ' data-text="guess"')}</div>`) + (d.guesses.length ? `<p class="small">Guesses: ${d.guesses.map(esc).join(' · ')}</p>` : '');
+      return `<p>It was <b>${esc(d.subject)}</b>.</p><div data-canvas="view"></div><div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    alibi(r, I, A, B) { const d = r.data; let h = `<p><b>${esc(d.charge)}</b></p><ol class="list">${d.ev.map((e, i) => `<li>${esc(e)}${d.certified === i ? ' <span class="pill">certified true</span>' : ''}${r.step === 'reveal' && d.planted === i ? ' <span class="pill">planted</span>' : ''}${r.step === 'reveal' && d.guess === i ? ' <span class="pill">guessed</span>' : ''}${I === A && r.priv.planted === i && r.step !== 'reveal' ? ' <span class="pill">your planted card</span>' : ''}</li>`).join('')}</ol>`;
+      if (r.step === 'plant') return h + (I === A ? `<p>Secretly choose which evidence was planted, then defend yourself.</p><div class="chips">${d.ev.map((e, i) => btn('plant', 'Card ' + (i + 1), ` data-i="${i}"`)).join('')}</div>` : waitFor(A));
+      if (r.step === 'question') return h + (I === B ? `<p>Question ${esc(nm(A))}, then guess the planted card.</p><div class="chips">${d.ev.map((e, i) => btn('guess', 'Planted: ' + (i + 1), ` data-i="${i}"`)).join('')}</div>` : `<p>Tell your alibi. ${esc(nm(B))} will guess.</p>${r.gu.cuttle && d.certified == null ? `<p>Posterior Cuttle: certify one true clue.</p><div class="chips">${d.ev.map((e, i) => i === r.priv.planted ? '' : btn('certify', 'Certify ' + (i + 1), ` data-i="${i}"`)).join('')}</div>` : ''}`);
+      return h + `<p>${d.guess === d.planted ? 'Caught!' : 'The alibi held.'}</p>${btn('end', 'Finish', '', 1)}`; },
+    date(r, I) { const d = r.data, next = d.order.find(k => !d.parts[k]), L = { place: 'Place', activity: 'Activity', treat: 'Small treat', twist: 'Surprise constraint' };
+      let h = `<ul class="list">${d.order.map(k => `<li><b>${L[k]}:</b> ${d.parts[k] ? esc(d.parts[k]) : '…'}</li>`).join('')}</ul>`;
+      if (next === 'twist') return h + `<p>Draw the surprise constraint.</p>${btn('choose', 'Draw it', ` data-pick="${esc(d.opts.twist[0])}"`, 1)}`;
+      if (next) return h + (r.turn === I ? `<p>Choose the ${L[next].toLowerCase()}:</p><div class="chips">${d.opts[next].map(o => btn('choose', esc(o), ` data-pick="${esc(o)}"`)).join('')}</div><div class="row">${box('own', 'Or write your own')}${btn('choose', 'Use mine', ' data-text="own"')}</div>` : waitFor(r.turn));
+      return h + `<p>Now make it work together.</p>${r.gu.tern && !d.carried ? `<p>Waystation Tern can carry one part into the next date:</p><div class="chips">${d.order.map(k => btn('carry', L[k], ` data-cat="${k}"`)).join('')}</div>` : d.carried ? `<p class="small">The Tern is carrying the ${L[d.carried].toLowerCase()}.</p>` : ''}${btn('end', 'Finish', '', 1)}`; },
+    question(r, I, A) { const d = r.data, q = d.useAlt && d.alt ? d.alt : d.q;
+      return `<p style="font-size:1.2rem;font-family:var(--head)">“${esc(q)}”</p><p class="small">${who(r, A)} answer${A === I ? '' : 's'} first.</p>${r.gu.moth && d.alt ? `<div class="row">${btn('wording', 'Original wording', ' data-alt=""')}${btn('wording', 'Concrete scene', ' data-alt="1"')}</div>` : ''}
+        ${d.asked.length ? `<ul class="list">${d.asked.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<div class="row">${box('fu', 'A follow-up question')}${btn('followup', 'Ask', ' data-text="fu"')}</div>
+        <div class="row">${btn('swap', 'Swap')}${btn('leave', 'Leave the card on the table')}${btn('end', 'Done', '', 1)}</div>`; },
+    constellation(r, I) { const d = r.data;
+      const svg = `<svg class="mini" viewBox="0 0 100 70" data-sky="1" role="img" aria-label="Your shared sky">${d.stars.map((s, i) => `${i ? `<line x1="${d.stars[i - 1].x}" y1="${d.stars[i - 1].y * .7}" x2="${s.x}" y2="${s.y * .7}" stroke="#f7f0dc" stroke-width=".3" opacity=".6"/>` : ''}<circle cx="${s.x}" cy="${s.y * .7}" r="${d.recall === i ? 2.2 : 1.3}" fill="${d.recall === i ? '#f2b65c' : '#fff'}"/>`).join('')}${ui.placing ? `<circle cx="${ui.placing[0]}" cy="${ui.placing[1] * .7}" r="1.6" fill="#6f9e8a"/>` : ''}</svg>`;
+      const list = `<ol class="list">${d.stars.map((s, i) => `<li>${esc(s.text)} <span class="small">(${who(r, s.by)})</span>${r.gu.serpent ? ` <button data-do="recall" data-i="${i}" style="min-height:30px">bring back</button>` : ''}</li>`).join('')}</ol>`;
+      if (r.step === 'name') return svg + list + `<p>Last star placed. Give it an ending and a name.</p>${box('ending', 'The ending', 1)}${box('cname', 'Constellation name')}${btn('name', 'Name it', ' data-ending="ending" data-cname="cname"', 1)}`;
+      return svg + list + (r.turn === I ? `<p>Tap the sky to place star ${d.stars.length + 1} of ${d.limit}, then add one sentence.</p><div class="row">${box('star', 'One sentence of the story')}${btn('star', 'Add star', ' data-star="1"', 1)}</div>` : waitFor(r.turn)) + btn('end', 'Finish early'); },
+    twowin(r, I) { const d = r.data, mine = r.priv.sky || r.priv.lake, isSky = !!r.priv.sky; if (!mine) return '';
+      const pos = Object.fromEntries(mine.stars.map(s => [s[0], s]));
+      const tr = d.trace.filter(i => pos[i]); const lines = mine.lines.map(([a, b]) => pos[a] && pos[b] ? `<line x1="${pos[a][1]}" y1="${pos[a][2] * .7}" x2="${pos[b][1]}" y2="${pos[b][2] * .7}" stroke="#6f9e8a" stroke-width=".6" stroke-dasharray="1.5 1"/>` : '').join('');
+      const trl = tr.slice(1).map((i, k) => `<line x1="${pos[tr[k]][1]}" y1="${pos[tr[k]][2] * .7}" x2="${pos[i][1]}" y2="${pos[i][2] * .7}" stroke="#f2b65c" stroke-width=".7"/>`).join('');
+      return `<p>${isSky ? 'Your phone shows the stars over the mountain.' : 'Your phone shows a partial reflection in the lake (upside down).'} Describe what you see; trace the shared constellation together by tapping stars in order.</p>
+        <svg class="mini" viewBox="0 0 100 70" role="img" aria-label="${isSky ? 'Sky' : 'Lake'} chart"><rect width="100" height="70" fill="${isSky ? '#141c33' : '#13283a'}"/>${lines}${trl}${mine.stars.map(s => `<g data-do="tap" data-i="${s[0]}" style="cursor:pointer"><circle cx="${s[1]}" cy="${s[2] * .7}" r="3" fill="transparent"/><circle cx="${s[1]}" cy="${s[2] * .7}" r="${d.trace.includes(s[0]) ? 1.6 : 1.1}" fill="${d.trace.includes(s[0]) ? '#f2b65c' : '#fff'}"/></g>`).join('')}</svg>
+        <p class="small">Traced so far: ${d.trace.length} star${d.trace.length === 1 ? '' : 's'}${d.lit ? ' · Photon Lynx lit a missing star' : ''}</p>${d.solved ? `<p class="gu-moment">You found it together.</p>${btn('end', 'Finish', '', 1)}` : `<div class="row">${btn('clear', 'Clear trace')}${btn('end', 'Stop here')}</div>`}`; },
+    radio(r, I, A, B) { const d = r.data;
+      if (r.step === 'call') return I === A ? `<p>You host. Caller’s problem: <b>${esc(d.problem)}</b></p><p>Slip these words into your advice:</p><div class="chips">${r.priv.words.map(w => btn('used', (d.used.includes(w) ? '✓ ' : '') + esc(w), ` data-w="${esc(w)}"`)).join('')}</div>`
+        : `<p>You’re calling in. Your problem:</p><div class="row">${box('prob', d.problem)}${btn('problem', 'Change it', ' data-text="prob"')}</div><p>Listen for three hidden words, then guess:</p><div class="row">${box('g1', 'word')}${box('g2', 'word')}${box('g3', 'word')}${btn('guess', 'Guess', ' data-words="g1,g2,g3"', 1)}</div>`;
+      return `<p>The words were <b>${d.words.map(esc).join(', ')}</b>. Guessed: ${d.guess.map(esc).join(', ') || '—'} (${d.hits}/3).</p><div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    ferry(r, I) { const d = r.data, M = r.priv.map, X = r.priv.pax, nodes = (M || X).nodes;
+      let h = `<p><b>${esc(d.name)}</b> · route: ${d.route.map(i => esc(nodes[i])).join(' → ')}</p>`;
+      if (M) { const at = d.route[d.route.length - 1]; h += `<p>You have the river map. The current only runs these ways:</p><ul class="list">${M.edges.map(([a, b]) => `<li>${esc(nodes[a])} → ${esc(nodes[b])}</li>`).join('')}</ul><p class="small">Fuel: ${M.max - (d.route.length - 1)} moves left.</p>
+        <div class="chips">${M.edges.filter(e => e[0] === at).map(e => btn('go', 'Go to ' + esc(nodes[e[1]]), ` data-to="${e[1]}"`)).join('')}</div>`; }
+      if (X) h += `<p>You have the passengers:</p><ul class="list">${X.pax.map(p => `<li><b>${esc(p.who)}</b>: ${esc(nodes[p.from])} → ${esc(nodes[p.to])}. ${esc(p.need)}</li>`).join('')}<li>Someone forgot <b>${esc(X.forgot.item)}</b> at ${esc(nodes[X.forgot.at])}${d.rescued ? ' (Waystation Tern rescued it)' : ''}.</li></ul>`;
+      return h + (d.ok ? `<p class="gu-moment">Everyone got where they needed to go.</p>${btn('end', 'Finish', '', 1)}` : `<div class="row">${btn('undo', 'Undo')}${btn('restart', 'Restart')}${btn('end', 'Stop')}</div>`); },
+    museum(r, I) { const d = r.data, o = r.open.object, l = r.open.label, P_ = P();
+      if (r.step === 'object') return `<p>${esc(d.prompt)}</p>${r.seal.object && r.seal.object[I] ? '<p class="sealed">Your exhibit is in. Waiting for the other one…</p>' : `<div class="row">${box('obj', 'Name your object')}${btn('object', 'Submit exhibit', ' data-text="obj"', 1)}</div>`}`;
+      if (r.step === 'label') return `<p>Exhibits: you brought <b>${esc(o[I])}</b>; ${esc(nm(P_))} brought <b>${esc(o[P_])}</b>.</p>${r.seal.label && r.seal.label[I] ? '<p class="sealed">Your label is hung. Waiting…</p>' : `<p>Write an unnecessarily grand museum label for <b>${esc(o[P_])}</b>.</p>${box('lab', 'Museum label', 1)}${btn('label', 'Hang the label', ' data-text="lab"', 1)}`}`;
+      return `<p><b>${esc(o[P_])}</b>: ${esc(l[I])}</p><p><b>${esc(o[I])}</b>: ${esc(l[P_])}</p>${btn('end', 'Close the exhibition', '', 1)}`; },
+    halfway(r, I) { const d = r.data, k = 'w' + d.trail.length;
+      return `<p>From <b>${esc(d.pair[0])}</b> to <b>${esc(d.pair[1])}</b>: pick a word that connects them.</p>${d.trail.length ? `<ul class="list">${d.trail.map(t => `<li>${esc(t.pair.join(' + '))} → ${esc(t.a)} / ${esc(t.b)}</li>`).join('')}</ul>` : ''}
+        ${r.seal[k] && r.seal[k][I] ? '<p class="sealed">Your word is in. Waiting…</p>' : `<div class="row">${box('hw', 'Your word')}${btn('word', 'Submit', ' data-text="hw"', 1)}</div>`}${btn('end', 'Our last two are funny enough')}`; },
+    counterfeit(r, I, A, B) { const d = r.data;
+      if (r.step === 'tell') return I === A ? `<p>Tell the story of <b>${esc(d.prompt)}</b>, with one harmless detail changed.</p>${box('story', 'The story (or tell it on the call and summarise here)', 1)}${box('chg', 'Secret: which detail did you change?')}${btn('tell', 'Done telling', ' data-story="story" data-chg="chg"', 1)}` : `<p>${esc(nm(A))} is telling the story of ${esc(d.prompt)}.</p>` + waitFor(A);
+      let h = `<p>${esc(d.story)}</p>${d.certified ? `<p class="pill">Certified true: ${esc(d.certified)}</p>` : ''}<ol class="list">${d.qs.map((q, i) => `<li>${esc(q.q)} ${q.ans ? '— ' + esc(q.ans) : I === A ? `<span class="row">${box('ans' + i, 'Answer')}${btn('answer', 'Answer', ` data-i="${i}" data-text="ans${i}"`)}</span>` : ''}</li>`).join('')}</ol>`;
+      if (r.step === 'ask') return h + (I === B ? `${d.qs.length < 2 ? `<div class="row">${box('q', 'Question ' + (d.qs.length + 1) + ' of 2')}${btn('ask', 'Ask', ' data-text="q"')}</div>` : ''}<div class="row">${box('gs', 'Which detail was changed?')}${btn('guess', 'Guess', ' data-text="gs"', 1)}</div>` : r.gu.cuttle && !d.certified ? `<div class="row">${box('cert', 'Posterior Cuttle: one clue that is definitely true')}${btn('certify', 'Certify', ' data-text="cert"')}</div>` : '');
+      return h + `<p>Guess: ${esc(d.guess)}<br>Changed: <b>${esc(d.changed)}</b></p>${btn('end', 'Finish', '', 1)}`; },
+    directions(r, I, A, B) { const d = r.data;
+      if (r.step === 'draw') return I === A ? `<p>Describe this creature without naming it:</p><p class="sealed"><b>${esc(r.priv.ref.name)}</b>: ${esc(r.priv.ref.how)}</p><div data-canvas="view"></div>${btn('reveal', 'Reveal', '', 1)}` : `<p>Draw what ${esc(nm(A))} describes.</p><div data-canvas="draw"></div><div class="row">${btn('undo', 'Undo')}${btn('reveal', 'Reveal', '', 1)}</div>`;
+      return `<p><b>${esc(d.ref.name)}</b>: ${esc(d.ref.how)}</p><div data-canvas="view"></div>${d.named ? `<p>Named: <b>${esc(d.named)}</b></p>` : `<div class="row">${box('nm', 'Name the creation')}${btn('name', 'Name it', ' data-text="nm"')}</div>`}<div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    postcard(r, I) { const d = r.data;
+      if (r.step === 'front') return `<p>The front of the postcard: where was this picture taken?</p>${box('front', 'Describe the picture', 1)}${btn('front', 'Leave the front', ' data-text="front"', 1)}`;
+      if (r.step === 'back') return `<p class="sealed">Front: ${esc(d.front)}</p>` + (d.frontBy === I ? `<p class="small">The back is waiting for ${esc(nm(P()))}, now or on a later visit.</p>` : `<p>Write one sentence on the back about something that happened there.</p>${box('back', 'The back', 1)}${btn('back', 'Write the back', ' data-text="back"', 1)}`);
+      return `<p>Front: ${esc(d.front)}</p><p>Back: ${esc(d.back)}</p>${btn('turn', 'Turn it over together', '', 1)}`; },
+    tribunal(r, I) { const d = r.data; if (V.guests !== 'both') return `<p>The Tribunal needs both Kaguya and Iroha on their cushions.</p>`;
+      return `<p class="guest">Kaguya presents the case: “${esc(d.case)}”</p><p class="guest">Iroha: “${esc(d.fact)}”</p><p>You argue <b>${esc(d.sides[I])}</b>.</p><ul class="list">${d.args.map(a => `<li><b>${esc(a.side)}</b> (${who(r, a.by)}): ${esc(a.text)}</li>`).join('')}</ul>
+        <div class="row">${box('arg', 'Your argument')}${btn('argue', 'Argue', ' data-text="arg"')}</div>${d.half ? '' : btn('switch', 'Swap sides halfway')}
+        <p>Verdict: ${d.verdict ? esc(d.verdict) + ` (${Object.keys(d.ok).length}/2 agreed)` : '—'}</p><div class="row">${box('ver', 'Write the verdict together')}${btn('verdict', 'Propose verdict', ' data-text="ver"')}${d.verdict && !d.ok[I] ? btn('agree', 'Agree', '', 1) : ''}</div>`; },
+    putme(r, I, A, B) { const d = r.data;
+      return `<p>${esc(d.prompt)}</p><ol class="list">${d.clues.map(c => `<li>${esc(c)}</li>`).join('')}</ol>${d.guesses.length ? `<p class="small">Guesses: ${d.guesses.map(esc).join(' · ')}</p>` : ''}${d.why ? `<p>${esc(d.why)}</p>` : ''}
+        ${I === A ? (d.clues.length < 3 ? `<div class="row">${box('clue', 'Clue ' + (d.clues.length + 1))}${btn('clue', 'Give clue', ' data-text="clue"')}</div>` : `<div class="row">${box('why', 'Why I chose it (or tell it on the call)')}${btn('why', 'Tell', ' data-text="why"')}</div>`) : `<div class="row">${box('pg', 'Your guess')}${btn('guess', 'Guess', ' data-text="pg"')}</div>`}
+        <div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    samememory(r, I) { const o = r.open.memory, P_ = P();
+      return `<p>Think of <b>${esc(r.data.prompt)}</b>. Finish the line: “The part I still remember is…”</p>${o ? `<p><b>You:</b> ${esc(o[I])}</p><p><b>${esc(nm(P_))}:</b> ${esc(o[P_])}</p><p class="small">A difference is an invitation to hear the other side.</p>` : r.seal.memory && r.seal.memory[I] ? '<p class="sealed">Yours is in. It opens when both are ready.</p>' : `${box('mem', 'The part I still remember is…', 1)}${btn('answer', 'Seal it', ' data-text="mem"', 1)}`}${btn('end', 'Finish')}`; },
+    kci(r, I) { const d = r.data, P_ = P(), o = r.open.pick;
+      if (r.step === 'pick') return r.seal.pick && r.seal.pick[I] ? '<p class="sealed">Your secret pick is in.</p>' : `<p>Secretly pick a little ritual to keep, change or invent.</p><select data-k="cat"><option value="keep">Keep</option><option value="change">Change</option><option value="invent">Invent</option></select>${box('idea', 'The ritual')}${btn('pick', 'Seal', ' data-cat="cat" data-idea="idea"', 1)}`;
+      if (r.step === 'guess') return d.guess[I] ? '<p class="small">Waiting for the other guess…</p>' : `<p>Guess ${esc(nm(P_))}’s category:</p><div class="chips">${['keep', 'change', 'invent'].map(c => btn('guess', c, ` data-cat="${c}"`)).join('')}</div>`;
+      return `<p><b>You</b> (${esc(o[I].cat)}): ${esc(o[I].idea)} · ${esc(nm(P_))} guessed ${esc(d.guess[P_])}</p><p><b>${esc(nm(P_))}</b> (${esc(o[P_].cat)}): ${esc(o[P_].idea)} · you guessed ${esc(d.guess[I])}</p><p class="small">A ritual is saved to keepsakes only if you both choose it.</p>${btn('end', 'Finish', '', 1)}`; },
+    qtoo(r, I) { const d = r.data, P_ = P(), o = r.open.q;
+      if (r.step === 'write') return r.seal.q && r.seal.q[I] ? '<p class="sealed">Your question is in.</p>' : `<p>Write a question you would willingly answer yourself.</p>${box('topic', 'Its topic (shown first)')}${box('qq', 'The question', 1)}${btn('write', 'Seal', ' data-topic="topic" data-q="qq"', 1)}`;
+      const theirs = o[P_]; return `<p>${esc(nm(P_))}’s question is about <b>${esc(theirs.topic)}</b>.</p>${theirs.q ? `<p>“${esc(theirs.q)}” <span class="small">${esc(nm(P_))} answers it first.</span></p>` : d.choice[I] === 'pass' ? '<p class="small">You passed. That’s fine.</p>' : `<div class="chips">${btn('choose', 'Open it', ' data-c="open"')}${btn('choose', 'Trade', ' data-c="trade"')}${btn('choose', 'Pass', ' data-c="pass"')}</div>`}
+        <p class="small">Your topic: ${esc(o[I].topic)}${d.choice[P_] ? ' · ' + esc(nm(P_)) + ' chose ' + esc(d.choice[P_]) : ''}</p>${btn('end', 'Finish', '', 1)}`; },
+    earlier(r, I, A, B) { const d = r.data;
+      return `<p>${I === A ? 'Pick an age. ' + esc(nm(B)) + ' gets to spend an afternoon with you then.' : `${esc(nm(A))} at <b>${d.age}</b>. You get an afternoon with them.`}</p>${I === A ? `<div class="chips">${CT.C.earlierAges.map(a => btn('age', a, ` data-age="${a}"`)).join('')}</div>` : `<div class="chips">${CT.C.earlierAsks.map(q => btn('ask', esc(q), ` data-pick="${esc(q)}"`)).join('')}</div>`}
+        ${d.asked.length ? `<ul class="list">${d.asked.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}<div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    tuesday(r, I) { const d = r.data, P_ = P(), o = r.open.want;
+      let h = `<p>The long distance is over. One ordinary Tuesday:</p><ol class="list">${d.details.map(x => `<li>${esc(x.text)} <span class="small">(${who(r, x.by)})</span></li>`).join('')}</ol>`;
+      if (r.step === 'add') return h + `<p class="small">Prompt: ${esc(CT.C.tuesday[d.details.length % CT.C.tuesday.length])}</p>` + (r.turn === I ? `<div class="row">${box('det', 'Add a little detail')}${btn('detail', 'Add', ' data-text="det"', 1)}</div>` : waitFor(r.turn)) + btn('finish', 'That’s our day');
+      if (r.step === 'guess') return h + (r.seal.want && r.seal.want[I] ? '<p class="sealed">Your guess is in.</p>' : `<p>Which detail does ${esc(nm(P_))} most want to come true?</p><div class="chips">${d.details.map((x, i) => btn('guess', i + 1, ` data-i="${i}"`)).join('')}</div>`);
+      return h + `<p>You guessed #${o[I] + 1}; ${esc(nm(P_))} guessed #${o[P_] + 1}.</p>${btn('end', 'Finish', '', 1)}`; },
+    bykm(r, I) { const d = r.data;
+      if (r.step === 'choose') return `<p>Either of you can tell the story. Choose an opening card:</p><div class="stack">${d.cards.map((c, i) => `<label style="display:block"><input type="radio" name="bk" value="${i}" ${i ? '' : 'checked'}> ${esc(c)}</label>`).join('')}<label>Or begin in your own words${box('own', 'Your own opening')}</label></div>
+        <p>What kind of memory?</p><select data-k="tone">${CT.C.bykmTone.map(t => `<option>${esc(t)}</option>`).join('')}</select><p>Invite your listener to…</p><select data-k="inv">${CT.C.bykmInvite.map(t => `<option>${esc(t)}</option>`).join('')}</select>${btn('card', 'I’ll tell this one', ' data-bykm="1"', 1)}`;
+      const teller = r.teller === I;
+      return `<div class="sealed" style="font-size:1.15rem;font-family:var(--head)">${esc(d.card)}</div><p class="small">${teller ? 'You’re telling' : esc(nm(r.teller)) + ' is telling'} · ${!d.tone ? 'a memory' : d.tone === 'in my own words' ? 'in their own words' : (/^[ao]/.test(d.tone) ? 'an ' : 'a ') + esc(d.tone) + ' memory'}. “We’d just sit there” is a complete answer.</p><p><b>${esc(d.inv || 'Just listen for a bit')}</b></p>
+        ${teller ? `<select data-k="inv2">${CT.C.bykmInvite.map(t => `<option ${t === d.inv ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${btn('invite', 'Change invitation', ' data-inv="inv2"')}` : ''}
+        ${d.sit ? `<p class="gu-moment">The jade serpent curls up by ${who(r, d.sit.by)}${d.sit.by === I ? 'r' : '’s'} cup: “Sit with me a little.”</p>` : ''}${r.gu.tern && teller && !r.priv.held ? btn('hold', 'Waystation Tern: hold this question for later') : ''}`; }
+  };
+
+  // ---------- drawing canvases (persistent so a redraw never interrupts a stroke) ----------
+  const cv = document.createElement('canvas'); cv.className = 'draw'; cv.width = 800; cv.height = 600; cv.setAttribute('aria-label', 'Drawing canvas'); let stroke = null, mode = 'view';
+  function mountCanvas() { const slot = document.querySelector('[data-canvas]'); if (!slot) return; mode = slot.dataset.canvas; slot.replaceWith(cv); cv.classList.toggle('obscured', mode === 'dark'); paint(); }
+  function paint() { const x = cv.getContext('2d'), r = R(); x.clearRect(0, 0, 800, 600); if (!r || !r.data.strokes) return; x.lineCap = x.lineJoin = 'round';
+    r.data.strokes.concat(stroke ? [stroke] : []).forEach(s => { x.strokeStyle = s.c; x.lineWidth = s.w * 2; x.beginPath(); s.pts.forEach((p, i) => (i ? x.lineTo : x.moveTo).call(x, p[0] * 8, p[1] * 6)); if (s.pts.length === 1) x.lineTo(s.pts[0][0] * 8 + .1, s.pts[0][1] * 6); x.stroke(); }); }
+  const pt = e => { const b = cv.getBoundingClientRect(); return [Math.max(0, Math.min(100, (e.clientX - b.left) / b.width * 100)), Math.max(0, Math.min(100, (e.clientY - b.top) / b.height * 100))].map(v => Math.round(v * 10) / 10); };
+  cv.addEventListener('pointerdown', e => { if (mode !== 'draw') return; cv.setPointerCapture(e.pointerId); stroke = { c: '#3b2a20', w: 2, pts: [pt(e)] }; paint(); });
+  cv.addEventListener('pointermove', e => { if (!stroke) return; stroke.pts.push(pt(e)); if (stroke.pts.length > 380) { act('play', { do: 'stroke', c: stroke.c, w: stroke.w, pts: stroke.pts }); stroke = { c: stroke.c, w: stroke.w, pts: [stroke.pts[stroke.pts.length - 1]] }; } paint(); });
+  const endStroke = () => { if (!stroke) return; act('play', { do: 'stroke', c: stroke.c, w: stroke.w, pts: stroke.pts }); stroke = null; };
+  cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
+
+  // ---------- clicks ----------
+  const val = k => { const i = document.querySelector(`#table [data-k="${k}"]`); return i ? i.value : ''; };
+  const clear = (...ks) => ks.forEach(k => { const i = document.querySelector(`#table [data-k="${k}"]`); if (i) i.value = ''; });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
+    if (d.open) return openSheet(d.open);
+    if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
+    if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'target') return openSheet('target');
+    if (d.custom) { const n = +val('cust'); return act('night.begin', { target: n >= 1 && n <= 30 ? n : 2, remember: $('rememberN') && $('rememberN').checked }); }
+    if (d.a === 'night.begin') return act('night.begin', { target: d.target ? +d.target : null, remember: $('rememberN') && $('rememberN').checked });
+    if (d.spin) return act('spin', { mood: d.mood || null, basis: V.wheel ? V.wheel.id : null });
+    if (d.start) { const g = O.GAME[d.start]; if (!g.solo && !(P() && isHere(P()))) return toast('This game needs you both here'); return act('round.start', { game: d.start }); }
+    if (d.offer) return act(R() ? 'offer' : 'offer', { game: d.offer });
+    if (d.keepLast) { const k = V.lastRound.keep; return act('keep.propose', { kind: k.kind, title: k.title, body: k.body }); }
+    if (d.gu) return act('gu.use', { key: d.gu });
+    if (d.talk) { const v = val('talk').trim(); if (v) { act('talk', { text: v }); clear('talk'); } return; }
+    if (d.a) { const o = {}; ['v', 'keep', 'who'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.a === 'goodnight' || d.leave) { act(d.a, o); return leave(true); } return act(d.a, o); }
+    if (d.do) return play(d);
+  });
+  function play(d) {
+    const o = { do: d.do };
+    if (d.text) { o.text = val(d.text); if (!o.text.trim() && !['problem'].includes(d.do)) return toast('Write something first'); clear(d.text); }
+    if (d.i != null) o.i = +d.i; if (d.pick) o.text = d.pick; if (d.v) o.v = +val(d.v); if (d.to != null) o.to = +d.to; if (d.w) o.w = d.w; if (d.cat) o.cat = val(d.cat) || d.cat; if (d.c) o.c = d.c; if (d.age) o.age = +d.age; if (d.alt != null) o.alt = !!d.alt;
+    if (d.idea) o.idea = val(d.idea); if (d.topic) { o.topic = val(d.topic); o.q = val(d.q); } if (d.story) { o.text = val(d.story); o.changed = val(d.chg); }
+    if (d.ending) { o.ending = val(d.ending); o.name = val(d.cname); } if (d.inv) o.inv = val(d.inv);
+    if (d.lohi) { o.lo = +val('lo'); o.hi = +val('hi'); }
+    if (d.words) o.words = d.words.split(',').map(val);
+    if (d.star) { if (!ui.placing) return toast('Tap the sky to place your star first'); o.x = ui.placing[0]; o.y = ui.placing[1]; o.text = val('star'); if (!o.text.trim()) return toast('Add a sentence'); clear('star'); ui.placing = null; }
+    if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); o.tone = val('tone'); o.inv = val('inv'); }
+    act('play', o);
+  }
+  document.addEventListener('click', e => { const s = e.target.closest('svg[data-sky]'); if (!s || !R() || R().turn !== ME()) return; const b = s.getBoundingClientRect(); ui.placing = [Math.round((e.clientX - b.left) / b.width * 100), Math.round((e.clientY - b.top) / b.height * 100)]; renderTable(); });
+
+  // ---------- sheets: cups, case, drawer, guests, lantern, picker, settings ----------
+  const sheet = $('sheet'); let sheetFrom = null;
+  function openSheet(kind) { sheetFrom = document.activeElement; $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + SHEETS[kind](); sheet.dataset.kind = kind; if (!sheet.open) sheet.showModal(); bindSheet(kind); }
+  sheet.addEventListener('close', () => { if (sheetFrom && sheetFrom.isConnected) sheetFrom.focus(); });
+  const closeBtn = '<div class="row" style="justify-content:flex-end"><button data-close="1">Close</button></div>';
+  const SHEETS = {
+    mycup() { const mine = V.notes.filter(n => n.to === ME()), rem = V.reminders.filter(x => x.to === ME() && x.st !== 'queued');
+      return `<h2>Under your cup</h2>${!mine.length && !rem.length ? '<p class="small">Nothing tucked here yet.</p>' : ''}
+        ${rem.map(x => { const k = V.keeps.find(y => y.id === x.keep); return x.st === 'delivered' ? `<p><button data-s="remind.open" data-rem="${x.id}">Lift the folded corner from ${esc(nm(x.from))}</button></p>` : k ? `<div class="sealed"><b>${esc(k.title)}</b><p>${esc(k.body)}</p><p class="small">Tucked here by ${esc(nm(x.from))}.</p></div>` : ''; }).join('')}
+        ${mine.map(n => n.folded ? `<p><button data-s="note.open" data-note="${n.id}">Lift a note from ${esc(nm(n.from))}${n.gu ? ' (carried by ' + esc(O.ABIL_BY_KEY[n.gu].n) + ')' : ''}</button></p>` : `<div class="sealed"><p>${esc(n.text)}</p><p class="small">From ${esc(nm(n.from))}${n.gu ? ' · carried by ' + esc(O.ABIL_BY_KEY[n.gu].n) : ''}</p><button data-reply="${n.id}" data-gu="${esc(n.gu || '')}">Reply${n.gu ? ' and send it back' : ''}</button></div>`).join('')}
+        <h3>The object by your cup</h3><div class="chips">${CT.ROOM_PROPS.map(([e, l]) => `<button data-s="object" data-prop="${e}" aria-label="${esc(l)}">${e}</button>`).join('')}${V.keeps.filter(k => k.approved).map(k => `<button data-s="object" data-keep="${k.id}">🗂️ ${esc(k.title)}</button>`).join('')}<button data-s="object">Clear</button></div>${closeBtn}`; },
+    pcup() { const p = P(); if (!p) return `<p>No one has joined yet.</p>${closeBtn}`; const mineOut = V.notes.filter(n => n.from === ME()), comp = V.gu.comp[ME()];
+      return `<h2>Leave something under ${esc(nm(p))}’s cup</h2><label>A little note${'<textarea id="notetx" data-k="notetx"></textarea>'}</label>${comp ? `<label class="small"><input type="checkbox" id="errand"> Send it with ${esc(O.ABIL_BY_KEY[comp].n)} as a Gu errand</label>` : ''}<button class="pri" data-send-note="1">Tuck it under the cup</button>
+        <h3>A mystery wedge for the next shared wheel</h3><select id="wgame">${O.GAMES.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select><input type="text" id="wq" placeholder="Or a question of your own (for One Little Question)"><button data-wedge="1">Put it on the wheel</button>
+        ${mineOut.length ? `<h3>Already left</h3><ul class="list">${mineOut.slice(-6).map(n => `<li>${esc(n.text.slice(0, 60))} <span class="small">${n.openedAt ? 'read' : 'waiting'}</span></li>`).join('')}</ul>` : ''}${V.wedges.length ? `<p class="small">On the wheel: ${V.wedges.filter(w => !w.used).map(w => esc(GT(w.game))).join(', ') || 'nothing waiting'}</p>` : ''}${closeBtn}`; },
+    case() { const ay = Object.keys(V.members).find(m => V.members[m].role === 'ayan'), E = V.gu.earned || [], cnt = E.length, isAyan = ME() === ay;
+      const welcome = isAyan ? `<h2>Your Gu, as the room sees them</h2><p class="small">Only each earned Gu’s catalogue key and stage are shared here. Updated ${V.gu.at ? new Date(V.gu.at).toLocaleString() : 'never (open the desk on this device to publish)'}.</p>`
+        : cnt ? `<h2>${esc(nm(ay))} has earned ${cnt} Gu. Use them as you may :3</h2>` : `<h2>Welcome to the pavilion</h2><p>The case is empty for now. Go straight to the table, or tie a ribbon to a Gu you’d like to meet.</p>`;
+      const nw = new Set(V.gu.newForMe);
+      const card = x => { const a = O.ABIL_BY_KEY[x.k]; return `<div class="sealed"><b>${esc(a.n)}</b>${nw.has(x.k) && !isAyan ? ' <span class="pill">new</span>' : ''}${V.gu.comp[ME()] === x.k ? ' <span class="pill">tonight’s Gu</span>' : ''}<br><span class="small">${esc(a.a)}: ${esc(a.e)} · ${esc(a.w.join(', '))}</span>
+        <div class="row"><button data-try="${esc(x.k)}">Try it</button><button data-s="gu.companion" data-key="${esc(x.k)}">Choose tonight’s Gu</button></div></div>`; };
+      const und = AB.filter(a => !a.p && !E.some(x => x.k === a.k));
+      return `${welcome}${E.map(card).join('')}${cnt ? '<div class="row"><button data-kettle="1">Put the kettle on</button></div>' : ''}
+        ${V.ribbons.length ? `<h3>Ribbons</h3><ul class="list">${V.ribbons.map(x => `<li>${esc(O.ABIL_BY_KEY[x.k].n)}: “${esc(x.msg)}” <span class="small">from ${esc(nm(x.from))}</span>${x.from !== ME() && !(x.seen || {})[ME()] ? ` <button data-s="gu.ribbon.seen" data-ribbon="${x.id}">Seen</button>` : ''}</li>`).join('')}</ul>` : ''}
+        ${!isAyan ? `<details><summary>Undiscovered Gu (${und.length}) · tie a ribbon</summary><select id="rkey">${und.map(a => `<option value="${esc(a.k)}">${esc(a.n)}</option>`).join('')}</select><input type="text" id="rmsg" maxlength="200" placeholder="A message for ${esc(nm(ay))} (optional)"><button data-ribbon-tie="1">Tie a ribbon</button></details>` : ''}
+        <p class="small">Borrowing never uses up a Gu or changes any study record.</p><div id="tryout" class="gu-moment" hidden></div>${closeBtn}`; },
+    drawer() { return `<h2>Keepsake drawer</h2><p class="small">Only things you both agreed to keep. Private letters stay under the cups.</p>${V.keeps.length ? '' : '<p>Empty for now.</p>'}
+      ${V.keeps.map(k => { const rem = V.reminders.find(x => x.keep === k.id && x.from === ME() && x.st === 'queued');
+        return `<div class="sealed"><b>${esc(k.title)}</b> <span class="pill">${esc(k.kind)}</span>${k.approved ? '' : ' <span class="pill">waiting for both</span>'}<p style="white-space:pre-wrap">${esc(k.body)}</p><div class="row">${k.approved ? (rem ? `<span class="small">Under ${esc(nm(P()))}’s cup next time you’re both here</span><button data-s="remind.cancel" data-rem="${rem.id}">Cancel reminder</button>` : `<button data-s="remind" data-keep="${k.id}">Remind me next time</button>`) + `<button data-s="object" data-keep="${k.id}">Pin by my cup</button>` : !k.ok[ME()] ? `<button data-s="keep.ok" data-keep="${k.id}">Keep it</button>` : ''}<button data-s="keep.remove" data-keep="${k.id}">Remove</button></div></div>`; }).join('')}${closeBtn}`; },
+    guests() { return `<h2>The cushions by the window</h2><p class="small">A guest joins only if you’re both comfortable. Either of you can return to just us at once.</p><div class="chips"><button data-s="guests" data-who="kaguya">Invite Kaguya</button><button data-s="guests" data-who="iroha">Invite Iroha</button><button data-s="guests" data-who="both">Invite both</button><button data-s="guests" data-who="none">Just us</button></div>
+      <p class="small">They use written lines only. Nothing from your games, letters or chat is sent anywhere.</p>${closeBtn}`; },
+    lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
+      return `<h2>A lantern for a short visit</h2>${pl ? `<p>${esc(nm(p))} is around for a bit (until ${new Date(pl.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</p>` : ''}
+        ${l ? `<p>Your lantern burns until ${new Date(l.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p><div class="chips"><button data-s="lantern" data-mins="15" data-extend="1">+15 min</button><button data-s="lantern" data-mins="0">Put it out</button></div>` : `<p>I’m around for a bit:</p><div class="chips">${[15, 30, 60].map(m => `<button data-s="lantern" data-mins="${m}">${m} minutes</button>`).join('')}</div>`}${closeBtn}`; },
+    picker() { return `<h2>All the games</h2>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
+      <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
+    target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
+    menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
+      return `<h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
+        <button data-save-profile="1">Save</button><h3>Sound</h3><label><input type="checkbox" id="chime" ${pr.chime ? 'checked' : ''}> Soft chime for new messages</label><label><input type="checkbox" id="mute" ${pr.mute ? 'checked' : ''}> Mute everything</label><button data-save-sound="1">Save sound</button>
+        <h3>Custom prompts</h3><select id="pmood">${CT.MOODS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><input type="text" id="ptext" placeholder="A question in your own voice"><button data-add-prompt="1">Add</button>
+        <ul class="list">${V.prompts.map(x => `<li>${esc(x.text)} <span class="small">${esc((MOOD[x.mood] || {}).name)} · ${esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-s="prompt.del" data-prompt="${x.id}">Remove</button>` : ''}</li>`).join('')}</ul>
+        <h3>Another device</h3><p class="small">Make a one-time link that signs another of your own devices in.</p><button data-device="1">Make a device link</button><p id="devlink" class="small" style="word-break:break-all"></p>${closeBtn}`; }
+  };
+  function bindSheet(kind) { const S = $('sheetin');
+    S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+      if (d.close) return sheet.close();
+      if (d.s) { const o = {}; ['note', 'rem', 'keep', 'who', 'key', 'ribbon', 'prompt', 'prop'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.mins != null) { o.mins = +d.mins; o.extend = !!d.extend; } if (d.target != null) o.target = d.target === '' ? null : +d.target; act(d.s, o); return setTimeout(() => { if (sheet.open) { $('sheetin').innerHTML = SHEETS[kind](); } }, 400); }
+      if (d.sendNote) { const tx = $('notetx').value.trim(); if (!tx) return; act('note', { text: tx, gu: $('errand') && $('errand').checked ? V.gu.comp[ME()] : null }); $('notetx').value = ''; return toast('Tucked under the cup'); }
+      if (d.reply) { const tx = prompt('Your reply'); if (tx) act('note', { text: tx, replyTo: d.reply, gu: d.gu || null }); return; }
+      if (d.wedge) { act('wedge', { game: $('wgame').value, text: $('wq').value }); $('wq').value = ''; return toast('Left on the wheel'); }
+      if (d.try) { const a = O.ABIL_BY_KEY[d.try], el = $('tryout'); el.hidden = false; el.textContent = `Sample · ${a.n}: ${a.e}`; return; }
+      if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
+      if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
+      if (d.pickGame) { sheet.close(); const g = O.GAME[d.pickGame]; if (!g.solo && !(P() && isHere(P()))) return openSheet('pcup'); return act('round.start', { game: d.pickGame }); }
+      if (d.cup) { S.querySelectorAll('[data-cup]').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
+      if (d.saveProfile) { const c = S.querySelector('[data-cup][aria-pressed="true"]'); act('profile', { name: $('pname').value, cup: c ? c.dataset.cup : null }); return toast('Saved'); }
+      if (d.saveSound) { act('settings', { chime: $('chime').checked, mute: $('mute').checked }); return toast('Saved'); }
+      if (d.addPrompt) { act('prompt', { mood: $('pmood').value, text: $('ptext').value }); $('ptext').value = ''; return setTimeout(() => openSheet('menu'), 400); }
+      if (d.device) { const r = await fetch(cfg.server + '/api/device', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }).then(x => x.json()).catch(() => null); $('devlink').textContent = r && r.link ? r.link : 'Could not make a link right now.'; return; }
+    };
+    if (kind === 'case' && !(V.gu.firstVisit === false && !V.gu.newForMe.length)) act('gu.seen');
+  }
+
+  // ---------- chat ----------
+  let chatOpen = false, chatOlder = [];
+  const chatbtn = $('chatbtn');
+  function unread() { return V ? V.chat.filter(c => c.from !== ME() && !c.del && c.n > V.read).length : 0; }
+  function renderChat() {
+    if (!V) return; const n = unread(), quiet = R() && (O.GAME[R().game].kind === 'deep' || (MOOD[R().mood] || {}).deep);
+    chatbtn.innerHTML = n ? `💬 Chat · ${n} new message${n === 1 ? '' : 's'}${quiet ? '' : '<span class="dot"></span>'}` : '💬 Chat';
+    if (!chatOpen) return; const log = $('chatlog'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
+    const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
+    log.innerHTML = (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() ? ' me' : ''}" data-n="${c.n}">${c.del ? '<i class="small">removed</i>' : esc(c.text)}<div class="meta">${esc(c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && c.from === ME() ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
+      + mine.map(a => `<div class="msg me">${esc(a.text)}<div class="meta">${a.failed ? 'Not sent · <button data-retry="1">Retry</button>' : 'Sending…'}</div></div>`).join('');
+    const nd = $('newdiv'); if (ui.chatJump && nd) { nd.scrollIntoView({ block: 'start' }); ui.chatJump = false; } else if (atBottom) log.scrollTop = log.scrollHeight;
+    $('jumpnew').hidden = !(nd && !atBottom); markRead();
+  }
+  function markRead() { if (!chatOpen || document.hidden) return; const log = $('chatlog'), b = log.getBoundingClientRect(); let max = 0;
+    log.querySelectorAll('.msg[data-n]').forEach(m => { const r = m.getBoundingClientRect(); if (r.top < b.bottom - 8) max = Math.max(max, +m.dataset.n); }); // only what was actually reached
+    if (max > V.read && !markRead.t) markRead.t = setTimeout(() => { markRead.t = null; act('chat.read', { n: max }); }, 700); }
+  function openChat() { chatOpen = true; $('chat').hidden = false; ui.chatJump = true; renderChat(); $('chatin').value = (V.priv && V.priv.draft) || $('chatin').value; $('chatin').focus(); }
+  function closeChat() { chatOpen = false; $('chat').hidden = true; chatbtn.focus(); }
+  chatbtn.onclick = () => chatOpen ? closeChat() : openChat(); $('chatclose').onclick = closeChat; $('jumpnew').onclick = () => { ui.chatJump = true; renderChat(); };
+  $('chatlog').addEventListener('scroll', () => { markRead(); const nd = $('newdiv'); $('jumpnew').hidden = !nd || nd.getBoundingClientRect().top > 0 && nd.getBoundingClientRect().top < $('chatlog').getBoundingClientRect().bottom; });
+  $('chatlog').addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.del) return act('chat.del', { msg: t.dataset.del });
+    if (t.dataset.keepmsg) { const c = V.chat.concat(chatOlder).find(x => x.id === t.dataset.keepmsg); if (c) { act('keep.propose', { kind: 'line', title: 'A line worth keeping', body: c.text }); toast('Offered to keepsakes · kept once you both agree'); } return; }
+    if (t.dataset.retry) return flush();
+    if (t.id === 'older') { const first = chatOlder.concat(V.chat)[0]; const r = await fetch(cfg.server + '/api/chat?before=' + (first ? first.n : ''), { headers: { authorization: 'Bearer ' + cfg.token } }).then(x => x.json()).catch(() => []); chatOlder = r.concat(chatOlder); renderChat(); } });
+  let draftT = null; $('chatin').addEventListener('input', () => { clearTimeout(draftT); draftT = setTimeout(() => act('draft', { text: $('chatin').value }), 1500); });
+  $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatform').requestSubmit(); } });
+  $('chatform').onsubmit = e => { e.preventDefault(); const tx = $('chatin').value.trim(); if (!tx) return; act('chat', { text: tx }); $('chatin').value = ''; clearTimeout(draftT); act('draft', { text: '' }); renderChat(); };
+  // a soft chime for a partner's new message, unless muted or a vulnerable round is open
+  let lastN = null; const chime = () => { try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.05, A.currentTime); g.gain.exponentialRampToValueAtTime(.0001, A.currentTime + .6); o.connect(g).connect(A.destination); o.start(); o.stop(A.currentTime + .6); } catch (e) {} };
+  setInterval(() => { if (!V) return; const n = V.chatN; if (lastN != null && n > lastN && V.chat.some(c => c.n > lastN && c.from !== ME()) && V.priv.chime && !V.priv.mute && !(R() && (O.GAME[R().game].kind === 'deep'))) chime(); lastN = n; }, 1000);
+
+  $('menubtn').onclick = () => openSheet('menu');
+  $('easierbtn').onclick = () => act('easier');
+  $('leavebtn').onclick = () => leave(false);
+  async function leave(goodnight) {
+    await flush(); if (pending.length && !confirm(`${pending.length} change${pending.length === 1 ? ' is' : 's are'} only on this device so far. Leave anyway? They will send next time this device connects.`)) return;
+    try { await fetch(cfg.server + '/api/leave', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token } }); } catch (e) {}
+    if (es) es.close(); try { sessionStorage.removeItem('olu-in'); } catch (e) {}
+    if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing(goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion. Everything is saved.'); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); } });
+  setInterval(() => { if (V && document.querySelector('#scene')) { const d = R() && R().data; if (d && d.peekUntil && Date.now() > d.peekUntil - 50) renderTable(); } }, 1000);
+
+  // ---------- boot ----------
+  const h = location.hash.match(/^#join=([^@]+)@(.+)$/);
+  if (h) join(h[1], decodeURIComponent(h[2])); else if (cfg) start(); else landing();
+})();
+</script>
+</body>
+</html>
