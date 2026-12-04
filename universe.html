@@ -23,7 +23,7 @@ input[type=text],textarea,input[type=number],select{width:100%;background:#fffaf
 textarea{min-height:5.5em;resize:vertical}
 /* top bar */
 .bar{position:sticky;top:0;z-index:20;display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.55rem clamp(.65rem,2.5vw,2rem);background:rgb(18 23 22 / .62);border-bottom:1px solid rgba(243,232,210,.12);backdrop-filter:blur(8px)}
-.bar h1{font-size:1.05rem;margin:0}.bar .row{gap:.35rem}.bar button{min-height:40px;padding:.3em .7em;font-size:.9rem}
+.bar h1{font-size:1.05rem;margin:0}.bar .ph{display:none}.bar .row{gap:.35rem}.bar button{min-height:40px;padding:.3em .7em;font-size:.9rem}
 #saved{font-size:.8rem;color:#cfe3d8}#saved.warn{color:#ffd38a}#conn{font-size:.8rem;color:#ffd38a}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lamp);margin-left:4px;vertical-align:middle}
 /* Pavilion artwork and room controls */
@@ -69,10 +69,18 @@ svg.mini{width:100%;height:auto;background:#141c33;border-radius:10px;display:bl
 .scale i{position:absolute;top:-4px;width:4px;height:54px;border-radius:2px;transform:translateX(-50%)}
 .list{margin:.3rem 0;padding-left:1.2rem}.list li+li{margin-top:.2rem}
 /* sheets and chat */
-dialog{border:none;border-radius:16px;padding:0;max-width:min(680px,96vw);width:100%;background:var(--paper);color:var(--ink)}
-dialog::backdrop{background:rgba(5,8,16,.6)}
-dialog .in{padding:1rem 1.1rem;max-height:84vh;overflow:auto}dialog .in .small{color:#5d4d3c}
-dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog button.pri{background:var(--jade2);color:#fff}
+dialog{border:1px solid rgb(220 205 175 / .4);border-radius:16px;padding:0;max-width:min(680px,96vw);width:100%;max-height:calc(100dvh - 2rem);background:rgb(19 26 24 / .88);color:#f8efdc;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 12px 40px #000a}
+dialog::backdrop{background:rgba(5,8,16,.5)}
+dialog .in{padding:1rem 1.1rem;max-height:calc(100dvh - 2rem);overflow:auto;outline:none}dialog .in .small{color:#e1d7bf}
+dialog button{border-color:rgb(228 213 183 / .48);background:rgb(20 26 24 / .5);color:#faf0dc}dialog button.pri{background:#3f6b5ccc;border-color:#8fbfa8;color:#fff}
+dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / .4)}dialog .gu-moment{color:var(--ink)}dialog :focus-visible{outline:2px solid #cfe6dc;outline-offset:2px}
+@media (max-width:700px){dialog{max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0;max-height:88dvh}dialog .in{max-height:88dvh;padding-bottom:max(1.2rem,env(safe-area-inset-bottom))}}
+/* the dice that picks a game */
+.dice{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.7rem .8rem;margin:.4rem 0 .7rem;border-radius:12px;background:rgb(255 255 255 / .05);border:1px solid rgb(228 213 183 / .25)}
+.die{font-size:2.8rem;line-height:1;width:1.1em;text-align:center;display:inline-block}.die.roll{animation:dieroll .4s linear infinite}.die.land{animation:dieland .35s ease-out}
+@keyframes dieroll{0%{transform:rotate(0)}25%{transform:rotate(90deg) translateY(-8px)}50%{transform:rotate(180deg)}75%{transform:rotate(270deg) translateY(-8px)}100%{transform:rotate(360deg)}}
+@keyframes dieland{0%{transform:scale(1.5)}100%{transform:scale(1)}}
+#dicename{flex:1 1 9em;margin:0;font-weight:700}
 #chat{position:fixed;right:0;top:56px;bottom:0;width:min(400px,100vw);z-index:30;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-8px 0 30px rgba(0,0,0,.4)}
 #chat[hidden]{display:none}#chat header{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;border-bottom:1px solid var(--paper2)}
 #chat button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}#chat button.pri{background:var(--jade2);color:#fff}
@@ -120,8 +128,11 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   body.playing .roomnav{display:none}
 }
 @media (max-width:600px){
-  .bar h1{font-size:.9rem;max-width:7em;line-height:1.2}
-  .bar button{min-height:44px;padding:.2em .5em;font-size:.8rem}
+  .bar{padding:.4rem .6rem;gap:.35rem}.bar .row{flex-wrap:nowrap;gap:.3rem}
+  .bar h1{font-size:1rem;white-space:nowrap;line-height:1.2}
+  .bar button{min-height:44px;min-width:44px;padding:.2em .55em;font-size:.85rem}
+  .bar .lbl,#saved:not(.warn){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.bar .ph{display:inline}
+  #saved.warn{font-size:.72rem;max-width:8em;line-height:1.15}
   .hidewide{display:none}
   #chat{top:auto;height:min(78dvh,100%);width:100%;border-radius:16px 16px 0 0}
 }
@@ -130,14 +141,14 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 </head>
 <body>
 <div id="arrival" hidden aria-hidden="true"><div class="L sky"></div><div class="L val"></div><div class="L lan"></div><div class="L lat"></div><button class="skip" type="button">Skip</button></div>
-<header class="bar"><h1>Our Little Universe</h1>
+<header class="bar"><h1><span class="lbl">Our Little </span>Universe</h1>
   <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
-    <button type="button" id="chatbtn" hidden>💬 Chat</button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫ Music</button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden>Save &amp; leave</button></div></header>
+    <button type="button" id="chatbtn" hidden>💬<span class="lbl"> Chat</span></button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫<span class="lbl"> Music</span></button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog">☰</button><button type="button" id="leavebtn" hidden><span class="lbl">Save &amp; leave</span><span class="ph" aria-hidden="true">Leave</span></button></div></header>
 <main id="main"></main>
 <aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatclose">Close</button></div></header>
   <div id="chatlog" tabindex="0" aria-live="polite"></div>
   <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri" type="submit">Send</button></form></aside>
-<dialog id="sheet"><div class="in" id="sheetin"></div></dialog>
+<dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
 <script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
@@ -317,7 +328,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     const land = w ? `<div class="card stack"><p class="pill" style="background:${(MOOD[w.mood] || {}).color};color:#fff">${esc((MOOD[w.mood] || {}).name)}</p><h2>${esc(GT(w.game))}</h2>${w.wedge ? `<p><i>${esc(w.wedge.name)} put this one here.</i></p>` : ''}${w.q ? `<p>“${esc(w.q)}”</p>` : ''}
       <div class="row"><button class="pri" data-start="${w.game}">Play</button><button data-spin="1">Spin again</button></div></div>` : '';
     return `<div class="card stack"><h2>The wheel</h2>${count}<p class="small">Spin for any mood, or pick one:</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-spin="1" data-mood="${m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}</div>
-      <div class="row"><button class="pri" data-spin="1">Spin</button><button data-ui="picker">Choose a game</button><button data-a="easier">Something easier?</button>${V.wedgesWaiting ? `<span class="pill">${V.wedgesWaiting} left on the wheel</span>` : ''}</div></div>${land}`; }
+      <div class="row"><button class="pri" data-spin="1">Spin</button><button data-ui="dice">🎲 Roll the dice</button><button data-ui="picker">Choose a game</button><button data-a="easier">Something easier?</button>${V.wedgesWaiting ? `<span class="pill">${V.wedgesWaiting} left on the wheel</span>` : ''}</div></div>${land}`; }
   function soloHTML() { const p = P();
     return `<div class="card stack"><h2>${esc(nm(p))} isn’t here right now</h2><p class="small">You can sit, browse, try a Gu, or leave something for later. Nothing here uses tonight’s count.</p>
       <div class="row"><button data-open="pcup">Leave something under ${esc(nm(p))}’s cup</button><button data-open="lantern">I’m around for a bit</button><button data-start="postcard">Start half a postcard</button><button data-ui="picker">Browse the games</button></div></div>`; }
@@ -468,7 +479,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
     if (d.open) return openSheet(d.open);
     if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
-    if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'target') return openSheet('target');
+    if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); } if (d.ui === 'target') return openSheet('target');
     if (d.custom) { const n = +val('cust'); return act('night.begin', { target: n >= 1 && n <= 30 ? n : 2, remember: $('rememberN') && $('rememberN').checked }); }
     if (d.a === 'night.begin') return act('night.begin', { target: d.target ? +d.target : null, remember: $('rememberN') && $('rememberN').checked });
     if (d.spin) return act('spin', { mood: d.mood || null, basis: V.wheel ? V.wheel.id : null });
@@ -496,7 +507,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
 
   // ---------- sheets: cups, case, drawer, guests, lantern, picker, settings ----------
   const sheet = $('sheet'); let sheetFrom = null;
-  function openSheet(kind) { sheetFrom = document.activeElement; $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + SHEETS[kind](); sheet.dataset.kind = kind; if (!sheet.open) sheet.showModal(); bindSheet(kind); }
+  function openSheet(kind) { sheetFrom = document.activeElement; $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + SHEETS[kind](); sheet.dataset.kind = kind; if (!sheet.open) sheet.showModal(); $('sheetin').scrollTop = 0; $('sheetin').focus({ preventScroll: true }); bindSheet(kind); }
   sheet.addEventListener('close', () => { if (sheetFrom && sheetFrom.isConnected) sheetFrom.focus(); });
   const closeBtn = '<div class="row" style="justify-content:flex-end"><button data-close="1">Close</button></div>';
   const SHEETS = {
@@ -528,7 +539,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
       return `<h2>A lantern for a short visit</h2>${pl ? `<p>${esc(nm(p))} is around for a bit (until ${new Date(pl.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</p>` : ''}
         ${l ? `<p>Your lantern burns until ${new Date(l.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p><div class="chips"><button data-s="lantern" data-mins="15" data-extend="1">+15 min</button><button data-s="lantern" data-mins="0">Put it out</button></div>` : `<p>I’m around for a bit:</p><div class="chips">${[15, 30, 60].map(m => `<button data-s="lantern" data-mins="${m}">${m} minutes</button>`).join('')}</div>`}${closeBtn}`; },
-    picker() { return `<h2>All the games</h2>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
+    picker() { return `<h2>All the games</h2><div class="dice"><span class="die" id="die" aria-hidden="true">⚄</span><p id="dicename" aria-live="polite">Can’t decide? Let the dice choose.</p><button class="pri" data-roll="1">🎲 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
@@ -538,6 +549,15 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
         <ul class="list">${V.prompts.map(x => `<li>${esc(x.text)} <span class="small">${esc((MOOD[x.mood] || {}).name)} · ${esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-s="prompt.del" data-prompt="${x.id}">Remove</button>` : ''}</li>`).join('')}</ul>
         <h3>Another device</h3><p class="small">Make a one-time link that signs another of your own devices in.</p><button data-device="1">Make a device link</button><p id="devlink" class="small" style="word-break:break-all"></p><h3>This device</h3><p class="small">Signed in as ${esc(m.name)}. Signing out only affects this device.</p><button data-signout="1">Sign out this device</button>${closeBtn}`; }
   };
+  // a short roll that lands on a random game, then starts it exactly as picking it would
+  let rolling = false;
+  function rollDice(btn) { if (rolling || !btn) return; const both = P() && isHere(P()), pool = O.GAMES.filter(g => both || g.solo); if (!pool.length) return openSheet('pcup');
+    const die = $('die'), out = $('dicename'), faces = '⚀⚁⚂⚃⚄⚅', calm = matchMedia('(prefers-reduced-motion: reduce)').matches, any = a => a[Math.floor(Math.random() * a.length)], g = any(pool);
+    rolling = true; btn.disabled = true; die.classList.remove('land'); die.classList.add('roll'); out.setAttribute('aria-live', 'off');
+    const spin = setInterval(() => { die.textContent = any(faces); out.textContent = any(pool).title; }, 90);
+    setTimeout(() => { clearInterval(spin); die.classList.remove('roll'); die.classList.add('land'); die.textContent = any(faces); out.setAttribute('aria-live', 'polite'); out.textContent = `🎲 ${g.title}!`;
+      setTimeout(() => { rolling = false; if (!sheet.open || sheet.dataset.kind !== 'picker') return; sheet.close(); act('round.start', { game: g.id }); }, calm ? 700 : 1000); }, calm ? 150 : 1500);
+  }
   function bindSheet(kind) { const S = $('sheetin');
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
@@ -548,6 +568,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
       if (d.try) { const a = O.ABIL_BY_KEY[d.try], el = $('tryout'); el.hidden = false; el.textContent = `Sample · ${a.n}: ${a.e}`; return; }
       if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
       if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
+      if (d.roll) return rollDice(t);
       if (d.pickGame) { sheet.close(); const g = O.GAME[d.pickGame]; if (!g.solo && !(P() && isHere(P()))) return openSheet('pcup'); return act('round.start', { game: d.pickGame }); }
       if (d.cup) { S.querySelectorAll('[data-cup]').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
       if (d.saveProfile) { const c = S.querySelector('[data-cup][aria-pressed="true"]'); act('profile', { name: $('pname').value, cup: c ? c.dataset.cup : null }); return toast('Saved'); }
@@ -568,7 +589,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   function unread() { return V ? V.chat.filter(c => c.from !== ME() && !c.del && c.n > V.read).length : 0; }
   function renderChat() {
     if (!V) return; const n = unread(), quiet = R() && (O.GAME[R().game].kind === 'deep' || (MOOD[R().mood] || {}).deep);
-    chatbtn.innerHTML = n ? `💬 Chat · ${n} new message${n === 1 ? '' : 's'}${quiet ? '' : '<span class="dot"></span>'}` : '💬 Chat';
+    chatbtn.innerHTML = n ? `💬<span class="lbl"> Chat · ${n} new message${n === 1 ? '' : 's'}</span><span class="ph" aria-hidden="true"> ${n}</span>${quiet ? '' : '<span class="dot"></span>'}` : '💬<span class="lbl"> Chat</span>';
     if (!chatOpen) return; const log = $('chatlog'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
     const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
     log.innerHTML = (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() ? ' me' : ''}" data-n="${c.n}">${c.del ? '<i class="small">removed</i>' : esc(c.text)}<div class="meta">${esc(c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && c.from === ME() ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
