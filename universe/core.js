@@ -32,7 +32,7 @@
   function blank() {
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
-      notes: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
+      notes: [], gifts: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
       gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
@@ -58,7 +58,8 @@
   function tick(S, now) {
     const b = bothHere(S, now); let changed = false;
     if (b && !S.visit.both) { S.visit.shared++; changed = true;
-      S.reminders.forEach(r => { if (r.st === 'queued' && S.visit.shared >= r.visit) { r.st = 'delivered'; r.deliveredAt = now; } }); }
+      S.reminders.forEach(r => { if (r.st === 'queued' && S.visit.shared >= r.visit) { r.st = 'delivered'; r.deliveredAt = now; } });
+      (S.gifts || []).forEach(g => { if (g.st === 'queued' && S.visit.shared >= g.visit) { g.st = 'delivered'; g.deliveredAt = now; } }); }
     if (b !== S.visit.both) { S.visit.both = b; changed = true; }
     Object.entries(S.lantern).forEach(([m, l]) => { if (l && l.until <= now) { delete S.lantern[m]; changed = true; } });
     return changed;
@@ -295,7 +296,7 @@
     if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
     if (!S0.members[mid]) E('not a member of this room');
     if (S0.applied[act.id]) return { S: S0, dup: true };
-    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid);
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = [];
     const T = act.type;
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
@@ -375,6 +376,12 @@
       case 'chat.read': { const n = Math.max(0, +act.n || 0); S.read[mid] = Math.max(S.read[mid] || 0, Math.min(n, S.chatN)); break; }
       // ----- solo things -----
       case 'note': { need(P, 'no partner has joined yet'); const text = txt(act.text, 2000); need(text, 'empty note'); S.notes.push({ id: act.id, from: mid, to: P, text, at: now, gu: act.gu && guUsable(S, act.gu) ? act.gu : null, replyTo: act.replyTo || null }); break; }
+      // a petal: only the words the sender chose travel; nothing about study, marks, time or the kind of day is stored here.
+      // The gift's own id is the action id, so a retry from any device is the same petal.
+      case 'petal': { need(P, 'no partner has joined yet'); const words = txt(act.words, 300);
+        if (S.gifts.some(g => g.id === act.id)) return { S: S0, stale: true };
+        const now2 = bothHere(S, now); S.gifts.push({ id: act.id, from: mid, to: P, words, at: now, st: now2 ? 'delivered' : 'queued', visit: S.visit.shared + 1, deliveredAt: now2 ? now : null }); break; }
+      case 'petal.open': { const g = S.gifts.find(x => x.id === act.petal); need(g && g.to === mid && g.st !== 'queued', 'not yours to open'); if (!g.openedAt) { g.openedAt = now; g.st = 'opened'; } break; }
       case 'note.open': { const n = S.notes.find(x => x.id === act.note); need(n && n.to === mid, 'not your note'); if (!n.openedAt) n.openedAt = now; break; }
       case 'wedge': { need(P, 'no partner yet'); const gid = act.game && GAME[act.game] ? act.game : 'question'; S.wedges.push({ id: act.id, from: mid, game: gid, text: gid === 'question' ? txt(act.text, 300) || null : null, mood: MOODS.find(x => x.id === act.mood) ? act.mood : null, at: now }); break; }
       case 'lantern': { const mins = [15, 30, 60].includes(+act.mins) ? +act.mins : 0; if (!mins) delete S.lantern[mid]; else S.lantern[mid] = { until: (act.extend && S.lantern[mid] ? S.lantern[mid].until : now) + mins * 60e3, since: now }; break; }
@@ -431,6 +438,7 @@
     V.notes = S.notes.filter(n => n.to === mid || n.from === mid).map(n => n.to === mid && !n.openedAt ? { id: n.id, from: n.from, to: n.to, at: n.at, folded: true, gu: n.gu } : n);
     V.wedges = S.wedges.filter(w => w.from === mid).map(w => ({ id: w.id, game: w.game, used: !!w.used, at: w.at, text: w.text })); V.wedgesWaiting = S.wedges.filter(w => w.from !== mid && !w.used).length;
     V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));
+    V.gifts = (S.gifts || []).filter(g => g.from === mid || (g.to === mid && g.st !== 'queued')).map(g => g.to === mid && g.st === 'delivered' ? { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at } : { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at, words: g.words, openedAt: g.openedAt || null });
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
     V.ribbons = S.ribbons;

@@ -11132,7 +11132,7 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
       if (!astro && v.freshmiss) { const fm = window.FlowKit.freshMistake(f, d, f.lec ? lecture(f.lec)?.ch || '' : '', window.LearningDesk?.roomy?.(M.add(d, 1)) || M.add(d, 1)); if (fm) L.attempts.push({ id: M.uid(), ts: Date.now(), ...fm }); }
       if (!astro && v.stick && !x && !v.freshmiss) { const si = window.FlowKit.stickItem(f, d, f.lec ? lecture(f.lec)?.ch || '' : '', window.LearningDesk?.roomy?.(M.add(d, 3)) || M.add(d, 3)); if (si) L.attempts.push({ id: M.uid(), ts: Date.now(), ...si }); }
       if (astro && gap) window.__kgAstroGap?.(f);
-      L.flow = null; save();
+      L.flow = null; save(); window.dispatchEvent(new CustomEvent('study:saved', { detail: { kind: 'practice' } })); // the petal offer listens (no study details travel)
       closeDesk(f, v.mood);
       if (v.met === 'yes' && f.stretch) setTimeout(() => M.I(`Core goal done. The stretch goal is there if you want it: ${f.stretch}. Stopping here is just as fine.`, { face: 'study' }), 2600);
       else M.I(ev === 'ungraded' ? 'Saved without a grade.' : gap ? (f.fixed ? 'Saved. You found the gap and closed it; that is the whole point.' : 'Saved. The gap is written down, so it will come back.') : `Saved. ${A.name} with no gaps.`, { face: 'study' });
@@ -19570,6 +19570,72 @@ body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}
     fetch(c.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.token }, body: JSON.stringify({ act: { id: 'gp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), type: 'gu.publish', earned: list } }) })
       .then(r => { if (r.ok) localStorage.setItem(K + '-sent', sig); }).catch(() => {}); };
   setTimeout(send, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) send(); });
+})();
+</script>
+<script>
+// ===== A petal for Claire (Dec 2026) =====
+// On a Gentle Return day, after one real saved study action (a practice step saved, a session logged; an unsuccessful attempt counts),
+// offer once per study day to take a petal to the pavilion. Only the petal and the words Ayan writes ever leave this device:
+// no marks, results, minutes or the kind of day. One gift id per day, so refreshes, two tabs and retries are one petal.
+(function () {
+  const KEY = 'kg-petal-v1', RK = 'kg-universe-v1';
+  const get = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  const put = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
+  const day = () => (window.StudyPlan && window.StudyPlan.studyDate) ? window.StudyPlan.studyDate() : new Date().toISOString().slice(0, 10);
+  const lab = () => { try { return JSON.parse(localStorage.getItem('kg-lab-v1') || '{}'); } catch (e) { return {}; } };
+  const gentleToday = () => { try { return !!window.StudyPlan.gentleOf((lab().sched) || {}, day()); } catch (e) { return false; } };
+  const cur = () => { const p = get(); return p.day === day() ? p : { day: day(), st: 'none', gid: 'petal-' + day() + '-' + Math.random().toString(36).slice(2, 8), words: '' }; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const css = document.createElement('style'); css.textContent = `
+#petalbox{position:fixed;right:16px;bottom:16px;z-index:9000;width:min(340px,calc(100vw - 32px));background:#fff5f2;color:#4a2433;border:1px solid #efc3ca;border-radius:20px;padding:1rem 1.1rem;box-shadow:0 12px 36px #4a243333;font:15px/1.45 system-ui,sans-serif}
+#petalbox h3{margin:0 0 .3rem;font:600 1.15rem Georgia,serif}#petalbox p{margin:.35rem 0}#petalbox .sm{font-size:.82rem;color:#7a5060}
+#petalbox textarea{width:100%;box-sizing:border-box;border:1px solid #e2b7bd;border-radius:12px;padding:.5rem .7rem;font:inherit;background:#fffaf7;color:#4a2433;resize:vertical}
+#petalbox .rw{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}#petalbox button{font:inherit;min-height:40px;padding:0 .9rem;border-radius:999px;border:1px solid #d9a9b2;background:#fff;color:#4a2433;cursor:pointer}
+#petalbox button.pri{background:#7d3b52;border-color:#7d3b52;color:#fff}#petalbox .pf{display:inline-block;width:34px;height:24px;border-radius:70% 0 70% 0;background:linear-gradient(135deg,#f6c3c8,#e48d9b);transform:rotate(-20deg);margin-right:.4rem;vertical-align:-4px}
+#petalpill{position:fixed;right:16px;bottom:16px;z-index:8999;min-height:44px;padding:0 1rem;border-radius:999px;border:1px solid #efc3ca;background:#fff5f2;color:#4a2433;font:15px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px #4a243322}
+@media (prefers-reduced-motion:no-preference){#petalbox{animation:pup .32s cubic-bezier(.22,1,.36,1)}@keyframes pup{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}}`;
+  document.head.append(css);
+  const close = () => { const b = document.getElementById('petalbox'); if (b) b.remove(); };
+  function pill() { let b = document.getElementById('petalpill'); const p = cur();
+    const show = p.st === 'dismissed' || p.st === 'saved' || p.st === 'waiting';
+    if (!show) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('button'); b.id = 'petalpill'; b.type = 'button'; b.onclick = () => { b.remove(); open('compose'); }; document.body.append(b); }
+    b.textContent = p.st === 'waiting' ? '🌸 Petal waiting to send' : p.st === 'saved' ? '🌸 Your petal, kept for later' : '🌸 A petal for Claire';
+  }
+  function open(view) { close(); const p = cur(); const box = document.createElement('div'); box.id = 'petalbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'A petal for Claire');
+    if (view === 'offer') box.innerHTML = `<h3><span class="pf" aria-hidden="true"></span>Take a petal to the pavilion?</h3><p>You showed up and tried. That’s enough for a small gesture, if you’d like one.</p><div class="rw"><button class="pri" data-p="compose">Prepare a petal</button><button data-p="later">Not now</button></div>`;
+    else if (view === 'sent') box.innerHTML = `<h3><span class="pf" aria-hidden="true"></span>Left for Claire</h3><p>It will be under her cup the next time you’re both in the pavilion (or now, if you already are). She opens it herself.</p><div class="rw"><button data-p="x">Close</button></div>`;
+    else box.innerHTML = `<h3><span class="pf" aria-hidden="true"></span>A petal for Claire</h3><textarea id="petaltx" rows="2" maxlength="300" placeholder="Add a few words (optional)">${esc(p.words || '')}</textarea>
+      <p class="sm"><b>What Claire will receive:</b> a folded petal from Ayan<span id="petalprev">${p.words ? ', with your words' : ''}</span>. Nothing about your study, marks, time or day goes with it.</p>
+      ${p.st === 'waiting' ? '<p class="sm">Not sent yet: the pavilion couldn’t be reached. Your words are kept here.</p>' : ''}
+      <div class="rw"><button class="pri" data-p="send">Leave it for Claire</button><button data-p="keep">Keep for later</button></div>`;
+    document.body.append(box);
+    const tx = box.querySelector('#petaltx'); if (tx) { tx.oninput = () => { const q = cur(); q.words = tx.value; put(q); box.querySelector('#petalprev').textContent = tx.value.trim() ? ', with your words' : ''; }; tx.focus(); }
+    box.onclick = e => { const k = e.target.closest('[data-p]'); if (!k) return; const q = cur(); const a = k.dataset.p;
+      if (a === 'compose') return open('compose');
+      if (a === 'later') { q.st = 'dismissed'; put(q); close(); return pill(); }
+      if (a === 'keep') { q.st = 'saved'; put(q); close(); return pill(); }
+      if (a === 'x') return close();
+      if (a === 'send') return send(); };
+  }
+  // the room's own queue: the pavilion page sends it with the same id when it next opens on this device
+  function queue(q) { try { const list = JSON.parse(localStorage.getItem(RK + '-pending') || '[]'); if (!list.some(a => a.id === q.gid)) { list.push({ id: q.gid, type: 'petal', words: (q.words || '').trim() }); localStorage.setItem(RK + '-pending', JSON.stringify(list)); } } catch (e) {} }
+  function dequeue(id) { try { const list = JSON.parse(localStorage.getItem(RK + '-pending') || '[]').filter(a => a.id !== id); localStorage.setItem(RK + '-pending', JSON.stringify(list)); } catch (e) {} }
+  async function send() { const q = cur(); q.words = (q.words || '').trim(); q.st = 'waiting'; put(q); queue(q);
+    let cfg = null; try { cfg = JSON.parse(localStorage.getItem(RK) || 'null'); } catch (e) {}
+    if (cfg && cfg.server && cfg.token) {
+      try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: { id: q.gid, type: 'petal', words: q.words } }) });
+        if (r.ok) { const z = cur(); z.st = 'sent'; put(z); dequeue(q.gid); close(); pill(); return open('sent'); } } catch (e) {}
+      close(); pill(); return open('compose'); }
+    // not signed in to the pavilion on this device: it stays queued and goes when the pavilion opens here
+    close(); pill(); open('compose');
+  }
+  function offer() { if (!gentleToday()) return; const p = cur(); if (p.st !== 'none') return; p.st = 'offered'; put(p); setTimeout(() => open('offer'), 1200); }
+  window.addEventListener('study:saved', offer);
+  window.addEventListener('habit:change', offer);
+  window.KgPetal = { offer, open, state: cur };
+  // a sent petal that was only queued: once the pavilion has flushed it (it's gone from the queue), it counts as sent
+  setTimeout(() => { const p = cur(); if (p.st === 'waiting') { try { const list = JSON.parse(localStorage.getItem(RK + '-pending') || '[]'); if (!list.some(a => a.id === p.gid)) { p.st = 'sent'; put(p); } } catch (e) {} } pill(); }, 1500);
 })();
 </script>
 </body></html>

@@ -211,6 +211,9 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 .memo .mk{font-size:1.4rem;line-height:1}.memo b{display:block;font-family:var(--head);margin:.3rem 0 .2rem;line-height:1.25}.memo p{font-size:.86rem;margin:.2rem 0;white-space:pre-wrap;max-height:9em;overflow:auto}
 .memo .when{font-size:.72rem;color:#8a6070}.memo .row{gap:.3rem;margin-top:.4rem}.memo .row button{min-height:34px;padding:0 .6em;font-size:.78rem}
 .memo.waiting{border-style:dashed}
+.petal{display:inline-block;width:22px;height:16px;border-radius:70% 0 70% 0;background:linear-gradient(135deg,#f6c3c8,#e48d9b);transform:rotate(-20deg);vertical-align:-2px;box-shadow:inset -2px -2px 0 #d97a8a55}
+.petal-card{display:flex;flex-wrap:wrap;gap:.5rem .8rem;align-items:center;padding:.8rem;border-radius:16px;background:#fdeef0;border:1px solid #efc3ca;margin:.5rem 0}.petal-card .petal{width:34px;height:24px}.petal-card p{margin:0}
+.petal-words{flex-basis:100%;font:1.1rem/1.4 var(--head);color:#4a2433;white-space:pre-wrap}.petal-out{margin-top:1rem;padding-top:.6rem;border-top:1px solid rgb(190 140 130 / .3)}.petal-out textarea{margin:.3rem 0}
 .pdot{width:9px;height:9px;border-radius:50%;background:#c4aab2}.pdot.on{background:#8a4a62}
 @media (min-width:701px){.presence{left:auto;right:1rem;top:72px}}
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
@@ -429,7 +432,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     lively(); lastSeq = V.seq;
   }
   // the room comes alive: an arrival moment, a warm glow while you are both here, and reactions that float up on both screens
-  let wasHere = null, lastReact = null, wasGn = null;
+  let wasHere = null, lastReact = null, wasGn = null, petalSeen = null;
   const hasSeen = (k, id) => { try { return localStorage.getItem('olu-seen-' + k) === id; } catch (e) { return false; } };
   const seen = (k, id) => { try { localStorage.setItem('olu-seen-' + k, id); } catch (e) {} };
   // the relaxed timer counts down on both screens; when it runs out, a small clock floats up once
@@ -442,6 +445,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     document.body.classList.toggle('together', h && isHere(ME()));
     if (wasHere === false && h) { toast(`✨ ${nm(p)} just arrived`); floaty('✨', 4); if (V.priv.chime && !V.priv.mute) chime(); }
     const gn = !!(p && V.here[p] && V.here[p].gone === 'goodnight'); if (wasGn === false && gn) { toast(`🌙 ${nm(p)} said goodnight`); floaty('🌙', 2); } wasGn = gn;
+    const pc = (V.gifts || []).filter(g => g.to === ME() && g.st === 'delivered').length; if (petalSeen !== null && pc > petalSeen) { toast(`🌸 ${nm(p)} left a petal under your cup`); floaty('🌸', 3); } petalSeen = pc;
     wasHere = h;
     const r = V.react; if (r && r.id !== lastReact) { if (lastReact !== null || Date.now() - r.at < 4000) floaty(r.e, r.from === ME() ? 1 : 3); } lastReact = r ? r.id : (lastReact || '');
   }
@@ -452,7 +456,8 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     const cupLit = p && isHere(p), recon = p && V.here[p] && V.here[p].reconnecting;
     const partnerState = recon ? 'reconnecting…' : cupLit ? 'here' : p && V.here[p] && V.here[p].gone === 'goodnight' ? 'said goodnight' : 'away';
     const cup = p ? `${esc(nm(p))}’s cup · ${partnerState} ${obj(p)}` : 'Guest cup';
-    const myCup = `Your cup ${obj(me)}${myFold ? '<span class="fold" aria-hidden="true"></span><span class="sr"> · something is tucked underneath</span>' : ''}`;
+    const petalHere = (V.gifts || []).some(g => g.to === me && g.st === 'delivered');
+    const myCup = `Your cup ${obj(me)}${petalHere ? ' 🌸<span class="sr"> · a petal is waiting</span>' : ''}${myFold ? '<span class="fold" aria-hidden="true"></span><span class="sr"> · something is tucked underneath</span>' : ''}`;
     const lantern = pl ? `${esc(nm(p))} is around` : mine ? 'Lantern lit' : 'Lantern';
     const seats = V.guests === 'both' ? 'Kaguya &amp; Iroha' : V.guests === 'kaguya' ? 'Kaguya' : V.guests === 'iroha' ? 'Iroha' : 'Guest cushions';
     const controls = [
@@ -711,15 +716,17 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   sheet.addEventListener('close', () => { if (sheetFrom && sheetFrom.isConnected) sheetFrom.focus(); });
   const closeBtn = '<div class="row" style="justify-content:flex-end"><button data-close="1">Close</button></div>';
   const SHEETS = {
-    mycup() { const mine = V.notes.filter(n => n.to === ME()), rem = V.reminders.filter(x => x.to === ME() && x.st !== 'queued');
-      return `<h2>Under your cup</h2>${!mine.length && !rem.length ? '<p class="small">Nothing tucked here yet.</p>' : ''}
+    mycup() { const mine = V.notes.filter(n => n.to === ME()), rem = V.reminders.filter(x => x.to === ME() && x.st !== 'queued'), pet = (V.gifts || []).filter(g => g.to === ME());
+      return `<h2>Under your cup</h2>${!mine.length && !rem.length && !pet.length ? '<p class="small">Nothing tucked here yet.</p>' : ''}
+        ${pet.map(g => g.st === 'delivered' ? `<div class="petal-card"><span class="petal" aria-hidden="true"></span><p>A folded petal from ${esc(nm(g.from))}.</p><button class="pri" data-s="petal.open" data-petal="${esc(g.id)}">Unfold it</button></div>` : `<div class="petal-card open"><span class="petal" aria-hidden="true"></span><p class="small">A petal from ${esc(nm(g.from))}</p>${g.words ? `<p class="petal-words">${esc(g.words)}</p>` : '<p class="small">Just a petal, no words.</p>'}</div>`).join('')}
         ${rem.map(x => { const k = V.keeps.find(y => y.id === x.keep); return x.st === 'delivered' ? `<p><button data-s="remind.open" data-rem="${x.id}">Lift the folded corner from ${esc(nm(x.from))}</button></p>` : k ? `<div class="sealed"><b>${esc(k.title)}</b><p>${esc(k.body)}</p><p class="small">Tucked here by ${esc(nm(x.from))}.</p></div>` : ''; }).join('')}
         ${mine.map(n => n.folded ? `<p><button data-s="note.open" data-note="${n.id}">Lift a note from ${esc(nm(n.from))}${n.gu ? ' (carried by ' + esc(O.ABIL_BY_KEY[n.gu].n) + ')' : ''}</button></p>` : `<div class="sealed"><p>${esc(n.text)}</p><p class="small">From ${esc(nm(n.from))}${n.gu ? ' · carried by ' + esc(O.ABIL_BY_KEY[n.gu].n) : ''}</p><button data-reply="${n.id}" data-gu="${esc(n.gu || '')}">Reply${n.gu ? ' and send it back' : ''}</button></div>`).join('')}
         <h3>The object by your cup</h3><div class="chips">${CT.ROOM_PROPS.map(([e, l]) => `<button data-s="object" data-prop="${e}" aria-label="${esc(l)}">${e}</button>`).join('')}${V.keeps.filter(k => k.approved).map(k => `<button data-s="object" data-keep="${k.id}">🗂️ ${esc(k.title)}</button>`).join('')}<button data-s="object">Clear</button></div>${closeBtn}`; },
-    pcup() { const p = P(); if (!p) return `<p>No one has joined yet.</p>${closeBtn}`; const mineOut = V.notes.filter(n => n.from === ME()), comp = V.gu.comp[ME()];
+    pcup() { const p = P(); if (!p) return `<p>No one has joined yet.</p>${closeBtn}`; const mineOut = V.notes.filter(n => n.from === ME()), comp = V.gu.comp[ME()], sent = (V.gifts || []).filter(g => g.from === ME());
+      const petals = `<div class="petal-out"><h3><span class="petal" aria-hidden="true"></span> Leave a petal</h3><p class="small">${esc(nm(p))} finds it under their cup the next time you’re both here (or now, if you are).</p><textarea id="petalwords" maxlength="300" rows="2" placeholder="A few words (optional)"></textarea><button data-sendpetal="1">Leave the petal</button>${sent.map(g => `<p class="small">🌸 ${g.words ? '“' + esc(g.words) + '” · ' : ''}${g.st === 'queued' ? 'waiting for your next visit together' : g.st === 'opened' ? esc(nm(p)) + ' unfolded it' : 'under ' + esc(nm(p)) + '’s cup'}</p>`).join('')}</div>`;
       return `<h2>Leave something under ${esc(nm(p))}’s cup</h2><label>A little note${'<textarea id="notetx" data-k="notetx"></textarea>'}</label>${comp ? `<label class="small"><input type="checkbox" id="errand"> Send it with ${esc(O.ABIL_BY_KEY[comp].n)} as a Gu errand</label>` : ''}<button class="pri" data-send-note="1">Tuck it under the cup</button>
         <h3>A mystery wedge for the next shared wheel</h3><select id="wgame">${O.GAMES.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select><input type="text" id="wq" placeholder="Or a question of your own (for One Little Question)"><button data-wedge="1">Put it on the wheel</button>
-        ${mineOut.length ? `<h3>Already left</h3><ul class="list">${mineOut.slice(-6).map(n => `<li>${esc(n.text.slice(0, 60))} <span class="small">${n.openedAt ? 'read' : 'waiting'}</span></li>`).join('')}</ul>` : ''}${V.wedges.length ? `<p class="small">On the wheel: ${V.wedges.filter(w => !w.used).map(w => esc(GT(w.game))).join(', ') || 'nothing waiting'}</p>` : ''}${closeBtn}`; },
+        ${mineOut.length ? `<h3>Already left</h3><ul class="list">${mineOut.slice(-6).map(n => `<li>${esc(n.text.slice(0, 60))} <span class="small">${n.openedAt ? 'read' : 'waiting'}</span></li>`).join('')}</ul>` : ''}${V.wedges.length ? `<p class="small">On the wheel: ${V.wedges.filter(w => !w.used).map(w => esc(GT(w.game))).join(', ') || 'nothing waiting'}</p>` : ''}${petals}${closeBtn}`; },
     case() { const ay = Object.keys(V.members).find(m => V.members[m].role === 'ayan'), E = V.gu.earned || [], cnt = E.length, isAyan = ME() === ay;
       const welcome = isAyan ? `<h2>Your Gu, as the room sees them</h2><p class="small">Only each earned Gu’s catalogue key and stage are shared here. Updated ${V.gu.at ? new Date(V.gu.at).toLocaleString() : 'never (open the desk on this device to publish)'}.</p>`
         : cnt ? `<h2>${esc(nm(ay))} has earned ${cnt} Gu. Use them as you may :3</h2>` : `<h2>Welcome to the pavilion</h2><p>The case is empty for now. Go straight to the table, or tie a ribbon to a Gu you’d like to meet.</p>`;
@@ -790,7 +797,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   function bindSheet(kind) { const S = $('sheetin');
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
-      if (d.s) { const o = {}; ['note', 'rem', 'keep', 'who', 'key', 'ribbon', 'prompt', 'prop'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.mins != null) { o.mins = +d.mins; o.extend = !!d.extend; } if (d.target != null) o.target = d.target === '' ? null : +d.target; act(d.s, o); return setTimeout(() => { if (sheet.open) { $('sheetin').innerHTML = SHEETS[kind](); } }, 400); }
+      if (d.s) { const o = {}; ['note', 'rem', 'keep', 'who', 'key', 'ribbon', 'prompt', 'prop', 'petal'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.mins != null) { o.mins = +d.mins; o.extend = !!d.extend; } if (d.target != null) o.target = d.target === '' ? null : +d.target; act(d.s, o); return setTimeout(() => { if (sheet.open) { $('sheetin').innerHTML = SHEETS[kind](); } }, 400); }
       if (d.sendNote) { const tx = $('notetx').value.trim(); if (!tx) return; act('note', { text: tx, gu: $('errand') && $('errand').checked ? V.gu.comp[ME()] : null }); $('notetx').value = ''; return toast('Tucked under the cup'); }
       if (d.reply) { const tx = prompt('Your reply'); if (tx) act('note', { text: tx, replyTo: d.reply, gu: d.gu || null }); return; }
       if (d.wedge) { act('wedge', { game: $('wgame').value, text: $('wq').value }); $('wq').value = ''; return toast('Left on the wheel'); }
@@ -798,6 +805,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
       if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
       if (d.roll) return rollDice(t);
+      if (d.sendpetal) { const w = $('petalwords'); act('petal', { words: w ? w.value.trim() : '' }); if (w) w.value = ''; toast('🌸 Petal left'); return setTimeout(() => { if (sheet.open) $('sheetin').innerHTML = SHEETS[kind](); }, 400); }
       if (d.wall != null) { ui.wall = d.wall; $('sheetin').innerHTML = SHEETS.drawer(); return; }
       if (d.leaveroom) { sheet.close(); return leave(false); }
       if (d.tone) { act('tone', { v: d.tone }); S.querySelectorAll('[data-tone]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); return; }
