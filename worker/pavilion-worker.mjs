@@ -28,15 +28,20 @@ export default {
 
 export class Room {
   constructor(state, env) { this.state = state; this.env = env; this.d = null; this.streams = new Set(); this.rate = new Map(); }
-  async load() { if (!this.d) { const d = await this.state.storage.get('d'); this.d = d || { room: O.blank(), auth: { tokens: {}, invites: {} } }; this.d.room = Object.assign(O.blank(), this.d.room); } return this.d; }
+  async load() { if (!this.d) { const d = await this.state.storage.get('d'); this.d = d || { room: O.blank(), auth: { tokens: {}, invites: {} } }; this.d.room = Object.assign(O.blank(), this.d.room);
+    // no live connection survives a restart: start everyone's count at zero (the short grace still covers a quick reconnect)
+    for (const p of Object.values(this.d.room.pres || {})) if (p && p.on) { p.on = 0; p.last = Date.now(); } } return this.d; }
   async save() { await this.state.storage.put('d', this.d); }
   json(code, o) { return new Response(JSON.stringify(o), { status: code, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
-  push() { const now = Date.now(); for (const s of this.streams) { try { s.w.write(enc.encode(`event: view\ndata: ${JSON.stringify(O.viewFor(this.d.room, s.mid, now))}\n\n`)); } catch (e) { this.streams.delete(s); } } }
+  push() { const now = Date.now(); for (const s of [...this.streams]) this.send(s, `event: view\ndata: ${JSON.stringify(O.viewFor(this.d.room, s.mid, now))}\n\n`); }
+  // a write that fails means that phone has gone: count them out once
+  send(s, text) { try { s.w.write(enc.encode(text)).catch(() => this.drop(s)); } catch (e) { this.drop(s); } }
+  async drop(s) { if (!this.streams.delete(s)) return; try { s.w.close(); } catch (e) {} O.presence(this.d.room, s.mid, -1, Date.now()); await this.save(); this.push(); }
   // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
   async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + (role === 'either' ? 30 : 7) * 864e5 }; await this.save(); return code; }
   link(code, base) { return `${this.env.OLU_PAGE || ''}#join=${code}@${encodeURIComponent(base)}`; }
   // keep presence grace, lanterns and Photon Lynx peeks moving while anyone is connected
-  async alarm() { await this.load(); if (O.tick(this.d.room, Date.now())) { await this.save(); this.push(); } for (const s of this.streams) try { s.w.write(enc.encode(': ping\n\n')); } catch (e) {} if (this.streams.size) await this.state.storage.setAlarm(Date.now() + 15000); }
+  async alarm() { await this.load(); if (O.tick(this.d.room, Date.now())) { await this.save(); this.push(); } for (const s of [...this.streams]) this.send(s, ': ping\n\n'); if (this.streams.size) await this.state.storage.setAlarm(Date.now() + 15000); }
 
   async fetch(req) {
     const d = await this.load(), u = new URL(req.url), now = Date.now(), base = u.origin;
@@ -67,8 +72,8 @@ export class Room {
       if (u.pathname === '/api/events') {
         const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid }; this.streams.add(s);
         O.presence(d.room, mid, +1, now); await this.save(); this.push(); await this.state.storage.setAlarm(now + 15000);
-        s.w.closed.catch(() => {}).finally(async () => { if (!this.streams.delete(s)) return; O.presence(this.d.room, mid, -1, Date.now()); await this.save(); this.push(); });
-        req.signal && req.signal.addEventListener('abort', () => { try { s.w.close(); } catch (e) {} });
+        s.w.closed.catch(() => {}).finally(() => this.drop(s));
+        req.signal && req.signal.addEventListener('abort', () => this.drop(s));
         return new Response(ts.readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
       }
       if (u.pathname === '/api/act' && req.method === 'POST') {

@@ -147,7 +147,8 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     while (pending.length) { const a = pending[0];
       try { const r = await fetch(cfg.server + '/api/act', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ act: a }) });
         if (r.status === 401) { signedOut(); break; }
-        if (r.status === 409) { const j = await r.json().catch(() => ({})); toast(j.err || 'That could not be done'); }
+        // a refused action is dropped with a note, so it can't block everything queued behind it; only busy or server trouble is retried
+        if (r.status >= 400 && r.status < 500 && r.status !== 429) { const j = await r.json().catch(() => ({})); toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done'); }
         else if (!r.ok) throw new Error('retry');
         pending.shift(); savePending(); a.failed = false;
       } catch (e) { a.failed = true; savePending(); status(); renderChat(); flushing = false; setTimeout(flush, 4000); return; } }
@@ -155,11 +156,14 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   }
 
   // ---------- connection ----------
+  let retryT = 0;
   function connect() {
-    if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
+    clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
     es.addEventListener('view', e => { V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
-      fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {}); };
+      fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
+      // the browser gives up on a hard failure; keep trying while signed in
+      if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg) connect(); }, 4000); } };
     es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
   }
   function signedOut() { if (es) es.close(); localStorage.removeItem(K); cfg = null; V = null; landing('This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
@@ -174,7 +178,8 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
   }
   async function join(code, server) {
     $('main').innerHTML = `<section class="landing"><form class="card stack" id="joinf"><h2>Welcome to the pavilion</h2><p>Who’s this?</p><div class="row"><button class="pri" name="as" value="ayan">I’m Ayan</button><button class="pri" name="as" value="partner">I’m Claire</button></div><p class="small">This signs this device in and it stays signed in. Keep the link private.</p><p id="joinerr" class="small" role="alert"></p></form></section>`;
-    $('joinf').onsubmit = async e => { e.preventDefault(); const as = e.submitter && e.submitter.value;
+    $('joinf').querySelectorAll('[name=as]').forEach(b => b.onclick = () => { $('joinf').dataset.as = b.value; });
+    $('joinf').onsubmit = async e => { e.preventDefault(); const as = (e.submitter || document.activeElement || {}).value || e.target.dataset.as;
       try { const r = await fetch(server + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, as }) }); const j = await r.json();
         if (!r.ok) { $('joinerr').textContent = j.err || 'That link did not work.'; return; }
         cfg = { server, token: j.token, mid: j.mid }; localStorage.setItem(K, JSON.stringify(cfg)); history.replaceState(null, '', location.pathname); try { sessionStorage.removeItem('olu-in'); } catch (x) {} start();
@@ -562,7 +567,7 @@ dialog button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}dialog bu
     if (es) es.close(); try { sessionStorage.removeItem('olu-in'); } catch (e) {}
     if (cfg.mid === 'ayan') location.href = 'index.html'; else { V = null; landing(goodnight ? 'Goodnight. The pavilion keeps your place.' : 'You left the pavilion. Everything is saved.'); }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); flush(); if (cfg && (!es || es.readyState === 2)) connect(); } });
   setInterval(() => { if (V && document.querySelector('#scene')) { const d = R() && R().data; if (d && d.peekUntil && Date.now() > d.peekUntil - 50) renderTable(); } }, 1000);
 
   // ---------- boot ----------

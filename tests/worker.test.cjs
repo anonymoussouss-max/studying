@@ -50,6 +50,11 @@ test('Worker room: invitations, claims, private views, idempotent actions, live 
 
   // the room survives the object restarting (fresh instance, same storage)
   const room2 = new Room(h.state, h.env); const v2 = await room2.fetch(new Request('https://r/api/view', { headers: auth(a.j.token) })); assert.equal((await v2.json()).notes.length, 1);
+  // no stream survives a restart, so nobody stays "here" forever
+  assert.ok(h.mem.get('d').room.pres.partner.on > 0); assert.equal(room2.d.room.pres.partner.on, 0, 'a restart counts everyone out');
+  // a phone that vanishes (a failed write) is counted out once
+  const gone = { mid: 'partner', w: { write: () => Promise.reject(new Error('gone')), close() {} } }; room.d.room.pres.partner.on = 1; room.streams.add(gone);
+  room.push(); await new Promise(r => setTimeout(r, 10)); assert.equal(room.streams.has(gone), false); assert.equal(room.d.room.pres.partner.on, 0);
 
   await call(worker, env, '/api/admin/revoke', { method: 'POST', headers: H({ 'x-admin-key': h.env.ADMIN_KEY }), body: '{"role":"partner"}' });
   assert.equal((await call(worker, env, '/api/view', { headers: auth(p.j.token) })).r.status, 401, 'a revoked phone is signed out');
