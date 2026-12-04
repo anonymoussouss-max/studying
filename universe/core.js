@@ -39,6 +39,7 @@
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
   const musicOk = (p, l) => typeof l === 'string' && !!MUSIC_ID[p] && MUSIC_ID[p].test(l);
   const MUSIC_LEAD = 4000;
+  const REACTS = ['❤️', '😂', '🥺', '✨', '👏', '🫶'];
   const others = (S, mid) => Object.keys(S.members).filter(m => m !== mid);
   const partnerOf = (S, mid) => others(S, mid)[0] || null;
   const nameOf = (S, mid) => (S.members[mid] && S.members[mid].name) || 'Someone';
@@ -354,6 +355,7 @@
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
         S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
       case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true; break; }
+      case 'react': { need(REACTS.includes(act.e), 'unknown reaction'); S.react = { id: act.id, from: mid, e: act.e, at: now }; break; }
       case 'chat.read': { const n = Math.max(0, +act.n || 0); S.read[mid] = Math.max(S.read[mid] || 0, Math.min(n, S.chatN)); break; }
       // ----- solo things -----
       case 'note': { need(P, 'no partner has joined yet'); const text = txt(act.text, 2000); need(text, 'empty note'); S.notes.push({ id: act.id, from: mid, to: P, text, at: now, gu: act.gu && guUsable(S, act.gu) ? act.gu : null, replyTo: act.replyTo || null }); break; }
@@ -403,6 +405,7 @@
       offer: S.offer, easier: S.easier, lantern: S.lantern, objects: S.objects, prompts: S.prompts, favs: S.favs[mid] || [], recent: S.recent, carry: S.carry, lastRound: S.lastRound || null, log: S.log.slice(-8) };
     V.here = Object.fromEntries(Object.keys(S.members).map(m => [m, { here: here(S, m, now), gone: (S.pres[m] || {}).gone || null, reconnecting: here(S, m, now) && !((S.pres[m] || {}).on > 0) }]));
     V.priv = S.priv[mid] || {};
+    V.react = S.react && now - S.react.at < 15000 ? S.react : null;
     V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;
     V.round = S.round ? roundView(S.round, mid, now) : null;
     V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;

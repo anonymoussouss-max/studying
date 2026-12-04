@@ -166,6 +166,14 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   #chat form{border-top:0}#chat textarea{background:rgb(16 28 21 / .65);color:#f6ecd5;border-color:rgb(201 188 154 / .4);max-height:8em}
 }
 .landing{max-width:560px;margin:10vh auto;padding:1rem}
+/* lively: reactions, arrival sparkle, the warm glow of two lit cups */
+.reacts{display:flex;gap:.3rem;flex-wrap:wrap;margin:.6rem 0 0}.reacts button{min-height:40px;min-width:44px;padding:0 .4em;font-size:1.15rem;border-radius:999px}
+.floaty{position:fixed;left:50%;bottom:28%;z-index:60;font-size:2.6rem;pointer-events:none;transform:translateX(-50%);animation:floatup 2.8s ease-out forwards;opacity:0}
+@keyframes floatup{0%{opacity:0;transform:translate(-50%,0) scale(.6)}15%{opacity:1;transform:translate(calc(-50% + var(--dx) * .2),-6vh) scale(1.15)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),-48vh) scale(1)}}
+body.together #scene .hot[data-open=lantern],body.together #scene .hot[data-open=pcup],body.together #scene .hot[data-open=mycup]{border-color:#efc996;animation:glow 3.6s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 10px #f2b65c55}50%{box-shadow:0 0 24px #f2b65cb0}}
+body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 78%,#f2b65c26,transparent 55%);animation:warm 5s ease-in-out infinite}
+@keyframes warm{50%{opacity:.55}}
 </style>
 </head>
 <body>
@@ -285,7 +293,16 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
     document.body.classList.toggle('playing', !!(R() && !ui.away));
     renderScene(); renderTable(); renderChat(); status();
     if (ui.focusScene) { ui.focusScene = false; $('scene').focus({ preventScroll: true }); }
-    lastSeq = V.seq;
+    lively(); lastSeq = V.seq;
+  }
+  // the room comes alive: an arrival moment, a warm glow while you are both here, and reactions that float up on both screens
+  let wasHere = null, lastReact = null;
+  function floaty(e, n = 1) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return toast(e); for (let i = 0; i < n; i++) { const s = document.createElement('div'); s.className = 'floaty'; s.textContent = e; s.style.setProperty('--dx', Math.round((Math.random() - .5) * 46) + 'vw'); s.style.animationDelay = i * 180 + 'ms'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); setTimeout(() => s.remove(), 3200 + i * 180); } }
+  function lively() { const p = P(), h = !!(p && isHere(p));
+    document.body.classList.toggle('together', h && isHere(ME()));
+    if (wasHere === false && h) { toast(`✨ ${nm(p)} just arrived`); floaty('✨', 4); if (V.priv.chime && !V.priv.mute) chime(); }
+    wasHere = h;
+    const r = V.react; if (r && r.id !== lastReact) { if (lastReact !== null || Date.now() - r.at < 4000) floaty(r.e, r.from === ME() ? 1 : 3); } lastReact = r ? r.id : (lastReact || '');
   }
   function renderScene() {
     const p = P(), me = ME(), lan = V.lantern || {}, pl = p && lan[p], mine = lan[me];
@@ -381,6 +398,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
     else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
     if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
     if (!r.ask) h += guButtons(r);
+    h += `<div class="reacts" role="group" aria-label="Send a reaction">${['❤️', '😂', '🥺', '✨', '👏', '🫶'].map(e => `<button data-react="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
     if (deep) h += `<details class="stack"${r.talk.length ? ' open' : ''}><summary>Talk for this round</summary><p class="small">A separate typed conversation. It clears when the round ends and is never saved or kept.</p>${r.talk.map(t => `<p><b>${who(r, t.from)}:</b> ${esc(t.text)}</p>`).join('')}<div class="row">${box('talk', 'Type here')}<button data-talk="1">Send</button></div></details>`;
     h += `<div class="row" style="margin-top:.8rem">${!r.acts && !r.ask && !g.vulnerable && REDEAL.has(r.game) ? '<button data-a="round.redeal" title="Same game, a different setup">🃏 Deal another</button>' : ''}<button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
     return h;
@@ -507,6 +525,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
   const clear = (...ks) => ks.forEach(k => { const i = document.querySelector(`#table [data-k="${k}"]`); if (i) i.value = ''; });
   document.addEventListener('click', e => {
     const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
+    if (d.react) return act('react', { e: d.react });
     if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open);
     if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
     if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); } if (d.ui === 'target') return openSheet('target');
