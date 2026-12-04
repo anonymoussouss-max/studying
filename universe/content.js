@@ -141,6 +141,79 @@
       soft: 'Iroha places the card between you and steps out quietly.' }
   };
   const ROOM_PROPS = [['🕯️', 'a candle'], ['🌙', 'a paper moon'], ['🍵', 'a spare tea bowl'], ['🪁', 'a folded kite'], ['🐚', 'a shell'], ['🌸', 'a pressed flower'], ['📚', 'a small book'], ['🎐', 'a wind chime']];
+  // More to draw from, so evenings stay fresh. The room never repeats an item until it has shown every one in a list.
+  C.scales.push(['a quick hello', 'a three-hour call'], ['slightly sleepy', 'asleep mid-sentence'], ['a polite laugh', 'crying-laughing on the floor'], ['a little treat', 'the entire bakery'],
+    ['harmless', 'a menace to society'], ['a passing thought', 'a whole personality trait'], ['could wait till tomorrow', 'must be said right now'], ['lukewarm', 'scalding chai'],
+    ['acceptable outfit', 'main-character outfit'], ['a gentle nudge', 'a dramatic speech'], ['a short nap', 'hibernation'], ['mildly cute', 'too cute to look at'],
+    ['quiet night in', 'chaotic adventure'], ['easy to forgive', 'will bring it up in ten years'], ['a small secret', 'classified information'], ['tidy', 'a creative mess'],
+    ['a normal amount of snacks', 'a dragon’s hoard of snacks'], ['shy', 'the loudest person in the room'], ['fine for a first date', 'save it for the wedding'], ['a little nervous', 'heart about to explode'],
+    ['just a song', 'the soundtrack of my life'], ['comfortable silence', 'we must talk about this immediately'], ['a sweet text', 'a handwritten letter'], ['a minor plot twist', 'the series finale']);
+  C.dark.push('a penguin at a bus stop', 'two cups of tea holding hands', 'a robot watering flowers', 'a frog with a crown', 'the sun and moon sharing a blanket', 'a giraffe in a tiny car',
+    'a house on a turtle’s back', 'a bear eating a samosa', 'a jellyfish with an umbrella', 'a phone falling asleep', 'a snowman at the beach', 'a mailbox full of stars',
+    'a sheep counting people', 'a teddy bear astronaut', 'a dinosaur at a birthday party', 'an octopus doing laundry', 'a tree growing a lamp', 'a hedgehog getting a hug',
+    'a train made of books', 'a cloud raining hearts', 'a goldfish in space', 'a sleepy owl with a coffee', 'a castle made of pillows', 'a chick hatching from a teacup',
+    'a ladder to the moon', 'a cat stuck in a box', 'a mushroom with an umbrella', 'a pizza being delivered by a bird', 'a lighthouse wearing sunglasses', 'two snails on a date');
+  C.alibi.push(
+    { charge: 'You are accused of falling asleep on a call and claiming you were “just resting your eyes”.', ev: ['A snore was recorded at 1:14 a.m.', 'Your last message was “ok sooo”', 'Pillow lines on your face the next morning', 'You asked “what were we talking about?” twice'] },
+    { charge: 'You are accused of stealing the blanket in a dream and refusing to give it back.', ev: ['The blanket was found wrapped around you like a burrito', 'You mumbled “mine” in your sleep', 'A trail of fluff to your side of the bed', 'You woke up suspiciously warm'] },
+    { charge: 'You are accused of eating the chocolate that was “for later”.', ev: ['A wrapper folded into a tiny square', 'Chocolate fingerprints on the fridge door', 'You said “what chocolate?” too quickly', 'Your breath smells faintly of hazelnut'] },
+    { charge: 'You are accused of naming every pigeon in the neighbourhood and telling no one.', ev: ['A spreadsheet titled “Gerald, Mildred, Kevin…”', 'A pigeon came when you whistled', 'Breadcrumbs in your jacket', 'You call one of them “my son”'] },
+    { charge: 'You are accused of secretly practising a dance for a wedding that isn’t even planned yet.', ev: ['Scuff marks in a perfect circle on the floor', 'A playlist called “first dance (draft 7)”', 'A neighbour saw you twirling at midnight', 'You know the steps to a song you claim to hate'] },
+    { charge: 'You are accused of telling the moon all your secrets.', ev: ['You stand at the window every night at the same time', 'The moon looked smug last Tuesday', 'A diary entry addressed to “dear moon”', 'You waved at the sky and pretended it was a stretch'] },
+    { charge: 'You are accused of buying a plant, naming it, and then forgetting to water it for a month.', ev: ['A very dramatic droop', 'A name tag reading “Sir Leafington”', 'A watering can still in its packaging', 'A guilty apology note to the plant'] },
+    { charge: 'You are accused of saying “five more minutes” and then sleeping for two hours.', ev: ['An alarm snoozed nine times', 'Sunlight in a completely new place on the wall', 'A cold cup of tea', 'Your hair now defies gravity'] },
+    { charge: 'You are accused of adopting a stray cat “just for tonight”, three weeks ago.', ev: ['A tiny bowl with a name painted on it', 'Cat hair on every jumper', 'A bed you never use because the cat owns it', 'You now say “we” when talking about the cat'] },
+    { charge: 'You are accused of writing a love letter and hiding it inside a library book.', ev: ['A library card with a suspicious number of renewals', 'Ink on your fingertips', 'Page 143 smells of your perfume', 'The librarian winks at you'] },
+    { charge: 'You are accused of laughing at your own joke before finishing it.', ev: ['A recording that is 80% giggles', 'The punchline was never found', 'Witnesses describe a wheeze', 'You have done this before, many times'] },
+    { charge: 'You are accused of stealing the last samosa at a family gathering.', ev: ['Green chutney on your sleeve', 'An aunty saw you near the plate', 'The plate was moved slightly to the left', 'You suddenly were not hungry for dinner'] },
+    { charge: 'You are accused of sending a voice note that is just eleven minutes of breathing.', ev: ['The voice note is eleven minutes long', 'You claim you were “thinking”', 'One sigh at minute nine', 'Your phone was in your pocket the whole time'] },
+    { charge: 'You are accused of building a blanket fort and refusing to leave it for a whole Sunday.', ev: ['A sign on the fort saying “no adults”', 'Snack wrappers inside', 'A flashlight with dying batteries', 'You answered the door from inside the fort'] });
+  C.radioProblems.push('My cat has started giving me life advice and it is good.', 'I said “you too” to a waiter who said “enjoy your meal”.', 'My kettle only boils when nobody is watching.',
+    'I accidentally liked a photo from four years ago.', 'Every time I sneeze, a bird appears.', 'I can’t stop narrating my life like a nature documentary.', 'My umbrella opens only when it’s sunny.',
+    'I have been mispronouncing my best friend’s name for three years.', 'My pillow is too comfortable and I keep missing breakfast.', 'I waved back at someone who was waving at the person behind me.',
+    'My fridge hums the same song every night and now I know the words.', 'I agreed to adopt “a small dog” and it is the size of a sofa.', 'My shadow has started leaving five minutes early.',
+    'I promised to cook dinner and I only know how to make toast.', 'The moon follows me home and I don’t know how to tell it to stop.', 'My plants are thriving and I have no idea why.');
+  C.halfway.push(['tea', 'dragon'], ['letter', 'storm'], ['star', 'noodles'], ['lighthouse', 'pyjamas'], ['firefly', 'piano'], ['mountain', 'cupcake'], ['umbrella', 'whale'], ['blanket', 'comet'],
+    ['market', 'ghost'], ['sunrise', 'socks'], ['paper', 'ocean'], ['honey', 'thunderstorm'], ['window', 'elephant'], ['garden', 'spaceship'], ['clock', 'mango'], ['song', 'bridge'],
+    ['lantern', 'penguin'], ['bookshop', 'volcano'], ['cinnamon', 'satellite'], ['river', 'birthday cake'], ['fox', 'teapot'], ['cloud', 'bicycle'], ['moonlight', 'chai'], ['map', 'kitten']);
+  C.counterfeit.push('the time one of us fell asleep mid-sentence', 'a nickname and where it came from', 'a time we both said the same thing at the same moment', 'the most dramatic goodnight we ever had',
+    'a time one of us cooked something questionable', 'a photo one of us still hasn’t sent', 'a day the internet betrayed us', 'a promise we made at 2 a.m.', 'the strangest thing one of us ever ate on a call',
+    'a time one of us got jealous of a fictional character', 'a song one of us sang badly on purpose', 'the first “I miss you”', 'a time the weather ruined a plan', 'a gift we made instead of bought');
+  C.creatures.push(
+    { name: 'the Moon Rabbit', how: 'A round rabbit sitting on a crescent moon, long ears bent at the tips, holding a tiny mallet, three small dots of stars around it.' },
+    { name: 'the Umbrella Heron', how: 'A tall bird with very thin legs, its body shaped like a closed umbrella, a curved handle for a neck, one raindrop on its beak.' },
+    { name: 'the Dumpling Cat', how: 'A soft dumpling shape with pleats on top like ears, a curly tail, two sleepy lines for eyes, little paws tucked in.' },
+    { name: 'the Clockwork Sparrow', how: 'A small round bird with a wind-up key on its back, a gear for an eye, two straight lines for legs, a spring for a tail.' },
+    { name: 'the Candle Snail', how: 'A snail whose shell is a candle with a little flame on top, a long body, two antennae with dots, a wax drip on the side.' },
+    { name: 'the Star Goldfish', how: 'A goldfish with a five-pointed star for a tail, big bubble eyes, three bubbles rising, a tiny crown.' },
+    { name: 'the Book Dragon', how: 'A small dragon curled around a stack of three books, wings shaped like open pages, a puff of smoke shaped like a question mark.' },
+    { name: 'the Teapot Elephant', how: 'An elephant whose trunk is a teapot spout, a lid for a hat, steam coming out of the trunk, four round legs.' },
+    { name: 'the Rain Bear', how: 'A bear made of a raincloud with rounded ears, rain falling from its feet, holding a single flower.' },
+    { name: 'the Lantern Jellyfish', how: 'A dome like a paper lantern, wavy tentacles below, a small flame glowing inside, little dots of light floating up.' });
+  C.tribunal.push(
+    { kaguya: 'Is it still a “quick call” after two hours?', iroha: 'Inconvenient fact: both of you said “okay, last thing” six times.' },
+    { kaguya: 'Does saying “I’m not hungry” mean you get to eat half of mine?', iroha: 'Inconvenient fact: you ordered nothing and finished the fries.' },
+    { kaguya: 'Is pineapple on pizza a crime against food?', iroha: 'Inconvenient fact: you have eaten it twice this month and said “not bad”.' },
+    { kaguya: 'Is it fair to say “I’ll be ready in five minutes” when you are still in bed?', iroha: 'Inconvenient fact: the five minutes took forty.' },
+    { kaguya: 'Should the person who chooses the film also be allowed to fall asleep during it?', iroha: 'Inconvenient fact: you chose the film and were asleep before the title.' },
+    { kaguya: 'Is talking to your plants a sign of genius?', iroha: 'Inconvenient fact: the plants have names and birthdays.' },
+    { kaguya: 'Is it romantic or creepy to remember every outfit the other person wore?', iroha: 'Inconvenient fact: there is a mental spreadsheet.' },
+    { kaguya: 'If you say goodnight but keep texting, is it still goodnight?', iroha: 'Inconvenient fact: the “goodnight” was sent an hour and nineteen messages ago.' },
+    { kaguya: 'Are cats better than dogs?', iroha: 'Inconvenient fact: you tried to pet both on the same walk.' },
+    { kaguya: 'Is it acceptable to reheat chai more than once?', iroha: 'Inconvenient fact: this cup has been reheated four times today.' },
+    { kaguya: 'Does a cancelled plan count as a free evening or a tragedy?', iroha: 'Inconvenient fact: you were secretly relieved and also a bit sad.' },
+    { kaguya: 'Should the one who is cold be allowed to set the thermostat?', iroha: 'Inconvenient fact: you are wearing two jumpers and socks with sandals.' });
+  C.sameMemory.push('the first time we heard each other’s voice', 'a call that ended with both of us laughing', 'a night one of us couldn’t sleep', 'a time we were both nervous',
+    'a song one of us shared with the other', 'a time we made a plan for the future', 'a day one of us had good news', 'a goodbye that was harder than usual',
+    'a time we watched something together', 'a silly fight that ended quickly', 'the first time one of us said something brave', 'a morning message that made the day better');
+  C.museum.push('Pick something that would make a good gift for me.', 'Pick something that has a story behind it.', 'Pick the softest thing near you.', 'Pick something you would save in a fire (not a person or pet).',
+    'Pick something that reminds you of me.', 'Pick something in the colour blue.', 'Pick the strangest thing in your bag or pocket.', 'Pick something you made yourself.',
+    'Pick something you have owned for more than five years.', 'Pick something that makes a sound.');
+  C.date.place.push('a quiet beach at night', 'a cinema with only us inside', 'a rooftop garden', 'a hill station café in the clouds', 'a lantern festival', 'a little boat on a lake');
+  C.date.activity.push('read to each other', 'cook one dish together over a call', 'draw portraits of each other badly', 'plan a trip we will actually take', 'dance in the kitchen', 'watch the sunrise');
+  C.date.treat.push('chai and biscuits', 'a box of mithai', 'popcorn with too much butter', 'warm jalebis', 'a mango lassi to share', 'homemade cookies');
+  C.date.twist.push('the power goes out and we only have candles', 'we can only communicate in song lyrics for five minutes', 'there is a surprise guest: a very confident goose', 'it is somehow both of our birthdays', 'we must take one photo that looks like a painting', 'we forget the reason for the date halfway');
+  C.radioWords.push('teacup', 'firefly', 'pancake', 'comet', 'hedgehog', 'parachute', 'blanket', 'meteor', 'dandelion', 'noodle', 'balloon', 'lighthouse keeper', 'rainboot', 'popcorn', 'jellyfish', 'sunflower', 'toaster', 'whistle', 'mittens', 'yo-yo');
   const API = { MOODS, CONCRETE, C, FERRY_RULES, GUEST, ROOM_PROPS };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_CONTENT = API;
 })(typeof self !== 'undefined' ? self : this);
