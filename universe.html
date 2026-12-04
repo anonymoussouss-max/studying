@@ -185,6 +185,15 @@ body:has(#room){color:#4a2433;background:#f2cdb8}
 #table h2,#table h3{color:#4a2433}
 .presence{position:fixed;z-index:21;top:76px;left:14px;display:flex;align-items:center;gap:.5rem;padding:.3rem .95rem;border-radius:999px;background:rgb(255 244 234 / .9);color:#4a2433;font-size:.92rem;backdrop-filter:blur(6px);box-shadow:0 3px 12px #8a4a4a1c}
 button.presence{border:0;font:inherit;cursor:pointer;min-height:32px}.pwave{font-size:.85em;opacity:.75}button.presence:active{transform:scale(.96)}
+/* ambient life in the painting: the lantern breathes; when you're both here a few petals drift down from the roses */
+.stage .glow{position:absolute;left:13.2%;top:60%;width:11%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgb(255 200 110 / .45),rgb(255 180 90 / 0) 65%);mix-blend-mode:screen;pointer-events:none;animation:breathe 4.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.95)}45%{opacity:.9;transform:translate(-50%,-50%) scale(1.04)}60%{opacity:.7}}
+.stage .petals{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.stage .petals i{position:absolute;top:-4%;width:1.1%;aspect-ratio:1/.7;min-width:9px;border-radius:60% 0 60% 0;background:#e9909a;opacity:0;animation:petal 16s linear infinite}
+.stage .petals i:nth-child(1){left:12%;animation-delay:0s}.stage .petals i:nth-child(2){left:22%;animation-delay:3.5s;background:#f0a8ae}.stage .petals i:nth-child(3){left:8%;animation-delay:7s}.stage .petals i:nth-child(4){left:30%;animation-delay:10.5s;background:#d97a86}.stage .petals i:nth-child(5){left:17%;animation-delay:13s;background:#f0a8ae}
+@keyframes petal{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:.9}50%{transform:translate(9vw,40vh) rotate(200deg)}90%{opacity:.8}100%{opacity:0;transform:translate(4vw,85vh) rotate(380deg)}}
+@media (max-width:700px){.stage .glow{left:13.5%;top:57.5%;width:28%}}
+@media (prefers-reduced-motion:reduce){.stage .glow,.stage .petals i{animation:none}.stage .petals{display:none}}
 .pdot{width:9px;height:9px;border-radius:50%;background:#c4aab2}.pdot.on{background:#8a4a62}
 @media (min-width:701px){.presence{left:auto;right:1rem;top:72px}}
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
@@ -441,7 +450,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     const focused = scene.contains(document.activeElement) && document.activeElement.dataset.open;
     const button = ([key, label, x, y, lit], hotspot) => `<button type="button" data-open="${key}"${hotspot ? ` class="hot${lit ? ' lit' : ''}" style="--x:${x}%;--y:${y}%"` : ''}>${label}</button>`;
     const pres = p ? (cupLit ? `<button type="button" class="presence" data-react="🫶" aria-label="${esc(nm(p))} is here. Send a little wave"><span class="pdot on" aria-hidden="true"></span>${esc(nm(p))} is here <span class="pwave" aria-hidden="true">🫶</span></button>` : `<div class="presence"><span class="pdot" aria-hidden="true"></span>${esc(nm(p))} ${partnerState === 'away' ? 'is away' : esc(partnerState)}</div>`) : '';
-    scene.innerHTML = `<div class="stage"><picture><source media="(max-width:700px)" srcset="universe/rose-phone.webp"><img class="scene-art" src="universe/rose-desktop.webp" width="1672" height="941" alt=""></picture>${controls.map(c => button(c, true)).join('')}</div>${pres}
+    scene.innerHTML = `<div class="stage"><picture><source media="(max-width:700px)" srcset="universe/rose-phone.webp"><img class="scene-art" src="universe/rose-desktop.webp" width="1672" height="941" alt=""></picture><span class="glow" aria-hidden="true"></span>${cupLit ? '<span class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' : ''}${controls.map(c => button(c, true)).join('')}</div>${pres}
       <nav class="roomnav" aria-label="The pavilion">${controls.map(c => button(c, false)).join('')}</nav>`;
     if (focused) [...scene.querySelectorAll('[data-open]')].find(el => el.dataset.open === focused && el.offsetParent)?.focus({ preventScroll: true });
   }
