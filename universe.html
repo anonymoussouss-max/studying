@@ -372,6 +372,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
     return keys.length ? `<div class="chips">${keys.map(k => { const a = O.ABIL_BY_KEY[k]; return `<button data-gu="${esc(k)}" title="${esc(a.e)}">${esc(a.n)}: ${esc(a.a)}</button>`; }).join('')}</div>` : ''; }
   function roundHTML(r) {
     const g = O.GAME[r.game], A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
+    const REDEAL = new Set(['wavelength', 'dark', 'alibi', 'date', 'question', 'radio', 'ferry', 'museum', 'halfway', 'counterfeit', 'directions', 'tribunal', 'samememory', 'earlier', 'twowin']);
     let h = `<div class="card stack" aria-live="polite"><div class="row" style="justify-content:space-between"><h2>${esc(g.title)}</h2>${r.turn ? `<span class="turn">${r.turn === Ime ? 'Your turn' : esc(nm(r.turn)) + '’s turn'}</span>` : ''}</div>`;
     if (r.wedge) h += `<p class="small"><i>${esc(r.wedge.name)} put this one here.</i></p>`;
     if (r.quiet) h += `<p class="small">${esc(r.quiet)}</p>`;
@@ -381,7 +382,7 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
     if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
     if (!r.ask) h += guButtons(r);
     if (deep) h += `<details class="stack"${r.talk.length ? ' open' : ''}><summary>Talk for this round</summary><p class="small">A separate typed conversation. It clears when the round ends and is never saved or kept.</p>${r.talk.map(t => `<p><b>${who(r, t.from)}:</b> ${esc(t.text)}</p>`).join('')}<div class="row">${box('talk', 'Type here')}<button data-talk="1">Send</button></div></details>`;
-    h += `<div class="row" style="margin-top:.8rem"><button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
+    h += `<div class="row" style="margin-top:.8rem">${!r.acts && !r.ask && !g.vulnerable && REDEAL.has(r.game) ? '<button data-a="round.redeal" title="Same game, a different setup">🃏 Deal another</button>' : ''}<button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
     return h;
   }
   function guestLine(r) { const G = CT.GUEST, g = V.guests, vul = O.GAME[r.game].vulnerable, k = g === 'iroha' ? 'iroha' : 'kaguya';
