@@ -33,7 +33,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -60,6 +60,9 @@
     ds.forEach(d => { run = prev != null && d - prev <= 2 ? run + 1 : 1; prev = d; if (run > best) best = run; });
     const last = ds[ds.length - 1], alive = last != null && today - last <= 2;
     return { streak: alive ? run : 0, best, total: ds.length, today: last === today, lastAgo: last == null ? null : today - last }; }
+  // AI guests: Kaguya and Iroha may read the chat only while invited AND after every member has agreed; either can withdraw at once
+  const aiReads = S => S.guests !== 'none' && Object.keys(S.members || {}).length > 0 && Object.keys(S.members).every(m => S.aiOk && S.aiOk[m]);
+  const seated = (S, who) => S.guests === 'both' || S.guests === who;
   const YT_ID = /^[A-Za-z0-9_-]{11}$/;
   const sdpOk = s => typeof s === 'string' && s.length > 20 && s.length < 24000 && /^v=0/.test(s);
   const say = (S, t, now) => { S.log.push({ at: now, t }); if (S.log.length > 40) S.log.splice(0, S.log.length - 40); };
@@ -413,6 +416,14 @@
       // ----- guests -----
       case 'guests': { const g2 = ['kaguya', 'iroha', 'both', 'none'].includes(act.who) ? act.who : 'none';
         if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
+      case 'ai.consent': { if (!S.aiOk) S.aiOk = {}; if (act.on) S.aiOk[mid] = now; else delete S.aiOk[mid]; break; }
+      // a line from an AI guest, relayed by one of your devices. kind 'explain' is the first, detailed walk-through of a game (kept per game);
+      // kind 'chat' needs both of you to have agreed to chat reading
+      case 'guest.say': { const who = act.who === 'iroha' ? 'iroha' : act.who === 'kaguya' ? 'kaguya' : null; need(who && seated(S, who), 'that guest isn’t on a cushion');
+        const text = txt(act.text, 1800); need(text, 'empty'); if (!S.explained) S.explained = {};
+        if (act.kind === 'explain') { need(GAME[act.game], 'unknown game'); if (S.explained[act.game] && !act.again) return { S: S0, stale: true }; S.explained[act.game] = { who, text, at: now, ai: !!act.ai }; }
+        else need(aiReads(S), 'they can only join the chat once you’ve both agreed');
+        S.chat.push({ id: act.id, n: ++S.chatN, from: mid, guest: who, text, at: now, game: act.kind === 'explain' ? act.game : undefined }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
       case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
       // ----- chat -----
       // ----- the guided tour. It never touches rounds, chat, music, notes, keepsakes, memories, Gu or the evening count. -----
@@ -442,7 +453,7 @@
       // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
         S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
-      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true;
+      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && (c.from === mid || c.guest), 'only the sender can remove a message'); c.text = ''; c.del = true;
         S.mems.forEach(x => { if ((x.src || []).includes(c.id) && x.st !== 'forgotten') { x.st = 'invalid'; x.text = ''; x.why = 'a quoted message was deleted'; x.endedAt = now; } }); break; }
       // ----- shared memory for Iroha and Kaguya: one record per excerpt; usable only when every member has approved this exact text -----
       // A quote is built here from the room's own sent messages (never drafts, round talk, notes or anything private); a summary is typed by its author.
@@ -552,6 +563,7 @@
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     const tg = S.tourGate || { ready: {} };
     V.tourGate = { ready: Object.fromEntries(Object.keys(S.members).map(m => [m, readyNow(S, m, now)])), later: tg.later != null && tg.later === S.visit.shared, open: !!tg.open };
+    V.aiOk = Object.assign({}, S.aiOk || {}); V.aiReads = aiReads(S); V.explained = clone(S.explained || {});
     V.together = together(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
     V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
