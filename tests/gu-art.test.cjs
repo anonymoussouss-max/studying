@@ -24,12 +24,13 @@ test('the 13 suggested ranks were approved on 27 Nov 2026 and are active on the 
   for (const [k, r] of Object.entries(want)) { const n = k.split(':').slice(1).join(':'); assert.ok(keys.includes(k)); assert.strictEqual(ART[k].rank, r, k); assert.strictEqual(RANK[n], r, k); assert.ok(RANK_APPROVED.has(n)); }
   assert.strictEqual(RANK_APPROVED.size, 55, 'all Class 11 ranks approved (13 on 27 Nov, 42 on 30 Nov)'); assert.ok(Object.keys(RANK).every(n => RANK_APPROVED.has(n))); assert.strictEqual(Object.keys(RANK).length, 55, 'every Class 11 chapter now has a rank');
 });
-test('artwork is inert and looks-only: no scripts or links; unearned Gu keep the cocoon; the serpent keeps its own art', () => {
+test('artwork is inert and looks-only: no scripts or links; unearned Gu show only their egg; the serpent keeps its sign diagram', () => {
   for (const a of Object.values(ART).concat(IMM)) assert.ok(!/<script|\son[a-z]+=|href|foreignObject|<image/i.test(a.svg));
   const q = grab('kg-cult-quarters-script'), f = q.slice(q.indexOf('function guSVG'));
   assert.ok(f.indexOf("if (st === 'unstarted')") < f.indexOf('KgGuArt') && f.indexOf("if (st === 'studying')") < f.indexOf('KgGuArt'), 'unearned states return before any design is used');
-  assert.match(q, /g\.name === 'Basic Mathematics' \? `<g transform="translate\(\$\{x\} \$\{y\}\) scale\(\.74\)">\$\{serpentSVG/, 'cabinet nook');
-  assert.match(q, /const art = bm \? `<svg viewBox="-130 -70 260 130" class="kq-gu-art[^"]*"[^\n]*serpentSVG/, 'detail view');
+  assert.match(f, /stage = st === 'unstarted' \? 'dormant' : st === 'studying' \? 'egg'/, 'bestiary art: unstarted and studying Gu are eggs');
+  assert.match(q, /g\.name === 'Basic Mathematics' && !\(window\.KgGuPix[^`]*\? `<g transform="translate\(\$\{x\} \$\{y\}\) scale\(\.74\)">\$\{serpentSVG/, 'cabinet nook: the old serpent only without bestiary art');
+  assert.match(q, /const sign = bm \? `<svg viewBox="-130 -70 260 130" class="kq-gu-art kq-gu-sign"[^\n]*serpentSVG/, 'detail view keeps the sign diagram');
   assert.ok(!/setItem|KgCult\.(earn|readStore)|earned\s*=/.test(grab('kg-gu-art-script')));
 });
 test('the Immortal Gu preview is labelled proposed and awards or unlocks nothing', () => {
