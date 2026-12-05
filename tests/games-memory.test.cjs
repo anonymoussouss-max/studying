@@ -65,3 +65,21 @@ test('shared memory: a quote needs both, edits need both again, declined, forgot
   assert.equal(O.viewFor(S, 'partner', 26).mems.filter(x => x.st === 'approved').length, 0);
   assert.throws(() => go(S, 'ayan', { id: 'm5', type: 'mem.propose', msgs: ['c1'] }, 27), /still in the chat/);
 });
+test('Radio: the same right word guessed three times still counts once', () => {
+  let S = room(); S = go(S, 'ayan', { id: 'r9', type: 'round.start', game: 'radio' }, 10); const w = S.round.priv.ayan.words;
+  S = play(S, 'partner', { do: 'guess', words: [w[0], w[0], w[0]] }, 11); assert.equal(S.round.data.hits, 1);
+});
+test('a memory proposed during or just after a game is tagged with it, so the desk finds "our last radio game"', async () => {
+  let S = room(); S = go(S, 'ayan', { id: 'r8', type: 'round.start', game: 'radio' }, 10);
+  S = go(S, 'partner', { id: 'c1', type: 'chat', text: '[synthetic] I hid volcano three times' }, 11);
+  const cid = S.chat[S.chat.length - 1].id;
+  S = go(S, 'partner', { id: 'm1', type: 'mem.propose', msgs: [cid] }, 12); assert.equal(S.mems[0].game, 'Midnight Radio');
+  S = go(S, 'ayan', { id: 'm2', type: 'mem.ok', mem: 'm1', rev: 1 }, 13);
+  const V = O.viewFor(S, 'ayan', 14); assert.equal(V.mems[0].game, 'Midnight Radio');
+  const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'), src = html.split('// ===== Shared memory for Iroha and Kaguya (Dec 2026) =====')[1].split('</script>')[0];
+  const window = {}, localStorage = { getItem: () => JSON.stringify({ server: 'x', token: 't' }) }, fetch = async () => ({ ok: true, json: async () => ({ view: V }) });
+  new Function('window', 'localStorage', 'fetch', 'AbortController', src)(window, localStorage, fetch, AbortController);
+  await window.__kgMemFresh(); const n = window.__kgSharedMemNote('iroha', 'What do you remember about our last radio game?');
+  assert.match(n, /volcano three times/); assert.match(n, /during Midnight Radio/);
+  await window.__kgMemFresh(); assert.match(window.__kgSharedMemNote('iroha', 'do you remember the picnic?'), /none of the memories/);
+});

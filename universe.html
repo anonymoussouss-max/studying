@@ -646,7 +646,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       return `<p>Front: ${esc(d.front)}</p><p>Back: ${esc(d.back)}</p>${btn('turn', 'Turn it over together', '', 1)}`; },
     tribunal(r, I) { const d = r.data; if (V.guests !== 'both') return `<p>The Tribunal needs both Kaguya and Iroha on their cushions.</p>`;
       const ST = CT.C.tribunalSteps, at = !d.half ? 2 : d.verdict ? 5 : 4;
-      const prec = (V.mems || []).find(x => x.st === 'approved' && /tribunal|verdict|court|biscuit/i.test(x.text));
+      const prec = (V.mems || []).find(x => x.st === 'approved' && /tribunal|verdict|court/i.test(x.text + ' ' + (x.game || '')));
       let h = `<ol class="steps">${ST.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${esc(s)}</li>`).join('')}</ol>`;
       h += `<p class="guest">⚖️ Kaguya reads the charge: “${esc(d.case)}”</p>${prec ? `<p class="guest small">Kaguya: “The court recalls a precedent you both approved: ‘${esc(prec.text.slice(0, 120))}${prec.text.length > 120 ? '…' : ''}’”</p>` : ''}<p class="guest">📎 Iroha: “${esc(d.fact)}”</p>`;
       if (d.twist) h += `<p class="guest twist">📎 Iroha, at the midpoint: “${esc(d.twist)}”</p>`;
@@ -773,7 +773,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
         ${memNotice()}<div class="row"><button class="pri" data-memsend="1">Ask ${esc(nm(p))} to approve</button><button data-close="1">Cancel</button></div>`; },
     mems() { const L = V.mems || [], mine = id => id === ME(), live = L.filter(x => x.st === 'pending' || x.st === 'approved');
       const toMe = live.filter(x => x.st === 'pending' && !x.ok[ME()]), waiting = live.filter(x => x.st === 'pending' && x.ok[ME()]), ok = live.filter(x => x.st === 'approved'), gone = L.filter(x => !['pending', 'approved'].includes(x.st)).slice(-5);
-      const card = (x, body) => `<div class="petal-card open"><p class="small">${x.title ? `<b>${esc(x.title)}</b> · ` : ''}${x.kind === 'summary' ? 'summary' : 'quoted from chat'} · proposed by ${mine(x.by) ? 'you' : esc(nm(x.by))}${x.rev > 1 ? ' · edited' : ''}</p><pre class="mempre">${esc(x.text)}</pre>${body}</div>`;
+      const card = (x, body) => `<div class="petal-card open"><p class="small">${x.title ? `<b>${esc(x.title)}</b> · ` : ''}${x.kind === 'summary' ? 'summary' : 'quoted from chat'}${x.game ? ' · during ' + esc(x.game) : ''} · proposed by ${mine(x.by) ? 'you' : esc(nm(x.by))}${x.rev > 1 ? ' · edited' : ''}</p><pre class="mempre">${esc(x.text)}</pre>${body}</div>`;
       return `<h2>🧠 What Iroha and Kaguya may remember</h2><p class="small">Only excerpts you both approved. Anyone can forget one at any time.</p>
         ${toMe.map(x => card(x, `<p><b>${esc(nm(x.by))} would like Iroha and Kaguya to remember this.</b> It can be recalled in future pavilion visits and by the desk assistant.</p>${memNotice()}<div class="row"><button class="pri" data-memok="${esc(x.id)}" data-rev="${x.rev}">Approve</button><button data-memno="${esc(x.id)}">Decline</button></div>`)).join('')}
         ${waiting.map(x => card(x, `<p class="small">Waiting for ${esc(nm(P()))} to approve. Nothing is available to the assistants yet.</p><button data-memforget="${esc(x.id)}">Withdraw</button>`)).join('')}
@@ -901,7 +901,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   const memNotice = () => `<p class="small memnote">When Iroha or Kaguya use approved text at the desk, it is sent to the AI service the desk is set up with. “Forget this” stops any future use; it can’t take back replies already given or requests already sent. Drafts, game talk, sealed answers, private notes and study data are never included.</p>`;
   const memWords = s => new Set(String(s).toLowerCase().match(/[a-zÀ-ɏ]{4,}/g) || []);
   function memRecall(q, list) { const ok = (list || []).filter(x => x.st === 'approved' && x.text), w = memWords(q), ask = /remember|recall|last time|memor/i.test(q);
-    const scored = ok.map(x => ({ x, s: [...memWords(x.text + ' ' + (x.title || ''))].filter(t => w.has(t) || [...w].some(u => u.length > 4 && t.startsWith(u.slice(0, 5)))).length })).sort((a, b) => b.s - a.s || b.x.at - a.x.at);
+    const scored = ok.map(x => ({ x, s: [...memWords(x.text + ' ' + (x.title || '') + ' ' + (x.game || ''))].filter(t => w.has(t) || [...w].some(u => u.length > 4 && t.startsWith(u.slice(0, 5)))).length })).sort((a, b) => b.s - a.s || b.x.at - a.x.at);
     const hits = scored.filter(h => h.s > 0).map(h => h.x); return hits.length ? hits.slice(0, 3) : ask ? [] : []; }
   document.addEventListener('click', e => { const t = e.target.closest('[data-memsel],[data-memgo],[data-memcancel],[data-memsend],[data-memok],[data-memno],[data-memforget],[data-memedit],[data-memask],[data-mempick],[data-bkkeep]'); if (!t || !V) return; const d = t.dataset;
     if (d.memsel) { ui.memSel = ui.memSel ? null : new Set(); return renderChat(); }

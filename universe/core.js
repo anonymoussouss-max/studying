@@ -186,7 +186,7 @@
       if (a.do === 'premise' && r.step === 'call') { const f = fmt(r.data.format); r.data.fn = (r.data.fn || 0) + 1; r.data.problem = pick(seed(r.id + 'q' + r.data.fn), f.premises.filter(p => p !== r.data.problem)); r.data.own = false; return; }
       if (a.do === 'problem' && r.step === 'call') { B_(r, m); const t = txt(a.text, 200); if (t) { r.data.problem = t; r.data.own = true; } return; }
       if (a.do === 'used' && r.step === 'call') { A_(r, m); const w = txt(a.w, 30), u = r.priv[r.A].used = r.priv[r.A].used || []; if (r.priv[r.A].words.includes(w)) { const i = u.indexOf(w); if (i < 0) u.push(w); else u.splice(i, 1); } return; }
-      if (a.do === 'guess' && r.step === 'call') { B_(r, m); r.data.guess = (Array.isArray(a.words) ? a.words : []).slice(0, 3).map(w => txt(w, 30).toLowerCase()); r.data.words = r.priv[r.A].words; r.data.used = (r.priv[r.A].used || []).slice(); r.data.hits = r.data.guess.filter(w => r.data.words.includes(w)).length; r.step = 'reveal'; return; }
+      if (a.do === 'guess' && r.step === 'call') { B_(r, m); r.data.guess = (Array.isArray(a.words) ? a.words : []).slice(0, 3).map(w => txt(w, 30).toLowerCase()); r.data.words = r.priv[r.A].words; r.data.used = (r.priv[r.A].used || []).slice(); r.data.hits = r.data.words.filter(w => r.data.guess.includes(w)).length; r.step = 'reveal'; return; }
       if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); const f = fmt(r.data.format); r.priv[r.A] = { words: pickN(seed(r.id + r.n), C.radioWords, 3), used: [] }; r.priv[r.B] = {}; r.data = { format: f.id, problem: pick(seed(r.id + 'p' + r.n), f.premises), own: false }; r.step = 'call'; return; }
       if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
     ferry(r, m, a) {
@@ -388,7 +388,10 @@
         if (Array.isArray(act.msgs) && act.msgs.length) { src = [...new Set(act.msgs.map(String))].slice(0, 12); const ms = src.map(id => S.chat.find(c => c.id === id)); need(ms.every(c => c && !c.del && c.text), 'pick sent messages that are still in the chat');
           ms.sort((x, y) => x.n - y.n); src = ms.map(c => c.id); text = ms.map(c => nameOf(S, c.from) + ': ' + c.text).join('\n').slice(0, 1500); }
         else { text = txt(act.text, 600); src = (Array.isArray(act.src) ? act.src : []).map(String).filter(id => S.chat.some(c => c.id === id && !c.del)).slice(0, 12); }
-        need(text, 'nothing to remember'); S.mems.push({ id: act.id, kind: act.msgs && act.msgs.length ? 'quote' : 'summary', by: mid, text, src, title: txt(act.title, 60), at: now, rev: 1, ok: { [mid]: true }, st: 'pending' });
+        need(text, 'nothing to remember');
+        // the game on the table (or just finished) when it was proposed, so "our last radio game" finds it even if the words never say "radio"
+        const lr = S.lastRound, gm2 = r && r.status === 'active' ? GAME[r.game] : lr && now - lr.at < 3 * 3600e3 ? GAME[lr.game] : null;
+        S.mems.push({ game: gm2 ? gm2.title : '', id: act.id, kind: act.msgs && act.msgs.length ? 'quote' : 'summary', by: mid, text, src, title: txt(act.title, 60), at: now, rev: 1, ok: { [mid]: true }, st: 'pending' });
         if (S.mems.length > 200) S.mems = S.mems.filter(x => x.st === 'approved' || x.st === 'pending').slice(-200); break; }
       case 'mem.ok': { const x = S.mems.find(y => y.id === act.mem); need(x && x.st === 'pending', 'nothing to approve'); if (act.rev != null && +act.rev !== x.rev) E('the text changed; read it again before approving');
         x.ok[mid] = true; if (Object.keys(S.members).every(m => x.ok[m])) { x.st = 'approved'; x.okAt = now; } break; }
@@ -480,7 +483,7 @@
     V.invites = (S.invites || []).filter(g => g.from === mid || g.to === mid);
     V.sit = S.sit || null;
     // shared memories: both members see every record; text exists only while pending or approved
-    V.mems = (S.mems || []).map(x => ({ id: x.id, kind: x.kind, by: x.by, title: x.title, at: x.at, rev: x.rev, ok: x.ok, st: x.st, src: x.src, why: x.why || null, by2: x.by2 || null, text: x.st === 'pending' || x.st === 'approved' ? x.text : '' }));
+    V.mems = (S.mems || []).map(x => ({ id: x.id, kind: x.kind, game: x.game || '', by: x.by, title: x.title, at: x.at, rev: x.rev, ok: x.ok, st: x.st, src: x.src, why: x.why || null, by2: x.by2 || null, text: x.st === 'pending' || x.st === 'approved' ? x.text : '' }));
     V.gifts = (S.gifts || []).filter(g => g.from === mid || (g.to === mid && g.st !== 'queued')).map(g => g.to === mid && g.st === 'delivered' ? { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at } : { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at, words: g.words, openedAt: g.openedAt || null });
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
