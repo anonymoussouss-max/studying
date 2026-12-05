@@ -7686,7 +7686,7 @@ window.KG_RECALL = {
 
   /* ---------- 1. phone + laptop sync (through the backend's /api/sync and a free Upstash database) ---------- */
   const SYNC_URL = 'https://ame-bkend321.vercel.app/api/sync';
-  const KEYS = ['ame-habit-v1', 'desk-needy-v1', 'ame-journal-v1', 'ame-chat', 'ame-talk-v1', 'ame-mute-v1', 'ame-pos-v1', 'mp-v2', 'iroha-chat', 'iroha-pos-v1', 'kg-lab-v1', 'kg-look', 'kg-quarters-v1', 'kg-library-v1', 'kg-cult-v1', 'kg-tomb-v1'];
+  const KEYS = ['ame-habit-v1', 'desk-needy-v1', 'ame-journal-v1', 'ame-chat', 'ame-talk-v1', 'ame-mute-v1', 'ame-pos-v1', 'mp-v2', 'iroha-chat', 'iroha-pos-v1', 'kg-lab-v1', 'kg-look', 'kg-motto-v2', 'kg-quarters-v1', 'kg-library-v1', 'kg-cult-v1', 'kg-tomb-v1'];
   const sync = () => M.read('kg-sync', {}) || {}, setSync = o => { try { localStorage.setItem('kg-sync', JSON.stringify(Object.assign(sync(), o))); } catch (e) {} };
   if (!localStorage.getItem('kg-device')) try { localStorage.setItem('kg-device', Math.random().toString(36).slice(2, 10)); } catch (e) {}
   const device = () => localStorage.getItem('kg-device') || '';
@@ -19525,10 +19525,25 @@ html body.kt-p-company #kg-main #moon-lab>:not(.kl-tabs){max-width:none!importan
 html body.kt-on #kg-main #moon-lab textarea{background:#fffdf7!important;color:#30231f!important;border:1px solid rgba(48,35,31,.3)!important;box-shadow:none!important;line-height:1.6}
 </style>
 <style id="kg-motto-style">
-#kg-motto{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:70;box-sizing:border-box;width:min(560px,calc(100vw - 32px));padding:14px 18px;border-radius:14px;background:rgba(20,16,28,.93);color:#f4ecdf;border:1px solid rgba(232,200,140,.35);box-shadow:0 10px 30px rgba(0,0,0,.35);font:15px/1.55 "Noto Serif",Georgia,serif;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .6s ease}
-#kg-motto.on{opacity:1;pointer-events:auto}
+/* The Path Beyond Light: a paper slip over the scene, serif words inked in one by one; day and night follow the light switch's tokens */
+#kg-motto{position:fixed;left:50%;top:72px;transform:translate(-50%,-6px);z-index:70;box-sizing:border-box;width:min(600px,calc(100vw - 28px));padding:16px 22px 12px;border-radius:6px 14px 6px 14px;
+  background:var(--g-paper,#f7ece4);color:var(--g-ink,#33242a);border:1px solid var(--g-line,#dcc3b8);border-left:3px solid var(--g-terra,#a8644a);box-shadow:0 10px 26px var(--g-shadow,rgba(94,58,46,.14));
+  opacity:0;pointer-events:none;transition:opacity .45s ease,transform .45s ease;cursor:pointer}
+#kg-motto.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#kg-motto:focus-visible{outline:2px solid var(--g-focus,#2f5a44);outline-offset:3px}
+#kg-motto .km-q{margin:0;font:400 clamp(1.05rem,1rem + .5vw,1.32rem)/1.45 var(--kt-serif,Georgia,'Times New Roman',serif);letter-spacing:.005em}
+#kg-motto .km-l{display:block}
+#kg-motto .km-by{margin:.55rem 0 0;text-align:right;font:italic .82rem/1.3 var(--kt-serif,Georgia,serif);color:var(--g-burgundy,#8a3340)}
+html[data-kd-time="night"] #kg-motto{background:#1d2230;color:#efe3d3;border-color:#3d4456;border-left-color:#e3b25f;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+html[data-kd-time="night"] #kg-motto .km-by{color:#e3b25f}
+/* ink reveal: each word settles from a soft blur, like wet ink; reduced motion shows the whole quote at once */
+@media (prefers-reduced-motion:no-preference){#kg-motto.ink .km-w{animation:kmink .7s ease-out both;animation-delay:var(--d)}#kg-motto.ink .km-by{animation:kmink .7s ease-out both;animation-delay:calc(var(--d,0ms) + 600ms)}}
+@keyframes kmink{from{opacity:0;filter:blur(2px);transform:translateY(2px)}to{opacity:1;filter:none;transform:none}}
 body.kt-p-table #kg-motto{top:18px}
 body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}
+/* the desk sets every element in sans with !important; the quote keeps its serif */
+html body #kg-motto#kg-motto .km-q,html body #kg-motto#kg-motto .km-q *,html body #kg-motto#kg-motto .km-by{font-family:var(--kt-serif,Georgia,'Times New Roman',serif)!important}
+@media (max-width:520px){#kg-motto{top:62px;padding:13px 16px 10px}}
 @media (prefers-reduced-motion:reduce){#kg-motto{transition:none}}
 </style>
 <style id="kt-gouache-style">
@@ -19725,8 +19740,6 @@ html body.kt-on #kg-dock-launch{background:var(--g-paper)!important;color:var(--
 html body.kt-on #kg-dock-launch img{background:var(--g-paper2)}html body.kt-on #kg-dock-launch img+img{box-shadow:0 0 0 2px var(--g-paper)}
 html body.kt-on #kg-dock-launch :is(span,b){color:var(--g-ink)!important}
 html body.kt-on #kg-top{background:var(--g-paper);color:var(--g-ink);border:1px solid var(--g-ctl);box-shadow:0 4px 12px rgba(100,59,49,.18)}
-html body.kt-on #kg-motto{background:color-mix(in srgb,var(--g-paper) 97%,transparent)!important;color:var(--g-ink)!important;border:1px solid var(--g-line)!important;border-left:4px solid var(--g-ink)!important;box-shadow:0 10px 24px rgba(100,59,49,.22)!important}
-html body.kt-on #kg-motto *{color:inherit!important}
 html body.kt-on #habit-notice{background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;box-shadow:0 6px 16px rgba(100,59,49,.2)!important}
 /* the companions' side bubbles and badges (Kaguya rose, Iroha celadon) */
 html body.kt-on :is(#ame-bubble,#iroha-bubble){background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;box-shadow:0 6px 16px rgba(100,59,49,.2)!important}
@@ -19894,91 +19907,259 @@ html[data-kd-time="night"] body.kt-p-cabinet #moon-lab #kqc-gu .kqc-label{border
 })();
 </script>
 <script id="kg-motto-script">
-/* Warp-drive lines in Fang Yuan's spirit: one when the desk opens, another each time the writing table opens. Text only; the 蝉 popup keeps playing his actual quotes. */
+/* The Path Beyond Light: Ayan's 160 original quotes, shown when the desk opens at the Study Quarters and when the Writing Table opens.
+   They are Ayan's own words, never Fang Yuan's: the 蝉 popup keeps the real Reverend Insanity audio clips with their own rotation.
+   One rotation shared by every place, every tab and (through sync) every device: all 160 once before any repeats; a quote is used up
+   only when it is actually shown; favourites lean early in each rotation; a new rotation never opens with the quote that closed the last. */
 (function () {
   'use strict';
-  const LINES = [
-    "Others chase comfort. I chase the speed of light. Our roads were never the same.",
-    "They say faster-than-light travel is impossible. Impossible is only a word for things no one has finished yet.",
-    "Spacetime does not bend for the hesitant.",
-    "A warp drive is not built in a day. It is built in days like this one.",
-    "The stars will not come to me. So I will go to them.",
-    "Every equation I master is one more brick in the ship.",
-    "If I lack even this bit of ambition, what is the point of being human?",
-    "Fail the problem. Solve it again. Several times. What else is there to do?",
-    "Even if I fail in the end, so what? I would rather fail toward the stars than succeed at nothing.",
-    "Call me stubborn. Stubbornness is just willpower that refuses to die.",
-    "A wrong answer is not defeat. It is the price of the right one.",
-    "I had once been lost; gradually, I found the way. I had once failed; gradually, failure stopped frightening me.",
-    "The mountain does not care that I am tired. Neither does the mountain stop me from resting and climbing again.",
-    "If others are disappointed, let them be disappointed. What do their disappointments have to do with me?",
-    "Let them laugh at the dreamer. Laughter has never stopped a single rocket.",
-    "I do not need the world to believe in my path. I only need to walk it.",
-    "Their doubt is wind. Wind does not move a mountain.",
-    "Walk your own path. Borrowed roads lead to borrowed lives.",
-    "Anger, fear, impatience: these are luxuries. Today I only need focus.",
-    "The patient hunter eats. The hasty one starves.",
-    "One lecture. Then the next. A thousand steps are only one step, repeated.",
-    "I do not wait to feel ready. Readiness is something I build.",
-    "Calm is not the absence of struggle. It is struggle without noise.",
-    "Slow progress is still progress. Standing still is the only true loss.",
-    "The desk is my cultivation cave. The lecture is today's Gu to refine.",
-    "Today's integrals are the foundations of tomorrow's ship.",
-    "Physics does not reward talent. It rewards whoever refuses to leave.",
-    "Begin. Hesitation has never solved a single problem.",
-    "I struggle through this mortal syllabus, and I will savour every flavour of it.",
-    "The ones who reach the stars are not the strongest. They are the ones who kept going.",
-    "Heaven does not hand out wings. You forge them, one problem at a time.",
-    "Talent is a rumour. Persistence is a fact.",
-    "The universe has a speed limit. I intend to argue with it.",
-    "Light takes eight minutes to reach Earth from the Sun. I can give this problem eight more.",
-    "A Gu is refined by repetition. So is a mind.",
-    "Regret is for people who never started. Begin.",
-    "Every great engine was once only a drawing on a desk like this one.",
-    "Do not ask whether the road is easy. Ask only whether it is yours.",
-    "The weak wait for motivation. I sit down, and it comes to me.",
-    "When the problem resists, I do not retreat. I change the angle of attack.",
-    "Tired is allowed. Quitting is not. Rest, then return to the path.",
-    "Einstein bent spacetime with a pencil. I have a pencil too.",
-    "Small steps, taken without fail, outrun great leaps taken once.",
-    "The cosmos is patient. So am I.",
-    "I do not compete with others. I compete with yesterday's version of me.",
-    "Today's confusion is tomorrow's foundation. Stay with it.",
-    "Fear of failure is a cage. I left the cage a long time ago.",
-    "A thousand lectures, one at a time. The ship gets built the same way.",
-    "My dream is too large for excuses to fit through the door.",
-    "When I reach the stars, I will remember that it started here, at this desk."
+  const QUOTES = [
+    "The universe has existed for billions of years. It can afford to wait while I learn its secrets.",
+    "If the heavens have established a boundary, then understanding that boundary shall become my life's work.",
+    "I seek neither the approval of the world nor the permission of the stars.",
+    "What greater ambition could there be than to understand the very fabric upon which existence rests?",
+    "If reaching the stars demands a lifetime of equations, then a lifetime of equations it shall be.",
+    "The laws of nature are indifferent to my ambitions. That is precisely why I must understand them.",
+    "I was born beneath a sky that I refuse to spend my entire life merely observing.",
+    "The distance between humanity and the stars is measured in both light-years and knowledge.",
+    "Perhaps spacetime will never yield to my ambitions. Nevertheless, I wish to discover the answer myself.",
+    "Before attempting to bend the universe, I must first discipline the mind that seeks to understand it.",
+    "Stars that appear impossibly distant are still part of the same reality as this humble desk.",
+    "If the road beyond light exists, I shall search for it. If it does not, I shall seek to understand why.",
+    "An ordinary human life is brief. An extraordinary question can occupy it completely.",
+    "The universe owes me no answers. I must earn every one.",
+    "Let the magnitude of my ignorance remind me of the magnitude of what remains to be discovered.",
+    "I wish to leave behind more than footprints upon the Earth.",
+    "Ten thousand failures would still leave me with the freedom to attempt the ten thousand and first.",
+    "Today I failed to understand an equation. Tomorrow the equation shall find me waiting again.",
+    "My progress may be invisible to the world, but the world is rarely present when foundations are laid.",
+    "I cannot command success. I can command my return to the desk.",
+    "Years may erode excitement, but conviction can survive them.",
+    "If determination could be measured, let mine be measured in the number of times I returned after failing.",
+    "A mountain is conquered through countless unremarkable steps.",
+    "The difficulty of the path has never changed the destination I desire.",
+    "When enthusiasm disappears, the promise I made to myself remains.",
+    "What is another difficult afternoon against a dream that may require decades?",
+    "Let yesterday's failure become today's starting point.",
+    "Even the longest winter eventually witnesses another sunrise.",
+    "I shall endure the tedious calculations, the failed experiments and the endless revisions. They belong to the journey I chose.",
+    "There is dignity in returning to a problem that defeated you.",
+    "Perseverance is remembering your purpose when the present offers little reward.",
+    "I have no need to conquer the entire mountain today. I need only establish my next foothold.",
+    "A beautiful theory that contradicts reality must yield to reality, however dearly I love it.",
+    "The universe speaks through evidence. I must learn its language.",
+    "Every derivation is a conversation with someone who once stood at the frontier of ignorance.",
+    "I would rather destroy my own hypothesis than preserve a comforting falsehood.",
+    "An unsuccessful experiment may contain a discovery that success would have concealed.",
+    "Doubt is a tool. Used correctly, it sharpens the blade of understanding.",
+    "The equations inherited from great minds are invitations to think further.",
+    "Observation is the beginning. Explanation is the labour. Understanding is the reward.",
+    "I study Newton because I must understand the foundation upon which Einstein stood.",
+    "I study Einstein because I wish to understand where the next foundation might lie.",
+    "A physicist must possess the courage to question and the humility to be corrected.",
+    "The answer I desire matters less than the answer nature reveals.",
+    "A contradiction is a doorway, provided I possess the mathematics to open it.",
+    "I shall follow the evidence even when it leads away from my favourite dream.",
+    "The smallest discrepancy may conceal a principle greater than the theory that predicted it.",
+    "Let my ambition be limitless and my conclusions remain honest.",
+    "Every equation is a seed. Whether it becomes a forest depends upon how I cultivate it.",
+    "A lecture may introduce knowledge, but only struggle transforms it into understanding.",
+    "The Gu of mathematics is refined through failed calculations and corrected reasoning.",
+    "Knowledge borrowed from another mind must eventually become knowledge I can wield independently.",
+    "I shall refine my understanding until even the disappearance of my notes cannot take it from me.",
+    "A chapter completed is a milestone. A chapter understood is a foundation.",
+    "The cultivation of the mind begins where memorisation reaches its limits.",
+    "I possess no miraculous inheritance. My inheritance shall be the knowledge I accumulate.",
+    "Let every subject become a weapon against my ignorance.",
+    "A cultivator gathers essence. A physicist gathers understanding. Both require patience.",
+    "The most valuable Gu in my cabinet is the one whose principles I can reconstruct from nothing.",
+    "My cultivation cave contains no heavenly treasures, only books, equations and time.",
+    "A rank earned without understanding is an empty title.",
+    "There shall come a day when the equations that intimidate me now become familiar companions.",
+    "The foundations of an immortal ambition are laid through mortal studies.",
+    "My greatest refinement shall be the refinement of my own reasoning.",
+    "Somewhere between the symbols on this page lies a description of the universe itself.",
+    "Before I can speak of curved spacetime, I must learn to speak fluently in mathematics.",
+    "The equations appear merciless only because I have yet to understand their elegance.",
+    "Every integral is another opportunity to see what ordinary intuition cannot.",
+    "The geometry of the universe awaits a mind capable of comprehending it.",
+    "A tensor that confuses me today may become an instrument of discovery tomorrow.",
+    "Mathematics grants the imagination a means of defending itself against reality.",
+    "Let the complexity of an equation awaken my curiosity.",
+    "If a proof requires a hundred attempts, then each attempt shall teach me something.",
+    "A pencil, a sheet of paper and sufficient understanding can describe the collision of galaxies.",
+    "The symbols are silent, yet within them entire universes evolve.",
+    "I shall become familiar with mathematics until I can recognise the physics hidden within its structure.",
+    "What appears abstract upon paper may govern the motion of everything beyond my window.",
+    "Calculus is among the first tools I must master on the road towards the stars.",
+    "Each mathematical weakness is an obstacle whose location I have successfully identified.",
+    "I wish to understand an equation so deeply that its conclusions become as natural to me as breathing.",
+    "Perhaps I shall never achieve my greatest ambition. That possibility has accompanied me since the beginning.",
+    "If my research fails, I shall examine its ruins and discover what can be salvaged.",
+    "A failed calculation can be repeated. An unexamined mistake will follow me forever.",
+    "What is humiliation when compared with the opportunity to understand something new?",
+    "The discovery that I was wrong is still a discovery.",
+    "Let my failures be numerous, provided that my understanding continues to grow.",
+    "I would rather encounter the limits of my ability through effort than imagine them from a distance.",
+    "If the path collapses beneath my feet, I shall study the ground upon which it stood.",
+    "Every experiment that eliminates a possibility brings me closer to the possibilities that remain.",
+    "I cannot control how many years the journey will require. I can decide what to do with this afternoon.",
+    "Some defeats are merely the cost of discovering a better strategy.",
+    "There will be days when progress feels impossible. Those days deserve patience.",
+    "I shall permit myself to rest, for the mind that pursues eternity must still inhabit a mortal body.",
+    "The road may change a hundred times without diminishing the dream that began it.",
+    "Even if the universe denies my hypothesis, it cannot deny me the knowledge gained while testing it.",
+    "I began this journey knowing uncertainty would accompany every important step.",
+    "I have no intention of allowing another person's expectations to determine the boundaries of my curiosity.",
+    "Among countless possible lives, I have chosen the one that fascinates me most.",
+    "Others are free to regard my ambition as unreasonable. I am equally free to devote myself to understanding it.",
+    "Let my results speak when they are ready. Until then, there is work to be done.",
+    "An ambition does not require an audience to remain meaningful.",
+    "The path belongs to me, and so does the responsibility for every step upon it.",
+    "I shall listen carefully to criticism, examine its substance and continue with clearer judgment.",
+    "Neither admiration nor contempt can add a single correct term to an equation.",
+    "I need no applause to discover something beautiful.",
+    "My curiosity was never granted to me by the world. I see no reason to surrender it to the world.",
+    "There are countless ways to spend a lifetime. This is the one I wish to explore.",
+    "I shall respect the wisdom of those who came before me while retaining the courage to ask my own questions.",
+    "An unconventional ambition requires exceptionally conventional discipline.",
+    "My dreams may appear distant to others. They remain present in every hour I devote to them.",
+    "I accept the uncertainty of the road because I chose its destination freely.",
+    "When all the noise of expectation fades, the question that first captivated me remains.",
+    "My life may be brief against the age of the cosmos, yet it is long enough to ask a meaningful question.",
+    "Every second that passes carries me further into the universe's history. I wish to contribute something to that history.",
+    "The stars illuminate the past. My work belongs to the future.",
+    "A human being lives for decades, but knowledge can travel across centuries.",
+    "Time will take my youth regardless of what I choose. I shall spend it on something I find worthy.",
+    "I cannot stop the passage of time. I can give its passage meaning.",
+    "Perhaps the final result shall belong to someone born long after me. The foundations may still belong to my generation.",
+    "A lifetime spent investigating a profound question is itself an extraordinary journey.",
+    "The clock upon my desk measures the same phenomenon that I one day wish to understand more deeply.",
+    "I am a temporary arrangement of matter attempting to comprehend the cosmos from which it arose.",
+    "There is something profoundly beautiful about a finite mind contemplating infinity.",
+    "Let tomorrow arrive with its own burdens. Today already contains enough work and wonder.",
+    "Centuries of discovery stand behind the equation I am struggling to understand.",
+    "Humanity's greatest achievements began with people who possessed limited time and remarkable curiosity.",
+    "If eternity remains beyond my reach, I can still create knowledge that survives my lifetime.",
+    "Every sunrise grants me another opportunity to investigate existence.",
+    "My ambition is to transform the geometry of spacetime from something humanity observes into something humanity might engineer.",
+    "Before constructing an engine capable of reaching the stars, I must construct the understanding capable of conceiving it.",
+    "A warp drive begins with a question whose answer may demand the convergence of entirely different fields of science.",
+    "General relativity describes the curvature of spacetime. I wish to discover the limits of what that curvature permits.",
+    "Quantum fields, gravitation and engineering are mountains upon the same distant horizon.",
+    "Let others regard the warp drive as fiction. I shall investigate its physics with the seriousness of an engineer.",
+    "The distance to another star challenges both our imagination and our understanding of nature.",
+    "I seek a rigorous answer to a question that has fascinated me since before I possessed the mathematics to ask it properly.",
+    "Moving beyond the conventional limits of space travel demands understanding why those limits exist.",
+    "If the energy required is beyond our reach, then the nature of that requirement becomes another subject worthy of investigation.",
+    "A dream becomes research when its assumptions are written down and subjected to examination.",
+    "Somewhere between theoretical possibility and engineering reality lies a road I wish to explore.",
+    "Even the most extraordinary spacecraft must begin with ordinary conservation laws.",
+    "I shall learn the mathematics of gravitation, the behaviour of quantum fields and the principles of engineering until I can ask better questions about the warp drive.",
+    "If a century of physics stands between me and my ambition, then I have a century of physics to study.",
+    "Whether the warp drive proves possible or impossible, I intend to understand the answer with my own mind.",
+    "Beneath the moonlight, surrounded by unfinished calculations, I find a peculiar happiness in the life I have chosen.",
+    "A cup of tea grows cold beside an equation. Somewhere beyond the window, galaxies continue their silent dance.",
+    "One day, I may look back upon these humble evenings with more affection than upon my greatest achievements.",
+    "There is beauty in struggling to understand something that once seemed incomprehensible.",
+    "Ambition gives my life direction. Love gives parts of the journey a warmth that ambition alone cannot provide.",
+    "Even on the longest road, there is time to sit beneath the stars with someone dear.",
+    "I wish to comprehend the universe without forgetting the beauty of experiencing it.",
+    "A difficult problem can wait until morning. The stars shall remain where they are.",
+    "The grandest ambitions are sustained through thousands of quiet, ordinary moments.",
+    "Sometimes the greatest reward of studying physics is simply looking at the night sky and seeing more than I saw yesterday.",
+    "I shall treasure the people who walk beside me, even when their destinations differ from mine.",
+    "The universe contains wonders beyond imagination, yet a peaceful evening can still be among the finest things it offers.",
+    "If I ever reach another star, I hope to carry with me the memories of these ordinary nights.",
+    "The journey towards the heavens begins here, among books, ink and the gentle light of a lantern.",
+    "I do not know whether I shall ever touch the distant stars. I know that pursuing them has already changed my life.",
+    "Even if my lifetime proves insufficient to cross the heavens, let it be sufficient to bring humanity one step closer."
   ];
-  const KEY = 'kg-motto-v1';
-  // a shuffled deck: every line once before any repeats, and a new deck never starts with the line just shown
+  // presentation preference, favourite first: S, A, B, C, D (ids are 1-based, as in the numbered collection)
+  const TIERS = [[48,160,143,81,122,149,12,95,129,5,144,20,36,9,159,46,130,117,14,112],[2,7,29,31,139,107,127,6,25,17,84,100,134,11,119,3,132,83,102,38,47,94,111,16,101,80,113,140,142,66],[155,147,150,158,123,43,44,45,85,89,108,104,99,103,133,135,136,137,138,141,82,86,87,88,90,91,96,97,98,106,109,110,114,115,116,118,120,121,125,126],[4,8,10,13,15,18,19,21,22,23,24,26,27,28,30,32,33,34,35,37,39,40,41,42,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64],[65,67,68,69,70,71,72,73,74,75,76,77,78,79,92,93,105,124,128,145,146,148,151,152,153,154,156,157,1,131]];
+  const BY = 'Ayan \u2014 The Path Beyond Light', KEY = 'kg-motto-v2', N = QUOTES.length;
+  // a new rotation: each quote's place is its tier, nudged by its rank in the tier and a random jitter that lets tiers overlap
+  function deal(rand, last) {
+    const key = {};
+    TIERS.forEach((t, ti) => t.forEach((id, k) => { key[id] = ti + (k / t.length) * 0.6 + rand() * 1.8; }));
+    const o = Object.keys(key).map(Number).sort((a, b) => key[a] - key[b]);
+    if (o[0] === last) { const j = 1 + Math.floor(rand() * 3); [o[0], o[j]] = [o[j], o[0]]; }
+    return o;
+  }
+  const valid = st => !!st && st.v === 2 && Array.isArray(st.order) && st.order.length === N && new Set(st.order).size === N
+    && st.order.every(id => Number.isInteger(id) && id >= 1 && id <= N) && Number.isInteger(st.i) && st.i >= 0 && st.i <= N;
+  // pure: the next quote and the state after it
   function next(st, rand) {
     rand = rand || Math.random;
-    st = st && Array.isArray(st.order) && st.order.length === LINES.length && st.i >= 0 ? st : { order: [], i: 0 };
-    if (st.i >= st.order.length) {
-      const last = st.order[st.order.length - 1], o = LINES.map((_, k) => k);
-      for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
-      if (o[0] === last) [o[0], o[1]] = [o[1], o[0]];
-      st = { order: o, i: 0 };
-    }
-    return { line: LINES[st.order[st.i]], st: { order: st.order, i: st.i + 1 } };
+    if (!valid(st)) st = { v: 2, rot: 1, order: deal(rand, st && st.last), i: 0 };
+    if (st.i >= N) { const last = st.order[N - 1]; st = { v: 2, rot: (st.rot || 1) + 1, order: deal(rand, last), i: 0 }; }
+    const id = st.order[st.i];
+    return { id, text: QUOTES[id - 1], st: { v: 2, rot: st.rot || 1, order: st.order, i: st.i + 1, last: id } };
   }
-  window.KgMotto = { LINES, next };
+  // longer quotes break at their sentences
+  const lines = t => t.length > 80 ? (t.match(/[^.?!]+[.?!]+(\s+|$)/g) || [t]).map(x => x.trim()).filter(Boolean) : [t];
+  // reading time grows with length: at least 8 s, at most 22 s, after the words have appeared
+  const readMs = t => Math.min(22000, Math.max(8000, 3500 + t.length * 70));
+  window.KgMotto = { QUOTES, TIERS, BY, KEY, next, deal, lines, readMs };
   if (typeof document === 'undefined' || !document.body) return;
-  let el = null, timer = 0;
-  function hide() { if (el) el.classList.remove('on'); clearTimeout(timer); }
-  function show() {
-    let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    const r = next(st); try { localStorage.setItem(KEY, JSON.stringify(r.st)); } catch (e) {}
-    if (!el) { el = document.createElement('div'); el.id = 'kg-motto'; el.setAttribute('role', 'status'); el.title = 'Tap to close'; el.addEventListener('click', hide); document.body.appendChild(el); }
-    const q = document.createElement('span');
-    q.textContent = '\u201c' + r.line + '\u201d';
-    el.replaceChildren(q); clearTimeout(timer);
-    const id = el.dataset.n = String(+(el.dataset.n || 0) + 1); // the fade-out starts once it is really on screen, even if the tab was in the background
-    requestAnimationFrame(() => { if (el.dataset.n !== id) return; el.classList.add('on'); clearTimeout(timer); timer = setTimeout(hide, 9000); });
+
+  // read, advance and save in one step; with several tabs open the browser lock lets only one tab take at a time
+  function take() {
+    const run = () => { let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+      const r = next(st); try { localStorage.setItem(KEY, JSON.stringify(r.st)); } catch (e) {} return r; };
+    return navigator.locks && navigator.locks.request ? navigator.locks.request('kg-motto', run) : Promise.resolve(run());
   }
-  const B = document.body, t0 = Date.now(); let onTable = B.classList.contains('kt-p-table');
-  setTimeout(show, 900); // once per visit
-  new MutationObserver(() => { const t = B.classList.contains('kt-p-table'); if (t && !onTable && Date.now() - t0 > 2500) show(); onTable = t; })
+  window.KgMotto.take = take;
+  // give a quote back when something covered it straight away: only the newest take is undone
+  function giveBack(id) {
+    const run = () => { let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+      if (!valid(st) || st.last !== id || st.order[st.i - 1] !== id) return false;
+      st.i -= 1; st.last = st.i > 0 ? st.order[st.i - 1] : null; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} return true; };
+    return navigator.locks && navigator.locks.request ? navigator.locks.request('kg-motto', run) : Promise.resolve(run());
+  }
+  window.KgMotto.giveBack = giveBack;
+  const B = document.body, RM = matchMedia('(prefers-reduced-motion: reduce)');
+  // never during a study session or a guided practice step; nothing is used up when it isn't shown
+  const busy = () => { if (B.classList.contains('habit-shh') || B.classList.contains('kg-flow-on')) return true;
+    try { return !!(JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}).active; } catch (e) { return false; } };
+  // a dialog in front (the evening check-in, a confirm) would hide the quote: wait for it to close, for up to three minutes
+  const covered = () => [...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(d => d.getClientRects().length && getComputedStyle(d).visibility !== 'hidden');
+  let el = null, timer = 0, lastShow = 0, showing = false, waits = 0;
+  function hide() { if (el) el.classList.remove('on', 'ink'); clearTimeout(timer); showing = false; }
+  function build() {
+    el = document.createElement('div'); el.id = 'kg-motto'; el.setAttribute('role', 'status'); el.tabIndex = -1;
+    el.title = 'Tap to show it all; tap again to close';
+    // the first tap finishes the ink at once; the next closes
+    el.addEventListener('click', () => { if (el.classList.contains('ink')) { el.classList.remove('ink'); clearTimeout(timer); timer = setTimeout(hide, readMs(el.dataset.t || '')); } else hide(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && showing) hide(); });
+    B.appendChild(el);
+  }
+  async function show() {
+    if (busy() || showing) return;
+    if (covered()) { if (waits++ < 72) setTimeout(show, 2500); return; }
+    waits = 0;
+    if (document.visibilityState !== 'visible') { document.addEventListener('visibilitychange', function w() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', w); setTimeout(show, 600); } }); return; }
+    showing = true; lastShow = Date.now();
+    let r; try { r = await take(); } catch (e) { showing = false; return; }
+    if (!el) build();
+    const q = document.createElement('p'); q.className = 'km-q'; let w = 0;
+    lines(r.text).forEach((ln, li, all) => { const l = document.createElement('span'); l.className = 'km-l';
+      ln.split(' ').forEach((word, k) => { const s = document.createElement('span'); s.className = 'km-w'; s.style.setProperty('--d', (w++ * 55) + 'ms');
+        s.textContent = (li === 0 && k === 0 ? '\u201c' : '') + word + (li === all.length - 1 && k === ln.split(' ').length - 1 ? '\u201d' : ''); l.append(s, ' '); });
+      q.append(l); });
+    const by = document.createElement('p'); by.className = 'km-by'; by.textContent = BY;
+    el.replaceChildren(q, by); el.dataset.t = r.text; el.dataset.id = String(r.id); clearTimeout(timer);
+    const ink = !RM.matches, revealMs = ink ? w * 55 + 900 : 0;
+    let watch = 0; const guard = setInterval(() => { if (++watch > 6 || !showing || el.dataset.id !== String(r.id)) return clearInterval(guard);
+      if (covered()) { clearInterval(guard); hide(); giveBack(r.id).then(() => setTimeout(show, 2500)); } }, 500);
+    requestAnimationFrame(() => { el.classList.toggle('ink', ink); el.classList.add('on'); timer = setTimeout(() => { el.classList.remove('ink'); timer = setTimeout(hide, readMs(r.text)); }, revealMs); });
+  }
+  window.KgMotto.show = show;
+  const t0 = Date.now(); let page = [...B.classList].find(c => c.startsWith('kt-p-')) || '';
+  setTimeout(show, 900); // once when the desk opens (the Study Quarters)
+  // and again on arriving at the Writing Table or back at the Study Quarters, at most once a minute
+  new MutationObserver(() => { const p = [...B.classList].find(c => c.startsWith('kt-p-')) || ''; if (p === page) return; page = p;
+      if ((p === 'kt-p-table' || p === 'kt-p-home') && Date.now() - t0 > 2500 && Date.now() - lastShow > 60000) show(); })
     .observe(B, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
