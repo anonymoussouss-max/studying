@@ -17806,9 +17806,9 @@ function serpentSVG(o) {
   ];
   const MENU = [['✦ Companions', 'settings:companions'], ['📱 App', 'settings:app'], ['🛟 Support', 'settings:support'], ['Care · doctor summary', 'settings:doctor']];
   const KQL = {
-    d: { w: 1672, h: 941, vb: '0 0 1672 941', cab: '120 120 380 540', s: .84, n: [[232, 238], [386, 238], [232, 392], [386, 392]],
+    d: { w: 1672, h: 941, vb: '0 0 1672 941', cab: '120 120 380 540', s: .84, dy: 40, n: [[232, 238], [386, 238], [232, 392], [386, 392]],
       cup: [438, 678], lamp: [95, 135] },
-    p: { w: 941, h: 1672, vb: '0 0 941 1672', cab: '4 262 236 300', s: .56, n: [[62, 345], [171, 345], [62, 487], [171, 487]],
+    p: { w: 941, h: 1672, vb: '0 0 941 1672', cab: '4 262 236 300', s: .56, dy: 30, n: [[62, 345], [171, 345], [62, 487], [171, 487]],
       cup: [542, 574], lamp: [110, 125] } };
   const kqPhone = () => { try { return !!(window.matchMedia && window.matchMedia('(max-aspect-ratio:4/5)').matches); } catch (e) { return false; } };
   const lay = () => KQL[kqPhone() ? 'p' : 'd'];
@@ -17944,7 +17944,7 @@ function serpentSVG(o) {
       : `<g transform="translate(${x} ${y - 14})">${guSVG(g, 'n' + i + (labels ? 'c' : 'h'))}</g>`;
     const name = g.name.length > 22 ? g.name.slice(0, 21) + '…' : g.name, sub = ok ? LEVEL[g.level] : `${g.done}/${g.lectures} lectures`;
     const plaque = labels ? `<g transform="translate(${x} ${y + 46})"><rect x="-80" y="-10" width="160" height="30" rx="3" fill="#1c0c09" opacity=".78"/><text y="2" font-family="Georgia,serif" font-size="11" fill="#e9d6a6" text-anchor="middle">${esc(name)}</text><text y="15" font-family="Georgia,serif" font-size="9.5" fill="#c9b48a" text-anchor="middle">${esc(sub)}</text></g>` : '';
-    return `<g transform="translate(${x} ${y}) scale(${L.s}) translate(${-x} ${-y})">${art}${plaque}</g>`; }).join('');
+    return `<g transform="translate(${x} ${y + L.dy}) scale(${L.s}) translate(${-x} ${-y})">${art}${plaque}</g>`; }).join('');
   const look = g => g.level === 'proven' ? 'proven' : g.level === 'proof' ? 'proof' : plates(g).some(s => s !== 'n') || g.level === 'learning' ? 'partial' : 'obtained';
 
   // ---- the Gu cabinet (Study → Cultivation): inspect a chapter Gu, see its real state, take the next step ----
@@ -18131,6 +18131,10 @@ function serpentSVG(o) {
     if (f >= 0) { const b = el.querySelectorAll('button')[Math.min(f, el.querySelectorAll('button').length - 1)]; if (b) b.focus({ preventScroll: true }); }
   }
   window.KgQuarters.nextUp = () => nextUp();
+  // the Gu shown in the Gu Repository's painted glass case: the chapter you are on, else your first obtained Gu (same art as the nooks)
+  window.KgQuarters.caseGu = () => { try { const data = read(), id = identity(data), all = allGu(data.v), g = id.g || all.find(x => x.acq === 'obtained') || all[0]; if (!g) return null;
+    const X = window.KgGuPix, pix = X && X.SLUGS.has(X.slugOf('chapter', g.key)), bm = g.acq === 'obtained' && g.name === 'Basic Mathematics' && !pix;
+    return { name: guName(g), svg: bm ? `<svg viewBox="-130 -70 260 130" aria-hidden="true">${serpentSVG({ id: 'case', state: look(g), sk: plates(g), labels: ['−2', '1'] })}</svg>` : `<svg viewBox="-80 -62 160 100" aria-hidden="true">${guSVG(g, 'case')}</svg>` }; } catch (e) { return null; } };
   let homeHTML = '';
   function mountHome() {
     const scene = document.getElementById('kg-scene'), stage = scene && scene.querySelector('.kq-stage'); if (!stage) return;
@@ -20150,6 +20154,34 @@ html body.kt-on:not(.kt-p-home) #kg-main#kg-main{position:relative;z-index:1}
 #kd-spots .kd-spot:is(:hover,:focus-visible) span{opacity:1}
 @media (hover:none){#kd-spots .kd-spot span{opacity:.92;font-size:12px;padding:2px 9px}}
 html body.kt-on:not(.kt-p-home) #kg-main#kg-main{pointer-events:none}html body.kt-on:not(.kt-p-home) #kg-main#kg-main>*{pointer-events:auto}
+/* landscape screens: the whole painting shows (fitted below the top bar, never cropped or stretched); spare width is filled with a soft, blurred copy of the same room */
+@media (min-aspect-ratio:4/5){
+  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted.kqp-painted{--kt:64px;--avh:calc(100dvh - var(--kt));--aw:min(100vw,calc(var(--avh) * 1672 / 941));--ah:calc(var(--aw) * 941 / 1672);left:calc(50vw - var(--aw) / 2)!important;top:calc(var(--kt) + (var(--avh) - var(--ah)) / 2)!important;width:var(--aw)!important;height:var(--ah)!important}
+  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{content:"";position:absolute;inset:-40px;background:url(art/quarters-day-desktop.webp) center/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
+  html[data-kd-time=night] body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{background-image:url(art/quarters-night-desktop.webp);filter:blur(22px) brightness(.6)}
+}
+/* landscape screens, every place: the whole painting shows below the top bar (contained, never cropped or stretched); a blurred copy of it fills the spare width. The objects layer uses the same box. */
+@media (min-aspect-ratio:4/5){
+  html:has(>body.kt-on:not(.kt-p-home)){--kd-kt:64px;--kd-avh:calc(100dvh - var(--kd-kt));--kd-aw:min(100vw,calc(var(--kd-avh) * 1672 / 941));--kd-ah:calc(var(--kd-aw) * 941 / 1672);--kd-top:calc(var(--kd-kt) + (var(--kd-avh) - var(--kd-ah)) / 2)}
+  html:has(>body.kt-on:not(.kt-p-home))::before{inset:auto;left:calc(50vw - var(--kd-aw) / 2);top:var(--kd-top);width:var(--kd-aw);height:var(--kd-ah);background-size:100% 100%;background-position:0 0}
+  html:has(>body.kt-on:not(.kt-p-home))::after{content:"";position:fixed;inset:-40px;z-index:-2;background:var(--kd-art,none) center/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
+  html[data-kd-time=night]:has(>body.kt-on:not(.kt-p-home))::after{filter:blur(22px) brightness(.6)}
+  #kd-spots.kd-dt{width:var(--kd-aw);height:var(--kd-ah);left:calc(50vw - var(--kd-aw) / 2);top:var(--kd-top);bottom:auto}
+}
+/* the Gu in the Gu Repository's painted glass case: sits on the case floor, a touch dimmer at night, never takes clicks */
+#kd-spots .kd-case{position:absolute;pointer-events:none;display:flex;align-items:flex-end;justify-content:center}
+#kd-spots .kd-case svg{width:100%;height:100%;filter:drop-shadow(0 6px 6px rgba(40,20,10,.28))}
+html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shadow(0 6px 6px rgba(0,0,0,.4))}
+/* phones: the portrait painting fits the screen width (nothing cut at the sides), anchored at the top; below it a blurred copy of the same room */
+@media (max-aspect-ratio:4/5){
+  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted.kqp-painted{--aw:100vw;--ah:calc(100vw * 1672 / 941);left:0!important;top:0!important;width:var(--aw)!important;height:var(--ah)!important}
+  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{content:"";position:absolute;inset:-40px;background:url(art/quarters-day-phone.webp) center bottom/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
+  html[data-kd-time=night] body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{background-image:url(art/quarters-night-phone.webp);filter:blur(22px) brightness(.6)}
+  html:has(>body.kt-on:not(.kt-p-home))::before{background-size:100% auto;background-position:center top}
+  html:has(>body.kt-on:not(.kt-p-home))::after{content:"";position:fixed;inset:-40px;z-index:-2;background:var(--kd-art,none) center bottom/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
+  html[data-kd-time=night]:has(>body.kt-on:not(.kt-p-home))::after{filter:blur(22px) brightness(.6)}
+  #kd-spots.kd-ph{--aw:100vw;--ah:calc(100vw * 1672 / 941);left:0}
+}
 </style>
 <script id="kd-time-script">
 /* Day and night light. Auto follows the local clock (night 7 PM to 6 AM); the top-bar switch cycles Auto, Day, Night.
@@ -20181,7 +20213,7 @@ html body.kt-on:not(.kt-p-home) #kg-main#kg-main{pointer-events:none}html body.k
 })();
 </script>
 <script id="kg-motto-script">
-/* The Path Beyond Light: Ayan's 160 original quotes, shown when the desk opens at the Study Quarters and when the Writing Table opens.
+/* The Path Beyond Light: Ayan's 160 original quotes, shown once each time the site is opened or reloaded.
    They are Ayan's own words, never Fang Yuan's: the 蝉 popup keeps the real Reverend Insanity audio clips with their own rotation.
    One rotation shared by every place, every tab and (through sync) every device: all 160 once before any repeats; a quote is used up
    only when it is actually shown; favourites lean early in each rotation; a new rotation never opens with the quote that closed the last. */
@@ -20429,12 +20461,8 @@ html body.kt-on:not(.kt-p-home) #kg-main#kg-main{pointer-events:none}html body.k
     requestAnimationFrame(() => { el.classList.toggle('ink', ink); el.classList.add('on'); timer = setTimeout(() => { el.classList.remove('ink'); timer = setTimeout(hide, readMs(r.text)); }, revealMs); });
   }
   window.KgMotto.show = show;
-  const t0 = Date.now(); let page = [...B.classList].find(c => c.startsWith('kt-p-')) || '';
-  setTimeout(show, 900); // once when the desk opens (the Study Quarters)
-  // and again on arriving at the Writing Table or back at the Study Quarters, at most once a minute
-  new MutationObserver(() => { const p = [...B.classList].find(c => c.startsWith('kt-p-')) || ''; if (p === page) return; page = p;
-      if ((p === 'kt-p-table' || p === 'kt-p-home') && Date.now() - t0 > 2500 && Date.now() - lastShow > 60000) show(); })
-    .observe(B, { attributes: true, attributeFilter: ['class'] });
+  // once per fresh page load (opening or reloading the site); moving between places never brings it back
+  setTimeout(show, 900);
 })();
 </script>
 <script id="kg-universe-bridge">
@@ -20572,7 +20600,10 @@ html body.kt-on:not(.kt-p-home) #kg-main#kg-main{pointer-events:none}html body.k
     if (el.dataset.key === key) return;
     el.dataset.key = key; el.className = ph ? 'kd-ph' : 'kd-dt'; el.hidden = !set;
     const w = ph ? 941 : 1672, h = ph ? 1672 : 941, pc = (v, t) => (v / t * 100).toFixed(3) + '%';
-    el.innerHTML = set ? set.map(([n, a, x, y, sw, sh]) => `<button type="button" class="kd-spot" data-spot="${a}" aria-label="${n}: ${say(a)}" style="left:${pc(x, w)};top:${pc(y, h)};width:${pc(sw, w)};height:${pc(sh, h)}"><span>${n}</span></button>`).join('') : '';
+    const CASE = { d: [615, 318, 220, 118], p: [452, 470, 240, 108] }, cg = set && p === 'cabinet' && window.KgQuarters && window.KgQuarters.caseGu ? window.KgQuarters.caseGu() : null, cr = CASE[ph ? 'p' : 'd'];
+    const caseHTML = cg ? `<div class="kd-case" style="left:${pc(cr[0], w)};top:${pc(cr[1], h)};width:${pc(cr[2], w)};height:${pc(cr[3], h)}" aria-hidden="true">${cg.svg}</div>` : '';
+    el.innerHTML = caseHTML + (set ? set.map(([n, a, x, y, sw, sh]) => `<button type="button" class="kd-spot" data-spot="${a}" aria-label="${n}: ${say(a)}" style="left:${pc(x, w)};top:${pc(y, h)};width:${pc(sw, w)};height:${pc(sh, h)}"><span>${n}</span></button>`).join('') : '');
+    const gc = cg && el.querySelector('[data-spot="tab:Cultivation"][aria-label^="Glass case"]'); if (gc) gc.setAttribute('aria-label', 'Glass case, ' + cg.name + ': open Cultivation');
   }
   new MutationObserver(render).observe(document.documentElement, { attributes: true, subtree: false });
   const start = () => { new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ['class'] }); render(); };

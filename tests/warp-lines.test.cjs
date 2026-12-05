@@ -50,11 +50,11 @@ test('favourites lean early in each rotation but tiers still mix', () => {
   assert.ok(early > 0, 'some randomness: other tiers reach the opening twenty');
 });
 
-test('long quotes break at sentences and stay up longer; shown on opening and at the writing table, never during focus', () => {
+test('long quotes break at sentences and stay up longer; shown once per fresh page load (never again on changing places), never during focus', () => {
   assert.deepStrictEqual(JSON.parse(JSON.stringify(lines(QUOTES[11]))), ['If the road beyond light exists, I shall search for it.', 'If it does not, I shall seek to understand why.']);
   assert.strictEqual(lines(QUOTES[13]).length, 1);
   assert.ok(readMs(QUOTES[141]) > readMs(QUOTES[13])); assert.ok(readMs('x') >= 8000 && readMs('x'.repeat(900)) <= 22000);
-  assert.ok(mottoSrc.includes('setTimeout(show, 900)') && mottoSrc.includes("p === 'kt-p-table'"));
+  assert.ok(mottoSrc.includes('setTimeout(show, 900)') && !mottoSrc.includes("p === 'kt-p-table'") && mottoSrc.split('setTimeout(show, 900)').length === 2, 'once per page load, not on changing places');
   assert.ok(html.includes('body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}'));
   assert.ok(mottoSrc.includes("if (busy() || showing) return;"), 'nothing is used up while a session runs');
   assert.ok(html.includes('html[data-kd-time="night"] #kg-motto{') && html.includes('(prefers-reduced-motion:no-preference){#kg-motto.ink'));
