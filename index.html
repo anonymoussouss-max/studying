@@ -17370,6 +17370,115 @@ Rules: a right final answer with invalid reasoning gets method 0 or 1. A minor a
   M.PANELS.cultivation = () => { const h = base(); const st = read(); return st.proof ? h.replace('</section>', `<div class="kl-stack">${window.KgCultProof(st.proof.gu)}</div></section>`) : h; };
 })();
 </script>
+<script id="kg-gu-pix">
+/* ---------- Gu bestiary art (hand-inked sheets, 6 Dec 2026): one egg and one creature cut-out per Gu, keyed by stable id. ----------
+   Looks only: it reads a stage the caller already worked out and never reads or writes progress. Stages are layers over two
+   cut-outs (gu/egg/<slug>.webp, gu/creature/<slug>.webp): dormant egg, stirring egg with cracks that follow lecture progress,
+   a hatch sequence, then the creature with ink markings (learning), a full ink ring (proof) and a red seal (retained). */
+(function () {
+  const SLUGS = new Set('m11-sets m11-coordinate-geometry m11-probability m11-relations-and-functions m11-limits-and-derivatives m11-statistics m11-trigonometric-functions m11-trigonometric-equations m11-quadratic-equations m11-sequence-and-series m11-binomial-theorem m11-straight-lines m11-circles m11-parabola m11-ellipse m11-hyperbola m11-solution-of-triangles m11-permutations m11-complex-numbers m11-basic-mathematics p11-errors p11-units-and-dimensions p11-vectors p11-motion-in-a-straight-line p11-thermal-properties-of-matter p11-mechanical-properties-of-solids p11-motion-in-a-plane p11-laws-of-motion p11-circular-motion p11-work-power-and-energy p11-thermodynamics-and-ktg p11-gravitation p11-centre-of-mass p11-oscillations p11-waves p11-mechanical-properties-of-fluids p11-rotational-motion pc11-basic-concepts pc11-states-of-matter pc11-redox pc11-structure-of-atom pc11-chemical-equilibrium pc11-thermodynamics pc11-ionic-equilibrium oc11-iupac-naming-basic-principles-and-techniques oc11-general-organic-chemistry oc11-isomerism oc11-hydrocarbons oc11-purification-and-analysis-of-organic-compounds oc11-environmental-chemistry ic11-classification-of-elements-and-periodicity-in-properties ic11-chemical-bonding-and-molecular-structure ic11-p-block-elements-groups-13-and-14 ic11-s-block-elements ic11-hydrogen-and-its-compounds immortal'.split(' '));
+  const chapterSlug = key => String(key || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slugOf = (kind, id) => kind === 'immortal' ? 'immortal' : kind === 'course' ? 'c-' + id : chapterSlug(id);
+  const has = (kind, id) => kind === 'course' ? !!(window.KgCourseGuArt || {})[id] : SLUGS.has(slugOf(kind, id));
+  const src = (slug, part) => `gu/${part}/${slug}.webp`;
+  const r1 = n => Math.round(n * 10) / 10;
+  // a crack network over an egg box, drawn as one path so its length can follow progress
+  const crackD = (x, y, w, h) => { const P = (a, b) => `${r1(x + w * a)} ${r1(y + h * b)}`;
+    return `M${P(.5, .14)} L${P(.44, .27)} L${P(.55, .36)} L${P(.42, .5)} L${P(.56, .62)} L${P(.47, .74)} M${P(.44, .27)} L${P(.3, .33)} M${P(.55, .36)} L${P(.7, .41)} M${P(.42, .5)} L${P(.27, .56)} M${P(.56, .62)} L${P(.72, .67)}`; };
+  // the jagged split the shell breaks along
+  const zig = (x, y, w, h, top) => { const m = y + h * .46, pts = []; for (let i = 0; i <= 8; i++) pts.push(`${r1(x + w * i / 8)} ${r1(m + (i % 2 ? -h * .045 : h * .045))}`);
+    return top ? `M${x} ${y} L${x + w} ${y} L${pts.reverse().join(' L')} Z` : `M${x} ${y + h} L${x + w} ${y + h} L${pts.reverse().join(' L')} Z`; };
+  const img = (slug, part, x, y, w, h, cls) => `<image href="${src(slug, part)}" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" preserveAspectRatio="xMidYMid meet"${cls ? ` class="${cls}"` : ''}/>`;
+  // ink seal: a red stamp with 固 (made firm), for a retained Gu
+  const seal = (x, y, s, title) => `<g class="kgp-seal" transform="translate(${r1(x)} ${r1(y)})"><title>${title}</title><rect x="${r1(-s / 2)}" y="${r1(-s / 2)}" width="${r1(s)}" height="${r1(s)}" rx="${r1(s * .12)}" fill="#a3302a" opacity=".9" transform="rotate(-6)"/><rect x="${r1(-s * .4)}" y="${r1(-s * .4)}" width="${r1(s * .8)}" height="${r1(s * .8)}" rx="${r1(s * .08)}" fill="none" stroke="#f6e7d2" stroke-width="${r1(s * .05)}" transform="rotate(-6)"/><text y="${r1(s * .25)}" font-size="${r1(s * .62)}" text-anchor="middle" fill="#f6e7d2" font-family="'Noto Serif SC','Songti SC',serif" transform="rotate(-6)">固</text></g>`;
+  // an ensō drawn as far as the evidence goes: part (learning), whole (proof)
+  const enso = (cx, cy, r, frac, title, gold) => `<circle class="kgp-enso" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" pathLength="100" fill="none" stroke="${gold ? '#b88a2e' : '#2e2420'}" stroke-width="${r1(r * .055)}" stroke-linecap="round" stroke-dasharray="${Math.round(100 * frac)} 100" transform="rotate(-100 ${r1(cx)} ${r1(cy)})" opacity=".55">${title ? `<title>${title}</title>` : ''}</circle>`;
+
+  /* stage art inside the caller's box (x,y,w,h). o: { slug, stage, p (lecture share 0–1), marks (0–1 of skills shown), id, when, label } */
+  function art(o) {
+    const { slug, stage, x, y, w, h } = o, id = o.id || 'k', cx = x + w / 2, cy = y + h / 2;
+    const ew = Math.min(w, h) * .62, eh = ew * 1.18, ex = cx - ew / 2, ey = cy - eh / 2;
+    if (stage === 'dormant' || stage === 'egg') {
+      const p = stage === 'egg' ? Math.max(0, Math.min(1, o.p || 0)) : 0;
+      return `<g class="kgp kgp-${stage}"><ellipse cx="${r1(cx)}" cy="${r1(ey + eh * .97)}" rx="${r1(ew * .48)}" ry="${r1(eh * .07)}" fill="#2e2420" opacity=".14"/>
+        <g class="kgp-eggbody">${img(slug, 'egg', ex, ey, ew, eh)}${p > .02 ? `<path class="kgp-crack" d="${crackD(ex, ey, ew, eh)}" pathLength="1" stroke-dasharray="${r1(p)} 1" fill="none" stroke="#2e2420" stroke-width="${r1(ew * .018)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` : ''}</g></g>`;
+    }
+    const lit = stage === 'proof' || stage === 'retained', marks = stage === 'learning' ? Math.max(.12, Math.min(1, o.marks || 0)) : lit ? 1 : 0;
+    const r = Math.min(w, h) * .47;
+    return `<g class="kgp kgp-${stage}">${marks ? enso(cx, cy, r, marks, o.ensoTitle || '', lit) : ''}
+      ${img(slug, 'creature', x + w * .04, y + h * .04, w * .92, h * .92, lit ? 'kgp-rich' : '')}
+      ${lit ? `<g class="kgp-leaf" opacity=".8">${[[-.62, -.5], [.66, -.42], [-.7, .38], [.58, .52]].map(([a, b]) => `<path d="M${r1(cx + r * a)} ${r1(cy + r * b - 2)} l1.6 2 l-1.6 2 l-1.6 -2z" fill="#c9a14a"/>`).join('')}</g>` : ''}
+      ${stage === 'retained' ? seal(x + w * .9, y + h * .84, Math.min(w, h) * .17, o.sealTitle || 'Retained') : ''}</g>`;
+  }
+
+  /* the hatch: egg stirs, cracks run, the cap lifts away, shards fall, the creature unfolds. Under reduced motion the same
+     moment is three still panels (cracked, split, hatched). Box is the caller's; returns an <svg> element string. */
+  function hatch(o) {
+    const { slug, vb, id = 'h' } = o, [x, y, w, h] = vb.split(' ').map(Number), cx = x + w / 2, cy = y + h / 2;
+    const ew = Math.min(w, h) * .5, eh = ew * 1.18, ex = cx - ew / 2, ey = cy - eh / 2;
+    const shell = (k, cls) => `<g class="${cls}"><clipPath id="kgpT-${id}-${k}"><path d="${zig(ex, ey, ew, eh, true)}"/></clipPath><clipPath id="kgpB-${id}-${k}"><path d="${zig(ex, ey, ew, eh, false)}"/></clipPath>
+      <g class="kgp-low">${img(slug, 'egg', ex, ey, ew, eh).replace('/>', ` clip-path="url(#kgpB-${id}-${k})"/>`)}</g>
+      <g class="kgp-cap">${img(slug, 'egg', ex, ey, ew, eh).replace('/>', ` clip-path="url(#kgpT-${id}-${k})"/>`)}</g>
+      ${[0, 1, 2].map(i => `<path class="kgp-shard kgp-shard${i}" d="M${r1(ex + ew * (.22 + i * .26))} ${r1(ey + eh * .44)} l${r1(ew * .07)} ${r1(-eh * .05)} l${r1(ew * .05)} ${r1(eh * .07)} l${r1(-ew * .08)} ${r1(eh * .03)}z" fill="#efe3cc" stroke="#2e2420" stroke-width="${r1(ew * .012)}"/>`).join('')}
+      <path class="kgp-crack" d="${crackD(ex, ey, ew, eh)}" pathLength="1" fill="none" stroke="#2e2420" stroke-width="${r1(ew * .02)}" stroke-linecap="round"/></g>`;
+    const creature = cls => `<g class="${cls}">${img(slug, 'creature', x + w * .06, y + h * .06, w * .88, h * .88)}</g>`;
+    const label = esc(o.label || 'The Gu hatches');
+    return `<div class="kgp-hatch" role="img" aria-label="${label}">
+      <svg class="kgp-anim" viewBox="${vb}" aria-hidden="true">${creature('kgp-hc')}${shell('a', 'kgp-hs')}<circle class="kgp-ring" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(Math.min(w, h) * .42)}" fill="none" stroke="#2e2420" stroke-width="1.2" opacity="0"/></svg>
+      <div class="kgp-strip" aria-hidden="true">${[1, 2, 3].map(k => `<svg viewBox="${vb}" class="kgp-f kgp-f${k}">${k === 3 ? creature('') : shell('s' + k, 'kgp-still' + k)}</svg>`).join('')}</div></div>`;
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  window.KgGuPix = { SLUGS, slugOf, has, src, art, hatch };
+  // replay a hatch on request: [data-guhatch="<slug>"] with data-guhatch-into="<element id>" and data-vb
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-guhatch]'); if (!b) return;
+    const t = document.getElementById(b.dataset.guhatchInto); if (!t) return; e.preventDefault();
+    t.innerHTML = hatch({ slug: b.dataset.guhatch, vb: b.dataset.vb || '0 0 160 120', id: 'r' + Date.now().toString(36), label: b.dataset.label }); });
+})();
+</script>
+<style id="kg-gu-pix-style">
+.kgp image{image-rendering:auto}
+.kgp-dormant .kgp-eggbody{filter:grayscale(.55) sepia(.15);opacity:.62}
+.kgp-egg .kgp-eggbody{transform-box:fill-box;transform-origin:50% 92%;animation:kgp-stir 5.5s ease-in-out infinite}
+.kgp-rich{filter:saturate(1.12) contrast(1.04)}
+html[data-kd-time="night"] .kgp-enso{stroke:#e9d6a6;opacity:.45}html[data-kd-time="night"] .kgp image{filter:brightness(.92)}
+html[data-kd-time="night"] .kgp-dormant .kgp-eggbody{filter:grayscale(.55) brightness(.8);opacity:.7}
+@keyframes kgp-stir{0%,78%,100%{transform:rotate(0)}82%{transform:rotate(-3deg)}86%{transform:rotate(2.5deg)}90%{transform:rotate(-1.5deg)}94%{transform:rotate(.8deg)}}
+.kgp-hatch{width:100%}.kgp-hatch svg{width:100%;height:auto;display:block}
+.kgp-anim g,.kgp-anim path,.kgp-anim circle{transform-box:fill-box;transform-origin:50% 100%}
+.kgp-anim .kgp-hs{animation:kgp-wobble 1.1s ease-in-out 2 both}
+.kgp-anim .kgp-crack{stroke-dasharray:1 1;stroke-dashoffset:1;animation:kgp-draw .7s ease-out 1.6s forwards}
+.kgp-anim .kgp-cap{animation:kgp-cap .9s cubic-bezier(.3,.1,.3,1) 2.35s forwards}
+.kgp-anim .kgp-low{animation:kgp-low .9s ease-in 2.6s forwards}
+.kgp-anim .kgp-shard{opacity:0;animation:kgp-shard .9s ease-out 2.4s forwards}.kgp-anim .kgp-shard1{animation-delay:2.5s}.kgp-anim .kgp-shard2{animation-delay:2.6s}
+.kgp-anim .kgp-hc{opacity:0;transform-origin:50% 70%;animation:kgp-emerge 1.1s cubic-bezier(.2,.8,.3,1) 2.7s forwards}
+.kgp-anim .kgp-ring{transform-origin:50% 50%;animation:kgp-ring 1.2s ease-out 3.2s forwards}
+@keyframes kgp-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}50%{transform:rotate(3deg)}75%{transform:rotate(-2deg)}}
+@keyframes kgp-draw{to{stroke-dashoffset:0}}
+@keyframes kgp-cap{to{transform:translate(-14%,-38%) rotate(-28deg);opacity:0}}
+@keyframes kgp-low{to{transform:translateY(12%) scaleY(.8);opacity:0}}
+@keyframes kgp-shard{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(var(--dx,-30%),120%) rotate(70deg)}}
+.kgp-anim .kgp-shard1{--dx:20%}.kgp-anim .kgp-shard2{--dx:60%}
+@keyframes kgp-emerge{0%{opacity:0;transform:scale(.55)}60%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes kgp-ring{0%{opacity:.6;transform:scale(.6)}100%{opacity:0;transform:scale(1.25)}}
+.kgp-strip{display:none;grid-template-columns:repeat(3,1fr);gap:6px}
+.kgp-still2 .kgp-cap{transform:translate(-8px,-14px) rotate(-22deg);transform-box:fill-box;transform-origin:50% 100%}.kgp-still2 .kgp-low{transform:translateY(4px)}
+.kgp-still2 .kgp-shard0{transform:translate(-6px,10px)}.kgp-still2 .kgp-shard1{transform:translate(2px,14px)}.kgp-still2 .kgp-shard2{transform:translate(8px,9px)}
+.kgp-still1 .kgp-shard{display:none}
+.kgp-f{border:1px solid rgba(46,36,32,.2);border-radius:2px}
+body.kg-calm .kgp-anim,.kq-still .kgp-anim{display:none!important}body.kg-calm .kgp-strip,.kq-still .kgp-strip{display:grid}body.kg-calm .kgp-eggbody,.kq-still .kgp-eggbody{animation:none!important}
+@media (prefers-reduced-motion:reduce){.kgp-anim{display:none!important}.kgp-strip{display:grid}.kgp-egg .kgp-eggbody{animation:none}}
+
+.kgp-frame{position:relative;padding:4px}.kgp-frame svg{width:100%;height:auto;display:block}
+.kgp-replay{margin:-2px auto 6px;display:block}
+.kq-gu-sign{max-width:300px!important;margin-top:6px!important}
+.kqc-thumb{width:64px;height:44px;flex:none;margin-right:8px;border-radius:2px;background:radial-gradient(70% 70% at 50% 45%,#fffaf0,#eadcc3);border:1px solid rgba(48,35,31,.18)}
+#moon-lab li.kl-li[data-qrow]{display:flex;align-items:center;gap:4px}#moon-lab li.kl-li[data-qrow]>span:first-of-type{flex:1;min-width:0}
+.kcgu-art.kgp-c{background:radial-gradient(70% 70% at 50% 45%,#fffaf0,#eadcc3);border-radius:4px}
+html[data-kd-time="night"] .kqc-thumb,html[data-kd-time="night"] .kcgu-art.kgp-c,html[data-kd-time="night"] body #moon-lab #kqc-gu .kq-gu-art.kgp-frame{background:radial-gradient(70% 70% at 50% 45%,#3a3530,#1d1b22)}
+html[data-kd-time="night"] .kgp-enso{stroke:#e9d6a6}
+body.kt-p-cabinet #moon-lab li.kl-li[data-qrow] .kqc-thumb{width:100%;max-width:180px;height:84px;margin:0 auto 4px}
+@media (max-width:560px){.kqc-thumb{width:52px;height:36px}#moon-lab li.kl-li[data-qrow]{flex-wrap:wrap}}
+</style>
 <script id="kg-gu-art-script">
 /* ---------- Chapter Gu artwork (Class 11 designs, 27 Nov 2026) and the proposed Immortal Gu design. ----------
    Artwork only, keyed by the stable chapter id (course:chapter). It changes how a Gu looks, never what is owned, earned or ranked.
@@ -17565,7 +17674,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
       ${cats.length ? `<div class="krk-warn"><b>Some stages can't be evaluated yet: catalogue data is missing or unconfirmed.</b> They show “Insufficient data”, never failure. <details><summary>Source details</summary><ul>${cats.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details></div>` : ''}
       ${[1, 2, 3, 4, 5, 6].map(rankBlock).join('')}
       <details class="krk-road"><summary><b>Roadmap · Ranks 7–9</b> <span class="kl-small">· not earnable yet; Rank 9 is your agreed bachelor’s milestone</span></summary>${[7, 8, 9].map(rankBlock).join('')}</details></section>
-      <section class="kl-card kl-stack"><p class="kl-eyebrow">IMMORTAL GU</p>${window.KgGuArt && window.KgGuArt.IMM ? `<figure class="krk-imm"><svg viewBox="${window.KgGuArt.IMM.vb}" role="img" aria-label="${esc(window.KgGuArt.IMM.name)}, proposed design" style="width:160px;height:auto;display:block;margin:auto">${window.KgGuArt.IMM.svg}</svg><figcaption class="kl-small" style="text-align:center"><b>${esc(window.KgGuArt.IMM.name)}</b> · proposed design, preview only. Not owned; showing it awards nothing and opens nothing.</figcaption></figure>` : ''}<p class="kl-small">Separate from Rank 1–5 chapter Gu, and only for exceptional independent work. A record needs: ${IMMORTAL_RUBRIC.map(esc).join('; ')}. None recorded. Two models agreeing is never a check.</p></section>
+      <section class="kl-card kl-stack"><p class="kl-eyebrow">IMMORTAL GU</p>${window.KgGuArt && window.KgGuArt.IMM ? `<figure class="krk-imm">${window.KgGuPix ? `<svg viewBox="0 0 160 120" role="img" aria-label="${esc(window.KgGuArt.IMM.name)}, proposed design" style="width:220px;max-width:100%;height:auto;display:block;margin:auto">${window.KgGuPix.art({ slug: 'immortal', stage: 'obtained', x: 0, y: 0, w: 160, h: 120 })}</svg>` : `<svg viewBox="${window.KgGuArt.IMM.vb}" role="img" aria-label="${esc(window.KgGuArt.IMM.name)}, proposed design" style="width:160px;height:auto;display:block;margin:auto">${window.KgGuArt.IMM.svg}</svg>`}<figcaption class="kl-small" style="text-align:center"><b>${esc(window.KgGuArt.IMM.name)}</b> · proposed design, preview only. Not owned; showing it awards nothing and opens nothing.</figcaption></figure>` : ''}<p class="kl-small">Separate from Rank 1–5 chapter Gu, and only for exceptional independent work. A record needs: ${IMMORTAL_RUBRIC.map(esc).join('; ')}. None recorded. Two models agreeing is never a check.</p></section>
       <section class="kl-card kl-stack"><p class="kl-eyebrow">BLESSED LAND</p>${ld.unlocked ? '<p>Your land is open.</p>' : `<p class="kl-small">Locked: ${esc(ld.why)}. When it opens, everything you've already achieved grows there at once. It has no upkeep, decay, currency or missed-day penalties.</p>`}
       <button class="kl-ghost" data-a="rpreview" aria-expanded="${preview}">${preview ? 'Hide' : 'Show'} the development preview</button>
       ${preview ? `<p class="kl-small"><b>Development preview: nothing here is earned or saved.</b> Markers are your chapter Gu as they stand now (gold = Proven).</p>${landSvg(gu)}` : ''}</section>`;
@@ -17721,6 +17830,15 @@ function serpentSVG(o) {
   // Refining adds one glint per approved skill (gold once retained); Proven adds a gold halo. Shape varies by chapter, colour by subject.
   function guSVG(g, id) {
     const st = stateOf(g), c = PAL[g.subj] || PAL.maths, h = hashOf(g.key || g.name);
+    const X = window.KgGuPix, sl = X ? X.slugOf('chapter', g.key) : '';
+    if (X && X.SLUGS.has(sl)) { // bestiary art: unearned Gu show only their egg, never the creature
+      const pl = plates(g), shown = pl.filter(k => k !== 'n').length, when = g.retention && g.retention.at ? new Date(g.retention.at).toISOString().slice(0, 10) : '';
+      const stage = st === 'unstarted' ? 'dormant' : st === 'studying' ? 'egg' : st === 'proven' ? 'retained' : g.level === 'proof' ? 'proof' : st === 'refining' ? 'learning' : 'obtained';
+      const glints = st === 'refining' || st === 'proven' ? pl.map((k, i) => { const a = Math.PI * (1.1 + .8 * (i + .5) / pl.length), x = 60 * Math.cos(a), y = -8 + 44 * Math.sin(a);
+        return `<path d="M${x.toFixed(1)} ${(y - 4).toFixed(1)} l3 4 l-3 4 l-3 -4z" fill="${k === 'r' ? '#c9a14a' : k === 'd' ? '#2e2420' : 'none'}" stroke="#2e2420" stroke-width=".8"><title>${k === 'r' ? 'retained' : k === 'd' ? 'shown' : 'not shown yet'}</title></path>`; }).join('') : '';
+      return X.art({ slug: sl, stage, x: -72, y: -58, w: 144, h: 90, id, p: g.done / (g.lectures || 1), marks: pl.length ? shown / pl.length : 0,
+        ensoTitle: stage === 'proof' || stage === 'retained' ? 'Proof seal' : `Markings: ${shown} of ${pl.length} skills shown`, sealTitle: `Retention ring${when ? ' · ' + when : ''}` }) + glints;
+    }
     if (st === 'unstarted') return `<ellipse cx="0" cy="4" rx="20" ry="27" fill="none" stroke="${c[2]}" stroke-width="1.5" stroke-dasharray="3 5" opacity=".5"/>`;
     if (st === 'studying') { const p = Math.max(.08, Math.min(1, g.done / (g.lectures || 1))), y0 = 34 - 64 * p;
       return `<defs><clipPath id="egg-${id}"><ellipse cx="0" cy="2" rx="24" ry="32"/></clipPath><radialGradient id="eg-${id}" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[0]}" stop-opacity=".6"/></radialGradient></defs>
@@ -17822,7 +17940,7 @@ function serpentSVG(o) {
   const btns = p => (p.act || []).map(([l, a]) => `<button class="kl-ghost" data-a="${a}">${esc(l)}</button>`).join('') + (p.go || []).filter(x => has(x[1])).map(([l, t]) => `<button class="kl-ghost" data-a="go" data-v="${t}">${esc(l)}</button>`).join('');
   const placeHTML = p => `<section class="kl-card kl-stack kq-place" id="kq-place-${p.id}"><p class="kl-eyebrow">${esc(p.name.toUpperCase())}</p><p class="kl-small">${esc(p.about)}</p><div class="kl-row" style="flex-wrap:wrap">${btns(p)}</div></section>`;
   const nookArt = (nk, labels) => nk.map((g, i) => { const L = lay(), [x, y] = L.n[i], ok = g.acq === 'obtained';
-    const art = ok && g.name === 'Basic Mathematics' ? `<g transform="translate(${x} ${y}) scale(.74)">${serpentSVG({ id: 'n' + i + (labels ? 'c' : 'h'), state: look(g), sk: plates(g), labels: ['−2', '1'] })}</g>`
+    const art = ok && g.name === 'Basic Mathematics' && !(window.KgGuPix && window.KgGuPix.SLUGS.has('m11-basic-mathematics')) ? `<g transform="translate(${x} ${y}) scale(.74)">${serpentSVG({ id: 'n' + i + (labels ? 'c' : 'h'), state: look(g), sk: plates(g), labels: ['−2', '1'] })}</g>`
       : `<g transform="translate(${x} ${y - 14})">${guSVG(g, 'n' + i + (labels ? 'c' : 'h'))}</g>`;
     const name = g.name.length > 22 ? g.name.slice(0, 21) + '…' : g.name, sub = ok ? LEVEL[g.level] : `${g.done}/${g.lectures} lectures`;
     const plaque = labels ? `<g transform="translate(${x} ${y + 46})"><rect x="-80" y="-10" width="160" height="30" rx="3" fill="#1c0c09" opacity=".78"/><text y="2" font-family="Georgia,serif" font-size="11" fill="#e9d6a6" text-anchor="middle">${esc(name)}</text><text y="15" font-family="Georgia,serif" font-size="9.5" fill="#c9b48a" text-anchor="middle">${esc(sub)}</text></g>` : '';
@@ -17848,7 +17966,10 @@ function serpentSVG(o) {
   function guPanel(g) {
     if (!g) return '<p class="kl-small">Choose a Gu or a chapter in the cabinet or the collection below.</p>';
     const pl = plates(g), bm = g.name === 'Basic Mathematics' && g.acq === 'obtained', nx = nextStep(g), st = stateOf(g), ak = g.acq === 'obtained' && window.KtMotion ? window.KtMotion.take('chap:' + g.key) : '';
-    const art = bm ? `<svg viewBox="-130 -70 260 130" class="kq-gu-art${ak === 'ink' ? ' kt-ink' : ''}" role="img" aria-label="Wave-Sign Serpent, ${esc(LEVEL[g.level])}">${serpentSVG({ id: 'close', state: look(g), sk: pl, labels: ['−2', '1'] })}</svg>`
+    const X = window.KgGuPix, sl = X ? X.slugOf('chapter', g.key) : '', pix = X && X.SLUGS.has(sl);
+    const sign = bm ? `<svg viewBox="-130 -70 260 130" class="kq-gu-art kq-gu-sign" role="img" aria-label="Sign diagram for the Wave-Sign Serpent, ${esc(LEVEL[g.level])}">${serpentSVG({ id: 'sign', state: look(g), sk: pl, labels: ['−2', '1'] })}</svg>` : '';
+    const art0 = pix ? `<div id="kqc-gu-art" class="kq-gu-art kgp-frame${prefs().still ? ' kq-still' : ''}">${ak === 'ink' ? X.hatch({ slug: sl, vb: '-80 -62 160 100', id: 'hx', label: guName(g) + ' hatches' }) : `<svg viewBox="-80 -62 160 100" role="img" aria-label="${esc(guName(g))}, ${esc(STATE_N[st])}">${guSVG(g, 'close')}</svg>`}</div>${g.acq === 'obtained' ? `<button class="kl-ghost kgp-replay" data-guhatch="${esc(sl)}" data-guhatch-into="kqc-gu-art" data-vb="-80 -62 160 100" data-label="${esc(guName(g))} hatches">Watch it hatch</button>` : ''}${sign}` : '';
+    const art = pix ? art0 : bm ? `<svg viewBox="-130 -70 260 130" class="kq-gu-art${ak === 'ink' ? ' kt-ink' : ''}" role="img" aria-label="Wave-Sign Serpent, ${esc(LEVEL[g.level])}">${serpentSVG({ id: 'close', state: look(g), sk: pl, labels: ['−2', '1'] })}</svg>`
       : `<svg viewBox="-80 -62 160 100" class="kq-gu-art${ak === 'ink' ? ' kt-ink' : ''}" role="img" aria-label="${esc(guName(g))}, ${esc(STATE_N[st])}">${guSVG(g, 'close')}</svg>`;
     return `<div class="kl-stack kqc-gu" id="kqc-gu" tabindex="-1">${art}
       ${ret ? `<button class="kl-ghost kqc-back" data-qret="1">← Back to cabinet</button>` : ''}<p class="kl-eyebrow">${esc((SUBJ[g.subj] || '').toUpperCase())} · ${esc(g.name.toUpperCase())}</p>
@@ -17866,16 +17987,16 @@ function serpentSVG(o) {
   function cabinetView(p) {
     const data = read(), all = allGu(data.v), nk = p.gu ? nooks(data.v, p.shown) : [], g = all.find(x => x.key === sel) || null, id = identity(data);
     const ident = `<div class="kqc-id"><span><b>${esc(id.region)}</b>${id.subject ? ' · studying ' + esc(id.subject) : ''}</span><span>${esc(id.rank.t)}${id.rank.why ? ': ' + esc(id.rank.why) + ` <button class="kl-ghost kqc-link" ${id.rank.a}>Resolve</button>` : id.rank.next ? ' · ' + esc(id.rank.next) : ''}</span>${id.g ? `<span>Now: <button class="kl-ghost kqc-link" data-qsel="${esc(id.g.key)}">${esc(id.g.name)}</button> · ${esc(acqText(id.g))}</span>` : ''}</div>`;
-    const art = p.simplify ? '' : `<svg class="kqc-art" viewBox="${lay().cab}" role="group" aria-label="The four display nooks of your Gu cabinet">
+    const art = p.simplify ? '' : `<svg class="kqc-art${prefs().still ? ' kq-still' : ''}" viewBox="${lay().cab}" role="group" aria-label="The four display nooks of your Gu cabinet">
       ${SCENE_OF(lay())}${nookArt(nk, true)}
       ${nk.map((x, i) => `<g class="kq-hot" data-qsel="${esc(x.key)}" tabindex="0" role="button" aria-label="${esc(x.name)}: ${esc(x.acq === 'obtained' ? LEVEL[x.level] : acqText(x))}">${(([x, y], s) => `<rect class="kq-hit" x="${x - 86 * s}" y="${y - 86 * s}" width="${172 * s}" height="${172 * s}"/><rect class="kq-ring" x="${x - 90 * s}" y="${y - 90 * s}" width="${180 * s}" height="${180 * s}" rx="6"/>`)(lay().n[i], lay().s)}</g>`).join('')}</svg>`;
     const shown = nk.map(x => x.key);
-    const row = x => { const st = stateOf(x); return `<li class="kl-li${x.key === sel ? ' kqc-on' : ''}" data-qrow="1" data-subj="${x.subj}" data-st="${st}" data-name="${esc(x.name.toLowerCase())}"><span><b>${esc(x.name)}</b> <span class="kqc-st kqc-st-${st}">${STATE_N[st]}</span><br><span class="kl-small">${st === 'unstarted' ? `${x.lectures} lectures · not started` : esc(acqText(x))}${x.acq === 'obtained' ? ' · ' + esc(refineText(x)) : ''}</span></span>
+    const row = x => { const st = stateOf(x); return `<li class="kl-li${x.key === sel ? ' kqc-on' : ''}" data-qrow="1" data-subj="${x.subj}" data-st="${st}" data-name="${esc(x.name.toLowerCase())}"><svg class="kqc-thumb" viewBox="-80 -62 160 100" aria-hidden="true">${guSVG(x, 'r' + hashOf(x.key))}</svg><span><b>${esc(x.name)}</b> <span class="kqc-st kqc-st-${st}">${STATE_N[st]}</span><br><span class="kl-small">${st === 'unstarted' ? `${x.lectures} lectures · not started` : esc(acqText(x))}${x.acq === 'obtained' ? ' · ' + esc(refineText(x)) : ''}</span></span>
       <span class="kl-row"><button class="kl-ghost" data-qsel="${esc(x.key)}" aria-pressed="${x.key === sel}">Inspect</button>${x.acq === 'obtained' ? `<button class="kl-ghost" data-qshow="${esc(x.key)}" aria-pressed="${shown.includes(x.key)}">${shown.includes(x.key) ? 'On display' : 'Display'}</button>` : ''}</span></li>`; };
     const subjects = Object.keys(SUBJ).filter(k => all.some(x => x.subj === k));
     return `<section class="kl-card kl-stack kqc"><div class="kl-row" style="justify-content:space-between;flex-wrap:wrap"><p class="kl-eyebrow">⛰ GU CABINET</p></div>${ident}
       <div class="kqc-grid">${art}${guPanel(g)}</div></section>
-      <section class="kl-card kl-stack"><p class="kl-eyebrow">THE WHOLE COLLECTION</p><p class="kl-small">Choose up to four obtained Gu to display in the nooks. Chapters you are studying fill empty nooks as cocoons that fill with your lectures.</p>
+      <section class="kl-card kl-stack"><p class="kl-eyebrow">FIELD GUIDE · THE WHOLE COLLECTION</p><p class="kl-small">Choose up to four obtained Gu to display in the nooks. Chapters you are studying fill empty nooks as cocoons that fill with your lectures.</p>
       <div class="kl-row kqc-filter" style="flex-wrap:wrap"><input type="search" data-qf="q" value="${esc(filt.q)}" placeholder="Search chapters" aria-label="Search chapters">
         <select data-qf="s" aria-label="Subject"><option value="">All subjects</option>${subjects.map(k => `<option value="${k}"${filt.s === k ? ' selected' : ''}>${SUBJ[k]}</option>`).join('')}</select>
         <select data-qf="st" aria-label="State"><option value="">All states</option>${Object.entries(STATE_N).map(([k, l]) => `<option value="${k}"${filt.st === k ? ' selected' : ''}>${l} (${all.filter(x => stateOf(x) === k).length})</option>`).join('')}</select>
@@ -18334,7 +18455,10 @@ ${String(text).slice(0, 16000)}`;
     'astronomical-data-in-python': 3, 'astronomy-technology': 2, 'matrix-algebra-engineers': 3, 'oscillators-waves': 3, 'dsp1': 4, 'complex-analysis': 4, 'computers-waves-simulations': 4, 'statistical-mechanics': 5, 'analytical-mechanics-spacecraft-dynamics': 4, 'nonlinear-spacecraft-attitude-control': 5, 'general-relativity-i': 5, 'general-relativity-ii': 5 }
   const CGU_RANK_DATES = { 'introduction-python-scientific-computing': '28 Nov 2026', 'analyze': '28 Nov 2026', 'bayesian-statistics': '28 Nov 2026', 'space-mission-design-and-operations': '28 Nov 2026', 'spacecraft-dynamics-kinetics': '28 Nov 2026', 'statistical-thermodynamics': '28 Nov 2026', 'theory-of-angular-momentum': '28 Nov 2026', 'approximation-methods': '28 Nov 2026', 'astronomical-data-in-python': '28 Nov 2026', 'astronomy-technology': '28 Nov 2026', 'matrix-algebra-engineers': '28 Nov 2026', 'oscillators-waves': '28 Nov 2026', 'dsp1': '28 Nov 2026', 'complex-analysis': '28 Nov 2026', 'computers-waves-simulations': '28 Nov 2026', 'statistical-mechanics': '28 Nov 2026', 'analytical-mechanics-spacecraft-dynamics': '28 Nov 2026', 'nonlinear-spacecraft-attitude-control': '28 Nov 2026', 'general-relativity-i': '28 Nov 2026', 'general-relativity-ii': '28 Nov 2026' };;
   function cguSVG(c, g, id, mk) {
-    const A = (window.KgCourseGuArt || {})[c.id];
+    const A = (window.KgCourseGuArt || {})[c.id], X = window.KgGuPix;
+    if (A && X) { const stage = { none: 'dormant', obtained: 'obtained', refining: 'learning', proven: 'proof', retained: 'retained' }[g.stage] || 'dormant', mods = Math.max(1, (c.modules || []).length || g.passes.length);
+      return `<svg viewBox="-12 -12 134 129" class="kcgu-art kgp-c${mk ? ' kt-' + mk : ''}" role="img" aria-label="${g.stage === 'none' ? 'Undiscovered course Gu' : `${esc(A.gu)}, ${CGU_N[g.stage]}`}">${X.art({ slug: X.slugOf('course', c.id), stage, x: -8, y: -8, w: 126, h: 121, id,
+        marks: g.passes.length / mods, ensoTitle: stage === 'learning' ? `Markings: ${g.passes.length} module${g.passes.length === 1 ? '' : 's'} passed` : 'Synthesis seal', sealTitle: `Retention ring${g.ret && g.ret.at ? ' · ' + new Date(g.ret.at).toISOString().slice(0, 10) : ''}` })}</svg>`; }
     if (!A || g.stage === 'none') return `<svg viewBox="0 0 110 105" class="kcgu-art" role="img" aria-label="Undiscovered course Gu"><ellipse cx="55" cy="54" rx="26" ry="34" fill="none" stroke="#9c8a6e" stroke-width="1.5" stroke-dasharray="3 5" opacity=".6"/></svg>`;
     const lit = g.stage !== 'obtained', seal = g.stage === 'proven' || g.stage === 'retained', ret = g.stage === 'retained';
     const body = A.svg.replace(/id="ink"/g, `id="ink-${id}"`).replace(/url\(#ink\)/g, `url(#ink-${id})`);

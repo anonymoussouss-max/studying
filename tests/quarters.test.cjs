@@ -193,7 +193,7 @@ test('chapter states, filters and the drawn Gu: untouched chapters are Unstarted
   assert.match(h, /data-st="studying" data-name="basic mathematics"/); assert.match(h, /data-st="studying" data-name="sets"/);
   assert.match(h, /data-qf="q"/); assert.match(h, /<option value="studying">Studying \(2\)<\/option>/);
   const u = load({ done: 0 }).M.PANELS.cultivation();
-  assert.match(u, /data-st="unstarted" data-name="basic mathematics"><span><b>Basic Mathematics<\/b> <span class="kqc-st kqc-st-unstarted">Unstarted<\/span><br><span class="kl-small">23 lectures · not started/);
+  assert.match(u, /data-st="unstarted" data-name="basic mathematics"><svg class="kqc-thumb"[^]*?<\/svg><span><b>Basic Mathematics<\/b> <span class="kqc-st kqc-st-unstarted">Unstarted<\/span><br><span class="kl-small">23 lectures · not started/);
   assert.match(u, /<option value="unstarted">Unstarted \(1\)<\/option>/);
   assert.doesNotMatch(h, /On its way/);
   // the nook shows a cocoon for a chapter being studied, and inspection brings it forward with name, state and next action
