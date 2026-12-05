@@ -146,16 +146,18 @@ test('display choice is a view preference: the only thing ever written', () => {
 const fakeStage = () => { const st = { cls: new Set(), html: '', classList: { toggle: (c, on) => on ? st.cls.add(c) : st.cls.delete(c) },
   q: s => s === '.kq-stage' ? st : s === '.kqp-home' && st.html ? { remove: () => { st.html = ''; } } : null, insertAdjacentHTML: (w, h) => { st.html = h; } }; st.querySelector = st.q; return st; };
 
-test('home: painted by default, every old door has an object, labels appear on hover/focus unless switched on, and there is a room guide', () => {
+test('home: painted by default, every place has an object, labels appear on hover/focus unless switched on, and there is a room guide', () => {
   const st = fakeStage(), { Kq, writes } = load({ stage: st });
   assert.ok(st.cls.has('kqp-painted'));
-  assert.match(st.html, /quarters\/room-plate\.webp/);
-  // travel: the cabinet, writing table and doorway are objects; the doorway lists every other destination
+  assert.match(st.html, /quarters\/study-quarters\.webp" x="0" y="0" width="1672" height="941"/);
+  assert.match(st.html, /viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
+  // cabinet → Gu, notebook → Writing table, bookshelf → archive, scroll → calendar, doorway → courtyard, round window → Our Little Universe
   const targets = [...Kq.HOME.map(h => h[1])];
-  for (const t of ['study:cultivation', 'today', 'doorway', 'library:courses', 'plan', 'settings', 'company']) assert.ok(targets.includes(t), 'no object for ' + t);
+  for (const t of ['study:cultivation', 'today', 'practice', 'library:courses', 'plan', 'settings', 'company']) assert.ok(targets.includes(t), 'no object for ' + t);
   assert.match(st.html, /<svg class="kqp-home" /, 'labels hidden until hover or focus');
   assert.match(st.html, /data-kv="today" tabindex="0" role="button" aria-label="Writing table"/);
-  assert.match(st.html, /data-kt="doorway" tabindex="0" role="button" aria-label="Doorway · every destination"/);
+  assert.match(st.html, /data-kt="practice" tabindex="0" role="button" aria-label="Practice courtyard · doorway"/);
+  assert.match(st.html, /data-qmoon="1" tabindex="0" role="button" aria-label="Our Little Universe · round window"/);
   assert.ok(!/data-qtable/.test(st.html), 'the writing table opens the daily leaf, never a session');
   assert.match(st.html, /<details class="kqp-guide"><summary>Destinations<\/summary>/);
   assert.match(st.html, /class="kqp-id"[\s\S]*<b>Southern Border<\/b><span>Studying Mathematics<\/span>/);
