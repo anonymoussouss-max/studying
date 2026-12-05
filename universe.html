@@ -1316,19 +1316,22 @@ body.tourchat #tour{display:none}
   setInterval(() => { if (V && V.watch && V.watch.playing) syncWatch(); }, 3000);
 
   // ----- calls: WebRTC between the two devices; the room only passes the two connection descriptions -----
-  const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }].concat((cfg && cfg.turn) ? [cfg.turn] : []);
+  const ICE0 = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }]; let ICE = ICE0, iceAt = 0;
+  // relay logins from the room (Cloudflare TURN) for networks where a direct connection is blocked; refreshed hourly, and a call still starts without them
+  async function freshIce() { if (Date.now() - iceAt < 3600e3 || !cfg) return; const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
+    try { const j = await fetch(cfg.server + '/api/turn', { headers: { authorization: 'Bearer ' + cfg.token }, signal: c.signal }).then(r => r.ok ? r.json() : null); if (j && Array.isArray(j.iceServers)) { ICE = ICE0.concat(j.iceServers); iceAt = Date.now(); } } catch (e) {} clearTimeout(t); }
   let pc = null, callId = null, local = null, screen = null, myRev = 0, doneRev = 0, ringT = null, ringSeen = null, camOff = false, micOff = false, liveAt = 0;
-  const gathered = p => new Promise(ok => { if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 2500); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+  const gathered = p => new Promise(ok => { if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 3500); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
   function newPC() { const p = new RTCPeerConnection({ iceServers: ICE });
     p.ontrack = e => { const s = e.streams[0] || new MediaStream([e.track]); const kind = e.track.kind; const el = kind === 'audio' ? $('callaudio') : $('callremote'); if (el && el.srcObject !== s) { el.srcObject = s; el.play && el.play().catch(() => {}); } drawCall(); };
     p.onconnectionstatechange = () => drawCall(); return p; }
   async function media(kind) { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: kind === 'video' ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false }); }
   async function startCall(kind) { try { if (!navigator.mediaDevices || !window.RTCPeerConnection) return toast('This browser can’t make calls.'); closeSheetQuiet(); toast(kind === 'video' ? '🎥 Starting a video call…' : '📞 Calling…');
-      local = await media(kind); pc = newPC(); local.getTracks().forEach(t => pc.addTrack(t, local)); if (kind === 'voice') pc.addTransceiver('video', { direction: 'recvonly' });
+      local = await media(kind); await freshIce(); pc = newPC(); local.getTracks().forEach(t => pc.addTrack(t, local)); if (kind === 'voice') pc.addTransceiver('video', { direction: 'recvonly' });
       await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); const id = act('call.start', { kind, sdp: pc.localDescription.sdp }); callId = id; myRev = 1; drawCall();
       clearTimeout(ringT); ringT = setTimeout(() => { if (V.call && V.call.id === callId && V.call.st === 'ring') act('call.end', { call: callId, why: 'missed' }); }, 45000);
     } catch (e) { cleanup(); toast(e && e.name === 'NotAllowedError' ? 'The microphone or camera wasn’t allowed, so the call didn’t start.' : 'The call couldn’t start.'); } }
-  async function answerCall(kind) { const c = V.call; if (!c || c.st === 'ended') return; try { local = await media(kind); pc = newPC(); callId = c.id;
+  async function answerCall(kind) { const c = V.call; if (!c || c.st === 'ended') return; try { local = await media(kind); await freshIce(); pc = newPC(); callId = c.id;
       await pc.setRemoteDescription({ type: 'offer', sdp: c.offer.sdp }); local.getTracks().forEach(t => pc.addTrack(t, local));
       await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); doneRev = c.rev; act('call.answer', { call: c.id, rev: c.rev, sdp: pc.localDescription.sdp }); drawCall();
     } catch (e) { cleanup(); act('call.end', { call: c.id, why: 'declined' }); toast(e && e.name === 'NotAllowedError' ? 'The microphone wasn’t allowed, so the call couldn’t be answered.' : 'Couldn’t join the call.'); } }

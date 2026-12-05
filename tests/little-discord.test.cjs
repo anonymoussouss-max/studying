@@ -40,3 +40,20 @@ test('calls: ring, answer once, renegotiate for a screen, one sharer, hang up; a
   O.presence(S, 'partner', -1, T0 + 7, 'left'); assert.equal(S.call.st, 'ended'); assert.equal(S.call.offer, undefined, 'connection details are dropped');
   O.presence(S, 'partner', +1, T0 + 8); S = step(S, 'partner', 'call.start', { kind: 'voice', sdp: SDP }, T0 + 9); S = step(S, 'ayan', 'call.end', { call: S.call.id, why: 'declined' }, T0 + 10); assert.equal(S.call.why, 'declined');
 });
+
+test('relay logins: none without secrets, port 53 dropped, failures fall back quietly', async () => {
+  const { turnServers } = await import('../worker/pavilion-worker.mjs');
+  const real = global.fetch; let seen = null;
+  try {
+    assert.deepEqual(await turnServers({}), []);
+    global.fetch = async (url, o) => { seen = { url, o }; return { ok: true, json: async () => ({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' }] }) }; };
+    const list = await turnServers({ TURN_KEY_ID: 'kid', TURN_KEY_API_TOKEN: 'test-token' });
+    assert.match(seen.url, /\/turn\/keys\/kid\/credentials\/generate-ice-servers$/);
+    assert.equal(seen.o.headers.authorization, 'Bearer test-token');
+    assert.equal(JSON.parse(seen.o.body).ttl, 86400);
+    assert.deepEqual(list[1].urls, ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp']);
+    assert.equal(list[1].credential, 'c'); assert.ok(list.every(s => s.urls.every(u => !/:53\b/.test(u))));
+    global.fetch = async () => ({ ok: false }); assert.deepEqual(await turnServers({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), []);
+    global.fetch = async () => { throw new Error('offline'); }; assert.deepEqual(await turnServers({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), []);
+  } finally { global.fetch = real; }
+});
