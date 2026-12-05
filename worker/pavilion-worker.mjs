@@ -15,7 +15,20 @@ function corsHeaders(req, env) {
 }
 
 // Cloudflare Realtime TURN: the key id and its API token live only in Worker secrets; the page gets 24-hour logins
-export async function turnServers(env) {
+// a fixed relay (any provider with a username and password): TURN_URLS is one or more host:port or turn: addresses, comma-separated;
+// each also gets a TCP variant for networks that block UDP
+export function fixedTurn(env) {
+  if (!env.TURN_URLS || !env.TURN_USER || !env.TURN_PASS) return [];
+  const urls = [];
+  for (let u of String(env.TURN_URLS).split(',').map(x => x.trim()).filter(Boolean)) {
+    if (!/^turns?:/.test(u)) u = 'turn:' + u;
+    if (!urls.includes(u)) urls.push(u);
+    if (/^turn:/.test(u) && !/transport=/.test(u)) { const t = u + '?transport=tcp'; if (!urls.includes(t)) urls.push(t); }
+  }
+  return urls.length ? [{ urls, username: String(env.TURN_USER), credential: String(env.TURN_PASS) }] : [];
+}
+export async function turnServers(env) { return fixedTurn(env).concat(await cloudflareTurn(env)); }
+async function cloudflareTurn(env) {
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [];
   try {
     const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, { method: 'POST', headers: { authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }) });
