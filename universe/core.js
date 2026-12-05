@@ -331,7 +331,7 @@
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
       case 'profile': { const p = S.members[mid]; if (act.name != null) p.name = txt(act.name, 30) || p.name; if (act.cup != null) p.cup = txt(act.cup, 20);
-        if (act.avatar != null) p.avatar = txt(act.avatar, 8); if (act.color != null) p.color = /^#[0-9a-f]{6}$/i.test(act.color) ? act.color : p.color; if (act.bio != null) p.bio = txt(act.bio, 160);
+        if (act.avatar != null) p.avatar = txt(act.avatar, 8); if ('photo' in act) { if (act.photo === null || act.photo === '') p.photo = null; else { need(typeof act.photo === 'string' && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(act.photo) && act.photo.length <= 60000, 'that picture couldn’t be used'); p.photo = act.photo; } } if (act.color != null) p.color = /^#[0-9a-f]{6}$/i.test(act.color) ? act.color : p.color; if (act.bio != null) p.bio = txt(act.bio, 160);
         if (act.pronouns != null) p.pronouns = txt(act.pronouns, 24);
         if ('status' in act) p.status = act.status && (act.status.text || act.status.e) ? { e: txt(act.status.e, 8), text: txt(act.status.text, 60), at: now } : null;
         if (act.tz != null && p.role === 'ayan') { const z = int(act.tz, -720, 840); if (z !== S.tz) S.tz = z; } break; }
