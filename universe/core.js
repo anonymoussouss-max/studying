@@ -33,7 +33,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -45,6 +45,12 @@
   const nameOf = (S, mid) => (S.members[mid] && S.members[mid].name) || 'Someone';
   const here = (S, mid, now) => { const p = S.pres[mid]; return !!p && !p.gone && (p.on > 0 || now - (p.last || 0) < GRACE); };
   const bothHere = (S, now) => { const ms = Object.keys(S.members); return ms.length === 2 && ms.every(m => here(S, m, now)); };
+  // ----- first shared visit: a ready gate and a six-stop guided tour with practice content only -----
+  // Who tries each stop's sample: a role, null (either of you), or 'each' (on your own device, nothing shared).
+  const TOUR_WHO = ['partner', 'ayan', null, 'each', 'partner', 'each'], TOUR_N = TOUR_WHO.length;
+  const roleMid = (S, role) => Object.keys(S.members).find(m => S.members[m].role === role) || null;
+  // a ready signal counts only for this shared visit and while that person is still here (two devices of one person are one identity)
+  const readyNow = (S, m, now) => !!S.tourGate && S.tourGate.ready[m] === S.visit.shared && here(S, m, now);
   const say = (S, t, now) => { S.log.push({ at: now, t }); if (S.log.length > 40) S.log.splice(0, S.log.length - 40); };
 
   // presence is driven by the server's live connections; a refresh or a short drop keeps the seat for GRACE
@@ -304,7 +310,7 @@
     if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
     if (!S0.members[mid]) E('not a member of this room');
     if (S0.applied[act.id]) return { S: S0, dup: true };
-    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = []; if (!S.mems) S.mems = [];
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.tourGate) S.tourGate = { ready: {}, later: null, open: false }; if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = []; if (!S.mems) S.mems = [];
     const T = act.type;
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
@@ -375,6 +381,29 @@
         if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
       case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
       // ----- chat -----
+      // ----- the guided tour. It never touches rounds, chat, music, notes, keepsakes, memories, Gu or the evening count. -----
+      case 'tour.ready': { need(P, 'your partner hasn’t joined yet'); if (S.tour) return { S: S0, stale: true }; const g = S.tourGate;
+        if (act.on === false) { if (g.ready[mid] == null) return { S: S0, stale: true }; delete g.ready[mid]; break; }
+        if (g.ready[mid] === S.visit.shared) return { S: S0, stale: true }; g.ready[mid] = S.visit.shared; g.later = null;
+        if (bothHere(S, now) && Object.keys(S.members).every(m => readyNow(S, m, now))) { // exactly one tour: the second ready signal starts it
+          S.tour = { id: act.id, step: 0, at: now, stepAt: now, acts: {}, res: {}, away: {}, replay: !!S.tourDone }; S.tourGate = { ready: {}, later: null, open: false }; }
+        break; }
+      case 'tour.later': { if (S.tour) return { S: S0, stale: true }; S.tourGate.later = S.visit.shared; S.tourGate.ready = {}; S.tourGate.open = false; break; }
+      case 'tour.open': { if (S.tour) { if (!S.tour.away[mid]) return { S: S0, stale: true }; delete S.tour.away[mid]; break; } // "Return to the tour"
+        S.tourGate.later = null; S.tourGate.open = true; break; }
+      case 'tour.leave': { need(S.tour, 'no tour'); if (S.tour.away[mid]) return { S: S0, stale: true }; S.tour.away[mid] = true;
+        if (Object.keys(S.members).every(m => S.tour.away[m])) S.tour.paused = now; break; }
+      case 'tour.do': { const t = S.tour; need(t, 'no tour'); if (act.step !== t.step || t.res[t.step]) return { S: S0, stale: true };
+        const who = TOUR_WHO[t.step]; need(who !== 'each', 'this one is tried on your own screen'); need(!t.away[mid], 'return to the tour first');
+        const des = who ? roleMid(S, who) : null; if (des && des !== mid && t.acts[des] !== 'skip') E(nameOf(S, des) + ' tries this one; you’ll see what happens');
+        t.res[t.step] = { by: mid, at: now, id: act.id }; if (t.step === 1) t.res[1].game = 'radio'; // the practice roll always lands on Midnight Radio
+        break; }
+      case 'tour.ack': { const t = S.tour; need(t, 'no tour'); if (act.step !== t.step || t.acts[mid]) return { S: S0, stale: true }; const how = act.how === 'skip' ? 'skip' : 'ok';
+        const who = TOUR_WHO[t.step]; if (how === 'ok' && who !== 'each' && !t.res[t.step]) E('try it first, or skip this stop');
+        need(!t.away[mid] || t.step === TOUR_N - 1, 'return to the tour first'); t.acts[mid] = how;
+        if (t.step === TOUR_N - 1) { t.away[mid] = true; if (Object.keys(S.members).every(m => t.acts[m])) { S.tourDone = true; S.tourLast = { id: t.id, at: now }; S.tour = null; } break; } // finished: your view returns to the pavilion
+        if (Object.keys(S.members).every(m => t.acts[m])) { t.step++; t.acts = {}; t.stepAt = now; } // both acknowledged, both skipped, or one of each
+        break; }
       case 'chat': { const text = txt(act.text, 2000); need(text, 'empty'); S.chat.push({ id: act.id, n: ++S.chatN, from: mid, text, at: now }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
       // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
@@ -486,6 +515,9 @@
     V.mems = (S.mems || []).map(x => ({ id: x.id, kind: x.kind, game: x.game || '', by: x.by, title: x.title, at: x.at, rev: x.rev, ok: x.ok, st: x.st, src: x.src, why: x.why || null, by2: x.by2 || null, text: x.st === 'pending' || x.st === 'approved' ? x.text : '' }));
     V.gifts = (S.gifts || []).filter(g => g.from === mid || (g.to === mid && g.st !== 'queued')).map(g => g.to === mid && g.st === 'delivered' ? { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at } : { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at, words: g.words, openedAt: g.openedAt || null });
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
+    const tg = S.tourGate || { ready: {} };
+    V.tourGate = { ready: Object.fromEntries(Object.keys(S.members).map(m => [m, readyNow(S, m, now)])), later: tg.later != null && tg.later === S.visit.shared, open: !!tg.open };
+    V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
     V.ribbons = S.ribbons;
     return V;
