@@ -258,6 +258,56 @@
       'a train arriving at a platform', 'two shadows holding hands', 'a blanket for two', 'a phone with a heart on the screen', 'our pavilion with both cups lit', 'a little house with one window lit',
       'a hug from a bear', 'two birds on one branch', 'a sky full of lanterns', 'a picnic on a hill']
   };
-  const API = { MOODS, CONCRETE, C, FERRY_RULES, GUEST, ROOM_PROPS };
+
+  // ---- opening screens (Dec 2026): what the game is, and what each of you does first. A = whoever started it, B = the other. ----
+  const INTRO = {
+    wavelength: { about: 'One of you sees a hidden spot on a scale and gives a one-line clue. The other places a marker where they think it is.', A: 'You see the target. Give a clue that points at it.', B: 'Wait for the clue, then place your marker.' },
+    dark: { about: 'One of you draws a secret subject; the other sees only a blurry, shaken version and guesses.', A: 'Draw your secret subject.', B: 'Watch the blur and guess what it is.' },
+    alibi: { about: 'You’re both suspects with a shared alibi. Plant a detail, then keep your stories straight.', A: 'Plant the first detail of your alibi.', B: 'Plant a detail too, then stick to the story.' },
+    date: { about: 'Build an imaginary date together, one part at a time: place, activity, treat and a twist.', A: 'Pick the place.', B: 'Pick the next part when it’s your turn.' },
+    question: { about: 'One small question, answered by both of you, aloud or typed.', A: 'Read the question and answer it.', B: 'Answer it too. Ask back if you like.' },
+    constellation: { about: 'Take turns adding a star to a shared constellation. Each star is a line of a little story.', A: 'Add the first star.', B: 'Add the next star on your turn.' },
+    twowin: { about: 'You each see part of the same sky: one from the mountain, one in the lake. Describe what you see and trace the shared constellation.', A: 'Describe your stars and tap them in order.', B: 'Describe your reflection and tap along.' },
+    radio: { about: 'Midnight Radio: the caller rings in with a strange problem, and the host slips three secret words into the reply without giving them away.', A: 'You’re the host. Your three words are private. Wait for the call, then answer it aloud.', B: 'You’re the caller. Read your problem aloud on the call (or write your own), then listen for the words.' },
+    ferry: { about: 'One of you has the river map, the other has the passengers. Talk the last ferry home together.', A: 'Read out where the current runs.', B: 'Read out who needs to go where.' },
+    museum: { about: 'Each of you secretly picks an object for the Museum of Us, then writes its label.', A: 'Choose your exhibit.', B: 'Choose yours too. Both appear together.' },
+    halfway: { about: 'Two words. You each write a word halfway between them, until you write the same word.', A: 'Write your halfway word.', B: 'Write yours. They reveal together.' },
+    counterfeit: { about: 'Tell a true memory with one detail changed. Your partner asks two questions and spots the fake.', A: 'Tell the memory and note the detail you changed.', B: 'Listen, then ask your two questions.' },
+    directions: { about: 'One of you describes a creature; the other draws it from your directions only.', A: 'Describe your creature. Don’t say what it is.', B: 'Draw what you hear.' },
+    postcard: { about: 'Write half of a postcard from tomorrow. Your partner writes the other half.', A: 'Write the front.', B: 'Write the back when it’s ready.' },
+    tribunal: { about: 'Kaguya reads an absurd charge, Iroha presents the evidence, and you argue opposite sides. Halfway through, new evidence arrives and your sides swap.', A: 'You argue FOR first. Make your opening argument.', B: 'You argue AGAINST first. Make your opening argument.' },
+    putme: { about: 'Put your partner in a place from your life using three clues. They guess where.', A: 'Give the first clue.', B: 'Guess after each clue.' },
+    samememory: { about: 'One memory you share. You each write your side, then both are revealed together.', A: 'Write your side of it.', B: 'Write yours. Neither shows until both are in.' },
+    kci: { about: 'For one of your rituals together: keep it, change it, or invent a new one.', A: 'Choose keep, change or invent.', B: 'Choose too. Both reveal together.' },
+    qtoo: { about: 'Each of you writes a question you’d answer yourself. Choose whether to open or trade.', A: 'Write your question.', B: 'Write yours.' },
+    earlier: { about: 'Ask about your partner at an earlier age.', A: 'Ask the first question.', B: 'Answer as much or as little as you like.' },
+    tuesday: { about: 'Build an ordinary Tuesday together, one small detail at a time.', A: 'Add the first detail.', B: 'Add the next one.' },
+    bykm: { about: 'One of you shares a memory from before you knew each other, and the other gets to hear it.', A: 'Choose who tells, what kind of memory, and what you’d like from your listener.', B: 'Choose too, or let your partner tell this one. Either of you can pass.' }
+  };
+  // Midnight Radio station formats: each changes how the caller rings in and how the host answers
+  C.radioFormats = [
+    { id: 'advice', name: 'Late-night advice', host: 'Give heartfelt, slightly unhinged advice.', kaguya: '“Good evening, night owls! You’re live on Midnight Radio’s advice hour. Caller, the line is yours!”',
+      premises: ['My houseplant has started ignoring me.', 'I accidentally became the leader of a goose gang.', 'My socks keep disappearing, but only the left ones.', 'I said “love you” to the pizza delivery person.', 'My reflection waves a second late.'] },
+    { id: 'news', name: 'A tiny news bulletin', host: 'Read the news like it’s the biggest story of the year.', kaguya: '“This just in! Midnight Radio interrupts this silence for breaking, extremely small news.”',
+      premises: ['Local spoon found in the fork drawer. Witnesses are shaken.', 'A cloud has been the same shape for nine minutes.', 'The last biscuit has gone missing from a sealed tin.', 'A cat has sat on a keyboard and sent an email to a bank.', 'Someone’s alarm went off on a Sunday.'] },
+    { id: 'weather', name: 'A dramatic weather report', host: 'Forecast the weather for the caller’s plans, dramatically.', kaguya: '“Midnight Radio weather, live from the pavilion roof. Hold on to your teacups.”',
+      premises: ['I’m hanging washing out tomorrow. Is that wise?', 'I plan to eat ice cream on a balcony at noon.', 'I’m flying a kite shaped like a fish.', 'I have a picnic with a very nervous sandwich.', 'I want to watch the stars but my blanket is thin.'] }
+  ];
+  // Before You Knew Me: what kind of memory, and what the storyteller would like from their listener
+  C.bykmTone = ['A small everyday memory', 'Something joyful', 'Something difficult', 'I’ll choose as I go'];
+  C.bykmInvite = ['Just listen', 'Ask me one question', 'Tell me what it made you think of', 'Ask me who was there', 'Ask me why I remember it'];
+  C.bykmReply = ['I’m glad you told me', 'Would you like to tell me more?', 'Thank you for trusting me with that'];
+  // The Pavilion Tribunal: a charge, a first fact, and a second exhibit at the midpoint that genuinely changes the argument
+  C.tribunalCases = [
+    { charge: 'The defendant stands accused of stealing the last biscuit.', fact: 'Exhibit A: crumbs were found on the defendant’s sleeve.', twist: 'Exhibit B: a second plate was set out all along, and it still has two biscuits on it. Was the “last” biscuit ever the last?' },
+    { charge: 'The defendant is accused of hogging the blanket for an entire film.', fact: 'Exhibit A: the blanket was found wrapped around the defendant like a burrito.', twist: 'Exhibit B: the thermostat log shows the other party turned the heating off before the film started.' },
+    { charge: 'The defendant is accused of skipping ahead in a series you were watching together.', fact: 'Exhibit A: the streaming app says episode 6 was watched at 2:14 AM.', twist: 'Exhibit B: the defendant was asleep at 2:14 AM. The app was left running on autoplay.' },
+    { charge: 'The defendant is accused of naming a houseplant without consulting the household.', fact: 'Exhibit A: the plant now answers only to “Sir Leafington”.', twist: 'Exhibit B: a receipt shows the plant came with the name tag already attached.' },
+    { charge: 'The defendant is accused of eating the decorative fruit.', fact: 'Exhibit A: there is a bite mark in the wax apple.', twist: 'Exhibit B: the bite mark is far too small to be human. The neighbour’s parrot visited on Tuesday.' },
+    { charge: 'The defendant is accused of saying “five more minutes” eleven times.', fact: 'Exhibit A: a voice recording, timestamped, eleven times.', twist: 'Exhibit B: the clock in the room was running twenty minutes fast, so every “five minutes” really was five.' },
+    { charge: 'The defendant is accused of stealing the good mug.', fact: 'Exhibit A: the good mug was found on the defendant’s desk, still warm.', twist: 'Exhibit B: a note under the mug, in the other party’s handwriting, says “made you tea”.' }
+  ];
+  C.tribunalSteps = ['The charge', 'Exhibit A', 'Opening arguments', 'Exhibit B · sides swap', 'Closing arguments', 'Joint verdict'];
+  const API = { MOODS, CONCRETE, C, FERRY_RULES, GUEST, ROOM_PROPS, INTRO };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_CONTENT = API;
 })(typeof self !== 'undefined' ? self : this);

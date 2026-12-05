@@ -214,6 +214,13 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 .petal{display:inline-block;width:22px;height:16px;border-radius:70% 0 70% 0;background:linear-gradient(135deg,#f6c3c8,#e48d9b);transform:rotate(-20deg);vertical-align:-2px;box-shadow:inset -2px -2px 0 #d97a8a55}
 .petal-card{display:flex;flex-wrap:wrap;gap:.5rem .8rem;align-items:center;padding:.8rem;border-radius:16px;background:#fdeef0;border:1px solid #efc3ca;margin:.5rem 0}.petal-card .petal{width:34px;height:24px}.petal-card p{margin:0}
 .petal-words{flex-basis:100%;font:1.1rem/1.4 var(--head);color:#4a2433;white-space:pre-wrap}.petal-out{margin-top:1rem;padding-top:.6rem;border-top:1px solid rgb(190 140 130 / .3)}.petal-out textarea{margin:.3rem 0}
+.intro{background:rgb(255 248 240 / .7);border:1px solid rgb(190 140 130 / .3);border-radius:14px;padding:.55rem .75rem;margin:.2rem 0 .5rem}.intro p{margin:.15rem 0;font-size:.92rem}.intro .first{font-weight:500}
+.howto{font-size:.85rem;margin:.1rem 0 .4rem}.howto summary{cursor:pointer;color:#7a5060}.howto p{margin:.25rem 0}
+.steps{display:flex;flex-wrap:wrap;gap:.25rem;list-style:none;padding:0;margin:.2rem 0 .5rem;counter-reset:st}.steps li{counter-increment:st;font-size:.72rem;padding:.15rem .5rem;border-radius:999px;border:1px solid rgb(190 140 130 / .35);color:#8a6070}.steps li::before{content:counter(st) ". "}.steps li.done{opacity:.55}.steps li.now{background:#7d3b52;border-color:#7d3b52;color:#fff}
+.guest.twist{border-left:3px solid #e48d9b;padding-left:.5rem}.sides{font-size:.95rem}
+.reveal2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.reveal2 .list{margin:.2rem 0}
+.mempre{white-space:pre-wrap;font:inherit;font-size:.9rem;background:#fffaf3;border:1px solid rgb(190 140 130 / .3);border-radius:10px;padding:.5rem .6rem;margin:.3rem 0;max-height:14em;overflow:auto}.memnote{font-size:.78rem}
+.memchk{display:block;font-size:.75rem;opacity:.85}.msg.picked{outline:2px solid #e48d9b}#membar{gap:.4rem;padding:.4rem .5rem;border-top:1px solid rgb(190 140 130 / .3)}
 .pdot{width:9px;height:9px;border-radius:50%;background:#c4aab2}.pdot.on{background:#8a4a62}
 @media (min-width:701px){.presence{left:auto;right:1rem;top:72px}}
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
@@ -318,8 +325,9 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
     <button type="button" id="chatbtn" hidden>💬<span class="lbl"> Chat</span></button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫<span class="lbl"> Music</span></button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog" aria-label="Menu">⋯</button><button type="button" id="leavebtn" hidden><span class="lbl">Save &amp; leave</span><span class="ph" aria-hidden="true">Leave</span></button></div></header>
 <main id="main"></main>
-<aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatbig" class="phonly" aria-pressed="false">Expand</button><button type="button" id="chatclose">Minimise</button></div></header>
+<aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatbig" class="phonly" aria-pressed="false">Expand</button><button type="button" data-memsel="1" title="Choose messages Iroha and Kaguya may remember, with your partner’s approval">🧠 Remember</button><button type="button" id="chatclose">Minimise</button></div></header>
   <div id="chatlog" tabindex="0" aria-live="polite"></div>
+  <div id="membar" class="row" hidden></div>
   <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
 <script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
@@ -448,7 +456,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     document.body.classList.toggle('together', h && isHere(ME()));
     if (wasHere === false && h) { toast(`✨ ${nm(p)} just arrived`); floaty('✨', 4); if (V.priv.chime && !V.priv.mute) chime(); }
     const gn = !!(p && V.here[p] && V.here[p].gone === 'goodnight'); if (wasGn === false && gn) { toast(`🌙 ${nm(p)} said goodnight`); floaty('🌙', 2); } wasGn = gn;
-    const pc = (V.gifts || []).filter(g => g.to === ME() && g.st === 'delivered').length; if (petalSeen !== null && pc > petalSeen) { toast(`🌸 ${nm(p)} left a petal under your cup`); floaty('🌸', 3); } petalSeen = pc;
+    const pc = (V.gifts || []).filter(g => g.to === ME() && g.st === 'delivered').length; if (petalSeen !== null && pc > petalSeen) { toast(`🌸 ${nm(p)} left a petal under your cup`); floaty('🌸', 3); } petalSeen = pc; memNotify();
     const ic = (V.invites || []).filter(g => g.to === ME() && g.st === 'new').map(g => g.id), seenI = JSON.parse(localStorage.getItem('olu-inv-seen') || '[]'), freshI = ic.filter(id => !seenI.includes(id)); if (freshI.length) { toast(`💌 ${nm(p)} left an invitation under your cup`); localStorage.setItem('olu-inv-seen', JSON.stringify(seenI.concat(freshI).slice(-80))); }
     const sw = V.sit && V.sit.on && V.sit.wait; if (sw && sw.by !== ME() && localStorage.getItem('olu-sit-seen') !== String(sw.at)) { toast(`🫖 ${nm(sw.by)} left a note on the table`); localStorage.setItem('olu-sit-seen', String(sw.at)); }
     wasHere = h;
@@ -541,12 +549,16 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   const waitFor = m => `<p class="small">Waiting for ${who(null, m)}…</p>`;
   function guButtons(r) { const keys = (V.gu.earned || []).map(x => x.k).filter(k => O.guUsable({ gu: V.gu }, k, r.game) && !r.gu[O.SIGNATURE[k] || k]);
     return keys.length ? `<div class="chips">${keys.map(k => { const a = O.ABIL_BY_KEY[k]; return `<button data-gu="${esc(k)}" title="${esc(a.e)}">${esc(a.n)}: ${esc(a.a)}</button>`; }).join('')}</div>` : ''; }
+  const I_isA = (r, m) => m === r.A;
   function roundHTML(r) {
     const g = O.GAME[r.game], A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
     const REDEAL = new Set(['wavelength', 'dark', 'alibi', 'date', 'question', 'radio', 'ferry', 'museum', 'halfway', 'counterfeit', 'directions', 'tribunal', 'samememory', 'earlier', 'twowin']);
     let h = `<div class="card stack" aria-live="polite"><div class="row" style="justify-content:space-between"><h2>${esc(g.title)}</h2>${r.turn ? `<span class="turn">${r.turn === Ime ? 'Your turn' : esc(nm(r.turn)) + '’s turn'}</span>` : ''}</div>`;
     if (r.wedge) h += `<p class="small"><i>${esc(r.wedge.name)} put this one here.</i></p>`;
     if (r.quiet) h += `<p class="small">${esc(r.quiet)}</p>`;
+    const IN = CT.INTRO[r.game]; if (IN) { const mine = I_isA(r, Ime) ? IN.A : IN.B;
+      if (!r.acts) h += `<div class="intro"><p>${esc(IN.about)}</p><p class="first">👉 <b>You first:</b> ${esc(mine)}</p></div>`;
+      h += `<details class="howto"><summary>How to play</summary><p>${esc(IN.about)}</p><p><b>${esc(nm(A))}:</b> ${esc(IN.A)}</p>${B ? `<p><b>${esc(nm(B))}:</b> ${esc(IN.B)}</p>` : ''}<p class="small">Pass, “Something easier?” or Finish is always there. Nothing personal is shared until you choose to.</p></details>`; }
     const gl = V.guests !== 'none' ? guestLine(r) : ''; if (gl) h += `<p class="guest">${gl}</p>`;
     if (r.ask) h += r.ask.mine ? `<p>Thanks. Waiting for the other answer…</p>` : `<p>Do you feel like a closer question tonight?</p><p class="small">Only the outcome is shared, never who chose what.</p><div class="row"><button class="pri" data-a="ask.vote" data-v="closer">A closer one</button><button data-a="ask.vote" data-v="lighter">Something lighter</button></div>`;
     else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
@@ -560,7 +572,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     return h;
   }
   function guestLine(r) { const G = CT.GUEST, g = V.guests, vul = O.GAME[r.game].vulnerable, k = g === 'iroha' ? 'iroha' : 'kaguya';
-    if (vul) return esc(G[k].soft); if (r.game === 'radio' && /kaguya|both/.test(g)) return esc(G.kaguya.radio); if (r.game === 'ferry' && /iroha|both/.test(g)) return esc(G.iroha.ferry);
+    if (vul) return esc(G[k].soft); if (r.game === 'radio' && /kaguya|both/.test(g)) { const f = CT.C.radioFormats.find(x => x.id === r.data.format); return esc(f ? 'Kaguya leans into the microphone: ' + f.kaguya : G.kaguya.radio); } if (r.game === 'ferry' && /iroha|both/.test(g)) return esc(G.iroha.ferry);
     if (r.game === 'museum') return esc(/iroha/.test(g) ? G.iroha.museum : G.kaguya.museum); if (r.game === 'tribunal') return '';
     const L = G[k].intro; return esc(L[(r.id.length + r.n) % L.length]); }
   const GV = {
@@ -601,10 +613,12 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       return `<p>${isSky ? 'Your phone shows the stars over the mountain.' : 'Your phone shows a partial reflection in the lake (upside down).'} Describe what you see; trace the shared constellation together by tapping stars in order.</p>
         <svg class="mini" viewBox="0 0 100 70" role="img" aria-label="${isSky ? 'Sky' : 'Lake'} chart"><rect width="100" height="70" fill="${isSky ? '#141c33' : '#13283a'}"/>${lines}${trl}${mine.stars.map(s => `<g data-do="tap" data-i="${s[0]}" style="cursor:pointer"><circle cx="${s[1]}" cy="${s[2] * .7}" r="3" fill="transparent"/><circle cx="${s[1]}" cy="${s[2] * .7}" r="${d.trace.includes(s[0]) ? 1.6 : 1.1}" fill="${d.trace.includes(s[0]) ? '#f2b65c' : '#fff'}"/></g>`).join('')}</svg>
         <p class="small">Traced so far: ${d.trace.length} star${d.trace.length === 1 ? '' : 's'}${d.lit ? ' · Photon Lynx lit a missing star' : ''}</p>${d.solved ? `<p class="gu-moment">You found it together.</p>${btn('end', 'Finish', '', 1)}` : `<div class="row">${btn('clear', 'Clear trace')}${btn('end', 'Stop here')}</div>`}`; },
-    radio(r, I, A, B) { const d = r.data;
-      if (r.step === 'call') return I === A ? `<p>You host. Caller’s problem: <b>${esc(d.problem)}</b></p><p>Slip these words into your advice:</p><div class="chips">${r.priv.words.map(w => btn('used', (d.used.includes(w) ? '✓ ' : '') + esc(w), ` data-w="${esc(w)}"`)).join('')}</div>`
-        : `<p>You’re calling in. Your problem:</p><div class="row">${box('prob', d.problem)}${btn('problem', 'Change it', ' data-text="prob"')}</div><p>Listen for three hidden words, then guess:</p><div class="row">${box('g1', 'word')}${box('g2', 'word')}${box('g3', 'word')}${btn('guess', 'Guess', ' data-words="g1,g2,g3"', 1)}</div>`;
-      return `<p>The words were <b>${d.words.map(esc).join(', ')}</b>. Guessed: ${d.guess.map(esc).join(', ') || '—'} (${d.hits}/3).</p><div class="row">${btn('swap', 'Swap')}${btn('end', 'Finish', '', 1)}</div>`; },
+    radio(r, I, A, B) { const d = r.data, F = CT.C.radioFormats, f = F.find(x => x.id === d.format) || F[0];
+      if (r.step === 'call') { const fm = `<div class="chips" role="group" aria-label="Station format">${F.map(x => `<button data-do="format" data-f="${x.id}" aria-pressed="${x.id === f.id}">📻 ${esc(x.name)}</button>`).join('')}</div>`;
+        if (I === A) return `${fm}<p class="small">${esc(f.host)} Your words are only on your screen.</p><p>The caller’s premise: <b>${esc(d.problem)}</b>${d.own ? ' <span class="pill">their own</span>' : ''}</p><p>Your secret words (tap each one once you’ve said it):</p><div class="chips">${r.priv.words.map(w => btn('used', ((r.priv.used || []).includes(w) ? '✓ ' : '') + esc(w), ` data-w="${esc(w)}" aria-pressed="${(r.priv.used || []).includes(w)}"`)).join('')}</div><p class="small">🎙️ Playing aloud on your call? Just answer out loud. ${esc(nm(B))} guesses when you’re done.</p>`;
+        return `${fm}<p>Your premise, to read aloud: <b>${esc(d.problem)}</b></p><div class="row">${btn('premise', '🎲 Another premise')}</div><details><summary>Write your own premise</summary><div class="row">${box('prob', 'Your strange problem')}${btn('problem', 'Use mine', ' data-text="prob"')}</div></details><p>Listen for three words ${esc(nm(A))} slips in, then guess:</p><div class="row">${box('g1', 'word')}${box('g2', 'word')}${box('g3', 'word')}${btn('guess', 'Reveal both sides', ' data-words="g1,g2,g3"', 1)}</div>`; }
+      const hit = w => d.guess.includes(w);
+      return `<p class="small">${esc(f.name)} · ${esc(d.problem)}</p><div class="reveal2"><div><b>${esc(nm(A))} slipped in</b><ul class="list">${d.words.map(w => `<li>${hit(w) ? '✅' : '🙈'} ${esc(w)}${(d.used || []).includes(w) ? '' : ' <span class="small">(not said)</span>'}</li>`).join('')}</ul></div><div><b>${esc(nm(B))} guessed</b><ul class="list">${d.guess.map(g => `<li>${d.words.includes(g) ? '✅' : '·'} ${esc(g || '—')}</li>`).join('')}</ul></div></div><p><b>${d.hits}/3</b> caught.</p><div class="row">${btn('swap', '🔁 Swap roles, one more call', '', 1)}${btn('end', 'Finish')}</div>`; },
     ferry(r, I) { const d = r.data, M = r.priv.map, X = r.priv.pax, nodes = (M || X).nodes;
       let h = `<p><b>${esc(d.name)}</b> · route: ${d.route.map(i => esc(nodes[i])).join(' → ')}</p>`;
       if (M) { const at = d.route[d.route.length - 1]; h += `<p>You have the river map. The current only runs these ways:</p><ul class="list">${M.edges.map(([a, b]) => `<li>${esc(nodes[a])} → ${esc(nodes[b])}</li>`).join('')}</ul><p class="small">Fuel: ${M.max - (d.route.length - 1)} moves left.</p>
@@ -631,9 +645,17 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (r.step === 'back') return `<p class="sealed">Front: ${esc(d.front)}</p>` + (d.frontBy === I ? `<p class="small">The back is waiting for ${esc(nm(P()))}, now or on a later visit.</p>` : `<p>Write one sentence on the back about something that happened there.</p>${box('back', 'The back', 1)}${btn('back', 'Write the back', ' data-text="back"', 1)}`);
       return `<p>Front: ${esc(d.front)}</p><p>Back: ${esc(d.back)}</p>${btn('turn', 'Turn it over together', '', 1)}`; },
     tribunal(r, I) { const d = r.data; if (V.guests !== 'both') return `<p>The Tribunal needs both Kaguya and Iroha on their cushions.</p>`;
-      return `<p class="guest">Kaguya presents the case: “${esc(d.case)}”</p><p class="guest">Iroha: “${esc(d.fact)}”</p><p>You argue <b>${esc(d.sides[I])}</b>.</p><ul class="list">${d.args.map(a => `<li><b>${esc(a.side)}</b> (${who(r, a.by)}): ${esc(a.text)}</li>`).join('')}</ul>
-        <div class="row">${box('arg', 'Your argument')}${btn('argue', 'Argue', ' data-text="arg"')}</div>${d.half ? '' : btn('switch', 'Swap sides halfway')}
-        <p>Verdict: ${d.verdict ? esc(d.verdict) + ` (${Object.keys(d.ok).length}/2 agreed)` : '—'}</p><div class="row">${box('ver', 'Write the verdict together')}${btn('verdict', 'Propose verdict', ' data-text="ver"')}${d.verdict && !d.ok[I] ? btn('agree', 'Agree', '', 1) : ''}</div>`; },
+      const ST = CT.C.tribunalSteps, at = !d.half ? 2 : d.verdict ? 5 : 4;
+      const prec = (V.mems || []).find(x => x.st === 'approved' && /tribunal|verdict|court|biscuit/i.test(x.text));
+      let h = `<ol class="steps">${ST.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${esc(s)}</li>`).join('')}</ol>`;
+      h += `<p class="guest">⚖️ Kaguya reads the charge: “${esc(d.case)}”</p>${prec ? `<p class="guest small">Kaguya: “The court recalls a precedent you both approved: ‘${esc(prec.text.slice(0, 120))}${prec.text.length > 120 ? '…' : ''}’”</p>` : ''}<p class="guest">📎 Iroha: “${esc(d.fact)}”</p>`;
+      if (d.twist) h += `<p class="guest twist">📎 Iroha, at the midpoint: “${esc(d.twist)}”</p>`;
+      h += `<p class="sides">You argue <b>${esc(d.sides[I])}</b>${d.half ? ' now (sides swapped)' : ''} · ${esc(nm(V.partner))} argues <b>${esc(d.sides[V.partner])}</b></p>`;
+      if (d.args.length) h += `<ul class="list">${d.args.map(a => `<li><b>${esc(a.side)}</b> (${who(r, a.by)}${a.half ? ', after Exhibit B' : ''}): ${esc(a.text)}</li>`).join('')}</ul>`;
+      h += `<div class="row">${box('arg', d.half ? 'Your closing argument' : 'Your opening argument')}${btn('argue', 'Argue', ' data-text="arg"', !d.args.length)}</div>`;
+      if (!d.half) h += d.args.length ? `<div class="row">${btn('twist', '📎 Iroha’s second exhibit (swap sides)', '', 1)}</div>` : '';
+      else h += `<p><b>Joint verdict</b>${d.verdict ? `: ${esc(d.verdict)} <span class="small">(${Object.keys(d.ok).length}/2 agreed)</span>` : ''}</p><div class="row">${box('ver', 'A verdict you can both accept')}${btn('verdict', d.verdict ? 'Propose a different verdict' : 'Propose verdict', ' data-text="ver"')}${d.verdict && !d.ok[I] ? btn('agree', 'I accept this verdict', '', 1) : ''}</div>`;
+      return h + `<p class="small">Once you both accept, you can keep the verdict on the memory wall.</p>`; },
     putme(r, I, A, B) { const d = r.data;
       return `<p>${esc(d.prompt)}</p><ol class="list">${d.clues.map(c => `<li>${esc(c)}</li>`).join('')}</ol>${d.guesses.length ? `<p class="small">Guesses: ${d.guesses.map(esc).join(' · ')}</p>` : ''}${d.why ? `<p>${esc(d.why)}</p>` : ''}
         ${I === A ? (d.clues.length < 3 ? `<div class="row">${box('clue', 'Clue ' + (d.clues.length + 1))}${btn('clue', 'Give clue', ' data-text="clue"')}</div>` : `<div class="row">${box('why', 'Why I chose it (or tell it on the call)')}${btn('why', 'Tell', ' data-text="why"')}</div>`) : `<div class="row">${box('pg', 'Your guess')}${btn('guess', 'Guess', ' data-text="pg"')}</div>`}
@@ -656,13 +678,23 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (r.step === 'add') return h + `<p class="small">Prompt: ${esc(CT.C.tuesday[d.details.length % CT.C.tuesday.length])}</p>` + (r.turn === I ? `<div class="row">${box('det', 'Add a little detail')}${btn('detail', 'Add', ' data-text="det"', 1)}</div>` : waitFor(r.turn)) + btn('finish', 'That’s our day');
       if (r.step === 'guess') return h + (r.seal.want && r.seal.want[I] ? '<p class="sealed">Your guess is in.</p>' : `<p>Which detail does ${esc(nm(P_))} most want to come true?</p><div class="chips">${d.details.map((x, i) => btn('guess', i + 1, ` data-i="${i}"`)).join('')}</div>`);
       return h + `<p>You guessed #${o[I] + 1}; ${esc(nm(P_))} guessed #${o[P_] + 1}.</p>${btn('end', 'Finish', '', 1)}`; },
-    bykm(r, I) { const d = r.data;
-      if (r.step === 'choose') return `<p>Either of you can tell the story. Choose an opening card:</p><div class="stack">${d.cards.map((c, i) => `<label style="display:block"><input type="radio" name="bk" value="${i}" ${i ? '' : 'checked'}> ${esc(c)}</label>`).join('')}<label>Or begin in your own words${box('own', 'Your own opening')}</label></div>
-        <p>What kind of memory?</p><select data-k="tone">${CT.C.bykmTone.map(t => `<option>${esc(t)}</option>`).join('')}</select><p>Invite your listener to…</p><select data-k="inv">${CT.C.bykmInvite.map(t => `<option>${esc(t)}</option>`).join('')}</select>${btn('card', 'I’ll tell this one', ' data-bykm="1"', 1)}`;
-      const teller = r.teller === I;
-      return `<div class="sealed" style="font-size:1.15rem;font-family:var(--head)">${esc(d.card)}</div><p class="small">${teller ? 'You’re telling' : esc(nm(r.teller)) + ' is telling'} · ${!d.tone ? 'a memory' : d.tone === 'in my own words' ? 'in their own words' : (/^[ao]/.test(d.tone) ? 'an ' : 'a ') + esc(d.tone) + ' memory'}. “We’d just sit there” is a complete answer.</p><p><b>${esc(d.inv || 'Just listen for a bit')}</b></p>
-        ${teller ? `<select data-k="inv2">${CT.C.bykmInvite.map(t => `<option ${t === d.inv ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${btn('invite', 'Change invitation', ' data-inv="inv2"')}` : ''}
-        ${d.sit ? `<p class="gu-moment">The jade serpent curls up by ${who(r, d.sit.by)}${d.sit.by === I ? 'r' : '’s'} cup: “Sit with me a little.”</p>` : ''}${r.gu.tern && teller && !r.priv.held ? btn('hold', 'Waystation Tern: hold this question for later') : ''}`; }
+    bykm(r, I) { const d = r.data, T = CT.C.bykmTone, IV = CT.C.bykmInvite, RP = CT.C.bykmReply;
+      const exits = (pass) => `<div class="row">${pass ? btn('pass', 'Pass this one') : ''}${btn('end', 'Finish')}</div>`;
+      if (r.step === 'choose') { const nextT = d.next ? (d.next === I ? '<p class="small">It’s your turn to tell, if you’d like.</p>' : `<p class="small">${esc(nm(d.next))} might tell this time.</p>`) : '';
+        return `${nextT}<p><b>Opening card</b></p><div class="stack">${d.cards.map((c, i) => `<label style="display:block"><input type="radio" name="bk" value="${i}" ${i ? '' : 'checked'}> ${esc(c)}</label>`).join('')}<details><summary>Or begin in your own words</summary>${box('own', 'Your own opening')}</details></div>
+        <p><b>What kind of memory?</b></p><div class="stack">${T.map((t, i) => `<label style="display:block"><input type="radio" name="bkt" value="${esc(t)}" ${i === 3 ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+        <p><b>What would you like from your listener?</b></p><div class="stack">${IV.slice(0, 3).map((t, i) => `<label style="display:block"><input type="radio" name="bki" value="${esc(t)}" ${i ? '' : 'checked'}> ${esc(t)}</label>`).join('')}</div>
+        <div class="row">${btn('card', 'I’ll tell this one', ' data-bykm="1"', 1)}</div>${exits(1)}`; }
+      const teller = r.teller === I, kind = d.tone ? esc(d.tone).toLowerCase() : 'a memory';
+      let h = `<div class="sealed" style="font-size:1.12rem;font-family:var(--head)">${esc(d.card)}</div><p class="small">${teller ? 'You’re telling' : esc(nm(r.teller)) + ' is telling'} · ${kind}. Talk aloud on your call; “we’d just sit there” is a complete answer.</p><p>${teller ? 'You asked your listener to:' : esc(nm(r.teller)) + ' would like you to:'} <b>${esc(d.inv || 'Just listen')}</b></p>`;
+      if (d.sit) h += `<p class="gu-moment">The jade serpent curls up by ${who(r, d.sit.by)}${d.sit.by === I ? 'r' : '’s'} cup: “Sit with me a little.”</p>`;
+      if (r.gu.tern && teller && !r.priv.held) h += btn('hold', 'Waystation Tern: hold this question for later');
+      if (d.reply) h += `<p class="guest">${teller ? esc(nm(V.partner)) : 'You'}: “${esc(d.reply)}”</p>`;
+      if (r.step === 'story') h += teller ? `<div class="row">${btn('told', 'I’ve finished telling', '', 1)}</div>${exits(1)}` : `<div class="chips">${RP.map((t, i) => btn('reply', esc(t), ` data-i="${i}"`)).join('')}</div>${exits(1)}`;
+      else { h += teller ? '' : `<div class="chips">${RP.map((t, i) => btn('reply', esc(t), ` data-i="${i}"`)).join('')}</div>`;
+        h += `<details class="stack"><summary>Keep anything from this?</summary><p class="small">Nothing is kept unless you both agree. Write only the part you want to keep, in your own words.</p>${box('bkk', 'A line to keep (optional)')}<button data-bkkeep="1">Propose it for the memory wall</button></details>`;
+        h += `<div class="row">${btn('switch', '🔁 Switch roles', '', 1)}${btn('end', 'Finish')}</div>`; }
+      return h; }
   };
 
   // ---------- drawing canvases (persistent so a redraw never interrupts a stroke) ----------
@@ -706,11 +738,11 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
     if (d.text) { o.text = val(d.text); if (!o.text.trim() && !['problem'].includes(d.do)) return toast('Write something first'); clear(d.text); }
     if (d.i != null) o.i = +d.i; if (d.pick) o.text = d.pick; if (d.v) o.v = +val(d.v); if (d.to != null) o.to = +d.to; if (d.w) o.w = d.w; if (d.cat) o.cat = val(d.cat) || d.cat; if (d.c) o.c = d.c; if (d.age) o.age = +d.age; if (d.alt != null) o.alt = !!d.alt;
     if (d.idea) o.idea = val(d.idea); if (d.topic) { o.topic = val(d.topic); o.q = val(d.q); } if (d.story) { o.text = val(d.story); o.changed = val(d.chg); }
-    if (d.ending) { o.ending = val(d.ending); o.name = val(d.cname); } if (d.inv) o.inv = val(d.inv);
+    if (d.ending) { o.ending = val(d.ending); o.name = val(d.cname); } if (d.inv) o.inv = val(d.inv); if (d.f) o.f = d.f;
     if (d.lohi) { o.lo = +val('lo'); o.hi = +val('hi'); }
     if (d.words) o.words = d.words.split(',').map(val);
     if (d.star) { if (!ui.placing) return toast('Tap the sky to place your star first'); o.x = ui.placing[0]; o.y = ui.placing[1]; o.text = val('star'); if (!o.text.trim()) return toast('Add a sentence'); clear('star'); ui.placing = null; }
-    if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); o.tone = val('tone'); o.inv = val('inv'); }
+    if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); const tt = document.querySelector('input[name="bkt"]:checked'), ii = document.querySelector('input[name="bki"]:checked'); o.tone = tt ? tt.value : null; o.inv = ii ? ii.value : null; }
     act('play', o);
   }
   document.addEventListener('click', e => { const s = e.target.closest('svg[data-sky]'); if (!s || !R() || R().turn !== ME()) return; const b = s.getBoundingClientRect(); ui.placing = [Math.round((e.clientX - b.left) / b.width * 100), Math.round((e.clientY - b.top) / b.height * 100)]; renderTable(); });
@@ -733,6 +765,21 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       return `<h2>Leave something under ${esc(nm(p))}’s cup</h2><label>A little note${'<textarea id="notetx" data-k="notetx"></textarea>'}</label>${comp ? `<label class="small"><input type="checkbox" id="errand"> Send it with ${esc(O.ABIL_BY_KEY[comp].n)} as a Gu errand</label>` : ''}<button class="pri" data-send-note="1">Tuck it under the cup</button>
         <h3>A mystery wedge for the next shared wheel</h3><select id="wgame">${O.GAMES.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select><input type="text" id="wq" placeholder="Or a question of your own (for One Little Question)"><button data-wedge="1">Put it on the wheel</button>
         ${mineOut.length ? `<h3>Already left</h3><ul class="list">${mineOut.slice(-6).map(n => `<li>${esc(n.text.slice(0, 60))} <span class="small">${n.openedAt ? 'read' : 'waiting'}</span></li>`).join('')}</ul>` : ''}${V.wedges.length ? `<p class="small">On the wheel: ${V.wedges.filter(w => !w.used).map(w => esc(GT(w.game))).join(', ') || 'nothing waiting'}</p>` : ''}${petals}<div class="petal-out"><h3>💌 An invitation</h3><p class="small">No date needed. It waits under ${esc(nm(p))}’s cup until they open it, save it for later or put it away.</p><div class="chips"><button data-invfill="One song next time?">One song next time?</button><button data-invfill="Tea together tomorrow?">Tea together tomorrow?</button><button data-invfill="A round of Rose Dice?">A round of Rose Dice?</button><button data-invfill="Tell me about your day next time?">Tell me about your day next time?</button></div><input type="text" id="invwords" maxlength="140" placeholder="Or your own words"><button data-sendinv="1">Leave the invitation</button>${(V.invites || []).filter(g => g.from === ME()).slice(-5).map(g => `<p class="small">💌 “${esc(g.words)}” · ${g.st === 'new' ? 'under ' + esc(nm(p)) + '’s cup' : g.st === 'saved' ? esc(nm(p)) + ' saved it for later' : g.st === 'away' ? 'put away' : esc(nm(p)) + ' opened it'}</p>`).join('')}</div>${closeBtn}`; },
+    // ---- shared memory for Iroha and Kaguya ----
+    memnew() { const q = memDraft(); const p = P();
+      return `<h2>🧠 Let Iroha and Kaguya remember this</h2>${q.length ? `<p class="small">Exactly what they would receive, once ${esc(nm(p))} approves too:</p><pre class="mempre">${esc(memQuote(q))}</pre>` : `<p class="small">No messages selected. Write a short shared summary instead:</p>`}
+        <details${q.length ? '' : ' open'}><summary>${q.length ? 'Or write a short summary instead' : 'Summary'}</summary><textarea id="memsum" maxlength="600" rows="3" placeholder="e.g. Our first Midnight Radio: Claire hid “volcano” three times and I never guessed “kettle”."></textarea></details>
+        <label class="small">A short title (optional)<input type="text" id="memtitle" maxlength="60" placeholder="Our first Midnight Radio"></label>
+        ${memNotice()}<div class="row"><button class="pri" data-memsend="1">Ask ${esc(nm(p))} to approve</button><button data-close="1">Cancel</button></div>`; },
+    mems() { const L = V.mems || [], mine = id => id === ME(), live = L.filter(x => x.st === 'pending' || x.st === 'approved');
+      const toMe = live.filter(x => x.st === 'pending' && !x.ok[ME()]), waiting = live.filter(x => x.st === 'pending' && x.ok[ME()]), ok = live.filter(x => x.st === 'approved'), gone = L.filter(x => !['pending', 'approved'].includes(x.st)).slice(-5);
+      const card = (x, body) => `<div class="petal-card open"><p class="small">${x.title ? `<b>${esc(x.title)}</b> · ` : ''}${x.kind === 'summary' ? 'summary' : 'quoted from chat'} · proposed by ${mine(x.by) ? 'you' : esc(nm(x.by))}${x.rev > 1 ? ' · edited' : ''}</p><pre class="mempre">${esc(x.text)}</pre>${body}</div>`;
+      return `<h2>🧠 What Iroha and Kaguya may remember</h2><p class="small">Only excerpts you both approved. Anyone can forget one at any time.</p>
+        ${toMe.map(x => card(x, `<p><b>${esc(nm(x.by))} would like Iroha and Kaguya to remember this.</b> It can be recalled in future pavilion visits and by the desk assistant.</p>${memNotice()}<div class="row"><button class="pri" data-memok="${esc(x.id)}" data-rev="${x.rev}">Approve</button><button data-memno="${esc(x.id)}">Decline</button></div>`)).join('')}
+        ${waiting.map(x => card(x, `<p class="small">Waiting for ${esc(nm(P()))} to approve. Nothing is available to the assistants yet.</p><button data-memforget="${esc(x.id)}">Withdraw</button>`)).join('')}
+        <h3>Approved</h3>${ok.length ? ok.map(x => card(x, `<div class="row"><button data-memforget="${esc(x.id)}">Forget this</button><button data-memedit="${esc(x.id)}">Edit (both approve again)</button></div>`)).join('') : '<p class="small">Nothing yet. In the chat, tap 🧠 Remember to choose messages.</p>'}
+        ${gone.length ? `<p class="small">Recently: ${gone.map(x => x.st === 'forgotten' ? 'one memory was forgotten' : x.st === 'declined' ? 'one proposal was declined' : 'one memory ended because its message was deleted').join(' · ')}. Their text is gone from the room.</p>` : ''}
+        <h3>Ask them</h3><p class="small">Scripted recall in the pavilion (no AI here): it only quotes what you both approved.</p><div class="row"><input type="text" id="memq" placeholder="What do you remember about our last radio game?"><button data-memask="1">Ask Iroha</button></div><div id="memans"></div>${closeBtn}`; },
     sit() { const p = P(), S = V.sit && V.sit.on ? V.sit : null, here = p && isHere(p), tea = S ? S.tea || {} : {}, w = S && S.wait;
       const teaLine = !S ? '' : [tea[ME()] ? 'your tea is poured' : '', p && tea[p] ? esc(nm(p)) + '’s cup is steaming' : ''].filter(Boolean).join(' · ');
       return `<h2>🫖 Sit together</h2><p class="small">An evening with nothing to earn: no study, petal or Gu needed. Stay as long as you like and leave whenever you want.</p>
@@ -768,7 +815,7 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
-      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
+      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><p><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></p><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
         <button data-save-profile="1">Save</button><h3>Sound</h3><label><input type="checkbox" id="chime" ${pr.chime ? 'checked' : ''}> Soft chime for new messages</label><label><input type="checkbox" id="mute" ${pr.mute ? 'checked' : ''}> Mute everything</label><button data-save-sound="1">Save sound</button>
         <h3>Custom prompts</h3><select id="pmood">${CT.MOODS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><input type="text" id="ptext" placeholder="A question in your own voice"><button data-add-prompt="1">Add</button>
         <ul class="list">${V.prompts.map(x => `<li>${esc(x.text)} <span class="small">${esc((MOOD[x.mood] || {}).name)} · ${esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-s="prompt.del" data-prompt="${x.id}">Remove</button>` : ''}</li>`).join('')}</ul>
@@ -819,6 +866,8 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
       if (d.kettle) { sheet.close(); return toast('The kettle is on'); }
       if (d.ribbonTie) { act('gu.ribbon', { key: $('rkey').value, msg: $('rmsg').value }); return toast('Ribbon tied'); }
       if (d.roll) return rollDice(t);
+      if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open); // a sheet can lead to another sheet (Sit together, the menu)
+      if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); }
       if (d.invfill) { const i = $('invwords'); if (i) { i.value = d.invfill; i.focus(); } return; }
       if (d.sendinv) { const i = $('invwords'), w = i ? i.value.trim() : ''; if (!w) return toast('Write or pick an invitation first'); act('invite', { words: w }); i.value = ''; toast('💌 Invitation left'); return setTimeout(() => { if (sheet.open) $('sheetin').innerHTML = SHEETS[kind](); }, 400); }
       if (d.sitmusic) { if (window.OLUMusic) OLUMusic.toggle(); return; }
@@ -845,15 +894,46 @@ body.together #scene .stage::after{content:"";position:absolute;inset:0;pointer-
   $('musicbtn').onclick = () => { if (chatOpen) closeChat(true); OLUMusic.toggle(); };
   const chatbtn = $('chatbtn');
   function unread() { return V ? V.chat.filter(c => c.from !== ME() && !c.del && c.n > V.read).length : 0; }
+  // ---- shared memory: choosing messages in the chat, the provider notice, and a scripted recall that quotes approved text only ----
+  ui.memSel = ui.memSel || null; // a Set of chat ids while choosing
+  const memDraft = () => ui.memSel ? V.chat.filter(c => ui.memSel.has(c.id) && !c.del && c.text) : [];
+  const memQuote = ms => ms.slice().sort((a, b) => a.n - b.n).map(c => nm(c.from) + ': ' + c.text).join('\n');
+  const memNotice = () => `<p class="small memnote">When Iroha or Kaguya use approved text at the desk, it is sent to the AI service the desk is set up with. “Forget this” stops any future use; it can’t take back replies already given or requests already sent. Drafts, game talk, sealed answers, private notes and study data are never included.</p>`;
+  const memWords = s => new Set(String(s).toLowerCase().match(/[a-zÀ-ɏ]{4,}/g) || []);
+  function memRecall(q, list) { const ok = (list || []).filter(x => x.st === 'approved' && x.text), w = memWords(q), ask = /remember|recall|last time|memor/i.test(q);
+    const scored = ok.map(x => ({ x, s: [...memWords(x.text + ' ' + (x.title || ''))].filter(t => w.has(t) || [...w].some(u => u.length > 4 && t.startsWith(u.slice(0, 5)))).length })).sort((a, b) => b.s - a.s || b.x.at - a.x.at);
+    const hits = scored.filter(h => h.s > 0).map(h => h.x); return hits.length ? hits.slice(0, 3) : ask ? [] : []; }
+  document.addEventListener('click', e => { const t = e.target.closest('[data-memsel],[data-memgo],[data-memcancel],[data-memsend],[data-memok],[data-memno],[data-memforget],[data-memedit],[data-memask],[data-mempick],[data-bkkeep]'); if (!t || !V) return; const d = t.dataset;
+    if (d.memsel) { ui.memSel = ui.memSel ? null : new Set(); return renderChat(); }
+    if (d.mempick) { if (!ui.memSel) return; ui.memSel.has(d.mempick) ? ui.memSel.delete(d.mempick) : ui.memSel.add(d.mempick); return renderChat(); }
+    if (d.memcancel) { ui.memSel = null; return renderChat(); }
+    if (d.memgo) return openSheet('memnew');
+    if (d.memsend) { const q = memDraft(), sum = ($('memsum') || {}).value || '', title = ($('memtitle') || {}).value || '';
+      if (!q.length && !sum.trim()) return toast('Choose messages or write a summary first');
+      const o = q.length && !sum.trim() ? { msgs: q.map(c => c.id), title } : { text: sum.trim(), src: q.map(c => c.id), title };
+      act('mem.propose', o); ui.memSel = null; renderChat(); toast('🧠 Sent for approval. Nothing is shared with the assistants until you both agree.'); return setTimeout(() => openSheet('mems'), 400); }
+    const again = () => setTimeout(() => { if (sheet.open) $('sheetin').innerHTML = SHEETS.mems(); }, 400);
+    if (d.memok) { act('mem.ok', { mem: d.memok, rev: +d.rev }); toast('Approved'); return again(); }
+    if (d.memno) { act('mem.decline', { mem: d.memno }); toast('Declined. The text is removed.'); return again(); }
+    if (d.memforget) { if (!confirm('Forget this for both of you? Iroha and Kaguya won’t be able to use it again.')) return; act('mem.forget', { mem: d.memforget }); toast('Forgotten'); return again(); }
+    if (d.memedit) { const x = (V.mems || []).find(y => y.id === d.memedit); if (!x) return; const t2 = prompt('Edit the text. You’ll both need to approve it again.', x.text); if (t2 && t2.trim() && t2.trim() !== x.text) { act('mem.edit', { mem: x.id, text: t2.trim() }); again(); } return; }
+    if (d.memask) { const q = ($('memq') || {}).value || 'What do you remember?', hits = memRecall(q, V.mems), out = $('memans'); if (!out) return;
+      out.innerHTML = hits.length ? `<p class="guest">Iroha: “You both let me keep this:”</p>${hits.map(x => `<blockquote class="mempre">${esc(x.text)}</blockquote>`).join('')}` : `<p class="guest">Iroha: “${(V.mems || []).some(x => x.st === 'approved') ? 'Nothing you’ve both approved is about that.' : 'You haven’t let me keep any of your conversations yet, so I don’t remember anything about that.'}”</p>`; return; }
+    if (d.bkkeep) { const b = document.querySelector('#table [data-k="bkk"]'), body = b ? b.value.trim() : ''; if (!body) return toast('Write the line you’d like to keep first'); act('keep.propose', { kind: 'story', title: 'Before You Knew Me', body }); b.value = ''; return toast('Proposed for the memory wall. It stays only if you both agree.'); }
+  });
+  // a toast once per proposal on this device when the other person asks
+  function memNotify() { const ask = (V.mems || []).filter(x => x.st === 'pending' && !x.ok[ME()]).map(x => x.id + ':' + x.rev), seen = JSON.parse(localStorage.getItem('olu-mem-seen') || '[]'), fresh = ask.filter(k => !seen.includes(k));
+    if (fresh.length) { toast(`🧠 ${nm(P())} would like Iroha and Kaguya to remember something. Open Menu → Shared memory.`); localStorage.setItem('olu-mem-seen', JSON.stringify(seen.concat(fresh).slice(-80))); } }
   function renderChat() {
     if (!V) return; const n = unread(), quiet = R() && (O.GAME[R().game].kind === 'deep' || (MOOD[R().mood] || {}).deep);
     chatbtn.innerHTML = n ? `💬<span class="lbl"> Chat · ${n} new message${n === 1 ? '' : 's'}</span><span class="ph" aria-hidden="true"> ${n}</span>${quiet ? '' : '<span class="dot"></span>'}` : '💬<span class="lbl"> Chat</span>';
     if (!chatOpen) return; const log = $('chatlog'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
     const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
-    log.innerHTML = (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() ? ' me' : ''}" data-n="${c.n}">${c.del ? '<i class="small">removed</i>' : esc(c.text)}<div class="meta">${esc(c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && c.from === ME() ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
+    log.innerHTML = (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() ? ' me' : ''}${ui.memSel && ui.memSel.has(c.id) ? ' picked' : ''}" data-n="${c.n}">${ui.memSel && !c.del ? `<label class="memchk"><input type="checkbox" data-mempick="${c.id}" ${ui.memSel.has(c.id) ? 'checked' : ''}> remember</label>` : ''}${c.del ? '<i class="small">removed</i>' : esc(c.text)}<div class="meta">${esc(c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && c.from === ME() ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
       + mine.map(a => `<div class="msg me">${esc(a.text)}<div class="meta">${a.failed ? 'Not sent · <button data-retry="1">Retry</button>' : 'Sending…'}</div></div>`).join('');
     const nd = $('newdiv'); if (ui.chatJump && nd) { nd.scrollIntoView({ block: 'start' }); ui.chatJump = false; } else if (atBottom) log.scrollTop = log.scrollHeight;
     $('jumpnew').hidden = !(nd && !atBottom); markRead();
+    const mb = $('membar'); if (mb) { mb.hidden = !ui.memSel; if (ui.memSel) { const k = ui.memSel.size; mb.innerHTML = `<span class="small">${k ? k + ' message' + (k === 1 ? '' : 's') + ' chosen' : 'Tick the sent messages to remember'}</span><button class="pri" data-memgo="1">🧠 Let Iroha and Kaguya remember this</button><button data-memcancel="1">Cancel</button>`; } }
   }
   function markRead() { if (!chatOpen || document.hidden) return; const log = $('chatlog'), b = log.getBoundingClientRect(); let max = 0;
     log.querySelectorAll('.msg[data-n]').forEach(m => { const r = m.getBoundingClientRect(); if (r.top < b.bottom - 8) max = Math.max(max, +m.dataset.n); }); // only what was actually reached

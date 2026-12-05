@@ -32,7 +32,7 @@
   function blank() {
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
-      notes: [], gifts: [], invites: [], sit: null, wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
+      notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
       gu: { earned: [], at: 0 }, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
@@ -116,7 +116,7 @@
       r.priv[r.A].sky = { stars: [...shownA].map(i => [i, ...st[i]]), lines: [[path[0], path[1]], [path[1], path[2]], [path[2], path[3]]] };
       r.priv[r.B].lake = { stars: [...shownB].map(i => [i, st[i][0], 100 - st[i][1]]), lines: [[path[2], path[3]], [path[3], path[4]], [path[4], path[5]]] };
       r.data.trace = []; r.secret = { path, st }; },
-    radio(r, rnd, S) { r.priv[r.A].words = pickN(rnd, C.radioWords, 3); r.data.problem = fresh(S, rnd, 'radioProblems'); r.data.used = []; r.step = 'call'; },
+    radio(r, rnd, S) { const f = pick(rnd, C.radioFormats); r.priv[r.A].words = pickN(rnd, C.radioWords, 3); r.priv[r.A].used = []; r.data.format = f.id; r.data.problem = pick(rnd, f.premises); r.data.own = false; r.step = 'call'; },
     ferry(r, rnd, S) { const p = fresh(S, rnd, 'ferry'), k = C.ferry.indexOf(p); r.data.k = k; r.data.name = p.name; r.data.route = [0]; r.data.rescued = false;
       r.priv[r.A].map = { nodes: p.nodes, edges: p.edges, max: p.max }; r.priv[r.B].pax = { nodes: p.nodes, pax: p.pax, forgot: p.forgot }; },
     museum(r, rnd, S) { r.data.prompt = fresh(S, rnd, 'museum'); r.step = 'object'; },
@@ -124,7 +124,7 @@
     counterfeit(r, rnd, S) { r.data.prompt = fresh(S, rnd, 'counterfeit'); r.data.qs = []; r.step = 'tell'; },
     directions(r, rnd, S) { r.priv[r.A].ref = fresh(S, rnd, 'creatures'); r.data.strokes = []; r.step = 'draw'; },
     postcard(r, rnd, S) { r.data.front = ''; r.data.back = ''; r.step = 'front'; },
-    tribunal(r, rnd, S) { const c = fresh(S, rnd, 'tribunal'); r.data.case = c.kaguya; r.data.fact = c.iroha; r.data.sides = { [r.A]: 'For', [r.B]: 'Against' }; r.data.args = []; r.data.verdict = ''; r.data.half = false; r.data.ok = {}; },
+    tribunal(r, rnd, S) { const c = fresh(S, rnd, 'tribunalCases'); r.data.case = c.charge; r.data.fact = c.fact; r.data.twist = null; r.secret = { twist: c.twist }; r.data.sides = { [r.A]: 'For', [r.B]: 'Against' }; r.data.args = []; r.data.verdict = ''; r.data.half = false; r.data.ok = {}; r.step = 'open'; },
     putme(r, rnd, S) { r.data.prompt = C.putMeThere; r.data.clues = []; r.data.guesses = []; r.step = 'clues'; },
     samememory(r, rnd, S) { r.data.prompt = fresh(S, rnd, 'sameMemory'); },
     kci(r, rnd, S) { r.step = 'pick'; r.data.guess = {}; r.data.keep = {}; },
@@ -181,10 +181,13 @@
         if (miss == null) E('your chart already shows every star of it'); const st = r.secret.st[miss]; (r.priv[m].sky || r.priv[m].lake).stars.push([miss, st[0], r.priv[m].lake ? 100 - st[1] : st[1]]); r.data.lit = m; return; }
       if (a.do === 'end') return true; E('not now'); },
     radio(r, m, a, S) {
-      if (a.do === 'problem' && r.step === 'call') { B_(r, m); r.data.problem = txt(a.text, 200) || r.data.problem; return; }
-      if (a.do === 'used' && r.step === 'call') { A_(r, m); const w = txt(a.w, 30); if (r.priv[r.A].words.includes(w) && !r.data.used.includes(w)) r.data.used.push(w); return; }
-      if (a.do === 'guess' && r.step === 'call') { B_(r, m); r.data.guess = (Array.isArray(a.words) ? a.words : []).slice(0, 3).map(w => txt(w, 30).toLowerCase()); r.data.words = r.priv[r.A].words; r.data.hits = r.data.guess.filter(w => r.data.words.includes(w)).length; r.step = 'reveal'; return; }
-      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); r.priv[r.A] = { words: pickN(seed(r.id + r.n), C.radioWords, 3) }; r.priv[r.B] = {}; r.data = { problem: fresh(S, seed(r.id + 'p' + r.n), 'radioProblems'), used: [] }; r.step = 'call'; return; }
+      const fmt = id => C.radioFormats.find(x => x.id === id) || C.radioFormats[0];
+      if (a.do === 'format' && r.step === 'call') { const f = fmt(a.f); if (f.id === r.data.format) return; r.data.format = f.id; r.data.fn = (r.data.fn || 0) + 1; if (!r.data.own) r.data.problem = pick(seed(r.id + f.id + r.data.fn), f.premises); return; }
+      if (a.do === 'premise' && r.step === 'call') { const f = fmt(r.data.format); r.data.fn = (r.data.fn || 0) + 1; r.data.problem = pick(seed(r.id + 'q' + r.data.fn), f.premises.filter(p => p !== r.data.problem)); r.data.own = false; return; }
+      if (a.do === 'problem' && r.step === 'call') { B_(r, m); const t = txt(a.text, 200); if (t) { r.data.problem = t; r.data.own = true; } return; }
+      if (a.do === 'used' && r.step === 'call') { A_(r, m); const w = txt(a.w, 30), u = r.priv[r.A].used = r.priv[r.A].used || []; if (r.priv[r.A].words.includes(w)) { const i = u.indexOf(w); if (i < 0) u.push(w); else u.splice(i, 1); } return; }
+      if (a.do === 'guess' && r.step === 'call') { B_(r, m); r.data.guess = (Array.isArray(a.words) ? a.words : []).slice(0, 3).map(w => txt(w, 30).toLowerCase()); r.data.words = r.priv[r.A].words; r.data.used = (r.priv[r.A].used || []).slice(); r.data.hits = r.data.guess.filter(w => r.data.words.includes(w)).length; r.step = 'reveal'; return; }
+      if (a.do === 'swap' && r.step === 'reveal') { r.n++; swap(r); const f = fmt(r.data.format); r.priv[r.A] = { words: pickN(seed(r.id + r.n), C.radioWords, 3), used: [] }; r.priv[r.B] = {}; r.data = { format: f.id, problem: pick(seed(r.id + 'p' + r.n), f.premises), own: false }; r.step = 'call'; return; }
       if (a.do === 'end' && r.step === 'reveal') return true; E('not now'); },
     ferry(r, m, a) {
       const p = C.ferry[r.data.k];
@@ -222,9 +225,10 @@
       if (a.do === 'end') return true; E('not now'); },
     tribunal(r, m, a, S) {
       if (S.guests !== 'both') E('the Tribunal needs Kaguya and Iroha on their cushions');
-      if (a.do === 'argue') { r.data.args.push({ by: m, side: r.data.sides[m], text: txt(a.text, 300) }); return; }
-      if (a.do === 'switch' && !r.data.half) { r.data.half = true; const s = r.data.sides; r.data.sides = { [r.A]: s[r.B], [r.B]: s[r.A] }; return; }
-      if (a.do === 'verdict') { r.data.verdict = txt(a.text, 400); r.data.ok = {}; return; }
+      if (a.do === 'argue') { const t = txt(a.text, 300); if (!t) E('say something first'); r.data.args.push({ by: m, side: r.data.sides[m], text: t, half: !!r.data.half }); if (r.step === 'open') r.step = 'argue'; return; }
+      if ((a.do === 'twist' || a.do === 'switch') && r.data.half) return; // a second tap, or both at once
+      if (a.do === 'twist' || a.do === 'switch') { r.data.half = true; r.data.twist = (r.secret && r.secret.twist) || null; const s = r.data.sides; r.data.sides = { [r.A]: s[r.B], [r.B]: s[r.A] }; r.step = 'closing'; return; }
+      if (a.do === 'verdict') { if (!r.data.half) E('hear Exhibit B first'); r.step = 'verdict'; r.data.verdict = txt(a.text, 400); r.data.ok = {}; return; }
       if (a.do === 'agree' && r.data.verdict) { r.data.ok[m] = true; if (Object.keys(r.data.ok).length >= 2) { r.step = 'done'; return true; } return; }
       if (a.do === 'end') return true; E('not now'); },
     putme(r, m, a) {
@@ -258,6 +262,10 @@
     bykm(r, m, a, S, now) {
       if (a.do === 'card' && r.step === 'choose') { r.teller = m; r.data.card = a.own ? txt(a.own, 300) : r.data.cards[int(a.i, 0, r.data.cards.length - 1)]; r.data.tone = C.bykmTone.includes(a.tone) ? a.tone : null; r.data.inv = C.bykmInvite.includes(a.inv) ? a.inv : null; r.step = 'story'; return; }
       if (a.do === 'invite' && r.step === 'story') { if (m !== r.teller) E('the storyteller chooses'); r.data.inv = C.bykmInvite.includes(a.inv) ? a.inv : null; return; }
+      if (a.do === 'told' && r.step === 'story') { if (m !== r.teller) E('the storyteller says when they are done'); r.step = 'heard'; return; }
+      if (a.do === 'reply' && (r.step === 'story' || r.step === 'heard')) { if (m === r.teller) E('the listener replies'); r.data.reply = C.bykmReply[int(a.i, 0, C.bykmReply.length - 1)]; return; }
+      // pass: nothing has been shared; a fresh set of cards, anyone may tell. switch: the other person tells next.
+      if ((a.do === 'pass' && (r.step === 'choose' || r.step === 'story')) || (a.do === 'switch' && r.step === 'heard')) { r.n++; const prev = r.teller; r.data = { cards: pickN(seed(r.id + 'c' + r.n), C.bykmOpen, 3), card: null, tone: null, inv: null, next: a.do === 'switch' ? partnerOf(S, prev) : null }; r.teller = null; r.step = 'choose'; return; }
       if (a.do === 'sit' && r.gu.serpent) { r.data.sit = { by: m, at: now }; return; }
       if (a.do === 'hold' && r.gu.tern) { if (m !== r.teller) E('only the speaker can hold their question'); S.priv[m] = Object.assign({}, S.priv[m], { held: r.data.card }); return; }
       if (a.do === 'end' || a.do === 'away') return true; E('not now'); }
@@ -296,7 +304,7 @@
     if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
     if (!S0.members[mid]) E('not a member of this room');
     if (S0.applied[act.id]) return { S: S0, dup: true };
-    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = [];
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = []; if (!S.mems) S.mems = [];
     const T = act.type;
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
@@ -330,7 +338,7 @@
         S.dice = { id: act.id, game: gm.id, title: gm.title, by: mid, at: now }; act = Object.assign({}, act, { game: gm.id, mood: null }); }
       // falls through: the rolled game starts exactly as if it had been picked
       case 'round.start': {
-        const gid = act.game, gm = GAME[gid]; need(gm, 'unknown game'); need(!r || r.status !== 'active', 'a game is already on the table');
+        const gid = act.game, gm = GAME[gid]; need(gm, 'unknown game'); if (T === 'round.start' && r && r.status === 'active' && r.game === gid && now - r.at < 8000) return { S: S0, stale: true }; need(!r || r.status !== 'active', 'a game is already on the table');
         if (!gm.solo) need(P && here(S, P, now), 'this game needs both of you here; leave it on the wheel for later instead');
         if (gid === 'tribunal') need(S.guests === 'both', 'invite both Kaguya and Iroha first');
         const nr = newRound(S, gid, mid, now, act.id, act.mood || (S.wheel && S.wheel.game === gid ? S.wheel.mood : null));
@@ -354,7 +362,7 @@
         if (r && r.status === 'active') { if (GAME[r.game].vulnerable) { S.round = null; } else { need(!S.parked, 'one game is already set aside'); r.parkedAt = now; S.parked = r; S.round = null; } }
         S.easier = { by: mid, at: now }; break; }
       case 'offer': { need(!r || r.status !== 'active', 'a game is on the table'); need(GAME[act.game], 'unknown game'); S.offer = { id: act.id, by: mid, game: act.game, at: now }; break; }
-      case 'offer.accept': { need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); S.easier = {}; break; }
+      case 'offer.accept': { if (!S.offer && r && r.status === 'active' && now - r.at < 8000) return { S: S0, stale: true }; need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); S.easier = {}; break; }
       case 'offer.decline': { S.offer = null; S.easier = {}; break; }
       case 'resume': { need(S.parked, 'nothing set aside'); need(!r || r.status !== 'active', 'finish the current game first'); S.round = S.parked; delete S.round.parkedAt; S.parked = null; S.easier = {}; break; }
       case 'parked.end': { need(S.parked, 'nothing set aside'); S.parked.endOk = Object.assign({}, S.parked.endOk, { [mid]: true });
@@ -371,7 +379,23 @@
       // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
         S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
-      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true; break; }
+      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true;
+        S.mems.forEach(x => { if ((x.src || []).includes(c.id) && x.st !== 'forgotten') { x.st = 'invalid'; x.text = ''; x.why = 'a quoted message was deleted'; x.endedAt = now; } }); break; }
+      // ----- shared memory for Iroha and Kaguya: one record per excerpt; usable only when every member has approved this exact text -----
+      // A quote is built here from the room's own sent messages (never drafts, round talk, notes or anything private); a summary is typed by its author.
+      case 'mem.propose': { need(P, 'no partner has joined yet'); if (S.mems.some(x => x.id === act.id)) return { S: S0, stale: true };
+        let text = '', src = [];
+        if (Array.isArray(act.msgs) && act.msgs.length) { src = [...new Set(act.msgs.map(String))].slice(0, 12); const ms = src.map(id => S.chat.find(c => c.id === id)); need(ms.every(c => c && !c.del && c.text), 'pick sent messages that are still in the chat');
+          ms.sort((x, y) => x.n - y.n); src = ms.map(c => c.id); text = ms.map(c => nameOf(S, c.from) + ': ' + c.text).join('\n').slice(0, 1500); }
+        else { text = txt(act.text, 600); src = (Array.isArray(act.src) ? act.src : []).map(String).filter(id => S.chat.some(c => c.id === id && !c.del)).slice(0, 12); }
+        need(text, 'nothing to remember'); S.mems.push({ id: act.id, kind: act.msgs && act.msgs.length ? 'quote' : 'summary', by: mid, text, src, title: txt(act.title, 60), at: now, rev: 1, ok: { [mid]: true }, st: 'pending' });
+        if (S.mems.length > 200) S.mems = S.mems.filter(x => x.st === 'approved' || x.st === 'pending').slice(-200); break; }
+      case 'mem.ok': { const x = S.mems.find(y => y.id === act.mem); need(x && x.st === 'pending', 'nothing to approve'); if (act.rev != null && +act.rev !== x.rev) E('the text changed; read it again before approving');
+        x.ok[mid] = true; if (Object.keys(S.members).every(m => x.ok[m])) { x.st = 'approved'; x.okAt = now; } break; }
+      case 'mem.decline': { const x = S.mems.find(y => y.id === act.mem); need(x && x.st === 'pending', 'nothing to decline'); x.st = 'declined'; x.text = ''; x.by2 = mid; x.endedAt = now; break; }
+      case 'mem.edit': { const x = S.mems.find(y => y.id === act.mem); need(x && (x.st === 'pending' || x.st === 'approved'), 'cannot edit this'); const t = txt(act.text, 1500); need(t, 'empty');
+        if (t === x.text) return { S: S0, stale: true }; x.text = t; x.kind = x.kind === 'quote' ? 'quote-edited' : x.kind; x.rev++; x.ok = { [mid]: true }; x.st = 'pending'; delete x.okAt; break; } // any edit needs everyone again
+      case 'mem.forget': { const x = S.mems.find(y => y.id === act.mem); need(x, 'gone'); if (x.st === 'forgotten') return { S: S0, stale: true }; x.st = 'forgotten'; x.text = ''; x.by2 = mid; x.endedAt = now; break; }
       case 'react': { need(REACTS.includes(act.e), 'unknown reaction'); S.react = { id: act.id, from: mid, e: act.e, at: now }; break; }
       case 'chat.read': { const n = Math.max(0, +act.n || 0); S.read[mid] = Math.max(S.read[mid] || 0, Math.min(n, S.chatN)); break; }
       // ----- solo things -----
@@ -433,7 +457,7 @@
       : r.game === 'postcard' && d.back ? { kind: 'postcard', title: 'Postcard', body: 'Front: ' + d.front + '\nBack: ' + d.back }
       : r.game === 'museum' && r.open.label ? { kind: 'museum', title: 'Museum of Us', body: Object.values(r.open.label).join('\n\n') }
       : r.game === 'date' && d.parts ? { kind: 'date', title: 'A date to try', body: Object.entries(d.parts).map(([k, v]) => k + ': ' + v).join('\n') }
-      : r.game === 'tribunal' && d.verdict ? { kind: 'verdict', title: 'Tribunal verdict', body: d.case + '\n' + d.verdict }
+      : r.game === 'tribunal' && d.verdict ? { kind: 'verdict', title: 'Tribunal verdict', body: d.case + (d.twist ? '\n' + d.twist : '') + '\nVerdict: ' + d.verdict }
       : r.game === 'directions' && d.named ? { kind: 'doodle', title: d.named, body: d.ref ? 'Drawn from directions for ' + d.ref.name : '' }
       : r.game === 'kci' && r.open.pick ? { kind: 'ritual', title: 'A ritual we chose', body: Object.values(r.open.pick).map(p => p.cat + ': ' + p.idea).join('\n') } : null }; } // vulnerable rounds offer nothing to keep
 
@@ -455,6 +479,8 @@
     V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));
     V.invites = (S.invites || []).filter(g => g.from === mid || g.to === mid);
     V.sit = S.sit || null;
+    // shared memories: both members see every record; text exists only while pending or approved
+    V.mems = (S.mems || []).map(x => ({ id: x.id, kind: x.kind, by: x.by, title: x.title, at: x.at, rev: x.rev, ok: x.ok, st: x.st, src: x.src, why: x.why || null, by2: x.by2 || null, text: x.st === 'pending' || x.st === 'approved' ? x.text : '' }));
     V.gifts = (S.gifts || []).filter(g => g.from === mid || (g.to === mid && g.st !== 'queued')).map(g => g.to === mid && g.st === 'delivered' ? { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at } : { id: g.id, from: g.from, to: g.to, st: g.st, at: g.at, words: g.words, openedAt: g.openedAt || null });
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
