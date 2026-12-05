@@ -14,6 +14,17 @@ function corsHeaders(req, env) {
   return o && list.includes(o) ? { 'access-control-allow-origin': o, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type, x-admin-key', 'access-control-allow-methods': 'GET, POST, OPTIONS' } : {};
 }
 
+// Cloudflare Realtime TURN: the key id and its API token live only in Worker secrets; the page gets 24-hour logins
+export async function turnServers(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [];
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, { method: 'POST', headers: { authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }) });
+    if (!r.ok) return [];
+    const j = await r.json(), list = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
+    // browsers refuse port 53, so those addresses only slow the call down
+    return list.map(s => Object.assign({}, s, { urls: [].concat(s.urls || []).filter(x => !/:53(\?|$)/.test(x)) })).filter(s => s.urls.length);
+  } catch (e) { return []; }
+}
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
@@ -74,6 +85,8 @@ export class Room {
       if (!mid) return this.json(401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return this.json(200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return this.json(200, d.room.chat.filter(c => c.n < before).slice(-80)); }
+      // short-lived relay (TURN) logins for calls, so you can still reach each other on strict networks; only for people signed in to the room
+      if (u.pathname === '/api/turn') return this.json(200, { iceServers: await turnServers(this.env) });
       if (u.pathname === '/api/device' && req.method === 'POST') return this.json(200, { link: this.link(await this.invite(mid), base) });
       if (u.pathname === '/api/events') {
         const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid, th }; this.streams.add(s);

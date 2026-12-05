@@ -33,7 +33,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -51,6 +51,20 @@
   const roleMid = (S, role) => Object.keys(S.members).find(m => S.members[m].role === role) || null;
   // a ready signal counts only for this shared visit and while that person is still here (two devices of one person are one identity)
   const readyNow = (S, m, now) => !!S.tourGate && S.tourGate.ready[m] === S.visit.shared && here(S, m, now);
+  // ----- days together: a calendar day (in Ayan's time zone) on which you were both in the room at once -----
+  const dayOf = (S, now) => new Date(now + (S.tz || 0) * 60000).toISOString().slice(0, 10);
+  const dnum = d => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
+  function markDay(S, now) { if (!S.days) S.days = []; const d = dayOf(S, now); if (S.days[S.days.length - 1] === d || S.days.includes(d)) return false; S.days.push(d); S.days.sort(); if (S.days.length > 800) S.days.splice(0, S.days.length - 800); return true; }
+  // a streak forgives one rest day between evenings together; two missed days in a row start a new one
+  function together(S, now) { const ds = (S.days || []).map(dnum), today = dnum(dayOf(S, now)); let best = 0, run = 0, prev = null;
+    ds.forEach(d => { run = prev != null && d - prev <= 2 ? run + 1 : 1; prev = d; if (run > best) best = run; });
+    const last = ds[ds.length - 1], alive = last != null && today - last <= 2;
+    return { streak: alive ? run : 0, best, total: ds.length, today: last === today, lastAgo: last == null ? null : today - last }; }
+  // AI guests: Kaguya and Iroha may read the chat only while invited AND after every member has agreed; either can withdraw at once
+  const aiReads = S => S.guests !== 'none' && Object.keys(S.members || {}).length > 0 && Object.keys(S.members).every(m => S.aiOk && S.aiOk[m]);
+  const seated = (S, who) => S.guests === 'both' || S.guests === who;
+  const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+  const sdpOk = s => typeof s === 'string' && s.length > 20 && s.length < 24000 && /^v=0/.test(s);
   const say = (S, t, now) => { S.log.push({ at: now, t }); if (S.log.length > 40) S.log.splice(0, S.log.length - 40); };
 
   // presence is driven by the server's live connections; a refresh or a short drop keeps the seat for GRACE
@@ -67,6 +81,8 @@
       S.reminders.forEach(r => { if (r.st === 'queued' && S.visit.shared >= r.visit) { r.st = 'delivered'; r.deliveredAt = now; } });
       (S.gifts || []).forEach(g => { if (g.st === 'queued' && S.visit.shared >= g.visit) { g.st = 'delivered'; g.deliveredAt = now; } }); }
     if (b !== S.visit.both) { S.visit.both = b; changed = true; }
+    if (b && markDay(S, now)) changed = true;
+    if (!b && S.call && S.call.st !== 'ended') { S.call = { id: S.call.id, by: S.call.by, kind: S.call.kind, st: 'ended', at: S.call.at, endedAt: now, why: 'left' }; changed = true; }
     Object.entries(S.lantern).forEach(([m, l]) => { if (l && l.until <= now) { delete S.lantern[m]; changed = true; } });
     return changed;
   }
@@ -310,11 +326,32 @@
     if (!act || typeof act.id !== 'string' || act.id.length > 80) E('action needs an id');
     if (!S0.members[mid]) E('not a member of this room');
     if (S0.applied[act.id]) return { S: S0, dup: true };
-    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.tourGate) S.tourGate = { ready: {}, later: null, open: false }; if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = []; if (!S.mems) S.mems = [];
+    const S = clone(S0), r = S.round, P = partnerOf(S, mid), me = nameOf(S, mid); if (!S.tourGate) S.tourGate = { ready: {}, later: null, open: false }; if (!S.days) S.days = []; if (!S.gifts) S.gifts = []; if (!S.invites) S.invites = []; if (!S.mems) S.mems = [];
     const T = act.type;
     const need = (c, m) => { if (!c) E(m); };
     switch (T) {
-      case 'profile': { const p = S.members[mid]; if (act.name != null) p.name = txt(act.name, 30) || p.name; if (act.cup != null) p.cup = txt(act.cup, 20); break; }
+      case 'profile': { const p = S.members[mid]; if (act.name != null) p.name = txt(act.name, 30) || p.name; if (act.cup != null) p.cup = txt(act.cup, 20);
+        if (act.avatar != null) p.avatar = txt(act.avatar, 8); if (act.color != null) p.color = /^#[0-9a-f]{6}$/i.test(act.color) ? act.color : p.color; if (act.bio != null) p.bio = txt(act.bio, 160);
+        if (act.pronouns != null) p.pronouns = txt(act.pronouns, 24);
+        if ('status' in act) p.status = act.status && (act.status.text || act.status.e) ? { e: txt(act.status.e, 8), text: txt(act.status.text, 60), at: now } : null;
+        if (act.tz != null && p.role === 'ayan') { const z = int(act.tz, -720, 840); if (z !== S.tz) S.tz = z; } break; }
+      // ----- watch together: one YouTube video, play/pause/seek kept in step for both -----
+      case 'watch.set': { const v = String(act.v || ''); need(YT_ID.test(v), 'that isn’t a YouTube video the pavilion can play'); S.watch = { id: act.id, by: mid, v, playing: false, pos: 0, at: now, rate: 1 }; break; }
+      case 'watch.play': case 'watch.pause': case 'watch.seek': { const w = S.watch; need(w, 'nothing is on'); const pos = Math.max(0, Math.min(86400, +act.pos || 0));
+        w.pos = pos; w.at = now; w.by = mid; if (T === 'watch.play') w.playing = true; else if (T === 'watch.pause') w.playing = false; w.seq = (w.seq || 0) + 1; break; }
+      case 'watch.end': { if (!S.watch) return { S: S0, stale: true }; S.watch = null; break; }
+      // ----- calls: the room only carries the two connection descriptions; audio, video and screens go directly between your devices -----
+      case 'call.start': { need(P && here(S, P, now), (nameOf(S, P) || 'Your partner') + ' isn’t here right now'); need(sdpOk(act.sdp), 'could not start the call');
+        if (S.call && S.call.st !== 'ended') { if (S.call.by === mid) return { S: S0, stale: true }; E('a call is already ringing'); }
+        S.call = { id: act.id, by: mid, kind: act.kind === 'video' ? 'video' : 'voice', st: 'ring', at: now, rev: 1, offer: { rev: 1, from: mid, sdp: act.sdp }, answer: null, screen: null }; break; }
+      case 'call.answer': { const c = S.call; need(c && c.id === act.call && c.st !== 'ended', 'that call has ended'); need(c.offer && c.offer.from !== mid, 'not yours to answer');
+        if (act.rev !== c.rev || (c.answer && c.answer.rev === c.rev)) return { S: S0, stale: true }; need(sdpOk(act.sdp), 'could not connect');
+        c.answer = { rev: c.rev, from: mid, sdp: act.sdp }; if (c.st === 'ring') { c.st = 'live'; c.liveAt = now; } break; }
+      case 'call.renego': { const c = S.call; need(c && c.id === act.call && c.st === 'live', 'no call'); need(sdpOk(act.sdp), 'could not update the call');
+        c.rev++; c.offer = { rev: c.rev, from: mid, sdp: act.sdp }; c.answer = null; break; }
+      case 'call.screen': { const c = S.call; need(c && c.id === act.call && c.st === 'live', 'no call'); if (act.on) { need(!c.screen || c.screen === mid, (nameOf(S, c.screen)) + ' is sharing right now'); c.screen = mid; } else if (c.screen === mid) c.screen = null; break; }
+      case 'call.end': { const c = S.call; if (!c || c.st === 'ended' || c.id !== act.call) return { S: S0, stale: true };
+        S.call = { id: c.id, by: c.by, kind: c.kind, st: 'ended', at: c.at, liveAt: c.liveAt || null, endedAt: now, why: act.why === 'declined' ? 'declined' : act.why === 'missed' ? 'missed' : 'hung up', endedBy: mid }; break; }
       case 'settings': { S.priv[mid] = Object.assign({}, S.priv[mid], { mute: !!act.mute, chime: !!act.chime }); break; }
       case 'draft': { S.priv[mid] = Object.assign({}, S.priv[mid], { draft: txt(act.text, 2000) }); break; }
       // ----- night -----
@@ -379,6 +416,20 @@
       // ----- guests -----
       case 'guests': { const g2 = ['kaguya', 'iroha', 'both', 'none'].includes(act.who) ? act.who : 'none';
         if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
+      // ----- the study journal: Ayan tucks a page in for Claire. Only the words Ayan previewed are stored; no streak, log or timestamp from the desk -----
+      case 'page': { need(S.members[mid] && S.members[mid].role === 'ayan', 'only Ayan can leave a page in the study journal'); need(P, 'no partner has joined yet');
+        if (!S.pages) S.pages = []; if (S.pages.some(p => p.id === act.id)) return { S: S0, stale: true }; // a retry with the original send id never makes a second page
+        const text = txt(act.text, 400); need(text, 'empty page');
+        S.pages.push({ id: act.id, from: mid, to: P, title: txt(act.title, 40) || 'A page from my desk', text, at: now, st: 'delivered', openedAt: null }); if (S.pages.length > 30) S.pages.shift(); break; }
+      case 'page.open': { const pg = (S.pages || []).find(x => x.id === act.page); need(pg && pg.to === mid, 'not yours to open'); if (pg.st === 'opened') return { S: S0, stale: true }; pg.st = 'opened'; pg.openedAt = now; break; }
+      case 'ai.consent': { if (!S.aiOk) S.aiOk = {}; if (act.on) S.aiOk[mid] = now; else delete S.aiOk[mid]; break; }
+      // a line from an AI guest, relayed by one of your devices. kind 'explain' is the first, detailed walk-through of a game (kept per game);
+      // kind 'chat' needs both of you to have agreed to chat reading
+      case 'guest.say': { const who = act.who === 'iroha' ? 'iroha' : act.who === 'kaguya' ? 'kaguya' : null; need(who && seated(S, who), 'that guest isn’t on a cushion');
+        const text = txt(act.text, 1800); need(text, 'empty'); if (!S.explained) S.explained = {};
+        if (act.kind === 'explain') { need(GAME[act.game], 'unknown game'); if (S.explained[act.game] && !act.again) return { S: S0, stale: true }; S.explained[act.game] = { who, text, at: now, ai: !!act.ai }; }
+        else need(aiReads(S), 'they can only join the chat once you’ve both agreed');
+        S.chat.push({ id: act.id, n: ++S.chatN, from: mid, guest: who, text, at: now, game: act.kind === 'explain' ? act.game : undefined }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
       case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
       // ----- chat -----
       // ----- the guided tour. It never touches rounds, chat, music, notes, keepsakes, memories, Gu or the evening count. -----
@@ -408,7 +459,7 @@
       // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
         S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
-      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && c.from === mid, 'only the sender can remove a message'); c.text = ''; c.del = true;
+      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && (c.from === mid || c.guest), 'only the sender can remove a message'); c.text = ''; c.del = true;
         S.mems.forEach(x => { if ((x.src || []).includes(c.id) && x.st !== 'forgotten') { x.st = 'invalid'; x.text = ''; x.why = 'a quoted message was deleted'; x.endedAt = now; } }); break; }
       // ----- shared memory for Iroha and Kaguya: one record per excerpt; usable only when every member has approved this exact text -----
       // A quote is built here from the room's own sent messages (never drafts, round talk, notes or anything private); a summary is typed by its author.
@@ -479,6 +530,7 @@
       case 'gu.ribbon.seen': { const x = S.ribbons.find(y => y.id === act.ribbon); need(x, 'gone'); x.seen = Object.assign({}, x.seen, { [mid]: now }); break; }
       default: E('unknown action');
     }
+    if (bothHere(S, now)) markDay(S, now); // an evening that runs past midnight counts the new day too
     S.applied[act.id] = ++S.seq; const ids = Object.keys(S.applied); if (ids.length > APPLIED_KEEP) ids.slice(0, ids.length - APPLIED_KEEP).forEach(k => delete S.applied[k]);
     tick(S, now);
     return { S };
@@ -517,6 +569,9 @@
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     const tg = S.tourGate || { ready: {} };
     V.tourGate = { ready: Object.fromEntries(Object.keys(S.members).map(m => [m, readyNow(S, m, now)])), later: tg.later != null && tg.later === S.visit.shared, open: !!tg.open };
+    V.pages = (S.pages || []).filter(p => p.to === mid || p.from === mid).map(p => p.to === mid ? { id: p.id, from: p.from, title: p.title, text: p.text, st: p.st } : { id: p.id, to: p.to, title: p.title, text: p.text, st: p.st, at: p.at, openedAt: p.openedAt });
+    V.aiOk = Object.assign({}, S.aiOk || {}); V.aiReads = aiReads(S); V.explained = clone(S.explained || {});
+    V.together = together(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
     V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
     V.ribbons = S.ribbons;

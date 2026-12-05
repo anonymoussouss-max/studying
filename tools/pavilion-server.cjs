@@ -55,6 +55,7 @@ function makeServer(opts) {
       if (!mid) return json(res, 401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return json(res, 200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return json(res, 200, d.room.chat.filter(c => c.n < before).slice(-80)); }
+      if (u.pathname === '/api/turn') return json(res, 200, { iceServers: [] }); // the local test room has no relay
       if (u.pathname === '/api/device' && req.method === 'POST') { const code = invite(d, mid, now); persist(); return json(res, 200, { link: `${PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}` }); }
       if (u.pathname === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
