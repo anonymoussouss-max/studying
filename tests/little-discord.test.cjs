@@ -57,3 +57,13 @@ test('relay logins: none without secrets, port 53 dropped, failures fall back qu
     global.fetch = async () => { throw new Error('offline'); }; assert.deepEqual(await turnServers({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), []);
   } finally { global.fetch = real; }
 });
+
+test('profile pictures: only small image data URLs are kept, and they can be removed', () => {
+  let S = room(); const tiny = 'data:image/webp;base64,' + 'A'.repeat(200);
+  S = O.apply(S, 'partner', { id: 'ph1', type: 'profile', photo: tiny }, T0).S; assert.equal(S.members.partner.photo, tiny);
+  assert.throws(() => O.apply(S, 'partner', { id: 'ph2', type: 'profile', photo: 'https://example.com/me.png' }, T0), /picture/);
+  assert.throws(() => O.apply(S, 'partner', { id: 'ph3', type: 'profile', photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, T0), /picture/);
+  assert.throws(() => O.apply(S, 'partner', { id: 'ph4', type: 'profile', photo: 'data:image/jpeg;base64,' + 'A'.repeat(70000) }, T0), /picture/);
+  S = O.apply(S, 'partner', { id: 'ph5', type: 'profile', bio: 'still here' }, T0).S; assert.equal(S.members.partner.photo, tiny, 'other edits keep the photo');
+  S = O.apply(S, 'partner', { id: 'ph6', type: 'profile', photo: null }, T0).S; assert.equal(S.members.partner.photo, null);
+});

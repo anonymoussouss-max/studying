@@ -457,6 +457,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 @media (prefers-reduced-motion:no-preference){#sheetin.jopen{animation:jpage .3s ease-out both;transform-origin:50% 100%}}
 @keyframes jpage{from{transform:perspective(900px) rotateX(24deg) translateY(8%);opacity:.25}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){#scene .jbook{transition:none}}
+.pav.pphoto{object-fit:cover;padding:0;background:#eee}.photopick .row{align-items:center;gap:.6rem}.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 .9rem;border-radius:999px;border:1px solid rgb(170 120 110 / .45);background:#fff8f2;cursor:pointer}.filebtn:focus-within{outline:2px solid #84465c}
 </style>
 </head>
 <body>
@@ -957,7 +958,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
       return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><p>${tourMenu()}<button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></p><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
-        <div class="avpick"><p>Avatar</p><div class="chips">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${m.avatar === a}">${a}</button>`).join('')}</div></div>
+        <div class="photopick"><p>Profile picture</p><div class="row">${av(ME(), true)}<label class="filebtn">Choose a photo<input type="file" id="pphoto" accept="image/*" hidden></label>${m.photo ? '<button data-photo-remove="1">Remove photo</button>' : ''}</div><p class="small">It’s shrunk to a small square on your device first. Only the two of you see it.</p></div><div class="avpick"><p>Avatar</p><div class="chips">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${m.avatar === a}">${a}</button>`).join('')}</div></div>
         <div class="colpick"><p>Colour</p><div class="chips">${COLORS.map(c => `<button data-col="${c}" aria-pressed="${m.color === c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
         <label>Pronouns (optional)<input type="text" id="ppro" maxlength="24" value="${esc(m.pronouns || '')}"></label><label>About you<textarea id="pbio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label>
         <p>Status</p><div class="chips">${STATUSES.map(([e, t]) => `<button data-stat="${e}|${t}" aria-pressed="${!!(m.status && m.status.text === t)}">${e} ${t}</button>`).join('')}<button data-stat="">Clear</button></div>
@@ -1299,7 +1300,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   const AVATARS = ['🌙', '🌸', '🐈', '🦊', '🐇', '🌿', '⭐', '☕', '🎧', '📚', '🍓', '🐢', '🦋', '🍵'];
   const COLORS = ['#7d3b52', '#b35d6f', '#c9864a', '#5f7f5a', '#4f6f8f', '#6b5b95', '#3f3f46'];
   const STATUSES = [['💬', 'Free to talk'], ['📚', 'Studying'], ['🫖', 'Just here'], ['🎧', 'Listening to something'], ['😴', 'Sleepy']];
-  const av = (m, big) => { const p = (V && V.members[m]) || {}; return `<span class="pav${big ? ' big' : ''}" style="background:${esc(p.color || '#b35d6f')}" aria-hidden="true">${esc(p.avatar || (p.name || '?').slice(0, 1).toUpperCase())}</span>`; };
+  const av = (m, big) => { const p = (V && V.members[m]) || {}; if (p.photo && /^data:image\/(jpeg|webp|png);base64,/.test(p.photo)) return `<img class="pav pphoto${big ? ' big' : ''}" src="${esc(p.photo)}" alt="" aria-hidden="true">`; return `<span class="pav${big ? ' big' : ''}" style="background:${esc(p.color || '#b35d6f')}" aria-hidden="true">${esc(p.avatar || (p.name || '?').slice(0, 1).toUpperCase())}</span>`; };
   function togetherChip() { const t = V.together; if (!t || !t.total) return ''; return `<button type="button" class="pchip" data-open="profile" data-who="${esc(P() || '')}" aria-label="${t.streak ? t.streak + (t.streak === 1 ? ' evening' : ' evenings') + ' in a row' : t.total + (t.total === 1 ? ' day' : ' days') + ' together'}. Open profiles">${t.streak > 1 ? '🔥 ' + t.streak : '♡ ' + t.total}</button>`; }
   SHEETS.profile = function () { const who = ui.profileWho || P() || ME(), p = V.members[who] || {}, mine = who === ME(), t = V.together || {}, here = isHere(who);
     const st = p.status ? `<p class="pstatus">${esc(p.status.e || '')} ${esc(p.status.text || '')}</p>` : '';
@@ -1509,6 +1510,13 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   sheet.addEventListener('close', () => { if (sheet.dataset.kind === 'journal') { ui.jdraft = null; if (!(sheetFrom && sheetFrom.isConnected)) jLabel()?.focus({ preventScroll: true }); } });
   // the page opens like a page; with reduced motion (or "something easier") it opens at once
   { const _os = openSheet; openSheet = function (kind) { const out = _os.apply(this, arguments); if (kind === 'journal') { const s = $('sheetin'), b = $('scene').querySelector('.jbook'); if (!calmNow()) { s.classList.add('jopen'); setTimeout(() => s.classList.remove('jopen'), 400); } if (b) { b.classList.add('lift'); setTimeout(() => b.classList.remove('lift'), 600); } } return out; }; }
+  // profile pictures: cropped to the centre square and shrunk to 160 px on this device before anything is sent
+  async function shrinkPhoto(file) { const url = URL.createObjectURL(file); try { const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 160, 160);
+      for (const q of [0.85, 0.7, 0.55]) { let d = c.toDataURL('image/webp', q); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', q); if (d.length <= 60000) return d; } return null; } finally { URL.revokeObjectURL(url); } }
+  document.addEventListener('change', async e => { if (e.target.id !== 'pphoto' || !e.target.files || !e.target.files[0]) return; const d = await shrinkPhoto(e.target.files[0]).catch(() => null);
+    if (!d) return toast('That picture couldn’t be used. Try another one.'); act('profile', { photo: d }); toast('Profile picture saved'); setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'menu') $('sheetin').innerHTML = SHEETS.menu(); }, 500); });
+  document.addEventListener('click', e => { if (!e.target.closest('[data-photo-remove]')) return; act('profile', { photo: null }); toast('Photo removed'); setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'menu') $('sheetin').innerHTML = SHEETS.menu(); }, 500); });
   // ---------- boot ----------
   const h = location.hash.match(/^#join=([^@]+)@(.+)$/);
   if (/[?&]arrive=1/.test(location.search)) setLeft(false); // coming in through the Moon window is a deliberate entry
