@@ -149,7 +149,8 @@ const fakeStage = () => { const st = { cls: new Set(), html: '', classList: { to
 test('home: painted by default, every place has an object, labels appear on hover/focus unless switched on, and there is a room guide', () => {
   const st = fakeStage(), { Kq, writes } = load({ stage: st });
   assert.ok(st.cls.has('kqp-painted'));
-  assert.match(st.html, /quarters\/study-quarters\.webp" x="0" y="0" width="1672" height="941"/);
+  assert.match(st.html, /<g class="kq-scene" aria-hidden="true">/, 'the room is a hand-inked drawing whose colours follow day and night');
+  assert.match(st.html, /class="s-cup ik"/, 'the teacup the Tea pavilion hotspot points at is in the drawing');
   assert.match(st.html, /viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
   // cabinet → Gu, notebook → Writing table, bookshelf → archive, scroll → calendar, doorway → courtyard, round window → Our Little Universe
   const targets = [...Kq.HOME.map(h => h[1])];
