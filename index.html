@@ -4681,6 +4681,19 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     counted:(iso,d)=>{const status=C.history(h,{...days(),[iso]:d || days()[iso]},iso).statuses[iso];return status==='study'||status==='rest';},
     context:()=>({chain:totals().chain,qualityXP:totals().xp,drops:h.drops,upNext:next(),dueMistakes:due().slice(0,5).map(m=>({topic:m.topic,cause:m.cause,due:m.due})),weakTopics:C.mastery(h).slice(0,4),reason:settings().reason || '',todayFocus:window.StudyPlan.focus[C.date(today()).getDay()] || 'Rest',studyTargetMinutes:C.date(today()).getDay()===0?0:Math.round(window.StudyPlan.hours()*60),recentDiscoveries:h.sessions.filter(s=>s.discovery).slice(-3).map(s=>({date:s.date,discovery:s.discovery})),recentWins:h.sessions.slice(-3).map(s=>({date:s.date,win:s.win,minutes:s.minutes}))})
   };
+  // ---- the pavilion's study journal: a private summary for this device only, built with the desk's own day, streak and minutes rules.
+  // It stays in this browser's storage (the pavilion page reads it on Ayan's side only); nothing here is sent to the room.
+  function journalSnap(){const iso=today(),d=days(),hi=C.history(h,d,iso),noon=new Date(iso+'T12:00:00Z'),mon=noon.getTime()-((noon.getUTCDay()+6)%7)*864e5,week=[];
+    for(let i=0;i<7;i++){const x=new Date(mon+i*864e5).toISOString().slice(0,10);week.push({d:x,st:hi.statuses[x]||'',min:x<=iso?Math.round(C.minutes(h,d,x)):0});}
+    let lab={};try{lab=JSON.parse(localStorage.getItem('kg-lab-v1')||'{}')||{};}catch(e){}
+    const SNm={maths:'Maths',physics:'Physics',chem:'Chemistry'},pos=(lab.syl&&lab.syl.pos)||{};
+    // "Pick up here": the most recently saved lecture position that is still open
+    const marks=Object.entries(pos).filter(([,p])=>p&&p.active&&!p.done&&(p.at||p.note)).map(([k,p])=>({subject:SNm[k]||k,chapter:typeof p.chapter==='string'?p.chapter.slice(0,80):'',lec:+p.lec||null,at:String(p.at||'').slice(0,12),note:String(p.note||'').slice(0,120),d:p.d||''})).sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+    return {v:1,saved:Date.now(),today:iso,chain:hi.chain,weekDays:hi.weekDays,week,todayMin:Math.round(C.minutes(h,d,iso)),active:!!h.active,
+      recent:h.sessions.slice(-40).reverse().map(s=>({d:s.date,subject:String(s.subject||'').slice(0,40),topic:String(s.topic||s.task||'').slice(0,80),kind:s.kind||'',min:Math.round(+s.minutes||0)})),bookmark:marks[0]||null};}
+  function publishJournal(){try{localStorage.setItem('olu-journal-v1',JSON.stringify(journalSnap()));}catch(e){}}
+  setTimeout(publishJournal,1500);setInterval(publishJournal,30000);window.addEventListener('pagehide',publishJournal);document.addEventListener('visibilitychange',()=>{if(document.hidden)publishJournal();});
+  window.HabitDesk.journal=journalSnap;
   window.addEventListener('storage',e=>{if(e.key===C.KEY){h=C.normalize(read(C.KEY,null));if(!document.activeElement?.closest('#habit-desk form'))render();}if(e.key===DK && !document.activeElement?.closest('#habit-desk form'))render();});
   window.addEventListener('pagehide',()=>{if(h.active?.running){h.active.accruedMs=C.elapsed(h.active);h.active.running=false;save();}stopAudio();});
   // Wake the schedule once its bundled store is ready, without rewriting saved days.

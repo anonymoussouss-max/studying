@@ -291,6 +291,8 @@ dialog .tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;c
   #scene .hot[data-open=wheel]{--x:50%!important;--y:62.6%!important;background:rgb(255 246 238 / .9);border-color:rgb(170 120 110 / .35)}
   #scene .hot[data-open=case]{--x:11.5%!important;--y:74.5%!important}
   #scene .hot[data-open=mycup]{--x:34%!important;--y:75.6%!important}
+  #scene .hot[data-open=journal]{--x:47.5%!important;--y:82.6%!important}
+  #scene .stage .jbook{left:39%;top:73%;width:17%}
   #scene .hot[data-open=pcup]{--x:72%!important;--y:75.6%!important}
   #scene .hot[data-open=guests]{--x:20%!important;--y:85.5%!important}
   #musicstrip{top:122px;bottom:auto;left:12px;right:12px;transform:none;max-width:none}body.mstrip #musicstrip{top:118px}
@@ -439,6 +441,22 @@ body.tourchat #tour{display:none}
 #callbar.ringing{box-shadow:0 0 0 3px #e48d9b88,0 12px 36px #0006}
 @media (prefers-reduced-motion:no-preference){#callbar.ringing .cavatar{animation:tglow 1s ease-in-out infinite alternate}#callbar{animation:tdock .3s ease-out both}}
 .gmsg{background:#f1eafb!important;border-color:#d6c6ee!important}.gtext{white-space:pre-wrap}.gexp summary{font-weight:600}.aion{margin:.2rem .2rem .5rem;padding:.3rem .6rem;border-radius:10px;background:#f1eafb;color:#4a2433}.aion button{min-height:28px;font-size:.78rem;padding:0 .5em}
+/* the study journal: a rose-cloth book beside Ayan's cup, and its cream pages */
+#scene .jbook{position:absolute;left:36%;top:78%;width:7.5%;aspect-ratio:1224/1254;transform:rotate(-11deg);cursor:pointer;filter:drop-shadow(3px 3px 2px #754b514f);transition:transform .3s ease-out,filter .3s ease-out}
+#scene .jbook img{display:block;width:100%;height:100%}
+#scene .jbook:hover,#scene .jbook.lift{transform:rotate(-11deg) translateY(-7%);filter:drop-shadow(4px 7px 4px #754b5155)}
+dialog[data-kind=journal] .in{background:#fff3e4}
+#sheetin .jtop{margin:0 0 .1rem;font-size:.82rem;color:#704858}#sheetin .jtop+h2{margin:.1rem 0 .6rem}
+.jstats{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.jstats div{background:#f4dfd9;border-radius:12px;padding:.55rem .7rem;font-size:.82rem}.jstats b{display:block;font:400 1.45rem/1.2 var(--head);color:#4a2433}
+.jweek{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px;margin:.7rem 0;font-size:.75rem}.jweek i{display:block;width:9px;height:9px;margin:0 auto 3px;border-radius:50%;border:1px solid #ba8696}
+.jweek .on i{background:#a55a70;border-color:#a55a70}.jweek .today i{outline:1px solid #be8a96;outline-offset:2px}
+.jlog{border-top:1px solid #d7b8b2;padding:.45rem 0;font-size:.88rem}.jlog b{display:block;margin-bottom:.15rem}
+.jnote{padding:.8rem;margin:.5rem 0 .9rem;border:1px solid #d9b5a6;background:#fcdfce;font:1.15rem/1.4 var(--head);border-radius:4px;box-shadow:1px 3px 0 #e1b9a9;white-space:pre-wrap;color:#3d1f2b}
+.jempty{background:#f4dfd9;border-radius:12px;padding:.6rem .8rem;margin:.4rem 0}.jempty p{margin:.2rem 0}
+.jhist,.jsent{margin-top:.6rem;font-size:.86rem}.jsent p{margin:.4rem 0}
+@media (prefers-reduced-motion:no-preference){#sheetin.jopen{animation:jpage .3s ease-out both;transform-origin:50% 100%}}
+@keyframes jpage{from{transform:perspective(900px) rotateX(24deg) translateY(8%);opacity:.25}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#scene .jbook{transition:none}}
 </style>
 </head>
 <body>
@@ -601,14 +619,15 @@ body.tourchat #tour{display:none}
       ['mycup', myCup, 32, 86, myFold],
       ['wheel', 'Game wheel', 46, 64],
       ['pcup', cup, 63, 86, cupLit],
-      ['drawer', 'Keepsakes', 79, 56]
+      ['drawer', 'Keepsakes', 79, 56],
+      ['journal', 'Study journal', 39.7, 92]
     ];
     controls.push(['guests', seats, 11, 91]);
     const scene = $('scene');
     const focused = scene.contains(document.activeElement) && document.activeElement.dataset.open;
     const button = ([key, label, x, y, lit], hotspot) => `<button type="button" data-open="${key}"${hotspot ? ` class="hot${lit ? ' lit' : ''}" style="--x:${x}%;--y:${y}%"` : ''}>${label}</button>`;
     const pres = p ? (cupLit ? `<button type="button" class="presence" data-react="🫶" aria-label="${esc(nm(p))} is here. Send a little wave">${av(p)}${esc(nm(p))} is here${V.members[p].status && V.members[p].status.e ? ` <span aria-hidden="true">${esc(V.members[p].status.e)}</span>` : ''} <span class="pwave" aria-hidden="true">🫶</span></button>` : `<div class="presence"><span class="pdot" aria-hidden="true"></span>${esc(nm(p))} ${partnerState === 'away' ? 'is away' : esc(partnerState)}</div>`) : '';
-    scene.innerHTML = `<div class="stage"><picture><source media="(max-width:700px)" srcset="universe/rose-phone.webp"><img class="scene-art" src="universe/rose-desktop.webp" width="1672" height="941" alt=""></picture><span class="glow" aria-hidden="true"></span>${cupLit ? '<span class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' : ''}${controls.map(c => button(c, true)).join('')}</div>${pres}${togetherChip()}
+    scene.innerHTML = `<div class="stage"><picture><source media="(max-width:700px)" srcset="universe/rose-phone.webp"><img class="scene-art" src="universe/rose-desktop.webp" width="1672" height="941" alt=""></picture><span class="glow" aria-hidden="true"></span>${cupLit ? '<span class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' : ''}<span class="jbook" data-open="journal" aria-hidden="true"><img src="universe/journal-book.webp" alt="" width="351" height="360"></span>${controls.map(c => button(c, true)).join('')}</div>${pres}${togetherChip()}
       <nav class="roomnav" aria-label="The pavilion">${controls.map(c => button(c, false)).join('')}</nav>`;
     if (focused) [...scene.querySelectorAll('[data-open]')].find(el => el.dataset.open === focused && el.offsetParent)?.focus({ preventScroll: true });
   }
@@ -1437,6 +1456,59 @@ body.tourchat #tour{display:none}
     if (d.aisheet) return openSheet('guests');
     if (d.aiok != null) { act('ai.consent', { on: d.aiok === '1' }); toast(d.aiok === '1' ? 'Agreed' : 'They won’t read the chat'); return setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'guests') $('sheetin').innerHTML = SHEETS.guests(); }, 400); }
     if (d.aiexplain) { const r = V.round; if (!r || aiBusy) return; t.disabled = true; t.textContent = 'Thinking…'; const e2 = (V.explained || {})[r.game]; explain(e2 && seatedG().includes(e2.who) ? e2.who : pickExplainer(r.game), r, true); } });
+  // ---------- the study journal: a book beside Ayan's cup ----------
+  // Ayan's view reads the desk's private summary from this device (localStorage, written by the desk with its own rules); it never goes to the room.
+  // Claire's view shows only a page Ayan chose to tuck in.
+  const JTITLES = ['Something I learned', 'A small win', 'A thought for you', 'From my desk'];
+  const jSnap = () => { if (ME() !== 'ayan') return null; try { const j = JSON.parse(localStorage.getItem('olu-journal-v1') || 'null'); return j && j.v === 1 ? j : null; } catch (e) { return null; } };
+  const jMin = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+  const jDay = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const jMark = b => [b.subject, b.chapter, b.lec ? 'Lecture ' + b.lec : '', b.at].filter(Boolean).join(' · ');
+  function jMilestones(j) { const out = ['I finished the lecture I kept coming back to.', 'Today was a rest day, and that’s okay.', 'I showed up for my desk today.'];
+    if (j && j.chain > 1) out.unshift(`I’ve studied ${j.chain} days in a row.`); if (j && j.todayMin > 0) out.unshift(`I studied for ${jMin(j.todayMin)} today.`); return out.slice(0, 4); }
+  function journalMine() { const j = jSnap(), mine = (V.pages || []).filter(p => p.from === ME()).slice(-3).reverse(), D = ui.jdraft;
+    if (D && D.preview) return `<p class="jtop">A page for ${esc(nm(P()))} · preview</p><h2>${esc(D.title)}</h2><div class="jnote">${esc(D.text)}</div><p class="small">This is exactly what ${esc(nm(P()))} will see. Nothing else from your desk goes with it.</p>
+      <div class="row"><button class="pri" data-jsend="1">Tuck it in for ${esc(nm(P()))}</button><button data-jedit="1">Edit</button><button data-jcancel="1">Cancel</button></div>`;
+    if (D) return `<p class="jtop">Leave a page for ${esc(nm(P()))}</p><h2>Leave a page</h2><p class="small">Title</p><div class="chips">${JTITLES.map(t => `<button data-jtitle="${esc(t)}" aria-pressed="${D.title === t}">${esc(t)}</button>`).join('')}</div>
+      <p class="small">Start from a line, or write your own</p><div class="chips">${jMilestones(j).map(t => `<button data-jline="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <label class="sr" for="jtext">Your page</label><textarea id="jtext" maxlength="400" rows="4" placeholder="A short thought for ${esc(nm(P()))}">${esc(D.text || '')}</textarea>
+      <div class="row"><button class="pri" data-jpreview="1">Preview</button><button data-jcancel="1">Cancel</button></div>`;
+    const top = `<p class="jtop">Only you can see these pages</p><h2>Study journal</h2>`;
+    const sent = mine.length ? `<details class="jsent"><summary>Pages you left</summary>${mine.map(p => `<p><b>${esc(p.title)}</b> · ${p.st === 'opened' ? 'opened' : 'tucked in, not opened yet'}<br>${esc(p.text)}</p>`).join('')}</details>` : '';
+    const acts = b => `<div class="row"><button class="pri" data-jdesk="1">${b ? 'Continue at the desk' : 'Open Study Desk'}</button>${P() ? '<button data-jleave="1">Leave a page</button>' : ''}</div>`;
+    if (!j) return top + `<div class="jempty"><p>Study history unavailable on this device.</p><p class="small">Open the desk once on this device and it will keep this page up to date.</p></div>${acts(false)}${sent}`;
+    const latest = j.recent.find(s => s.d === j.today), b = j.bookmark, old = Date.now() - j.saved > 36e5;
+    return top + `${old ? `<p class="small">As of ${new Date(j.saved).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}, when the desk last saved on this device.</p>` : ''}
+      <div class="jstats"><div><b>${j.chain} ${j.chain === 1 ? 'day' : 'days'}</b>Current study streak</div><div><b>${j.weekDays} of 7</b>Study days this week</div></div>
+      <div class="jweek" role="list" aria-label="This week">${j.week.map(w => `<span role="listitem" class="${w.st === 'study' ? 'on' : ''}${w.d === j.today ? ' today' : ''}" aria-label="${jDay(w.d)}: ${w.st === 'study' ? 'studied' : w.st === 'rest' ? 'rest day' : w.st === 'freeze' ? 'streak kept' : w.d > j.today ? 'not yet' : w.min > 0 ? jMin(w.min) + ' studied, short of a full day' : w.d === j.today ? 'today' : 'no study'}"><i></i>${'MTWTFSS'[(new Date(w.d + 'T12:00:00Z').getUTCDay() + 6) % 7]}</span>`).join('')}</div>
+      <div class="jlog"><b>Today · ${jMin(j.todayMin)} studied</b>${latest ? `${esc(latest.subject)}${latest.topic ? ' · ' + esc(latest.topic) : ''}` : j.week.find(w => w.d === j.today && w.st === 'rest') ? 'A rest day. It keeps your streak.' : 'Nothing saved yet today.'}</div>
+      ${b ? `<div class="jlog"><b>Pick up here</b>${esc(jMark(b))}${b.note ? `<br><span class="small">“${esc(b.note)}”</span>` : ''}</div>` : ''}
+      ${acts(!!b)}
+      ${j.recent.length ? `<details class="jhist"><summary>Earlier study</summary><ul class="list">${j.recent.slice(0, 20).map(s => `<li>${esc(jDay(s.d))} · ${esc(s.subject || 'Study')}${s.topic ? ' · ' + esc(s.topic) : ''} · ${jMin(s.min)}</li>`).join('')}</ul></details>` : ''}${sent}`; }
+  function journalTheirs() { const pg = (V.pages || []).filter(p => p.from !== ME()).slice(-1)[0]; // pages addressed to you arrive without a 'to' field
+    if (!pg) return `<p class="jtop">${esc(nm(P()) || 'Ayan')}’s study journal</p><h2>Study journal</h2><p>Nothing tucked here yet.</p><div class="row"><button class="pri" data-close="1">Back to the cups</button></div>`;
+    if (pg.st !== 'opened') act('page.open', { page: pg.id });
+    return `<p class="jtop">A page from ${esc(nm(pg.from))}</p><h2>${esc(pg.title)}</h2><div class="jnote">${esc(pg.text)}</div><div class="row"><button class="pri" data-close="1">Back to the cups</button></div>`; }
+  SHEETS.journal = () => ME() === 'ayan' ? journalMine() : journalTheirs();
+  const jRedraw = () => { if (sheet.open && sheet.dataset.kind === 'journal') { $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + SHEETS.journal(); } };
+  document.addEventListener('click', e => { const t = e.target.closest('[data-jdesk],[data-jleave],[data-jtitle],[data-jline],[data-jpreview],[data-jedit],[data-jcancel],[data-jsend]'); if (!t || !V) return; const d = t.dataset;
+    if (d.jdesk) { window.open('index.html#today', '_blank'); return; } // the desk opens beside the pavilion, so the game, chat and music carry on here
+    const keep = () => { const k = $('jtext'); if (k && ui.jdraft) ui.jdraft.text = k.value; };
+    if (d.jleave) { ui.jdraft = { title: JTITLES[0], text: '' }; return jRedraw(); }
+    if (!ui.jdraft) return;
+    if (d.jtitle) { keep(); ui.jdraft.title = d.jtitle; return jRedraw(); }
+    if (d.jline) { ui.jdraft.text = d.jline; return jRedraw(); }
+    if (d.jpreview) { keep(); if (!ui.jdraft.text.trim()) return toast('Write a line first'); ui.jdraft.text = ui.jdraft.text.trim(); ui.jdraft.preview = true; return jRedraw(); }
+    if (d.jedit) { ui.jdraft.preview = false; return jRedraw(); }
+    if (d.jcancel) { ui.jdraft = null; return jRedraw(); }
+    if (d.jsend) { const D = ui.jdraft; act('page', { title: D.title, text: D.text }); ui.jdraft = null; toast('📖 Page tucked in'); return setTimeout(jRedraw, 400); } });
+  // the visible "Study journal" button: the painted label, or the room menu's button between 701 and 1100 px
+  const jLabel = () => [...$('scene').querySelectorAll('button[data-open="journal"]')].find(el => el.offsetParent);
+  // tapping the painted book acts like its label, so focus returns to the label when the page closes
+  document.addEventListener('click', e => { if (e.target.closest('.jbook')) jLabel()?.focus({ preventScroll: true }); }, true);
+  sheet.addEventListener('close', () => { if (sheet.dataset.kind === 'journal') { ui.jdraft = null; if (!(sheetFrom && sheetFrom.isConnected)) jLabel()?.focus({ preventScroll: true }); } });
+  // the page opens like a page; with reduced motion (or "something easier") it opens at once
+  { const _os = openSheet; openSheet = function (kind) { const out = _os.apply(this, arguments); if (kind === 'journal') { const s = $('sheetin'), b = $('scene').querySelector('.jbook'); if (!calmNow()) { s.classList.add('jopen'); setTimeout(() => s.classList.remove('jopen'), 400); } if (b) { b.classList.add('lift'); setTimeout(() => b.classList.remove('lift'), 600); } } return out; }; }
   // ---------- boot ----------
   const h = location.hash.match(/^#join=([^@]+)@(.+)$/);
   if (/[?&]arrive=1/.test(location.search)) setLeft(false); // coming in through the Moon window is a deliberate entry

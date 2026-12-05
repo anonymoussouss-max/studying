@@ -33,7 +33,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -416,6 +416,12 @@
       // ----- guests -----
       case 'guests': { const g2 = ['kaguya', 'iroha', 'both', 'none'].includes(act.who) ? act.who : 'none';
         if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
+      // ----- the study journal: Ayan tucks a page in for Claire. Only the words Ayan previewed are stored; no streak, log or timestamp from the desk -----
+      case 'page': { need(S.members[mid] && S.members[mid].role === 'ayan', 'only Ayan can leave a page in the study journal'); need(P, 'no partner has joined yet');
+        if (!S.pages) S.pages = []; if (S.pages.some(p => p.id === act.id)) return { S: S0, stale: true }; // a retry with the original send id never makes a second page
+        const text = txt(act.text, 400); need(text, 'empty page');
+        S.pages.push({ id: act.id, from: mid, to: P, title: txt(act.title, 40) || 'A page from my desk', text, at: now, st: 'delivered', openedAt: null }); if (S.pages.length > 30) S.pages.shift(); break; }
+      case 'page.open': { const pg = (S.pages || []).find(x => x.id === act.page); need(pg && pg.to === mid, 'not yours to open'); if (pg.st === 'opened') return { S: S0, stale: true }; pg.st = 'opened'; pg.openedAt = now; break; }
       case 'ai.consent': { if (!S.aiOk) S.aiOk = {}; if (act.on) S.aiOk[mid] = now; else delete S.aiOk[mid]; break; }
       // a line from an AI guest, relayed by one of your devices. kind 'explain' is the first, detailed walk-through of a game (kept per game);
       // kind 'chat' needs both of you to have agreed to chat reading
@@ -563,6 +569,7 @@
     V.reminders = S.reminders.filter(x => x.from === mid || (x.to === mid && x.st !== 'queued'));
     const tg = S.tourGate || { ready: {} };
     V.tourGate = { ready: Object.fromEntries(Object.keys(S.members).map(m => [m, readyNow(S, m, now)])), later: tg.later != null && tg.later === S.visit.shared, open: !!tg.open };
+    V.pages = (S.pages || []).filter(p => p.to === mid || p.from === mid).map(p => p.to === mid ? { id: p.id, from: p.from, title: p.title, text: p.text, st: p.st } : { id: p.id, to: p.to, title: p.title, text: p.text, st: p.st, at: p.at, openedAt: p.openedAt });
     V.aiOk = Object.assign({}, S.aiOk || {}); V.aiReads = aiReads(S); V.explained = clone(S.explained || {});
     V.together = together(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
     V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
