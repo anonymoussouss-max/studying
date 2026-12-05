@@ -16,3 +16,15 @@ test('Study Quarters is the environment: the painting fills the screen at its ow
   assert.match(html, /--aw:max\(100vw,calc\(100dvh \* 1672 \/ 941\)\);--ah:max\(100dvh,calc\(100vw \* 941 \/ 1672\)\)/);
   assert.match(html, /p: \{ w: 941, h: 1672, vb: '0 0 941 1672'/);
 });
+test('every place painting has live objects, desktop and phone, each opening a real tab or place', () => {
+  const m = html.match(/<script id="kd-spots-script">[\s\S]*?const D = (\{.*?\}), P = (\{.*?\});/);
+  assert.ok(m, 'the objects layer is on the page');
+  const D = JSON.parse(m[1]), P = JSON.parse(m[2]);
+  for (const p of PLACES) for (const [set, w, h] of [[D, 1672, 941], [P, 941, 1672]]) {
+    assert.ok(set[p] && set[p].length >= 4, p + ' has objects');
+    for (const [n, a, x, y, sw, sh] of set[p]) {
+      assert.match(a, /^(top|go:\w+|tab:.+)$/, n + ' has an action');
+      assert.ok(x >= 0 && y >= 0 && x + sw <= w && y + sh <= h, n + ' lies inside its painting');
+    }
+  }
+});
