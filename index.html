@@ -4415,7 +4415,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     const blockBtns=b=>{const s=h.sessions.find(s=>s.date===today()&&s.block===b.id);if(s)return `<span class="hb-done" role="status">✓ Done · ${Math.round(s.minutes)}m</span>`;
       return `<span class="hb-block-btns">${b.start<=nowOff?button('✓ Done','block-done','data-block="'+esc(b.id)+'" aria-label="Mark '+esc(b.title)+' as done"'):''}${button('Start timer','block-task','data-block="'+esc(b.id)+'" aria-label="Choose '+esc(b.title)+'"')}</span>`;};
     return `<article class="hb-day-map hb-card" id="hb-day-map"><div class="hb-section-heading"><div><p class="hb-eyebrow">${esc(C.date(today()).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))} · YOUR DAY</p><h2>${focus?esc(focus)+' is today’s focus.':'Sunday belongs to you.'}</h2><p>${focus&&window.StudyPlan.need(true)===0?'Gentle return · nothing is owed today · bedtime 01:30':focus?`${(h=>h%1?'about '+Math.round(h):h)(window.StudyPlan.shortHours())+'-hour plan'} · ${window.StudyPlan.need(true)} min today keeps the chain · bedtime 01:30`:'A full rest day. You do not owe the desk a session.'}</p></div>${focus?(window.StudyPlan.hours()<12?'':button(short?'8h fallback on · switch to 12h':'Switch to 8h fallback','fallback','aria-pressed="'+short+'"')):button('Mark today rested','rest')}</div>
-    ${focus?`<div class="hb-day-progress"><strong>${Math.round(logged)} / ${target} min logged</strong><span>${(p=>p.counts?'Today counts 🌙':p.text.charAt(0).toUpperCase()+p.text.slice(1))(window.StudyPlan.dayProgress(logged))}</span></div><progress max="100" value="${pct}" aria-label="Today’s study progress">${pct}%</progress><details><summary>See the ${short?(m=>m%60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m/60+'-hour')(Math.round(window.StudyPlan.shortHours()*60)):'12-hour'} schedule · ${study.length} study blocks</summary>${window.StudyPlan.oldDelay?.()?'<p class="hb-old-delay">An earlier delay was recorded; fixed times now stay put.</p>':''}<ol class="hb-timeline">${blocks.map(b=>`<li class="hb-block-${b.kind}"><time>${time(b.start)}–${time(b.end)}</time><span><strong>${esc(b.title)}</strong><small>${b.minutes}m · ${esc(b.kind==='study' && b.id==='focus'?'today’s priority':b.kind)}${b.kind!=='study'&&b.start<=nowOff&&nowOff<b.end?' · in progress · '+(b.end-nowOff)+' min remaining':''}</small></span>${b.kind==='study'?blockBtns(b):''}</li>`).join('')}</ol><p class="hb-caption">A plan is a guide. Only saved work counts. Switching keeps your logs; each plan caps its own blocks.</p></details>`:'<p>Walk, eat, see someone, do something with no score attached. ♡</p>'}${(()=>{try{return window.__kgTableCtl?.()||'';}catch(e){return '';}})()}</article>`;
+    ${(()=>{try{const u=window.KgQuarters?.nextUp?.();if(!u)return '';const b=u.b.replace(/<button class="[^"]*" data-kt-go="table">[^<]*<.button>/g,'');return `<div class="hb-next" data-k="${u.k}"><p class="hb-eyebrow">NEXT</p><p>${u.line}</p>${b?`<div class="hb-next-b">${b}</div>`:''}</div>`;}catch(e){return '';}})()}${focus?`<div class="hb-day-progress"><strong>${Math.round(logged)} / ${target} min logged</strong><span>${(p=>p.counts?'Today counts 🌙':p.text.charAt(0).toUpperCase()+p.text.slice(1))(window.StudyPlan.dayProgress(logged))}</span></div><progress max="100" value="${pct}" aria-label="Today’s study progress">${pct}%</progress><details open><summary>See the ${short?(m=>m%60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m/60+'-hour')(Math.round(window.StudyPlan.shortHours()*60)):'12-hour'} schedule · ${study.length} study blocks</summary>${window.StudyPlan.oldDelay?.()?'<p class="hb-old-delay">An earlier delay was recorded; fixed times now stay put.</p>':''}<ol class="hb-timeline">${blocks.map(b=>`<li class="hb-block-${b.kind}"><time>${time(b.start)}–${time(b.end)}</time><span><strong>${esc(b.title)}</strong><small>${b.minutes}m · ${esc(b.kind==='study' && b.id==='focus'?'today’s priority':b.kind)}${b.kind!=='study'&&b.start<=nowOff&&nowOff<b.end?' · in progress · '+(b.end-nowOff)+' min remaining':''}</small></span>${b.kind==='study'?blockBtns(b):''}</li>`).join('')}</ol><p class="hb-caption">A plan is a guide. Only saved work counts. Switching keeps your logs; each plan caps its own blocks.</p></details>`:'<p>Walk, eat, see someone, do something with no score attached. ♡</p>'}${(()=>{try{return window.__kgTableCtl?.()||'';}catch(e){return '';}})()}</article>`;
   }
   function restartView() {return `<details class="hb-card hb-extra"><summary>Make this feel like something I chose</summary><form id="hb-reason" class="hb-stack"><label>What do I want studying to make possible?<textarea name="reason" rows="2" maxlength="300" placeholder="Something that matters to you, beyond a score.">${esc(settings().reason || '')}</textarea></label><button type="submit">Keep my reason</button></form><p>Try one small question before deciding how the whole day will go.</p></details>`;}
   function discoveryView() {const finds=h.sessions.filter(s=>s.discovery).slice(-4).reverse();return `<details class="hb-card hb-extra"><summary>Little discoveries · ${h.sessions.filter(s=>s.discovery).length}</summary><p>Keep the moments when an idea clicks. Add one at the end of a session.</p>${finds.map(s=>`<blockquote><p>“${esc(s.discovery)}”</p><cite>${esc(s.subject)} · ${esc(s.date)}</cite></blockquote>`).join('') || '<p class="hb-caption">Your first “oh, that’s why!” belongs here.</p>'}</details>`;}
@@ -17696,7 +17696,7 @@ function serpentSVG(o) {
       go: [['🌙 Hang out', 'company:hangout'], ['Sit with me', 'company:sit'], ['🫶 Comfort', 'company:comfort'], ['💭 Memories', 'company:memories'], ['💌 Letters', 'company:letters'], ['💞 Bond', 'progress:bond']] }
   ];
   const MENU = [['✦ Companions', 'settings:companions'], ['📱 App', 'settings:app'], ['🛟 Support', 'settings:support'], ['Care · doctor summary', 'settings:doctor']];
-  const NOOKS = [[175, 360], [355, 360], [175, 556], [355, 556]];
+  const NOOKS = [[180, 336], [364, 336], [180, 532], [364, 532]];
   const LVN = { none: 0, obtained: 1, learning: 2, proof: 3, proven: 4 };
   const LEVEL = { none: 'On its way', obtained: 'Obtained', learning: 'Learning', proof: 'Proof passed · retention pending', proven: 'Proven' };
   const REGION = 'Southern Border'; // the agreed region for Class 11–12 PCM; the subject is shown separately
@@ -17859,8 +17859,8 @@ function serpentSVG(o) {
   function cabinetView(p) {
     const data = read(), all = allGu(data.v), nk = p.gu ? nooks(data.v, p.shown) : [], g = all.find(x => x.key === sel) || null, id = identity(data);
     const ident = `<div class="kqc-id"><span><b>${esc(id.region)}</b>${id.subject ? ' · studying ' + esc(id.subject) : ''}</span><span>${esc(id.rank.t)}${id.rank.why ? ': ' + esc(id.rank.why) + ` <button class="kl-ghost kqc-link" ${id.rank.a}>Resolve</button>` : id.rank.next ? ' · ' + esc(id.rank.next) : ''}</span>${id.g ? `<span>Now: <button class="kl-ghost kqc-link" data-qsel="${esc(id.g.key)}">${esc(id.g.name)}</button> · ${esc(acqText(id.g))}</span>` : ''}</div>`;
-    const art = p.simplify ? '' : `<svg class="kqc-art" viewBox="52 150 430 560" role="group" aria-label="The four display nooks of your Gu cabinet">
-      <image href="quarters/room-plate.webp" x="0" y="-120" width="1600" height="1380"/>${nookArt(nk, true)}
+    const art = p.simplify ? '' : `<svg class="kqc-art" viewBox="36 176 462 500" role="group" aria-label="The four display nooks of your Gu cabinet">
+      <image href="quarters/study-quarters.webp" x="0" y="0" width="1672" height="941"/>${nookArt(nk, true)}
       ${nk.map((x, i) => `<g class="kq-hot" data-qsel="${esc(x.key)}" tabindex="0" role="button" aria-label="${esc(x.name)}: ${esc(x.acq === 'obtained' ? LEVEL[x.level] : acqText(x))}"><rect class="kq-hit" x="${NOOKS[i][0] - 82}" y="${NOOKS[i][1] - 70}" width="164" height="150"/><rect class="kq-ring" x="${NOOKS[i][0] - 86}" y="${NOOKS[i][1] - 74}" width="172" height="158" rx="6"/></g>`).join('')}</svg>`;
     const shown = nk.map(x => x.key);
     const row = x => { const st = stateOf(x); return `<li class="kl-li${x.key === sel ? ' kqc-on' : ''}" data-qrow="1" data-subj="${x.subj}" data-st="${st}" data-name="${esc(x.name.toLowerCase())}"><span><b>${esc(x.name)}</b> <span class="kqc-st kqc-st-${st}">${STATE_N[st]}</span><br><span class="kl-small">${st === 'unstarted' ? `${x.lectures} lectures · not started` : esc(acqText(x))}${x.acq === 'obtained' ? ' · ' + esc(refineText(x)) : ''}</span></span>
@@ -17905,7 +17905,7 @@ function serpentSVG(o) {
     e.preventDefault(); const d = t.dataset;
     if (d.qgo) { const [a, b] = d.qgo.split(':'); return M.go(a, b); }
     if (d.qmoon) { try { sessionStorage.removeItem('olu-in'); } catch (x) {} return void (location.href = 'universe.html?arrive=1'); }
-    if (d.qtable) return toTable();
+    if (d.qtable) { if (d.qpreT && sessionState().kind === 'none') window.__kgGuPre = { subj: d.qpreS, topic: d.qpreT, at: Date.now() }; return toTable(); }
     if (d.qsyl) { const i = d.qsyl.indexOf(':'), cid = d.qsyl.slice(0, i), name = d.qsyl.slice(i + 1); M.go('plan');
       return setTimeout(() => { const f = document.querySelector('form[data-f="kgdsyl"]'); if (!f) return; for (let x = f; x; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true;
         const inp = [...f.querySelectorAll(`input[name^="d_${CSS.escape(cid)}_"]`)].find(x => (x.closest('li') || x.parentElement).textContent.includes(name)) || f.querySelector('input');
@@ -17923,7 +17923,7 @@ function serpentSVG(o) {
     if (d.qback) { peek = false; return M.render(); }
     if (d.qpref) { const p = prefs(); p[d.qpref] = !p[d.qpref]; save(p); M.render(); return mountHome(); }
     if (d.qlabels) { const p = prefs(); p.showLabels = !p.showLabels; save(p); return mountHome(); }
-    if (d.qpause) { const b = document.querySelector('#hb-session-card [data-action="pause"]'); if (b) b.click(); else toTable(); for (const ms of [80, 400, 1200]) setTimeout(() => { actAt = 0; clockTick(); }, ms); }
+    if (d.qpause) { const b = document.querySelector('#hb-session-card [data-action="pause"]'); if (b) b.click(); else toTable(); for (const ms of [80, 400, 1200]) setTimeout(() => { actAt = 0; sunAt = 0; clockTick(); }, ms); }
   });
   for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const t = e.target; if (!t || !t.dataset || !t.dataset.qf) return; filt[t.dataset.qf] = t.value; applyFilter(); });
   document.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.classList && t.classList.contains('kq-hot')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
@@ -17931,37 +17931,75 @@ function serpentSVG(o) {
   // ---- home: the desk's room is the painted quarters. The live companions, room bar and visor stay. ----
   // [data attribute, value, name, hit area, label position]; nooks are added from the record
   const HOME = [
-    ['kv', 'plan', 'Calendar terrace · wall scroll', [1080, 112, 124, 370], [1142, 300]],
-    ['kt', 'doorway', 'Doorway · every destination', [1262, 122, 266, 320], [1395, 300]], ['qgo', 'library:courses', 'Cliffside archive · bookshelf', [1054, 494, 162, 150], [1135, 560]],
-    ['qgo', 'study:cultivation', 'Gu cabinet', [64, 196, 402, 470], [265, 222]], ['kv', 'today', 'Writing table', [300, 684, 1080, 260], [700, 700]],
-    ['kv', 'settings', 'Steward’s station · storage chest', [90, 734, 262, 150], [220, 820]], ['kv', 'company', 'Tea pavilion · Kaguya’s corner', [1266, 460, 260, 240], [1395, 640]]];
-  const lab = (name, [x, y]) => `<g class="kqp-lab" transform="translate(${x} ${y})"><rect class="kq-lbg" x="${-name.length * 5.2 - 16}" y="-20" width="${name.length * 10.4 + 32}" height="36" rx="18"/><text class="kq-ltx" text-anchor="middle" y="6">${esc(name)}</text></g>`;
+    ['qgo', 'study:cultivation', 'Gu cabinet', [50, 186, 432, 482], [266, 212]],
+    ['qmoon', '1', 'Our Little Universe · round window', [516, 104, 496, 496], [764, 382]],
+    ['kv', 'plan', 'Calendar terrace · wall scroll', [1090, 96, 146, 382], [1163, 300]],
+    ['qgo', 'library:courses', 'Cliffside archive · bookshelf', [1000, 486, 250, 178], [1125, 560]],
+    ['kt', 'practice', 'Practice courtyard · doorway', [1300, 92, 372, 560], [1500, 210]],
+    ['kv', 'today', 'Writing table', [300, 728, 820, 213], [836, 780]],
+    ['kv', 'company', 'Tea pavilion · teacup', [880, 680, 88, 70], [924, 668]],
+    ['kv', 'settings', 'Steward’s station · hanging lantern', [236, 60, 92, 228], [282, 100]]];
+  const lab = (name, [x, y]) => `<g class="kqp-lab" transform="translate(${x} ${y})"><rect class="kq-lbg" x="${-name.length * 5.2 - 16}" y="-20" width="${name.length * 10.4 + 32}" height="36" rx="18"/><text class="kq-ltx" text-anchor="middle" y="7">${esc(name)}</text></g>`;
   function homeSVG(p, data) {
     const nk = p.gu ? nooks(data.v, p.shown) : [], ss = sessionState();
     const hot = (attr, name, [x, y, w, h], l, short) => `<g class="kq-hot" ${attr} tabindex="0" role="button" aria-label="${esc(name)}"><rect class="kq-hit" x="${x}" y="${y}" width="${w}" height="${h}"/><rect class="kq-ring" x="${x - 5}" y="${y - 5}" width="${w + 10}" height="${h + 10}" rx="6"/>${l ? lab(short || name, l) : ''}</g>`;
-    return `<svg class="kqp-home${p.showLabels ? ' kqp-labels' : ''}${p.still ? ' kq-still' : ''}" viewBox="28 92 1464 908" preserveAspectRatio="xMidYMid slice" role="group" aria-label="Your quarters: each object opens part of the desk">
-      <image href="quarters/room-plate.webp" x="0" y="-120" width="1600" height="1380"/>
+    return `<svg class="kqp-home${p.showLabels ? ' kqp-labels' : ''}${p.still ? ' kq-still' : ''}" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your quarters: each object opens part of the desk">
+      <image href="quarters/study-quarters.webp" x="0" y="0" width="1672" height="941"/>
       ${nookArt(nk, false)}
-      ${HOME.map(([k, v, name, r, l]) => k === 'qtable' ? hot(`data-qtable="1" id="kqp-table"`, ss.label + ' · writing table', r, l) : hot(`data-${k}="${v}"`, name, r, l)).join('')}
+      ${HOME.map(([k, v, name, r, l]) => k === 'qtable' ? hot(`data-qtable="1" id="kqp-table"`, ss.label + ' · writing table', r, l) : hot(`data-${k}="${v}"`, name, r, l, name.split(' · ')[0])).join('')}
       ${nk.map((g, i) => hot(`data-qsel="${esc(g.key)}"`, `${g.name}: ${g.acq === 'obtained' ? LEVEL[g.level] : acqText(g)}`, [NOOKS[i][0] - 82, NOOKS[i][1] - 70, 164, 150], [NOOKS[i][0], NOOKS[i][1] - 78], g.name.length > 20 ? g.name.slice(0, 19) + '…' : g.name)).join('')}
-    </svg><svg class="kqp-front" viewBox="28 92 1464 908" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <image href="quarters/front-iroha-table.webp" x="826" y="518" width="216" height="134"/><image href="quarters/front-rail.webp" x="1266" y="616" width="260" height="86"/></svg>`;
+    </svg>`;
   }
   // a restrained identification plaque: region, rank (or what placement still needs) and the chapter you are on
   function idHTML(data) {
     const id = identity(data);
     return `<div class="kqp-id" aria-label="Your cultivation"><b>${esc(id.region)}</b>${id.subject ? `<span>Studying ${esc(id.subject)}</span>` : ''}<span>${esc(id.rank.t)}${id.rank.why ? ` · <button ${id.rank.a} title="${esc(id.rank.why)}">what's needed</button>` : id.rank.next ? ` · <button data-qgo="progress:ranks" title="${esc(id.rank.next)}">next gate</button>` : ''}</span>
-      ${id.g ? `<button class="kqp-now" data-qsel="${esc(id.g.key)}">${esc(id.g.name)} · ${esc(id.g.acq === 'not-obtained' ? `${id.g.done}/${id.g.lectures} lectures` : nextStep(id.g).b ? nextStep(id.g).b[0] : LEVEL[id.g.level])}</button>` : ''}</div>`;
+      ${id.g ? `<button class="kqp-now" data-qsel="${esc(id.g.key)}">${esc(id.g.name)} · ${esc(id.g.acq === 'not-obtained' ? `${id.g.done}/${id.g.lectures} lectures` : nextStep(id.g).b ? nextStep(id.g).b[0] : LEVEL[id.g.level])}</button>` : ''}<button class="kqp-olu" data-qmoon="1">Our Little Universe ↗</button></div>`;
   }
   // every destination by name, so a phone that crops the painting still reaches them all
   const guide = p => `<details class="kqp-guide"><summary>Destinations</summary><div>${(window.KtTravel ? window.KtTravel.PLACES.map(([id, name]) => `<button data-kt-go="${id}">${esc(name)}</button>`) : HOME.map(([k, v, name]) => `<button data-${k}="${v}">${esc(name)}</button>`)).join('')}
     <button data-qmoon="1">🌙 Moon window</button><button data-qlabels="1" aria-pressed="${!!p.showLabels}">${p.showLabels ? 'Hide labels' : 'Show labels'}</button></div></details>`;
+  const SUBJN = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
+  const short = t => String(t || '').split(' · ').slice(0, 2).join(' · ');
+  function nextUp() {
+    const SP = window.StudyPlan, s = sessionState(); let go = (l, quiet) => `<button class="${quiet ? 'kqp-ghost' : 'kqp-go'}" data-qtable="1">${l}</button>`, plan = (l, main) => `<button class="${main ? 'kqp-go' : 'kqp-ghost'}" data-kt-go="table">${l || 'See today’s plan'}</button>`;
+    if (s.kind === 'timer') { const a = s.a; return { k: 'timer', line: `Session ${a.running ? 'running' : 'paused'} · ${esc(a.subject || 'study')}${a.topic ? ' · ' + esc(short(a.topic)) : ''}`, b: go(a.running ? 'Back to the session' : 'Resume session') + plan() }; }
+    if (s.kind === 'flow') return { k: 'flow', line: 'A guided session is open where you left it', b: go('Resume guided session') + plan() };
+    if (!SP || !M.L) return { k: 'none', line: 'Your desk is ready', b: go('Begin studying') + plan() };
+    let d = '', tasks = [], kind = {}, prog = {}, rows = [];
+    try { d = SP.studyDate(); kind = SP.dayKind(d) || {}; const lg = SP.loggedToday() || {}; prog = SP.dayProgress(Object.values(lg).reduce((n, x) => n + (+x || 0), 0), d) || {}; tasks = SP.buildTasks(M.L, d) || []; rows = (window.StudyPlan.templateDay().rows || []); } catch (e) {}
+    const bm = tasks.find(t => t.type === 'lecture' && t.cont && t.ref), rv = tasks.find(t => t.type === 'revision' && / · resume at /.test(t.title));
+    const mark = bm ? `${SUBJN[bm.subj] || ''} · ${esc(bm.ref.chapter || '')} lecture ${esc(String(bm.ref.lec || ''))}${bm.ref.at ? ' from ' + esc(bm.ref.at) : ''}` : rv ? `${SUBJN[rv.subj] || ''} · ${esc(short(rv.title))} · resume at ${esc(rv.title.split(' · resume at ')[1].split(' · ')[0])}` : '';
+    // the session form opens with the bookmark already filled in (the same hand-off a Gu's guided session uses)
+    const pt = bm ? [bm.subj, `${bm.ref.chapter || ''} · lecture ${bm.ref.lec || ''}${bm.ref.at ? ' from ' + bm.ref.at : ''}`] : rv ? [rv.subj, short(rv.title) + ' · resume at ' + rv.title.split(' · resume at ')[1].split(' · ')[0]] : tasks[0] ? [tasks[0].subj, short(tasks[0].title)] : null;
+    if (pt && SUBJN[pt[0]]) go = (l, quiet) => `<button class="${quiet ? 'kqp-ghost' : 'kqp-go'}" data-qtable="1" data-qpre-s="${SUBJN[pt[0]]}" data-qpre-t="${esc(pt[1])}">${l}</button>`;
+    if (kind.t === 'rest' || prog.rest) return { k: 'rest', line: `Rest day · nothing is owed today${mark ? ' · your place is kept: ' + mark : ''}`, b: plan('See today’s plan', true) };
+    const n = new Date(); let now = n.getHours() * 60 + n.getMinutes(); if (now < 240) now += 1440;
+    const ahead = rows.filter(r => r.kind === 'study' && !r.past && r.e > now);
+    if (prog.counts) return { k: 'done', line: `Today counts · the day’s study is done${mark ? ' · next time: ' + mark : ''}`, b: plan('See today’s plan', true) };
+    if (!ahead.length && rows.some(r => r.kind === 'study')) return { k: 'done', line: `Today’s study blocks are over${prog.need ? ' · ' + (prog.got || 0) + ' of ' + prog.need + ' min logged' : ''}${mark ? ' · next time: ' + mark : ''}`, b: plan('See today’s plan', true) + go(mark ? 'Resume study anyway' : 'Study anyway', 1) };
+    if (mark) return { k: 'bookmark', line: 'Pick up here · ' + mark, b: go('Resume study') + plan() };
+    const nx = tasks[0], row = ahead[0];
+    return { k: 'nobookmark', line: `No bookmark saved yet · next: ${esc(short(nx ? nx.title : row ? row.title : 'a fresh session'))}`, b: go('Begin studying') + plan() };
+  }
+  const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
+  function mountSun(on) {
+    const scene = document.getElementById('kg-scene'); let el = document.getElementById('kqp-sun');
+    if (!on || !scene || !scene.before) { if (el && el.remove) el.remove(); return; }
+    let h = ''; try { h = sunHTML(); } catch (e) { return; }
+    if (el && el.outerHTML === h) return;
+    const f = document.activeElement && el && el.contains(document.activeElement) ? [...el.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+    if (el) el.remove(); scene.insertAdjacentHTML('beforebegin', h); el = document.getElementById('kqp-sun');
+    if (f >= 0) { const b = el.querySelectorAll('button')[Math.min(f, el.querySelectorAll('button').length - 1)]; if (b) b.focus({ preventScroll: true }); }
+  }
+  window.KgQuarters.nextUp = () => nextUp();
   let homeHTML = '';
   function mountHome() {
     const scene = document.getElementById('kg-scene'), stage = scene && scene.querySelector('.kq-stage'); if (!stage) return;
     const p = prefs(), on = p.home && !p.simplify, parts = ['.kqp-home', '.kqp-front', '.kqp-id', '.kqp-guide', '.kqp-clock'].map(s => stage.querySelector(s));
     stage.classList.toggle('kqp-painted', on); scene.classList.toggle('kqp-on', on); document.body.classList.toggle('kqp-theme', on); document.documentElement.classList.toggle('kqp-theme', on);
-    if (!on) { parts.forEach(x => x && x.remove()); homeHTML = ''; return; }
+    if (!on) { parts.forEach(x => x && x.remove()); homeHTML = ''; mountSun(false); return; }
+    mountSun(true);
     let data, h = ''; try { data = read(); h = homeSVG(p, data) + idHTML(data) + guide(p); } catch (e) { return; }
     if (parts[0] && h === homeHTML) return;
     const open = parts[3] && parts[3].open;
@@ -17970,7 +18008,7 @@ function serpentSVG(o) {
     clockTick();
   }
   // ---- the clock: quiet planner status in free time and reading; an explicit session timer with pause/resume while studying ----
-  let act = null, actAt = 0;
+  let act = null, actAt = 0, sunAt = 0;
   const mm = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
   const hm = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
   function planRow() {
@@ -17989,6 +18027,7 @@ function serpentSVG(o) {
     else html = `<span class="kqp-quiet">${r ? esc(String(r.title).split(' · ')[0]) + ' · until ' + hm(r.e) : 'Free time'}</span>`;
     if (el.innerHTML !== html) el.innerHTML = html;
     el.classList.toggle('kqp-live', !!act);
+    if (Date.now() - sunAt > 5000) { sunAt = Date.now(); mountSun(!!document.querySelector('.kq-stage.kqp-painted')); }
     const tb = document.getElementById('kqp-table'); if (tb) { const l = sessionState().label + ' · writing table'; if (tb.getAttribute('aria-label') !== l) tb.setAttribute('aria-label', l); }
   }
   // ---- speech: shown briefly when a companion says something new, or when you point at them ----
@@ -19222,12 +19261,12 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     if (location.hash !== '#quarters') location.hash = 'quarters'; else apply(true);
   }
   // the doorway: every destination by name, also reachable when the painting is cropped on a phone
-  const listHTML = () => `<ul>${PLACES.map(([id, n, sub]) => `<li><a href="#" data-kt-go="${id}">${esc(n)}<span>${esc(sub)}</span></a></li>`).join('')}</ul>`;
+  const listHTML = () => `<ul>${PLACES.map(([id, n, sub]) => `<li><a href="#" data-kt-go="${id}">${esc(n)}<span>${esc(sub)}</span></a></li>`).join('')}<li><a href="universe.html?arrive=1" data-qmoon="1">Our Little Universe<span>The pavilion you share, through the round window</span></a></li></ul>`;
   const door = document.createElement('dialog'); door.id = 'kt-door'; door.setAttribute('aria-labelledby', 'kt-door-h');
-  door.innerHTML = `<h2 id="kt-door-h">Through the doorway</h2>${listHTML()}<button type="button" class="kt-door-close">Stay in the quarters</button>`;
+  door.innerHTML = `<h2 id="kt-door-h">Places</h2>${listHTML()}<button type="button" class="kt-door-close">Stay in the quarters</button>`;
   B.append(door);
   const dest = document.createElement('nav'); dest.id = 'kt-dest'; dest.setAttribute('aria-label', 'Destinations');
-  dest.innerHTML = '<h2>Destinations</h2>' + listHTML();
+  dest.innerHTML = '<h2>Places</h2>' + listHTML();
   const sc0 = $('kg-scene'); if (sc0) sc0.after(dest); else B.append(dest);
   const openDoor = () => { if (door.open) return; try { door.showModal(); } catch (e) { door.setAttribute('open', ''); } const a = door.querySelector('a'); if (a) a.focus(); };
   door.querySelector('.kt-door-close').addEventListener('click', () => door.close());
@@ -19238,7 +19277,7 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     if (t.dataset.kt === 'home') return home();
     const id = t.dataset.ktGo || t.dataset.kt; if (door.open) door.close(); go(id);
   });
-  document.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.dataset && t.dataset.kt && t.getAttribute('role') === 'button') { e.preventDefault(); t.click ? t.click() : t.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+  document.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.dataset && t.dataset.kt && t.getAttribute('role') === 'button' && !(t.classList && t.classList.contains('kq-hot'))) { e.preventDefault(); t.click ? t.click() : t.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
   // the practice courtyard keeps the writing bench: timers and sessions that used to sit on Today
   function benchCard() {
     if (placeOf() !== 'practice' || !B.classList.contains('kg-sec-study')) { $('kt-bench')?.remove(); return; }
@@ -19290,7 +19329,7 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     if (p === 'library' && deep === 'course' && !from) { cancelMotion(); move(document.querySelector('#moon-lab .klib-full'), { transform: 'perspective(1200px) rotateY(-62deg)', opacity: .4, transformOrigin: '0 50%' }, 220); }
   }
   // coming home: resolve onto the room object you left through, pick it out with lantern light, focus it there
-  const OBJ = { table: '[data-kv="today"]', cabinet: '[data-qgo="study:cultivation"]', library: '[data-qgo="library:courses"]', plan: '[data-kv="plan"]', settings: '[data-kv="settings"]', company: '[data-kv="company"]' };
+  const OBJ = { table: '[data-kv="today"]', cabinet: '[data-qgo="study:cultivation"]', library: '[data-qgo="library:courses"]', plan: '[data-kv="plan"]', practice: '[data-kt="practice"]', settings: '[data-kv="settings"]', company: '[data-kv="company"]' };
   let via = ''; const entered = {};
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-kt-go],.kq-hot'); if (t) via = t.closest('[data-kt-go]') ? 'doorway' : 'object'; }, true);
   const inView = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
@@ -19299,10 +19338,12 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     const tryLand = () => {
       if (mine !== trip || placeOf() !== 'home') return;
       const sc = $('kg-scene'), door = entered[from] === 'doorway' || !OBJ[from];
-      let el = sc && sc.querySelector(door ? '[data-kt="doorway"]' : OBJ[from]);
+      let el = door ? document.querySelector('#kqp-sun [data-kt="doorway"]') || (sc && sc.querySelector('[data-kt="doorway"]')) : sc && sc.querySelector(OBJ[from]);
       if (!el || !inView(el)) el = document.querySelector(`#kt-dest [data-kt-go="${from}"]`); // a phone's painting may crop the object: its name in the list
       if (!el || !inView(el)) { if (++n < 6) setTimeout(tryLand, 70); return; }
       el.focus({ preventScroll: true }); el.classList.add('kt-lantern'); setTimeout(() => el.classList.remove('kt-lantern'), 1100);
+      // the heading's settle pass can run after a study-section re-render blurs the object; keep the object you came back through
+      setTimeout(() => { if (mine === trip && el.isConnected && [document.body, $('kt-home-h')].includes(document.activeElement)) el.focus({ preventScroll: true }); }, 420);
     };
     setTimeout(tryLand, 40);
   }
@@ -19489,6 +19530,186 @@ html body.kt-on #kg-main #moon-lab textarea{background:#fffdf7!important;color:#
 body.kt-p-table #kg-motto{top:18px}
 body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}
 @media (prefers-reduced-motion:reduce){#kg-motto{transition:none}}
+</style>
+<style id="kt-gouache-style">
+/* ===== Gouache: ivory paper, walnut and burgundy ink, celadon actions, terracotta lines, a few lilac accents.
+   Serif titles, sans-serif controls. Every action keeps a visible border and focus ring; state always has words too. ===== */
+:root{--g-paper:#fff6e6;--g-paper2:#fbecdc;--g-plaster:#f4e7d8;--g-ink:#3b2930;--g-walnut:#643b31;--g-burgundy:#7b2e3c;--g-muted:#69534e;
+  --g-celadon:#47604c;--g-celadon-d:#384e3d;--g-celadon-p:#e5eadc;--g-terra:#b0694d;--g-line:#ddc7b5;--g-ctl:#9d7261;--g-lilac:#6f5c86;--g-lilac-p:#ece3e9;
+  --g-rose:#9c5867;--g-rose-p:#f1deda;--g-focus:#2f5a44;
+  --kt-walnut:#643b31;--kt-paper:#fff6e6;--kt-ink:#3b2930;--kt-grey:#69534e;--kt-wood-text:#3b2930;--kt-wood-2:#69534e;--kt-rule:rgba(100,59,49,.2)}
+html:root:root:root{--desk-bg:#f4e7d8;--desk-panel:#fff6e6;--desk-text:#3b2930;--desk-muted:#69534e;--desk-accent:#47604c;--desk-secondary:#9c5867;--desk-soft:#fbecdc;--desk-line:#ddc7b5;--desk-control-line:#9d7261;--desk-on-accent:#fff8ef;--desk-head:var(--kt-serif);color-scheme:light}
+html body.kt-on.kt-on{--kg-a1:#47604c;--kg-a2:#384e3d;--kg-c1:#fff6e6;--kg-c2:#fbecdc;--kg-cb:#ddc7b5;color:var(--g-ink)}
+html body.kt-on #moon-lab#moon-lab{--kl-pink:#47604c;--kl-ink:#3b2930;--kl-dim:#69534e;--kl-line:#ddc7b5;--kl-card:#fff6e6;--kl-soft:#fbecdc;--kl-cyan:#6f5c86;color:var(--g-ink)}
+/* the room and every place sit on plaster; no dark painted backdrop behind the work */
+html:root body.kt-on.kt-on.kt-on.kt-on.kt-on,html:root body.kt-on.kt-on.kt-on.kt-on.kt-on:not(.kt-p-home){background:var(--g-plaster)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(h1,h2,h3){color:var(--g-ink)}
+/* controls: celadon primary, bordered secondary, one focus ring */
+html body.kt-on #moon-lab#moon-lab button{border-color:var(--g-ctl);background:var(--g-paper);color:var(--g-ink);font-family:var(--kt-sans);border-radius:9px}
+html body.kt-on #moon-lab#moon-lab :is(button,a).kl-primary{background:var(--g-celadon)!important;border:1px solid var(--g-celadon-d)!important;color:#fff8ef!important;box-shadow:none!important}
+html body.kt-on #moon-lab#moon-lab button:hover:not(:disabled){background:var(--g-celadon-p)}html body.kt-on #moon-lab#moon-lab .kl-primary:hover{background:var(--g-celadon-d)!important}
+html body.kt-on :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--g-focus)!important;outline-offset:3px!important;box-shadow:0 0 0 6px rgba(255,246,230,.9)!important}
+html body.kt-on #moon-lab#moon-lab :is(input,select,textarea){background:#fffdf7;color:var(--g-ink);border:1px solid var(--g-ctl)}
+
+/* ---- home: one card, the next task above the painting, the region below ---- */
+#kqp-sun{display:none}
+html body.kt-p-home #kg-main#kg-main{max-width:min(1250px,100%)}
+html body.kt-p-home #kg-main #kqp-sun{display:flex!important;order:-1!important;justify-content:space-between;align-items:center;gap:16px;padding:19px 26px;margin:0 auto;width:min(100%,calc((100vh - 250px) * 1672 / 941));min-width:min(100%,640px);box-sizing:border-box;background:var(--g-paper);color:var(--g-ink);border:1px solid var(--g-line);border-bottom:0;border-radius:23px 23px 0 0}
+#kqp-sun h2{margin:0;font:400 clamp(30px,4.1vw,51px)/1.05 var(--kt-serif)!important;letter-spacing:-.04em!important;color:var(--g-ink)}
+#kqp-sun p{margin:5px 0 0;color:var(--g-muted);font-size:15px;line-height:1.45}
+#kqp-sun[data-k=rest] p::before{content:"☾ ";color:var(--g-lilac)}#kqp-sun[data-k=done] p::before{content:"✓ ";color:var(--g-celadon)}
+.kqp-sun-b{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+:is(#kqp-sun,#kt-door) :is(.kqp-go,.kqp-ghost){min-height:44px;padding:9px 15px;border-radius:9px;font:500 14px/1.2 var(--kt-sans);cursor:pointer;white-space:nowrap}
+#kqp-sun .kqp-go{background:var(--g-celadon);border:1px solid var(--g-celadon-d);color:#fff8ef}#kqp-sun .kqp-go:hover{background:var(--g-celadon-d)}
+#kqp-sun .kqp-ghost{background:var(--g-paper);border:1px solid var(--g-ctl);color:var(--g-ink)}#kqp-sun .kqp-ghost:hover{background:var(--g-celadon-p)}
+#kqp-sun .kqp-places::after{content:" ▾";font-size:.8em}
+html body.kt-on #kg-main #kg-scene.quarters.kqp-on{width:min(100%,calc((100vh - 250px) * 1672 / 941));min-width:min(100%,640px);box-sizing:border-box;margin:0 auto;padding:0;background:var(--g-paper);border:1px solid var(--g-line);border-radius:0 0 23px 23px;box-shadow:none;font-family:var(--kt-sans);overflow:hidden}
+html body.kt-on #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted{aspect-ratio:auto!important;height:auto!important;min-height:0!important;display:flex;flex-wrap:wrap;align-items:center;border-radius:0!important}
+.kq-stage.kqp-painted>.kqp-home{position:relative!important;inset:auto!important;flex:0 0 100%;width:100%!important;height:auto!important;aspect-ratio:1672/941;border-top:1px solid var(--g-line)}
+html body.kt-on .kq-stage.kqp-painted>.kqp-id{position:static;flex:1 1 auto;max-width:none;margin:0;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:12px 24px;background:var(--g-paper);color:var(--g-muted);border:0;border-top:1px solid var(--g-line);border-radius:0;box-shadow:none;font:14px/1.4 var(--kt-sans)}
+html body.kt-on .kq-stage.kqp-painted>.kqp-id b{color:var(--g-ink);font:400 15px var(--kt-serif)!important;letter-spacing:0}
+html body.kt-on .kq-stage.kqp-painted>.kqp-id button{color:var(--g-ink);text-decoration:underline;text-decoration-color:var(--g-terra);text-underline-offset:3px;min-height:24px}
+html body.kt-on .kq-stage.kqp-painted>.kqp-id .kqp-olu{margin-left:auto}
+html body.kt-on .kq-stage.kqp-painted>.kqp-guide{display:none!important}
+html body.kt-on .kq-stage.kqp-painted>.kqp-clock{top:0;background:rgba(255,246,230,.94);color:var(--g-ink);border:1px solid var(--g-line);border-top:0;font-family:var(--kt-sans);box-shadow:0 4px 12px rgba(100,59,49,.15);opacity:1}
+html body.kt-on .kq-stage.kqp-painted>.kqp-clock :is(.kqp-k){color:var(--g-burgundy)}
+html body.kt-on .kq-stage.kqp-painted>.kqp-clock button{color:var(--g-ink);border:1px solid var(--g-ctl);text-decoration:none;min-height:28px;background:var(--g-paper)}
+/* painted objects: paper labels, a dark celadon ring with a paper halo on hover and keyboard focus */
+html body.kt-on .kqp-home .kq-lbg{fill:#fff1df;opacity:.95;stroke:#a47165;stroke-width:1.5}
+html body.kt-on #kg-scene .kqp-home .kq-ltx{fill:#4e3433;font:600 19px var(--kt-sans)!important}
+html body.kt-on .kqp-home .kq-ring{stroke:var(--g-focus);stroke-width:5;filter:drop-shadow(0 0 2px #fff6e6) drop-shadow(0 0 1px #fff6e6)}
+html body.kt-on .kq-hot.kt-lantern .kq-ring{stroke:var(--g-focus)!important}
+@keyframes kt-lantern{0%{filter:drop-shadow(0 0 0 rgba(255,246,230,0))}35%{filter:drop-shadow(0 0 16px rgba(255,246,230,.95))}100%{filter:drop-shadow(0 0 0 rgba(255,246,230,0))}}
+/* companions keep their places in the room: Iroha by the bonsai, Kaguya in the doorway (positions in painting widths) */
+html body #kg-main #kg-scene.quarters.kqp-on #kgs-who-i{left:34.2%;top:26.6cqw;bottom:auto}
+html body #kg-main #kg-scene.quarters.kqp-on #kgs-who-k{left:86.6%;top:24cqw;bottom:auto}
+html body #kg-main #kg-scene.quarters.kqp-on #kgs-who-i img{height:15.2cqw!important}
+html body #kg-main #kg-scene.quarters.kqp-on #kgs-who-k img{height:14.2cqw!important}
+html body #kg-main #kg-scene.quarters.kqp-on :is(#kgs-who-i,#kgs-who-k) img{filter:saturate(.9) sepia(.08) drop-shadow(0 4px 8px rgba(100,59,49,.35))}
+html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say{background:rgba(255,246,230,.96)!important;border:1px solid #a47165!important;color:var(--g-ink)!important;font-family:var(--kt-sans)!important;box-shadow:0 6px 16px rgba(100,59,49,.18)}
+html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say :is(b,strong,span,em){color:inherit!important}
+html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say.i{left:20%;top:13%;width:16%}
+html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say.k{right:1.2%;left:auto;top:3%;width:15%}
+/* Places: the doorway list in paper */
+#kt-door{background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-line)!important;border-radius:14px!important;box-shadow:0 18px 40px rgba(100,59,49,.3)!important}
+#kt-door::backdrop{background:rgba(59,41,48,.35)}
+#kt-door li a{color:var(--g-ink)!important;border-bottom-color:var(--g-line)!important;border-radius:6px}#kt-door li a span{color:var(--g-muted)!important}
+#kt-door li a:hover{background:var(--g-celadon-p)!important;outline:0}
+#kt-door .kt-door-close{border-color:var(--g-ctl)!important;color:var(--g-ink)!important;min-height:44px;background:var(--g-paper)!important}
+/* the one way home, on every place */
+#kt-return{background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;box-shadow:0 6px 16px rgba(100,59,49,.22)!important}
+#kt-return:hover{background:var(--g-celadon-p)!important}
+
+/* ---- the places: a tinted header and one paper sheet ---- */
+html body.kt-on{--g-tint:var(--g-celadon-p)}
+html body.kt-p-cabinet,html body.kt-p-library,html body.kt-p-settings{--g-tint:#f0e0cf}html body.kt-p-plan{--g-tint:#f3e0d4}html body.kt-p-practice{--g-tint:#e9e8da}
+html body.kt-p-progress{--g-tint:var(--g-lilac-p)}html body.kt-p-company{--g-tint:var(--g-rose-p)}
+html body.kt-on #kt-band{min-height:0!important;padding:24px clamp(16px,3vw,28px) 20px!important;margin:12px 0 14px!important;background:var(--g-tint);color:var(--g-ink);border:1px solid var(--g-line);border-radius:20px;align-items:flex-start}
+html body.kt-on #kt-band h1{color:var(--g-ink);text-shadow:none!important;font-size:clamp(30px,4.6vw,52px)!important;letter-spacing:-.035em!important}
+html body.kt-on #kt-band p{color:var(--g-muted)!important;font-size:15px}
+html body.kt-p-progress #kt-band{border-top:4px solid var(--g-lilac)}html body.kt-p-company #kt-band{border-top:4px solid var(--g-rose)}html body.kt-p-settings #kt-band{border-top:4px solid var(--g-walnut)}
+html body.kt-p-plan #kt-band{border-top:4px solid var(--g-terra)}html body.kt-p-practice #kt-band{border-top:4px solid var(--g-celadon)}html body.kt-p-library #kt-band,html body.kt-p-cabinet #kt-band{border-top:4px solid var(--g-walnut)}
+html body.kt-on:not(.kt-p-home) #kg-main#kg-main #moon-lab#moon-lab .kl-card{background:var(--g-paper)!important;border:1px solid var(--g-line)!important;color:var(--g-ink)!important;box-shadow:0 10px 24px rgba(97,60,39,.08)!important;background-image:none!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(.kl-small,.kl-eyebrow,small){color:var(--g-muted)}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .kl-eyebrow{letter-spacing:.08em}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(a){color:var(--g-burgundy)}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(a).kl-primary{color:#fff8ef!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab details>summary{color:var(--g-ink)}
+/* station tabs: paper chips; the current one is filled and underlined, never colour alone */
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs{background:transparent!important;border:0!important;border-bottom:1px solid var(--g-line)!important;box-shadow:none!important;border-radius:0!important;padding:4px 0 10px!important;gap:6px!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button{writing-mode:horizontal-tb!important;transform:none!important;width:auto!important;min-height:40px!important;height:auto!important;padding:8px 13px!important;background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;border-radius:9px!important;font:500 14px/1.2 var(--kt-sans)!important;box-shadow:none!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button[aria-current=page]{background:var(--g-celadon)!important;color:#fff8ef!important;border-color:var(--g-celadon-d)!important;font-weight:700!important;box-shadow:inset 0 -3px 0 rgba(255,248,239,.75)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button::before{color:var(--g-terra)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button[aria-current=page]::before{color:#fff8ef!important}
+/* steward's station keeps its ledger column and cloth bookmark */
+html body.kt-p-settings #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs{flex-direction:column!important;background:var(--g-paper)!important;border:1px solid var(--g-line)!important;border-radius:12px!important;padding:6px 16px!important;gap:0!important}
+html body.kt-p-settings #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button{text-align:left!important;border:0!important;border-bottom:1px solid var(--g-line)!important;border-radius:0!important;background:none!important;padding:10px 4px!important}
+html body.kt-p-settings #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button[aria-current=page]{background:var(--g-paper2)!important;color:var(--g-ink)!important;padding-left:14px!important;box-shadow:inset 4px 0 var(--g-walnut)!important}
+html body.kt-p-settings #kg-main#kg-main #moon-lab#moon-lab>.kl-card{border-left:4px solid var(--g-walnut)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .kt-restore{border:2px solid var(--g-terra)!important;color:var(--g-ink)!important}
+.kt-ledger-pair>div+div{border-left-color:var(--g-line)!important;border-top-color:var(--g-line)!important}
+/* observatory: lilac; tea pavilion: rose */
+html body.kt-p-progress #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button[aria-current=page]{background:var(--g-lilac)!important;border-color:#56466a!important}
+html body.kt-p-company #kg-main#kg-main #moon-lab#moon-lab>.kl-tabs>button[aria-current=page]{background:var(--g-rose)!important;border-color:#7d4352!important}
+html body.kt-p-progress #kg-main#kg-main #moon-lab#moon-lab>.kl-card{border-top:3px solid var(--g-lilac)!important}
+html body.kt-p-company #kg-main#kg-main #moon-lab#moon-lab>.kl-card{border-top:3px solid var(--g-rose)!important}
+
+/* ---- Writing Table: one cream daily sheet ---- */
+html body.kt-p-table #kg-main #habit-desk #hb-day-map{background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid var(--g-line)!important;border-radius:20px!important;box-shadow:0 12px 28px rgba(97,60,39,.12)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-eyebrow{color:var(--g-muted)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-timeline li{border-top-color:var(--g-line)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-timeline time{color:var(--g-muted)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-timeline li:not(.hb-block-study) strong::after{content:"Fixed";display:inline-block;margin-left:8px;padding:1px 8px;font:500 12px/1.5 var(--kt-sans);border:1px solid var(--g-line);border-radius:12px;background:var(--g-paper2);color:var(--g-ink);vertical-align:1px}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-timeline li.hb-block-study{border-left:3px solid var(--g-celadon)!important;padding-left:8px!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map progress{accent-color:var(--g-celadon)}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map :is(button){min-height:40px;border:1px solid var(--g-ctl)!important;border-radius:9px!important;background:var(--g-paper)!important;color:var(--g-ink)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-done{color:var(--g-celadon)!important;font-weight:600}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map summary{color:var(--g-burgundy)!important}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map button[aria-pressed=true]{background:var(--g-celadon)!important;color:#fff8ef!important;border-color:var(--g-celadon-d)!important;font-weight:700}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-next{margin:14px 0 4px;padding:11px 14px;background:var(--g-celadon-p);border-left:3px solid var(--g-celadon);border-radius:0 8px 8px 0;display:grid;gap:6px}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-next p{margin:0}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-next-b{display:flex;gap:8px;flex-wrap:wrap}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map .hb-next .kqp-go{background:var(--g-celadon)!important;color:#fff8ef!important;border-color:var(--g-celadon-d)!important;padding:8px 14px}
+html body.kt-p-table #kg-main #habit-desk #hb-day-map :is(.hb-next[data-k=rest],.hb-next[data-k=done]){background:var(--g-lilac-p);border-left-color:var(--g-lilac)}
+
+/* ---- Gu cabinet: walnut-backed drawers, paper evidence slips; state words keep their own ink ---- */
+html body.kt-p-cabinet #moon-lab#moon-lab ul.kl-list:has(>li[data-qrow]){background:var(--g-walnut)!important;border-color:#4e2d25!important;border-radius:10px}
+html body.kt-p-cabinet #moon-lab#moon-lab .kl-list>li[data-qrow].kqc-on{outline:3px solid #fff1df!important;outline-offset:-3px}
+html body.kt-p-cabinet #moon-lab#moon-lab .kl-list>li[data-qrow] .kl-row button{background:var(--g-paper)!important;color:var(--g-ink)!important;border:1px solid #e2c9b5!important}
+html body.kt-p-cabinet #moon-lab#moon-lab .kl-list>li[data-qrow] .kl-row button[aria-pressed=true]{background:var(--g-celadon-p)!important;font-weight:700}
+html body.kt-on #moon-lab#moon-lab .kqc-st{font-family:var(--kt-sans)!important;background:var(--g-paper)}
+html body.kt-on #moon-lab#moon-lab .kqc-st-unstarted{color:#69534e}html body.kt-on #moon-lab#moon-lab .kqc-st-studying{color:#3d5a6a}html body.kt-on #moon-lab#moon-lab .kqc-st-obtained{color:#47604c}
+html body.kt-on #moon-lab#moon-lab .kqc-st-refining{color:#86501e}html body.kt-on #moon-lab#moon-lab .kqc-st-proven{color:#7b2e3c;background:#f7e6d4}
+html body.kt-on #moon-lab#moon-lab .kqc-next{border-left:3px solid var(--g-celadon);background:var(--g-celadon-p)}
+html body.kt-on #moon-lab#moon-lab .kqc-on{outline-color:var(--g-terra)}
+html body.kt-p-cabinet #moon-lab#moon-lab #kqc-gu{border:1px solid var(--g-line);border-radius:12px!important}
+html body.kt-p-cabinet #moon-lab#moon-lab #kqc-gu .kqc-slip{background-color:#fffdf7;border-color:var(--g-line)}
+html body.kt-on #moon-lab#moon-lab .kqc-art{border-radius:10px;background:var(--g-walnut)}
+
+/* ---- Cliffside archive: restrained book labels; the resume action stays clear ---- */
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-sh{color:var(--g-ink)!important}
+html body.kt-on .klib-books{border-bottom:10px solid var(--g-walnut)!important;box-shadow:0 4px 0 #4e2d25!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-book{background:var(--g-paper2)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;border-left:7px solid var(--g-walnut)!important;border-radius:3px 8px 8px 3px!important;box-shadow:0 2px 0 rgba(100,59,49,.15)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-support .klib-book{border-left-color:var(--g-celadon)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-book:is(:hover,:focus-visible){outline:3px solid var(--g-focus)!important;outline-offset:2px}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(.klib-book .klib-flag,.klib-flag-note){color:var(--g-burgundy)!important}
+html body.kt-on .klib-book .klib-bar{background:var(--g-line)!important}html body.kt-on .klib-book .klib-bar i{background:var(--g-celadon)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-off{border-color:var(--g-terra)!important;background:var(--g-paper2)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab .klib-back>button{outline:2px solid var(--g-walnut);background:var(--g-paper2)!important}
+
+/* ---- Calendar terrace: an aligned time column; fixed and flexible say so ---- */
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab :is(.kt-ledger,.kt-week,.kt-fc){background-color:var(--g-paper)!important;color:var(--g-ink)!important}
+html body.kt-on .kt-ledger{border-top-color:var(--g-line)!important}html body.kt-on .kt-ledger li{border-bottom-color:var(--g-line)!important}
+html body.kt-on .kt-ledger li:is([data-k=life],[data-k=sleep],[data-k=fixed]) .kt-l-t::after{content:"Fixed";display:inline-block;margin-left:8px;padding:0 8px;font:500 12px/1.6 var(--kt-sans);border:1px solid var(--g-terra);border-radius:12px;color:var(--g-ink);background:var(--g-paper2)}
+html body.kt-on .kt-ledger li[data-k=study] .kt-l-t::after{content:"Flexible";display:inline-block;margin-left:8px;padding:0 8px;font:400 12px/1.6 var(--kt-sans);border:1px dashed var(--g-celadon);border-radius:12px;color:var(--g-celadon-d)}
+html body.kt-on .kt-ledger li[data-read]{border-left-color:var(--g-celadon)!important;background:var(--g-celadon-p)!important}
+html body.kt-on .kt-tv button[aria-pressed=true]{background:var(--g-celadon)!important;color:#fff8ef!important;font-weight:700}
+html body.kt-on .kt-wk-bar{background:var(--g-paper2)}html body.kt-on .kt-wk-bar i{background:#c9b3a3}html body.kt-on .kt-wk-bar i[data-k=study]{background:var(--g-celadon)}
+html body.kt-on .kt-fc{border-color:var(--g-lilac)!important}
+
+/* ---- Practice courtyard: a ruled page and a clear timer ---- */
+html body.kt-on #kt-bench{border-left:4px solid var(--g-celadon)!important}
+html body.kt-p-practice #kg-main#kg-main #moon-lab#moon-lab>.kl-card:not(#kt-bench){background-image:repeating-linear-gradient(transparent 0 27px,rgba(154,147,128,.22) 27px 28px)!important;background-color:var(--g-paper)!important}
+html body.kt-on #kg-main#kg-main #moon-lab#moon-lab textarea{background:#fffdf7!important;background-image:repeating-linear-gradient(transparent 0 25px,rgba(154,147,128,.25) 25px 26px)!important;color:var(--g-ink)!important;border:1px solid var(--g-ctl)!important;line-height:26px!important}
+
+/* ---- phones: the whole painting, then every place in two columns ---- */
+@media(max-width:720px){
+  html body.kt-p-home #kg-main #kqp-sun{flex-direction:column;align-items:flex-start;padding:14px;min-width:0;width:100%}
+  .kqp-sun-b{justify-content:flex-start}
+  html body.kt-on #kg-main #kg-scene.quarters.kqp-on{min-width:0;width:100%}
+  html body.kt-on .kqp-home .kqp-lab{display:none}
+  html body.kt-on .kq-stage.kqp-painted>.kqp-id{padding:10px 14px;font-size:13px}
+  html body.kt-on .kq-stage.kqp-painted>.kqp-clock{position:static;transform:none;order:1;flex:0 0 100%;box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px;font-size:12px;padding:7px 12px;border:0;border-top:1px solid var(--g-line);border-radius:0;box-shadow:none;background:var(--g-paper2)}
+  html body.kt-on .kq-stage.kqp-painted>.kqp-clock .kqp-sess{flex-wrap:wrap;justify-content:center;align-items:center}
+  html body.kt-on .kq-stage.kqp-painted>.kqp-id{order:2}
+  html body.kt-p-home #kg-main #kt-dest{margin:12px 0 90px!important;padding:12px!important;background:var(--g-paper)!important;border:1px solid var(--g-line);border-radius:16px!important}
+  html body.kt-p-home #kg-main #kt-dest ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  html body.kt-p-home #kg-main #kt-dest a{min-height:44px;display:grid;place-items:center;text-align:center;padding:6px 4px;border:1px solid var(--g-ctl);border-radius:8px;background:var(--g-paper2);color:var(--g-ink);font-size:14px;line-height:1.25}
+  html body.kt-p-home #kg-main #kt-dest a span{display:none}
+  #kt-dest h2{font-family:var(--kt-serif)!important}
+  html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say.i,html body #kg-main #kg-scene.quarters.kqp-on .kq-comms .kgs-say.k{width:auto}
+}
+@media(prefers-reduced-motion:reduce){html body.kt-on .kq-hot.kt-lantern{animation:none!important}}
 </style>
 <script id="kg-motto-script">
 /* Warp-drive lines in Fang Yuan's spirit: one when the desk opens, another each time the writing table opens. Text only; the 蝉 popup keeps playing his actual quotes. */
