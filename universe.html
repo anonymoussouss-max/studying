@@ -1358,12 +1358,17 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     } catch (e) { cleanup(); act('call.end', { call: c.id, why: 'declined' }); toast(e && e.name === 'NotAllowedError' ? 'The microphone wasn’t allowed, so the call couldn’t be answered.' : 'Couldn’t join the call.'); } }
   async function renego() { if (!pc) return; await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); myRev = V.call.rev + 1; act('call.renego', { call: callId, sdp: pc.localDescription.sdp }); }
   async function shareScreen(on) { const c = V.call; if (!pc || !c) return;
-    try { if (on) { if (c.screen && c.screen !== ME()) return toast(nm(c.screen) + ' is sharing right now.'); screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); const tr = screen.getVideoTracks()[0];
+    try { if (on) { if (c.screen && c.screen !== ME()) return toast(nm(c.screen) + ' is sharing right now.'); screen = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); const tr = screen.getVideoTracks()[0]; try { tr.contentHint = 'detail'; } catch (e) {}
         tr.onended = () => shareScreen(false); const vs = pc.getSenders().find(s => s.track && s.track.kind === 'video');
-        if (vs) { await vs.replaceTrack(tr); act('call.screen', { call: callId, on: true }); } else { pc.addTrack(tr, screen); act('call.screen', { call: callId, on: true }); await renego(); } }
+        if (vs) { await vs.replaceTrack(tr); act('call.screen', { call: callId, on: true }); } else { pc.addTrack(tr, screen); act('call.screen', { call: callId, on: true }); await renego(); }
+        await sharp(pc.getSenders().find(s => s.track === tr), true); }
       else { if (screen) screen.getTracks().forEach(t => t.stop()); screen = null; const cam = local && local.getVideoTracks()[0];
-        const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video'); if (sender) { if (cam) await sender.replaceTrack(cam); else { pc.removeTrack(sender); await renego(); } } act('call.screen', { call: callId, on: false }); }
+        const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video'); if (sender) { if (cam) { await sender.replaceTrack(cam); await sharp(sender, false); } else { pc.removeTrack(sender); await renego(); } } act('call.screen', { call: callId, on: false }); }
       drawCall(); } catch (e) { screen = null; toast('Screen sharing didn’t start.'); } }
+  // a shared screen gets room for 1080p (up to 6 Mbps, keeping resolution over frame rate); the camera goes back to the browser's defaults
+  async function sharp(sender, on) { if (!sender || !sender.getParameters) return; try { const p = sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      for (const e of p.encodings) { if (on) { e.maxBitrate = 6e6; e.scaleResolutionDownBy = 1; } else { delete e.maxBitrate; delete e.scaleResolutionDownBy; } }
+      await sender.setParameters(p); } catch (e) {} try { const p = sender.getParameters(); p.degradationPreference = on ? 'maintain-resolution' : 'balanced'; await sender.setParameters(p); } catch (e) {} }
   function cleanup() { clearTimeout(ringT); try { pc && pc.close(); } catch (e) {} pc = null; [local, screen].forEach(s => s && s.getTracks().forEach(t => t.stop())); local = screen = null; callId = null; myRev = doneRev = 0; camOff = micOff = false; const b = $('callbar'); if (b) b.remove(); }
   function closeSheetQuiet() { try { if (sheet.open) sheet.close(); } catch (e) {} }
   // follow the room's call state: ring, connect, renegotiate, end
