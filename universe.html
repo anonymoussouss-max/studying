@@ -1515,8 +1515,10 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       const s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 160, 160);
       for (const q of [0.85, 0.7, 0.55]) { let d = c.toDataURL('image/webp', q); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', q); if (d.length <= 60000) return d; } return null; } finally { URL.revokeObjectURL(url); } }
   document.addEventListener('change', async e => { if (e.target.id !== 'pphoto' || !e.target.files || !e.target.files[0]) return; const d = await shrinkPhoto(e.target.files[0]).catch(() => null);
-    if (!d) return toast('That picture couldn’t be used. Try another one.'); act('profile', { photo: d }); toast('Profile picture saved'); setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'menu') $('sheetin').innerHTML = SHEETS.menu(); }, 500); });
-  document.addEventListener('click', e => { if (!e.target.closest('[data-photo-remove]')) return; act('profile', { photo: null }); toast('Photo removed'); setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'menu') $('sheetin').innerHTML = SHEETS.menu(); }, 500); });
+    if (!d) return toast('That picture couldn’t be used. Try another one.'); photoSent(d, 'Profile picture saved'); });
+  document.addEventListener('click', e => { if (!e.target.closest('[data-photo-remove]')) return; photoSent(null, 'Photo removed'); });
+  function photoSent(d, msg) { act('profile', { photo: d }); toast('Saving your picture…'); const t0 = Date.now();
+    const wait = () => { const m = V && V.members[ME()] || {}; if ((m.photo || null) === d) { toast(msg); if (sheet.open && sheet.dataset.kind === 'menu') $('sheetin').innerHTML = SHEETS.menu(); } else if (Date.now() - t0 < 30000) setTimeout(wait, 300); }; wait(); }
   // ---------- boot ----------
   const h = location.hash.match(/^#join=([^@]+)@(.+)$/);
   if (/[?&]arrive=1/.test(location.search)) setLeft(false); // coming in through the Moon window is a deliberate entry
