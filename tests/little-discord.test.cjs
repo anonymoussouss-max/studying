@@ -46,6 +46,9 @@ test('relay logins: none without secrets, port 53 dropped, failures fall back qu
   const real = global.fetch; let seen = null;
   try {
     assert.deepEqual(await turnServers({}), []);
+    const fx = await turnServers({ TURN_URLS: 'relay.example.test:3478, turns:relay.example.test:5349', TURN_USER: 'u1', TURN_PASS: 'p1' });
+    assert.deepEqual(fx, [{ urls: ['turn:relay.example.test:3478', 'turn:relay.example.test:3478?transport=tcp', 'turns:relay.example.test:5349'], username: 'u1', credential: 'p1' }]);
+    assert.deepEqual(await turnServers({ TURN_URLS: 'relay.example.test:3478', TURN_USER: 'u1' }), [], 'all three are needed');
     global.fetch = async (url, o) => { seen = { url, o }; return { ok: true, json: async () => ({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' }] }) }; };
     const list = await turnServers({ TURN_KEY_ID: 'kid', TURN_KEY_API_TOKEN: 'test-token' });
     assert.match(seen.url, /\/turn\/keys\/kid\/credentials\/generate-ice-servers$/);
