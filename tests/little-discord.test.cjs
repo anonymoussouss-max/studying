@@ -67,3 +67,17 @@ test('profile pictures: only small image data URLs are kept, and they can be rem
   S = O.apply(S, 'partner', { id: 'ph5', type: 'profile', bio: 'still here' }, T0).S; assert.equal(S.members.partner.photo, tiny, 'other edits keep the photo');
   S = O.apply(S, 'partner', { id: 'ph6', type: 'profile', photo: null }, T0).S; assert.equal(S.members.partner.photo, null);
 });
+
+test('time together counts only while both have the pavilion open', () => {
+  const M = 60000, S = room(), tv = t => O.viewFor(S, 'ayan', t).time;
+  O.presence(S, 'ayan', +1, T0); assert.equal(tv(T0 + 10 * M).ms, 0, 'alone does not count');
+  O.presence(S, 'partner', +1, T0 + 10 * M); for (let t = 10; t <= 40; t += 0.25) O.tick(S, T0 + t * M);
+  assert.equal(tv(T0 + 40 * M).ms, 30 * M); assert.equal(tv(T0 + 40 * M).live, true);
+  O.presence(S, 'partner', -1, T0 + 40 * M); assert.equal(tv(T0 + 41 * M).ms, 30 * M, 'a dropped connection stops the count, even within the refresh grace');
+  assert.equal(tv(T0 + 41 * M).live, false);
+  O.presence(S, 'partner', +1, T0 + 42 * M); for (let t = 42; t <= 50; t += 0.25) O.tick(S, T0 + t * M); assert.equal(tv(T0 + 50 * M).ms, 38 * M, 'a refresh picks up again');
+  // nothing ticked for an hour (the server was down): only up to a minute after the last tick counts
+  O.tick(S, T0 + 110 * M); assert.equal(tv(T0 + 110 * M).ms, 39 * M);
+  for (let t = 110; t <= 120; t += 0.25) O.tick(S, T0 + t * M); O.presence(S, 'ayan', -1, T0 + 120 * M, 'left'); assert.equal(tv(T0 + 200 * M).ms, 49 * M);
+  assert.ok(!JSON.stringify(O.viewFor(S, 'partner', T0)).includes('seen'), 'only the total goes to the page');
+});
