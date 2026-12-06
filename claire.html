@@ -376,12 +376,13 @@ textarea{width:100%;resize:vertical}
      Uses her own Our Little Universe sign-in on this device (signed in as Claire); without it, none of this runs.
      The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
   const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
-  const DK = window.KDDesk, auto = new Set(); let DV = null, dvKey = '';
+  const DK = window.KDDesk, auto = new Set(); let DV = null, dvKey = '', deskOff = false;
   async function desk(op) {
     if (!LINK) return null;
     try {
       const r = await fetch(LINK.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + LINK.token } });
       const j = await r.json().catch(() => ({}));
+      if (r.status === 404 && !deskOff) { deskOff = true; if (place === 'company') render(); }
       if (!r.ok) { if (op && op.op !== 'beat' && op.op !== 'plan') note(j.err || 'That didn\'t go through.'); return null; }
       j.skew = Date.now() - (j.now || Date.now()); DV = j; seen(); return j;
     } catch (e) { return null; }
@@ -415,7 +416,7 @@ textarea{width:100%;resize:vertical}
     return s || inv ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
   };
   const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
-    : !DV ? '<p class="cd-small">Connecting…</p>' : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
+    : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
   const notesHTML = () => {
     const ns = ((DV && DV.notes) || []).filter(x => !auto.has(x.n)); if (!ns.length) return '';
     return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || 'A new order for today')}${x.order ? ' <span class="cd-small">· a new order for today</span>' : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${x.n}">${x.order ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${x.n}">Dismiss</button></li>`).join('')}</ul>`;
