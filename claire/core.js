@@ -49,7 +49,7 @@
   function finishTask(state, task, today = ymd()) {
     state.gu = state.gu || {};
     const out = { awoke: null, fed: null, rose: null };
-    if (task.egg && !state.gu[task.egg]) { state.gu[task.egg] = { got: today, feed: 0, stage: 1 }; out.awoke = task.egg; return out; }
+    if (task.egg && !state.gu[task.egg]) { state.gu[task.egg] = { got: today, feed: 0, stage: 1, task: task.id || null, size: task.size || 1, cond: task.cond || 'task' }; out.awoke = task.egg; return out; }
     const cand = Object.keys(state.gu).filter(id => { const g = Cat.byId(id); return g && state.gu[id].stage < 3 && (!task.kind || g.kinds.includes(task.kind)); });
     if (!cand.length) return out;
     cand.sort((a, b) => state.gu[b].feed - state.gu[a].feed || (a < b ? -1 : 1));
@@ -61,11 +61,13 @@
   // un-ticking a task puts its Gu back to sleep only if nothing else has happened to it since
   function unfinishTask(state, task) {
     const g = task.egg && state.gu && state.gu[task.egg];
-    if (g && g.feed === 0) delete state.gu[task.egg];
+    if (g && g.feed === 0) { delete state.gu[task.egg]; return true; }
+    return false;
   }
 
   /* ---------- the study shelf: 4 compartments, opened by collection size ---------- */
-  const SLOT_AT = [1, 5, 12, 25];
+  // the shelf is also her game loadout: equip slots by unique Gu owned (spec part X: 1, 5, 15, 30)
+  const SLOT_AT = [1, 5, 15, 30];
   const slots = n => SLOT_AT.filter(x => n >= x).length;
 
   /* ---------- the day planner ----------
