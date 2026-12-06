@@ -471,7 +471,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   <div id="membar" class="row" hidden></div>
   <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -691,6 +691,13 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   const waitFor = m => `<p class="small">Waiting for ${who(null, m)}…</p>`;
   function guButtons(r) { const keys = (V.gu.earned || []).map(x => x.k).filter(k => O.guUsable({ gu: V.gu }, k, r.game) && !r.gu[O.SIGNATURE[k] || k]);
     return keys.length ? `<div class="chips">${keys.map(k => { const a = O.ABIL_BY_KEY[k]; return `<button data-gu="${esc(k)}" title="${esc(a.e)}">${esc(a.n)}: ${esc(a.a)}</button>`; }).join('')}</div>` : ''; }
+  function claireGuHTML(r) {
+    const G = O.GE, md = V.guMode || { mine: 'cultivation', now: 'cultivation' }, list = G.claireList({ members: V.members, guMode: Object.fromEntries(Object.keys(V.members).map(m => [m, md.now])), claireGu: V.claireGu, dice: V.dice ? { id: V.dice.id, at: Date.now() - V.dice.age } : null }, r, me(), Date.now());
+    const modeSel = `<label class="small">Gu powers <select data-gumode aria-label="Gu powers for this game">${G.MODES.map(m => `<option value="${m}"${m === md.mine ? ' selected' : ''}>${esc(G.MODE_NAMES[m])}</option>`).join('')}</select></label>${md.now !== md.mine ? ` <span class="small">In play: ${esc(G.MODE_NAMES[md.now])}</span>` : ''}`;
+    const log = (r.cguLog || []).map(x => `<p class="small">✦ ${esc(x.by === me() ? 'You' : (V.members[x.by] || {}).name || 'Someone')} used ${esc(x.name)}: ${esc(x.what)}${x.bonus ? ' (refined: a little extra)' : ''}.</p>`).join('');
+    if (!list.length) return `<div class="chips">${modeSel}</div>${log}`;
+    return `<div class="chips">${modeSel}</div>${log}<div class="chips">${list.map(x => md.now === 'classic' ? '' : `<button data-cgu="${esc(x.id)}"${x.ok ? '' : ' disabled'} title="${esc(x.ok ? x.power : x.why)}">${esc(x.name)}: ${esc(x.power)}</button>`).join('')}</div>${list.some(x => !x.ok) && md.now !== 'classic' ? `<p class="small">${esc(list.find(x => !x.ok).why)}</p>` : ''}`;
+  }
   const I_isA = (r, m) => m === r.A;
   function roundHTML(r) {
     const g = O.GAME[r.game], A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
@@ -705,7 +712,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (r.ask) h += r.ask.mine ? `<p>Thanks. Waiting for the other answer…</p>` : `<p>Do you feel like a closer question tonight?</p><p class="small">Only the outcome is shared, never who chose what.</p><div class="row"><button class="pri" data-a="ask.vote" data-v="closer">A closer one</button><button data-a="ask.vote" data-v="lighter">Something lighter</button></div>`;
     else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
     if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
-    if (!r.ask) h += guButtons(r);
+    if (!r.ask) h += guButtons(r) + claireGuHTML(r);
     const tl = r.timer ? Math.max(0, r.timer.until - Date.now()) : 0;
     h += `<div class="row timer">${r.timer ? (tl ? `<span class="pill" data-until="${r.timer.until}">⏳ ${Math.ceil(tl / 60000)} min left</span>` : '<span class="pill">⏰ Time’s up, no rush</span>') + '<button data-timer="0">Clear timer</button>' : `<span class="small">Relaxed timer:</span>${[2, 5, 10].map(m => `<button data-timer="${m}">${m} min</button>`).join('')}`}</div>`;
     h += `<div class="reacts" role="group" aria-label="Send a reaction">${['❤️', '😂', '🥺', '✨', '👏', '🫶'].map(e => `<button data-react="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
@@ -870,6 +877,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (d.offer) return act(R() ? 'offer' : 'offer', { game: d.offer });
     if (d.keepLast) { const k = V.lastRound.keep; return act('keep.propose', { kind: k.kind, title: k.title, body: k.body }); }
     if (d.gu) return act('gu.use', { key: d.gu });
+    if (d.cgu) return act('gu.claire.use', { gid: d.cgu });
     if (d.talk) { const v = val('talk').trim(); if (v) { act('talk', { text: v }); clear('talk'); } return; }
     if (d.a) { const o = {}; ['v', 'keep', 'who'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.a === 'goodnight') { act(d.a, o); return nightfall(); }
     if (d.leave) { act(d.a, o); return leave(true); } return act(d.a, o); }
@@ -1519,6 +1527,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   async function shrinkPhoto(file) { const url = URL.createObjectURL(file); try { const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
       const s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 160, 160);
       for (const q of [0.85, 0.7, 0.55]) { let d = c.toDataURL('image/webp', q); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', q); if (d.length <= 60000) return d; } return null; } finally { URL.revokeObjectURL(url); } }
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-gumode]')) act('gu.mode', { mode: e.target.value }); });
   document.addEventListener('change', async e => { if (e.target.id !== 'pphoto' || !e.target.files || !e.target.files[0]) return; const d = await shrinkPhoto(e.target.files[0]).catch(() => null);
     if (!d) return toast('That picture couldn’t be used. Try another one.'); photoSent(d, 'Profile picture saved'); });
   document.addEventListener('click', e => { if (!e.target.closest('[data-photo-remove]')) return; photoSent(null, 'Photo removed'); });

@@ -6,6 +6,7 @@
   'use strict';
   const CT = typeof module === 'object' && module.exports ? require('./content.js') : g.OLU_CONTENT;
   const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
+  const GE = typeof module === 'object' && module.exports ? require('./gu-effects.js') : g.OLU_GU;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
   const E = m => { const e = new Error(m); e.room = 1; throw e; };
@@ -33,7 +34,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -410,9 +411,19 @@
       case 'resume': { need(S.parked, 'nothing set aside'); need(!r || r.status !== 'active', 'finish the current game first'); S.round = S.parked; delete S.round.parkedAt; S.parked = null; S.easier = {}; break; }
       case 'parked.end': { need(S.parked, 'nothing set aside'); S.parked.endOk = Object.assign({}, S.parked.endOk, { [mid]: true });
         if (Object.keys(S.parked.endOk).length >= Object.keys(S.members).length || !P) { S.parked = null; } break; }
-      case 'gu.use': { need(r && r.status === 'active', 'no game'); const key = act.key; const a = guUsable(S, key, r.game); need(a, 'that Gu is not here or does not work in this game'); need(!r.gu[SIGNATURE[key] || key], 'already used this round');
+      case 'gu.use': { need(r && r.status === 'active', 'no game'); need(GE.mode(S) !== 'classic', 'Classic mode: no Gu powers this game'); const key = act.key; const a = guUsable(S, key, r.game); need(a, 'that Gu is not here or does not work in this game'); need(!r.gu[SIGNATURE[key] || key], 'already used this round');
         r.gu[SIGNATURE[key] || key] = { by: mid, at: now }; r.guMoment = { name: a.n, action: a.a, effect: a.e, by: mid };
         if (SIGNATURE[key] === 'lynx' && r.game === 'dark') r.data.peekUntil = now + 2500; break; }
+      // Gu modes, chosen by each player; Claire's equipped Gu (a count and the equipped ones only, never the tasks behind them)
+      case 'gu.mode': { need(GE.MODES.includes(act.mode), 'unknown mode'); S.guMode = Object.assign({}, S.guMode, { [mid]: act.mode }); break; }
+      case 'gu.claire.publish': { need(S.members[mid].role === 'partner', 'only Claire publishes her Gu'); S.claireGu = Object.assign(GE.cleanPublish(act), { at: now }); break; }
+      case 'gu.claire.use': { need(r && r.status === 'active', 'no game'); let u = null; try { u = GE.claireUse(S, r, mid, String(act.gid || ''), now); } catch (e) { need(false, e.message); }
+        r.cguLog = (r.cguLog || []).concat({ name: u.name, power: u.power, by: mid, at: now, bonus: u.bonus, what: u.adapter === 'dice' ? 'rerolled the rose dice' : `added ${u.seconds} seconds to the timer` });
+        if (u.adapter === 'timed') r.timer.until += u.seconds * 1000;
+        if (u.adapter === 'dice') { const both = P && here(S, P, now), fit = GAMES.filter(x => (both || x.solo) && (x.id !== 'tribunal' || S.guests === 'both') && x.id !== r.game); need(fit.length, 'no other game fits right now');
+          const gm = pick(seed(act.id), fit), nr = newRound(S, gm.id, r.by, now, r.id, null); nr.cgu = r.cgu; nr.cguLog = r.cguLog; S.round = nr;
+          S.dice = Object.assign({}, S.dice, { game: gm.id, title: gm.title }); S.recent = (S.recent || []).concat(gm.id).slice(-6); }
+        break; }
       // ----- guests -----
       case 'guests': { const g2 = ['kaguya', 'iroha', 'both', 'none'].includes(act.who) ? act.who : 'none';
         if (g2 === 'none' || !(P && here(S, P, now))) { S.guests = g2; S.guestAsk = null; break; } S.guestAsk = { by: mid, who: g2 }; break; }
@@ -574,6 +585,7 @@
     V.together = together(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
     V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
+    V.claireGu = S.claireGu || { n: 0, equip: [] }; V.guMode = { mine: (S.guMode || {})[mid] || 'cultivation', now: GE.mode(S) };
     V.ribbons = S.ribbons;
     return V;
   }
@@ -589,6 +601,6 @@
     return v;
   }
 
-  const API = { GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);

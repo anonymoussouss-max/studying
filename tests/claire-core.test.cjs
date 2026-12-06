@@ -46,7 +46,7 @@ test('finishing a task awakens its egg; matching tasks then refine (3) and ascen
   const S = { gu: {}, todos: [] };
   const t = { id: 't', egg: 'c002', kind: 'read', size: 1 };
   assert.strictEqual(C.finishTask(S, t, '2026-12-01').awoke, 'c002');
-  assert.deepStrictEqual(S.gu.c002, { got: '2026-12-01', feed: 0, stage: 1 });
+  assert.deepStrictEqual(S.gu.c002, { got: '2026-12-01', feed: 0, stage: 1, task: 't', size: 1, cond: 'task' }, 'a discovery record: which task, what size, how it was found');
   C.unfinishTask(S, t); assert.ok(!S.gu.c002, 'un-ticking straight away undoes it');
   C.finishTask(S, t);
   const r = [];
@@ -56,8 +56,8 @@ test('finishing a task awakens its egg; matching tasks then refine (3) and ascen
   assert.strictEqual(C.finishTask({ gu: {} }, { kind: 'start', egg: 'c001' }).awoke, 'c001');
 });
 
-test('shelf compartments open at 1, 5, 12 and 25 Gu', () => {
-  assert.deepStrictEqual([0, 1, 4, 5, 11, 12, 24, 25, 100].map(C.slots), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
+test('shelf (game loadout) compartments open at 1, 5, 15 and 30 Gu', () => {
+  assert.deepStrictEqual([0, 1, 4, 5, 14, 15, 29, 30, 100].map(C.slots), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
 });
 
 test('the day planner: due first, in her mode\'s blocks, after now, never past the window\'s end', () => {
