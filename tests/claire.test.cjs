@@ -14,7 +14,9 @@ test('who is at the desk: asked before anything else runs, remembered per device
 
 test('Claire\'s desk keeps to its own data and sends anyone else back to the chooser', () => {
   assert.match(claire, /if \(w !== 'claire'\) location\.replace\('index\.html'\)/);
-  const code = claire.replace(/kd-who/g, '');
+  // the one exception: her own Our Little Universe sign-in on this device, used only to reach the desk link as Claire
+  assert.match(claire, /c\.mid === 'partner' \? \{ server: c\.server, token: c\.token \}/);
+  const code = claire.replace(/kd-who/g, '').replace(/'kg-universe-v1'/g, '');
   assert.ok(!/kg-|ame-|MoonLab|HabitCore|olu-/.test(code), 'no reads of Ayan\'s desk or pavilion storage');
   assert.match(claire, /const KEY = 'claire-desk-v1'/);
 });

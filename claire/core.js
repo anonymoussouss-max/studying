@@ -79,7 +79,10 @@
     const [work, rest] = MODES[R.mode] || MODES.pomodoro;
     const today = opts.today || ymd();
     const open = (state.todos || []).filter(t => !t.done).map((t, i) => ({ t, i, due: t.due || '9999-12-31', left: Math.max(10, (SIZE_MIN[t.size] || 20) - (t.spent || 0)) }));
-    if (R.priority !== false) open.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (b.t.size || 1) - (a.t.size || 1) || a.i - b.i);
+    // an order she accepted (from Ayan's suggestion) comes first; anything it doesn't list follows in the usual order
+    const ord = Array.isArray(opts.order) ? opts.order : null, rk = o => { const i = ord ? ord.indexOf(o.t.id) : -1; return i < 0 ? 1e3 : i; };
+    if (ord) open.sort((a, b) => rk(a) - rk(b) || a.i - b.i);
+    else if (R.priority !== false) open.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (b.t.size || 1) - (a.t.size || 1) || a.i - b.i);
     let at = Math.max(R.start, Math.ceil(nowMin / 5) * 5);
     const blocks = [], later = [];
     for (const o of open) {
@@ -94,7 +97,7 @@
       if (left > 0) later.push({ id: o.t.id, t: o.t.t, min: left, overdue: o.t.due && o.t.due < today });
     }
     while (blocks.length && blocks[blocks.length - 1].rest) blocks.pop();
-    return { blocks, later, start: R.start, end: R.end };
+    return { blocks, later, start: R.start, end: R.end, order: ord };
   }
   // plan history: every change keeps the previous plan, so she can step back (up to 12)
   function keep(state, plan, why) {

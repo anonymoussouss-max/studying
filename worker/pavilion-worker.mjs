@@ -2,6 +2,7 @@
    Same API as tools/pavilion-server.cjs, same rules (universe/core.js). Secrets: ADMIN_KEY (wrangler secret).
    Vars: OLU_ORIGINS (comma list), OLU_PAGE (the public universe.html address). */
 import O from '../universe/core.js';
+import DK from '../universe/desk.js';
 
 const ROLES = ['ayan', 'partner'], NAMES = { ayan: 'Ayan', partner: 'Claire' };
 const enc = new TextEncoder();
@@ -100,6 +101,16 @@ export class Room {
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return this.json(200, d.room.chat.filter(c => c.n < before).slice(-80)); }
       // short-lived relay (TURN) logins for calls, so you can still reach each other on strict networks; only for people signed in to the room
       if (u.pathname === '/api/turn') return this.json(200, { iceServers: await turnServers(this.env) });
+      // the two desks: presence, shared study and Claire's shared plan (privacy decided in universe/desk.js)
+      if (u.pathname === '/api/desk') {
+        d.desk = d.desk || DK.blank();
+        if (req.method === 'POST') {
+          const recent = (this.rate.get(mid) || []).filter(x => now - x < 1000); if (recent.length > 10) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(mid, recent);
+          try { DK.apply(d.desk, mid, await req.json().catch(() => null), now); } catch (e) { return this.json(e.status || 400, { err: e.message }); }
+          await this.save();
+        }
+        return this.json(200, DK.view(d.desk, mid, now));
+      }
       if (u.pathname === '/api/device' && req.method === 'POST') return this.json(200, { link: this.link(await this.invite(mid), base) });
       if (u.pathname === '/api/events') {
         const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid, th }; this.streams.add(s);

@@ -89,7 +89,11 @@ textarea{width:100%;resize:vertical}
 #cd-places small{display:block;color:var(--ink2);font-size:12.5px}
 .cd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:10px}
 @media (max-width:560px){#cd-top h1{font-size:16px}#cd-top .cd-where{display:none}#cd-panel{max-height:58dvh;padding:14px}.cd-clock{font-size:38px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Ayan's distant window, lit while they are at their desk (brighter while they study). Never painted in: drawn here. */
+.cd-glow{position:absolute;z-index:1;pointer-events:none;border-radius:45%;background:radial-gradient(circle,rgba(240,205,130,.95) 0,rgba(169,136,88,.55) 32%,rgba(169,136,88,0) 68%);mix-blend-mode:screen;animation:cd-flick 5s ease-in-out infinite}
+.cd-glow.dim{opacity:.55;animation:none}
+@keyframes cd-flick{0%,100%{opacity:.85}45%{opacity:1}60%{opacity:.92}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.cd-glow{animation:none}}
 </style></head><body>
 <div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
 <header id="cd-top"><h1>Claire's Desk</h1><span class="cd-where" id="cd-where"></span><span class="cd-sp"></span>
@@ -99,6 +103,7 @@ textarea{width:100%;resize:vertical}
 <main id="cd-panel" aria-live="polite"></main>
 <script src="claire/gu-catalogue.js"></script>
 <script src="claire/core.js"></script>
+<script src="universe/desk.js"></script>
 <script id="cd-script">
 (function () {
   'use strict';
@@ -134,13 +139,14 @@ textarea{width:100%;resize:vertical}
 
   // her BA (Psychology and English) courses as a starting point; she can rename or remove any of them in the antechamber
   const COURSES = ['Psychopathology', 'Child Psychology', 'Social Psychology', 'Counselling', 'Psychology Practicals', 'Literary Criticism', 'Linguistics', 'Media Writing'];
-  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'suggest' };
+  // Ayan sees nothing of her plan until she chooses to share it
+  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'none' };
   const blank = () => ({ v: 1, subjects: COURSES.map((name, i) => ({ id: 'c' + i, name, c: COLORS[i % COLORS.length] })), todos: [], links: [], sessions: [], plan: {}, timer: null, time: 'auto',
     gu: {}, shelf: [], routine: Object.assign({}, ROUTINE), today: null, planHist: [], lock: false });
   function load() {
     try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return valid(d) ? fill(d) : blank(); } catch (e) { return blank(); }
   }
-  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; return s; };
+  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.routine.companionSet) s.routine.companion = 'none'; if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; return s; };
   function valid(d) { return d && typeof d === 'object' && ['subjects', 'todos', 'links', 'sessions'].every(k => d[k] === undefined || Array.isArray(d[k])); }
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { note('Could not save on this device.'); } };
@@ -182,7 +188,8 @@ textarea{width:100%;resize:vertical}
     st.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`);
     st.innerHTML = place === 'quarters' && dev === 'desktop' ? SPOTS.map(([n, p, x, y, w, h]) =>
       `<button type="button" class="cd-spot" data-go="${p}" aria-label="${esc(n)}: ${esc(NAME[p])}" style="${pct(x, y, w, h)}"><span>${esc(NAME[p])}</span></button>`).join('')
-      + shelfIds().map((id, i) => `<button type="button" class="cd-shelf" data-go="cabinet" aria-label="${esc(G.byId(id).name)}, on the study shelf" style="${pct(...SHELF[i])}">${guPic(id, S.gu[id].stage)}</button>`).join('') : '';
+      + shelfIds().map((id, i) => `<button type="button" class="cd-shelf" data-go="cabinet" aria-label="${esc(G.byId(id).name)}, on the study shelf" style="${pct(...SHELF[i])}">${guPic(id, S.gu[id].stage)}</button>`).join('')
+      + (DV && DV.other.here ? `<div class="cd-glow${DV.other.studying ? '' : ' dim'}" aria-hidden="true" style="${pct(1119, 444, 40, 46)}"></div>` : '') : '';
     $('cd-time').textContent = (S.time === 'auto' ? 'Auto · ' : '') + (t === 'night' ? '☾ Night' : '☀ Day');
     $('cd-where').textContent = NAME[place];
     $('cd-places').innerHTML = PLACES.map(([id, n, w]) => `<button type="button" data-go="${id}"${id === place ? ' aria-current="page"' : ''}>${esc(n)}<small>${esc(w)}</small></button>`).join('');
@@ -205,7 +212,7 @@ textarea{width:100%;resize:vertical}
       return `<h2>${hi}, Claire</h2>
         <p>${m ? `You've studied <b>${hm(m)}</b> today.` : 'Nothing logged yet today.'}${S.timer ? ' Your timer is running in the courtyard.' : ''}</p>
         ${next ? `<p class="cd-small">Next on today's plan: ${esc(next.t)}, ${at(next.from)}.</p>` : plan ? `<p class="cd-small">Today's plan: ${esc(plan)}</p>` : ''}
-        <p class="cd-small">${open.length ? `${open.length} task${open.length > 1 ? 's' : ''} open.` : 'No open tasks.'} ${cu.name}, ${cu.active} active week${cu.active === 1 ? '' : 's'}. ${owned().length} of 100 Gu found.</p>
+        ${presLine()}<p class="cd-small">${open.length ? `${open.length} task${open.length > 1 ? 's' : ''} open.` : 'No open tasks.'} ${cu.name}, ${cu.active} active week${cu.active === 1 ? '' : 's'}. ${owned().length} of 100 Gu found.</p>
         <div class="cd-row" style="margin-top:8px">${S.timer ? '<button class="cd-btn pri" type="button" data-go="practice">Back to the timer</button>' : begin}</div>
         <div class="cd-grid">${PLACES.slice(1).map(([id, n, w]) => `<button class="cd-btn" type="button" data-go="${id}" title="${esc(w)}">${esc(n)}</button>`).join('')}</div>`;
     },
@@ -262,6 +269,7 @@ textarea{width:100%;resize:vertical}
     company() {
       return `<h2>Fireside parlour</h2><p>Sit down for a while. Breaks don't count as study time.</p>
         <div class="cd-row"><a class="cd-btn pri" href="universe.html?arrive=1" target="_blank" rel="noopener">🌹 Visit Our Little Universe ↗</a></div>
+        <h3>Study together</h3>${together()}
         <h3>A short break</h3><div class="cd-row">${[5, 10, 15].map(n => `<button class="cd-btn" type="button" data-a="brk" data-n="${n}">${n} min</button>`).join('')}</div>
         <p class="cd-small" id="cd-brk">${brk ? 'Break ends at ' + new Date(brk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : ''}</p>${back()}`;
     },
@@ -290,7 +298,7 @@ textarea{width:100%;resize:vertical}
         ${tp ? `<ul class="cd-list cd-blocks">${tp.blocks.map(b => `<li class="${b.rest ? 'rest' : ''}${b.to <= n ? ' done' : ''}"><span class="cd-t">${at(b.from)}–${at(b.to)}</span><span class="cd-grow">${b.rest ? 'Rest' : esc(b.t)}${b.due ? ` <span class="cd-small">· due ${esc(b.due)}</span>` : ''}</span></li>`).join('') || '<li class="cd-small">No open tasks to plan.</li>'}</ul>
           ${tp.later.length ? `<p class="cd-small">For tomorrow: ${tp.later.map(l => esc(l.t) + ' (' + hm(l.min) + (l.overdue ? ', overdue' : '') + ')').join(', ')}.</p>` : ''}
           <p class="cd-small">Last change: ${esc(tp.why || '')}, ${new Date(tp.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>` : ''}
-        <h3>The week</h3><p class="cd-small">What you'd like to study each day. Saved as you type.</p>
+        ${notesHTML()}<h3>The week</h3><p class="cd-small">What you'd like to study each day. Saved as you type.</p>
         <div class="cd-plan">${DAYS.map((n, i) => `<label class="${i === dow() ? 'today' : ''}">${n}${i === dow() ? ' · today' : ''}<textarea rows="2" maxlength="300" data-plan="${i}">${esc(S.plan[i] || '')}</textarea></label>`).join('')}</div><p>${back()}</p>`;
     },
     settings() {
@@ -302,7 +310,8 @@ textarea{width:100%;resize:vertical}
         <div class="cd-row" style="margin-top:8px"><button class="cd-btn" type="button" data-a="flag" data-k="adaptive" aria-pressed="${!!R.adaptive}">Adaptive plan</button>
           <button class="cd-btn" type="button" data-a="flag" data-k="priority" aria-pressed="${R.priority !== false}">Assignment priority (due first)</button>
           <button class="cd-btn" type="button" data-a="flag" data-k="hidePresence" aria-pressed="${!!R.hidePresence}">Hide when I'm at my desk</button></div>
-        <p class="cd-small">Ayan and your plan: <select data-a="companion" aria-label="What Ayan can do with your plan">${opts([['none', 'Can\'t see it'], ['suggest', 'Can suggest changes'], ['edit', 'Can change it (not when locked)']], R.companion)}</select> Shared features arrive with the presence window.</p>
+        <p class="cd-small">Ayan's desk shows only whether you're at yours, and whether you're studying. Hiding turns that off.</p>
+        <p class="cd-small">Ayan and your plan: <select data-a="companion" aria-label="What Ayan can do with your plan">${opts([['none', 'Can\'t see it'], ['suggest', 'Can suggest changes'], ['edit', 'Can change it (not when locked)']], R.companion)}</select> Ayan sees today's plan only if you allow it, and never your progress or Gu.</p>
         <h3>Subjects</h3><form class="cd-row" data-f="subj"><input type="text" name="n" maxlength="40" placeholder="Subject name" aria-label="Subject name" style="flex:1"><button class="cd-btn pri"${S.subjects.length >= 12 ? ' disabled' : ''}>Add subject</button></form>
         <ul class="cd-list">${S.subjects.map(x => `<li><span class="cd-dot" style="background:${esc(x.c)}"></span><span class="cd-grow">${esc(x.name)}</span><span class="cd-small">${hm(S.sessions.filter(s => s.s === x.id).reduce((a, s) => a + s.min, 0))} total</span><button class="cd-x" type="button" data-a="unsubj" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('') || '<li class="cd-small">No subjects yet.</li>'}</ul>
         <h3>Light</h3><div class="cd-row">${['auto', 'day', 'night'].map(v => `<button class="cd-btn${S.time === v ? ' pri' : ''}" type="button" data-a="time" data-v="${v}" aria-pressed="${S.time === v}">${v === 'auto' ? 'Auto (night from 6 PM)' : v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
@@ -359,9 +368,61 @@ textarea{width:100%;resize:vertical}
     const tp = todayPlan(), m = nowMin();
     if (tp && S.routine.adaptive && !S.lock && !S.timer && Date.now() - tp.at > 15 * 60000 &&
       tp.blocks.some(b => !b.rest && b.to <= m && S.todos.some(t => t.id === b.id && !t.done))) {
-      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m)), 'moved what slipped to later'); save(); if (place === 'plan' || place === 'quarters') render();
+      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), 'moved what slipped to later'); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
     }
   }, 60000);
+
+  /* ---------- the other desk: presence, shared study, and her plan only as her setting allows ----------
+     Uses her own Our Little Universe sign-in on this device (signed in as Claire); without it, none of this runs.
+     The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
+  const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
+  const DK = window.KDDesk, auto = new Set(); let DV = null, dvKey = '', deskOff = false;
+  async function desk(op) {
+    if (!LINK) return null;
+    try {
+      const r = await fetch(LINK.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + LINK.token } });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 && !deskOff) { deskOff = true; if (place === 'company') render(); }
+      if (!r.ok) { if (op && op.op !== 'beat' && op.op !== 'plan') note(j.err || 'That didn\'t go through.'); return null; }
+      j.skew = Date.now() - (j.now || Date.now()); DV = j; seen(); return j;
+    } catch (e) { return null; }
+  }
+  const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run), hide: !!S.routine.hidePresence });
+  function sharePlan() {
+    const perm = S.routine.companion || 'none', tp = todayPlan();
+    if (perm === 'none') return desk({ op: 'plan', perm: 'none' });
+    return desk({ op: 'plan', perm, lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks : [], later: tp ? tp.later : [] });
+  }
+  const applyOrder = (x, why) => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: x.order })), why); save(); sharePlan(); };
+  function seen() {
+    // "can change it": an order from Ayan applies on its own unless today's plan is locked, and "Step back" undoes it
+    for (const x of DV.notes || []) if (x.order && S.routine.companion === 'edit' && !S.lock && !auto.has(x.n)) {
+      auto.add(x.n); applyOrder(x, 'Ayan changed the order'); desk({ op: 'seen', n: x.n, ok: true });
+      flash = 'Ayan changed the order of today\'s plan.' + (x.text ? ' "' + x.text + '"' : '') + ' "Step back" in the clock gallery undoes it.';
+    }
+    const k = JSON.stringify([DV.other, DV.together, (DV.notes || []).map(x => x.n), !!flash]);
+    if (k === dvKey) return; dvKey = k;
+    const f = document.activeElement; if (f && $('cd-panel').contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) paint(); else render();
+  }
+  function deskBtn(k) {
+    const op = k.dataset.dk;
+    if (op !== 'invite') return desk({ op });
+    const m = $('cd-panel').querySelector('[data-dk-min]'), [work, rest] = C.MODES[S.routine.mode === 'deep' ? 'deep' : 'pomodoro'];
+    desk({ op, mode: k.dataset.mode, minutes: m ? Number(m.value) : 60, work, rest });
+  }
+  const presLine = () => {
+    if (!DV) return ''; const T = DV.together, inv = T && !T.ended && T.joined.length < 2 && T.by === 'ayan';
+    const s = DV.other.studying ? 'Ayan\'s window is lit: they\'re studying too.' : DV.other.here ? 'Ayan\'s window is lit.' : '';
+    return s || inv ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
+  };
+  const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
+    : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
+  const notesHTML = () => {
+    const ns = ((DV && DV.notes) || []).filter(x => !auto.has(x.n)); if (!ns.length) return '';
+    return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || 'A new order for today')}${x.order ? ' <span class="cd-small">· a new order for today</span>' : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${x.n}">${x.order ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${x.n}">Dismiss</button></li>`).join('')}</ul>`;
+  };
+  setInterval(() => { if (DV) DK.tickClock($('cd-panel'), DV, Date.now() - DV.skew); }, 1000);
+  if (LINK) { setInterval(() => { if (!document.hidden) beat(); }, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); }); }
 
   const ACT = {
     tick: b => {
@@ -385,10 +446,12 @@ textarea{width:100%;resize:vertical}
       brkT = setTimeout(() => { brk = 0; note(S.timer ? 'Rest over. Resume when you\'re ready.' : 'Break over. Welcome back.'); }, n * 60000); render();
     },
     shelf: b => { const id = b.dataset.id; S.shelf = S.shelf.includes(id) ? S.shelf.filter(x => x !== id) : shelfIds().concat(id).slice(0, C.slots(owned().length)); save(); render(); },
-    suggest: () => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin())), todayPlan() ? 'you re-planned' : 'you planned the day'); save(); render(); },
-    lock: () => { S.lock = !S.lock; save(); render(); },
-    revert: () => { if (C.revert(S)) { save(); note('Back to the previous plan.'); } },
-    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); },
+    suggest: () => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: (todayPlan() || {}).order })), todayPlan() ? 'you re-planned' : 'you planned the day'); save(); sharePlan(); render(); },
+    lock: () => { S.lock = !S.lock; save(); sharePlan(); render(); },
+    revert: () => { if (C.revert(S)) { save(); sharePlan(); note('Back to the previous plan.'); } },
+    noteok: b => { const x = ((DV && DV.notes) || []).find(y => y.n === Number(b.dataset.n)); if (!x) return; if (x.order) applyOrder(x, 'you used Ayan\'s order'); desk({ op: 'seen', n: x.n, ok: true }); if (x.order) note('Done. "Step back" undoes it.'); },
+    noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
+    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') beat(); },
     time: b => { S.time = b.dataset.v; save(); render(); },
     export: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
@@ -415,6 +478,7 @@ textarea{width:100%;resize:vertical}
 
   document.addEventListener('click', e => {
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); return; }
+    const k = e.target.closest('button[data-dk]'); if (k) { deskBtn(k); return; }
     const b = e.target.closest('button[data-a]'); if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b);
     if (!e.target.closest('#cd-places,#cd-menu')) menu(false);
   });
@@ -423,7 +487,7 @@ textarea{width:100%;resize:vertical}
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.matches('input[type=checkbox][data-a=tick]')) ACT.tick(t);
-    if (t.matches('select[data-a=companion]')) { S.routine.companion = t.value; save(); }
+    if (t.matches('select[data-a=companion]')) { S.routine.companion = t.value; S.routine.companionSet = true; save(); sharePlan(); }
     if (t.matches('input[type=file][data-a=import]') && t.files[0]) {
       const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (!valid(d) || d.v !== 1) throw 0; if (!confirm('Replace this desk with the backup?')) return; S = fill(d); save(); note('Backup restored.'); } catch (x) { note('That file isn\'t a Claire\'s Desk backup.'); } };
       r.readAsText(t.files[0]);
@@ -439,6 +503,7 @@ textarea{width:100%;resize:vertical}
   matchMedia('(max-aspect-ratio:4/5)').addEventListener('change', paint);
   window.ClaireDesk = { get state() { return S; }, PLACES, SPOTS, SHELF, go };
   fromHash();
+  if (LINK) beat().then(sharePlan);
 })();
 </script>
 </body></html>
