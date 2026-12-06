@@ -13,8 +13,8 @@ self.addEventListener('fetch', e => {
   // the AI and sync always go straight to the backend
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (e.request.mode === 'navigate') {
-    // only the desk itself is stored as index.html; another page (the shared pavilion) keeps its own entry
-    const desk = !/\/universe\.html$/.test(url.pathname), key = desk ? 'index.html' : e.request;
+    // only the desk itself is stored as index.html; another page (the shared pavilion, Claire's desk) keeps its own entry
+    const desk = !/\/(universe|claire)\.html$/.test(url.pathname), key = desk ? 'index.html' : e.request;
     // ask the server every time (a cheap check), so an update shows on the next reload instead of up to 10 minutes later
     e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); } return r; }).catch(() => caches.match(key)));
     return;

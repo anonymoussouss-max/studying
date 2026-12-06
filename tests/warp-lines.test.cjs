@@ -15,7 +15,7 @@ test('160 distinct quotes, attributed to Ayan, and every one of them in exactly 
   const ids = TIERS.flat(); assert.strictEqual(ids.length, 160); assert.strictEqual(new Set(ids).size, 160);
   for (let i = 1; i <= 160; i++) assert.ok(ids.includes(i), 'missing ' + i);
   assert.strictEqual(JSON.stringify(TIERS.map(t => t.length)), '[20,30,40,40,30]'); assert.strictEqual(TIERS[0][0], 48);
-  assert.strictEqual(BY, 'Ayan — The Path Beyond Light');
+  assert.strictEqual(BY, 'Ayan - The Path Beyond Light');
   assert.ok(!/Fang Yuan|Reverend Insanity/.test(mottoSrc.replace(/\/\*[\s\S]*?\*\//g, '')), 'never presented as Fang Yuan or the novel');
 });
 
