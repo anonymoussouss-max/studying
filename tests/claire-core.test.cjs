@@ -81,7 +81,9 @@ test('Claire\'s desk loads the catalogue and rules, begins with ten minutes, and
   assert.ok(claire.indexOf('src="claire/gu-catalogue.js"') < claire.indexOf('src="claire/core.js"'));
   assert.ok(claire.indexOf('src="claire/core.js"') < claire.indexOf('id="cd-script"'));
   assert.match(claire, /Begin with ten minutes/);
-  assert.match(claire, /art\/claire\/gu\/\$\{g\.slug\}-\$\{C\.STAGES\[stage\]\}\.webp/);
+  // one egg and one creature picture per Gu, cut from the sheets; the later stages are drawn over the creature
+  assert.match(claire, /art\/claire\/gu\/\$\{stage \? 'creature' : 'egg'\}\/\$\{g\.slug\}\.webp/);
+  assert.match(claire, /\.cd-gu\.st3::after/);
   const shelf = JSON.parse(claire.match(/const SHELF = (\[[\s\S]*?\]\]);/)[1]);
   assert.strictEqual(shelf.length, 4);
   for (const [x, y, w, h] of shelf) assert.ok(x >= 50 && y >= 190 && x + w <= 385 && y + h <= 680, 'inside the display cabinet');
