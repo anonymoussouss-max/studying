@@ -1,0 +1,279 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claire's Desk</title><meta name="theme-color" content="#0e0c12">
+<script>
+// this page is Claire's own desk. It is opened from the "Who's at the desk?" choice on index.html, which this device remembers.
+(function () { var w = null; try { w = localStorage.getItem('kd-who'); } catch (e) {} if (w !== 'claire') location.replace('index.html'); })();
+</script>
+<style>
+:root{--R:1.7768;--wine:#8a2b3a;--brass:#b39262;--ink:#efe6d6;--ink2:#c9bda9;--panel:rgba(16,13,20,.88);--line:rgba(179,146,98,.45);--field:rgba(255,255,255,.06);--serif:Georgia,'Times New Roman',serif}
+html[data-time=day]{--ink:#2c2118;--ink2:#5c4a38;--panel:rgba(246,238,222,.93);--line:rgba(110,80,50,.4);--field:rgba(80,50,20,.07)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0e0c12;color:var(--ink);font:16px/1.45 var(--serif);overflow-x:hidden}
+html[data-time=day] body{background:#e9dcc3}
+/* the painting: one per place, per light, per screen shape. Landscape: nearly whole, a little taller than the screen, stretched across the width if the screen is very wide */
+#cd-stage{position:fixed;z-index:0;--h:110dvh;--w:max(100vw,calc(var(--h) * var(--R)));height:var(--h);width:var(--w);top:calc((100dvh - var(--h)) * .3);left:calc(50vw - var(--w) / 2);background:var(--art) 0 0/100% 100% no-repeat;transition:opacity .25s}
+@media (max-aspect-ratio:4/5){#cd-stage{--h:max(100dvh,calc(100vw * 1672 / 941));--w:max(100vw,calc(100dvh * 941 / 1672));top:0}}
+.cd-spot{position:absolute;background:transparent;border:0;border-radius:10px;cursor:pointer;padding:0}
+.cd-spot span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 12px;border-radius:999px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:14px;opacity:0;transition:opacity .15s}
+.cd-spot:is(:hover,:focus-visible){outline:2px dashed var(--brass);outline-offset:-3px}
+.cd-spot:is(:hover,:focus-visible) span{opacity:1}
+@media (hover:none){.cd-spot span{opacity:.9;font-size:12px}}
+/* top bar */
+#cd-top{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(var(--panel),transparent)}
+#cd-top h1{font-size:19px;font-weight:400;margin:0;letter-spacing:.02em}
+#cd-top .cd-where{color:var(--ink2);font-size:14px}
+#cd-top .cd-sp{flex:1}
+button,select,input,textarea{font:inherit;color:inherit}
+.cd-btn{background:var(--field);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
+.cd-btn:hover{border-color:var(--brass)}
+.cd-btn.pri{background:var(--wine);border-color:var(--wine);color:#f6ece0}
+.cd-btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+/* the card for the place */
+#cd-panel{position:fixed;z-index:2;left:50%;bottom:14px;transform:translateX(-50%);width:min(760px,calc(100vw - 20px));max-height:min(52dvh,560px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#cd-panel h2{font-weight:400;font-size:24px;margin:0 0 4px}
+#cd-panel h3{font-weight:400;font-size:17px;margin:14px 0 6px;color:var(--ink2)}
+#cd-panel p{margin:6px 0}
+.cd-small{font-size:13.5px;color:var(--ink2)}
+.cd-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cd-list{list-style:none;margin:6px 0;padding:0}
+.cd-list li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.cd-list li:last-child{border-bottom:0}
+.cd-list .cd-grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.cd-list .done .cd-grow{text-decoration:line-through;opacity:.6}
+input[type=text],input[type=url],select,textarea{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+textarea{width:100%;resize:vertical}
+.cd-x{background:none;border:0;color:var(--ink2);cursor:pointer;font-size:18px;line-height:1;padding:2px 6px}
+.cd-dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.cd-clock{font-size:46px;letter-spacing:.04em;margin:6px 0;font-variant-numeric:tabular-nums}
+.cd-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:110px;margin:8px 0}
+.cd-bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;color:var(--ink2)}
+.cd-bars i{display:block;width:70%;background:var(--wine);border-radius:4px 4px 0 0;min-height:2px}
+.cd-plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.cd-plan label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.cd-plan .today{color:var(--brass)}
+/* places menu */
+#cd-places{position:fixed;z-index:4;top:52px;right:12px;width:min(300px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:4px}
+#cd-places[hidden]{display:none}
+#cd-places button{text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--ink)}
+#cd-places button:hover,#cd-places button[aria-current=page]{background:var(--field)}
+#cd-places small{display:block;color:var(--ink2);font-size:12.5px}
+.cd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:10px}
+@media (max-width:560px){#cd-top h1{font-size:16px}#cd-top .cd-where{display:none}#cd-panel{max-height:56dvh;padding:14px}.cd-clock{font-size:38px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
+<header id="cd-top"><h1>Claire's Desk</h1><span class="cd-where" id="cd-where"></span><span class="cd-sp"></span>
+<button class="cd-btn" id="cd-time" type="button" aria-label="Light: change between auto, day and night"></button>
+<button class="cd-btn" id="cd-menu" type="button" aria-expanded="false" aria-controls="cd-places">Places ▾</button></header>
+<nav id="cd-places" hidden aria-label="Places"></nav>
+<main id="cd-panel" aria-live="polite"></main>
+<script id="cd-script">
+(function () {
+  'use strict';
+  // Claire's own data, on this device only. This page never reads Ayan's desk data.
+  const KEY = 'claire-desk-v1';
+  const PLACES = [
+    ['quarters', 'Study', 'Home'],
+    ['table', 'Writing alcove', 'Today\'s list'],
+    ['cabinet', 'Curio cabinet', 'Your subjects'],
+    ['library', 'Library', 'Books and links'],
+    ['practice', 'Cloister courtyard', 'Focus timer'],
+    ['company', 'Fireside parlour', 'Take a break'],
+    ['progress', 'Tower observatory', 'Your progress'],
+    ['plan', 'Clock gallery', 'Week plan'],
+    ['settings', 'Antechamber', 'Settings']];
+  const NAME = Object.fromEntries(PLACES.map(p => [p[0], p[1]]));
+  // objects in the study painting (desktop), in artwork pixels of 1672×941: [label, place, x, y, w, h]
+  const SPOTS = [['Shelves', 'cabinet', 40, 150, 300, 600], ['Banner', 'plan', 350, 225, 80, 320], ['Window', 'progress', 690, 140, 340, 330],
+    ['Chair', 'practice', 735, 485, 180, 125], ['Lamp and lily', 'company', 970, 450, 190, 180], ['Desk', 'table', 435, 615, 560, 270],
+    ['Bookcase', 'library', 1275, 230, 260, 560], ['Door', 'settings', 1550, 230, 122, 580]];
+  const COLORS = ['#8a2b3a', '#b39262', '#5f7a8c', '#6f7d55', '#7d5a86', '#9a6a4a'];
+  const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  // her BA (Psychology and English) courses as a starting point; she can rename or remove any of them in the curio cabinet
+  const COURSES = ['Psychopathology', 'Child Psychology', 'Social Psychology', 'Counselling', 'Psychology Practicals', 'Literary Criticism', 'Linguistics', 'Media Writing'];
+  const blank = () => ({ v: 1, subjects: COURSES.map((name, i) => ({ id: 'c' + i, name, c: COLORS[i % COLORS.length] })), todos: [], links: [], sessions: [], plan: {}, timer: null, time: 'auto' });
+  function load() {
+    try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return valid(d) ? Object.assign(blank(), d) : blank(); } catch (e) { return blank(); }
+  }
+  function valid(d) { return d && typeof d === 'object' && ['subjects', 'todos', 'links', 'sessions'].every(k => d[k] === undefined || Array.isArray(d[k])); }
+  let S = load();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { note('Could not save on this device.'); } };
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const ymd = (t = new Date()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const dow = (t = new Date()) => (new Date(t).getDay() + 6) % 7; // Monday = 0
+  const hm = m => { m = Math.round(m); const h = Math.floor(m / 60); return h ? h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min'; };
+  const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const subj = id => S.subjects.find(x => x.id === id);
+  const subjName = id => (subj(id) || {}).name || 'General';
+  const minsOn = d => S.sessions.filter(x => x.d === d).reduce((a, x) => a + x.min, 0);
+  let flash = '';
+  const note = t => { flash = t; render(); };
+
+  /* ---------- light: auto follows the clock (night from 6 PM to 6 AM) ---------- */
+  const isNight = () => S.time === 'night' || (S.time !== 'day' && (new Date().getHours() >= 18 || new Date().getHours() < 6));
+  const phone = () => matchMedia('(max-aspect-ratio:4/5)').matches;
+  let place = 'quarters';
+
+  function paint() {
+    const t = isNight() ? 'night' : 'day', dev = phone() ? 'phone' : 'desktop';
+    document.documentElement.dataset.time = t;
+    const st = $('cd-stage');
+    st.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`);
+    st.innerHTML = place === 'quarters' && dev === 'desktop' ? SPOTS.map(([n, p, x, y, w, h]) =>
+      `<button type="button" class="cd-spot" data-go="${p}" aria-label="${esc(n)}: ${esc(NAME[p])}" style="left:${(x / 16.72).toFixed(2)}%;top:${(y / 9.41).toFixed(2)}%;width:${(w / 16.72).toFixed(2)}%;height:${(h / 9.41).toFixed(2)}%"><span>${esc(NAME[p])}</span></button>`).join('') : '';
+    $('cd-time').textContent = (S.time === 'auto' ? 'Auto · ' : '') + (t === 'night' ? '☾ Night' : '☀ Day');
+    $('cd-where').textContent = NAME[place];
+    $('cd-places').innerHTML = PLACES.map(([id, n, w]) => `<button type="button" data-go="${id}"${id === place ? ' aria-current="page"' : ''}>${esc(n)}<small>${esc(w)}</small></button>`).join('');
+  }
+
+  /* ---------- the panels ---------- */
+  const back = () => place === 'quarters' ? '' : `<button class="cd-btn" type="button" data-go="quarters">← Back to the study</button>`;
+  const subjOptions = sel => `<option value="">General</option>` + S.subjects.map(x => `<option value="${esc(x.id)}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  // days she showed up this week (Monday to Sunday). No streaks: a quiet week never undoes an earlier one.
+  const shownUp = () => { const m = addDays(ymd(), -dow()); return Array.from({ length: 7 }, (_, i) => addDays(m, i)).filter(d => minsOn(d) > 0).length; };
+
+  const P = {
+    quarters() {
+      const h = new Date().getHours(), hi = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+      const open = S.todos.filter(x => !x.done).length, plan = (S.plan[dow()] || '').trim(), m = minsOn(ymd());
+      return `<h2>${hi}, Claire</h2>
+        <p>${m ? `You've studied <b>${hm(m)}</b> today.` : 'Nothing logged yet today.'}${S.timer ? ' Your timer is running in the courtyard.' : ''}</p>
+        ${plan ? `<p class="cd-small">Today's plan: ${esc(plan)}</p>` : ''}
+        <p class="cd-small">${open ? `${open} thing${open > 1 ? 's' : ''} left on today's list.` : 'Today\'s list is clear.'}</p>
+        <div class="cd-grid">${PLACES.slice(1).map(([id, n, w]) => `<button class="cd-btn" type="button" data-go="${id}" title="${esc(w)}">${esc(n)}</button>`).join('')}</div>`;
+    },
+    table() {
+      return `<h2>Writing alcove</h2><p class="cd-small">Today's list. Unfinished items stay until you tick or remove them.</p>
+        <form class="cd-row" data-f="todo"><input type="text" name="t" maxlength="140" placeholder="Something to do" aria-label="New item" style="flex:1"><select name="s" aria-label="Subject">${subjOptions('')}</select><button class="cd-btn pri">Add</button></form>
+        <ul class="cd-list">${S.todos.map(x => `<li class="${x.done ? 'done' : ''}"><input type="checkbox" data-a="tick" data-id="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="Done: ${esc(x.t)}"><span class="cd-grow">${esc(x.t)}${x.s ? ` <span class="cd-small">· ${esc(subjName(x.s))}</span>` : ''}</span><button class="cd-x" type="button" data-a="untodo" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.t)}">×</button></li>`).join('') || '<li class="cd-small">Nothing here yet.</li>'}</ul>
+        ${S.todos.some(x => x.done) ? '<button class="cd-btn" type="button" data-a="cleardone">Clear finished</button> ' : ''}${back()}`;
+    },
+    cabinet() {
+      return `<h2>Curio cabinet</h2><p class="cd-small">Your subjects. The timer, the list and the observatory use them.</p>
+        <form class="cd-row" data-f="subj"><input type="text" name="n" maxlength="40" placeholder="Subject name" aria-label="Subject name" style="flex:1"><button class="cd-btn pri"${S.subjects.length >= 12 ? ' disabled' : ''}>Add subject</button></form>
+        <ul class="cd-list">${S.subjects.map(x => `<li><span class="cd-dot" style="background:${esc(x.c)}"></span><span class="cd-grow">${esc(x.name)}</span><span class="cd-small">${hm(S.sessions.filter(s => s.s === x.id).reduce((a, s) => a + s.min, 0))} total</span><button class="cd-x" type="button" data-a="unsubj" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('') || '<li class="cd-small">No subjects yet. Add the ones you study.</li>'}</ul>${back()}`;
+    },
+    library() {
+      return `<h2>Library</h2><p class="cd-small">Books, courses and links you keep coming back to.</p>
+        <form class="cd-row" data-f="link"><input type="text" name="t" maxlength="80" placeholder="Title" aria-label="Title" style="flex:1 1 160px"><input type="url" name="u" maxlength="500" placeholder="https://… (optional)" aria-label="Link" style="flex:1 1 200px"><select name="s" aria-label="Subject">${subjOptions('')}</select><button class="cd-btn pri">Add</button></form>
+        <ul class="cd-list">${S.links.map(x => `<li><span class="cd-grow">${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(x.t)} ↗</a>` : esc(x.t)}${x.s ? ` <span class="cd-small">· ${esc(subjName(x.s))}</span>` : ''}</span><button class="cd-x" type="button" data-a="unlink" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.t)}">×</button></li>`).join('') || '<li class="cd-small">The shelves are empty.</li>'}</ul>${back()}`;
+    },
+    practice() {
+      const T = S.timer, ms = T ? T.acc + (T.run ? Date.now() - T.run : 0) : 0;
+      return `<h2>Cloister courtyard</h2><p class="cd-small">A focus timer. Stopping it logs the time (a minute or more) to the observatory.</p>
+        <div class="cd-clock" id="cd-clock" role="timer" aria-live="off">${clock(ms)}</div>
+        ${T ? `<p>${T.run ? 'Studying' : 'Paused'} · ${esc(subjName(T.s))}</p><div class="cd-row">${T.run ? '<button class="cd-btn" type="button" data-a="pause">Pause</button>' : '<button class="cd-btn pri" type="button" data-a="resume">Resume</button>'}<button class="cd-btn" type="button" data-a="stop">Stop and log</button><button class="cd-btn" type="button" data-a="discard">Discard</button></div>`
+          : `<form class="cd-row" data-f="start"><label class="cd-small" for="cd-ts">Subject</label><select id="cd-ts" name="s">${subjOptions(S.lastSubj || '')}</select><button class="cd-btn pri">Start</button></form>`}
+        <h3>Today</h3><ul class="cd-list">${S.sessions.filter(x => x.d === ymd()).slice(-6).reverse().map(x => `<li><span class="cd-grow">${esc(subjName(x.s))}</span><span class="cd-small">${hm(x.min)}</span></li>`).join('') || '<li class="cd-small">No sessions yet today.</li>'}</ul>${back()}`;
+    },
+    company() {
+      return `<h2>Fireside parlour</h2><p>Sit down for a while. Breaks don't count as study time.</p>
+        <div class="cd-row"><a class="cd-btn pri" href="universe.html?arrive=1" target="_blank" rel="noopener" style="text-decoration:none">🌹 Visit Our Little Universe ↗</a></div>
+        <h3>A short break</h3><div class="cd-row">${[5, 10, 15].map(n => `<button class="cd-btn" type="button" data-a="brk" data-n="${n}">${n} min</button>`).join('')}</div>
+        <p class="cd-small" id="cd-brk">${brk ? 'Break ends at ' + new Date(brk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : ''}</p>${back()}`;
+    },
+    progress() {
+      const t = ymd(), days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)), vals = days.map(minsOn), mx = Math.max(60, ...vals);
+      const wk = vals.reduce((a, b) => a + b, 0), by = {}; S.sessions.filter(x => days.includes(x.d)).forEach(x => { by[x.s || ''] = (by[x.s || ''] || 0) + x.min; });
+      const su = shownUp();
+      return `<h2>Tower observatory</h2><p>Today <b>${hm(minsOn(t))}</b> · last 7 days <b>${hm(wk)}</b> · showed up on ${su} day${su === 1 ? '' : 's'} this week</p>
+        <div class="cd-bars" role="img" aria-label="Minutes studied on each of the last 7 days">${days.map((d, i) => `<div><i style="height:${Math.round(vals[i] / mx * 85)}%"></i>${new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short' })}</div>`).join('')}</div>
+        <h3>By subject, last 7 days</h3><ul class="cd-list">${Object.keys(by).sort((a, b) => by[b] - by[a]).map(k => `<li><span class="cd-dot" style="background:${esc((subj(k) || {}).c || '#888')}"></span><span class="cd-grow">${esc(subjName(k))}</span><span class="cd-small">${hm(by[k])}</span></li>`).join('') || '<li class="cd-small">Nothing logged this week yet.</li>'}</ul>${back()}`;
+    },
+    plan() {
+      return `<h2>Clock gallery</h2><p class="cd-small">What you'd like to study each day. Saved as you type; today's shows in the study.</p>
+        <div class="cd-plan">${DAYS.map((n, i) => `<label class="${i === dow() ? 'today' : ''}">${n}${i === dow() ? ' · today' : ''}<textarea rows="2" maxlength="300" data-plan="${i}">${esc(S.plan[i] || '')}</textarea></label>`).join('')}</div><p>${back()}</p>`;
+    },
+    settings() {
+      return `<h2>Antechamber</h2>
+        <h3>Light</h3><div class="cd-row">${['auto', 'day', 'night'].map(v => `<button class="cd-btn${S.time === v ? ' pri' : ''}" type="button" data-a="time" data-v="${v}" aria-pressed="${S.time === v}">${v === 'auto' ? 'Auto (night from 6 PM)' : v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
+        <h3>Backup</h3><p class="cd-small">Your desk lives on this device. Save a copy now and then.</p>
+        <div class="cd-row"><button class="cd-btn" type="button" data-a="export">Save a backup</button><label class="cd-btn" style="display:inline-block">Restore a backup<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
+        <h3>Who's at the desk</h3><p class="cd-small">This device opens Claire's desk. Switching asks again.</p>
+        <div class="cd-row"><button class="cd-btn" type="button" data-a="switch">Switch person</button></div>
+        <h3>Start over</h3><div class="cd-row"><button class="cd-btn" type="button" data-a="wipe">Clear Claire's desk on this device</button></div>${back()}`;
+    }
+  };
+
+  function render() {
+    paint();
+    $('cd-panel').innerHTML = (flash ? `<p class="cd-small" role="status">${esc(flash)}</p>` : '') + (P[place] || P.quarters)();
+    flash = '';
+  }
+
+  /* ---------- moving between places: #place in the address, so back/forward work ---------- */
+  function go(p) { if (!NAME[p]) p = 'quarters'; if (location.hash.slice(1) !== p) location.hash = p; else { place = p; render(); } menu(false); }
+  function fromHash() { const h = location.hash.slice(1); place = NAME[h] ? h : 'quarters'; render(); $('cd-panel').scrollTop = 0; }
+  function menu(open) { $('cd-places').hidden = !open; $('cd-menu').setAttribute('aria-expanded', String(open)); }
+
+  /* ---------- timer and break ---------- */
+  let brk = 0, brkT = 0;
+  function logTimer() {
+    const T = S.timer; if (!T) return 0; const min = Math.floor((T.acc + (T.run ? Date.now() - T.run : 0)) / 60000);
+    if (min >= 1) S.sessions.push({ d: T.d || ymd(), s: T.s || '', min: Math.min(min, 16 * 60) });
+    S.timer = null; save(); return min;
+  }
+  setInterval(() => {
+    const c = $('cd-clock'); if (c && S.timer) c.textContent = clock(S.timer.acc + (S.timer.run ? Date.now() - S.timer.run : 0));
+  }, 1000);
+  setInterval(() => { const n = isNight() ? 'night' : 'day'; if (document.documentElement.dataset.time !== n) paint(); }, 60000);
+
+  const ACT = {
+    tick: b => { const x = S.todos.find(t => t.id === b.dataset.id); if (x) { x.done = b.checked; save(); render(); } },
+    untodo: b => { S.todos = S.todos.filter(t => t.id !== b.dataset.id); save(); render(); },
+    cleardone: () => { S.todos = S.todos.filter(t => !t.done); save(); render(); },
+    unsubj: b => { const x = subj(b.dataset.id); if (x && confirm(`Remove ${x.name}? Logged time stays, listed as General.`)) { S.subjects = S.subjects.filter(t => t !== x); save(); render(); } },
+    unlink: b => { S.links = S.links.filter(t => t.id !== b.dataset.id); save(); render(); },
+    pause: () => { const T = S.timer; if (T && T.run) { T.acc += Date.now() - T.run; T.run = 0; save(); render(); } },
+    resume: () => { const T = S.timer; if (T && !T.run) { T.run = Date.now(); save(); render(); } },
+    stop: () => { const m = logTimer(); note(m >= 1 ? `Logged ${hm(m)}.` : 'Under a minute, so nothing was logged.'); },
+    discard: () => { if (confirm('Discard this timer without logging it?')) { S.timer = null; save(); render(); } },
+    brk: b => { const n = Number(b.dataset.n); brk = Date.now() + n * 60000; clearTimeout(brkT); brkT = setTimeout(() => { brk = 0; note('Break over. Welcome back.'); }, n * 60000); render(); },
+    time: b => { S.time = b.dataset.v; save(); render(); },
+    export: () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
+      a.download = `claire-desk-${ymd()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    },
+    switch: () => { try { localStorage.removeItem('kd-who'); } catch (e) {} location.href = 'index.html'; },
+    wipe: () => { if (confirm('Clear everything on Claire\'s desk on this device? This can\'t be undone unless you saved a backup.')) { S = blank(); save(); note('Cleared.'); } }
+  };
+  const FORMS = {
+    todo: f => { const t = f.t.value.trim(); if (!t) return; S.todos.push({ id: uid(), t: t.slice(0, 140), s: f.s.value, done: false }); },
+    subj: f => { const n = f.n.value.trim(); if (!n || S.subjects.length >= 12) return; S.subjects.push({ id: uid(), name: n.slice(0, 40), c: COLORS[S.subjects.length % COLORS.length] }); },
+    link: f => { const t = f.t.value.trim(); let u = f.u.value.trim(); if (!t) return; if (u && !/^https?:\/\//i.test(u)) { note('Links need to start with http:// or https://'); return false; } S.links.push({ id: uid(), t: t.slice(0, 80), u: u.slice(0, 500), s: f.s.value }); },
+    start: f => { S.lastSubj = f.s.value; S.timer = { s: f.s.value, d: ymd(), run: Date.now(), acc: 0 }; }
+  };
+
+  document.addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); return; }
+    const b = e.target.closest('button[data-a]'); if (b && ACT[b.dataset.a]) ACT[b.dataset.a](b);
+    if (!e.target.closest('#cd-places,#cd-menu')) menu(false);
+  });
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('input[type=checkbox][data-a=tick]')) ACT.tick(t);
+    if (t.matches('input[type=file][data-a=import]') && t.files[0]) {
+      const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (!valid(d) || d.v !== 1) throw 0; if (!confirm('Replace this desk with the backup?')) return; S = Object.assign(blank(), d); save(); note('Backup restored.'); } catch (x) { note('That file isn\'t a Claire\'s Desk backup.'); } };
+      r.readAsText(t.files[0]);
+    }
+  });
+  document.addEventListener('submit', e => { const f = e.target, k = f.dataset.f; if (!FORMS[k]) return; e.preventDefault(); if (FORMS[k](f) !== false) { save(); render(); const i = $('cd-panel').querySelector(`form[data-f="${k}"] input[type=text]`); if (i) i.focus(); } });
+  let pt = 0;
+  document.addEventListener('input', e => { const t = e.target; if (t.dataset.plan != null) { S.plan[t.dataset.plan] = t.value.slice(0, 300); clearTimeout(pt); pt = setTimeout(save, 400); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+  $('cd-menu').addEventListener('click', () => menu($('cd-places').hidden));
+  $('cd-time').addEventListener('click', () => { S.time = S.time === 'auto' ? (isNight() ? 'day' : 'night') : 'auto'; save(); paint(); if (place === 'settings') render(); });
+  addEventListener('hashchange', fromHash);
+  matchMedia('(max-aspect-ratio:4/5)').addEventListener('change', paint);
+  window.ClaireDesk = { get state() { return S; }, PLACES, SPOTS, go };
+  fromHash();
+})();
+</script>
+</body></html>
