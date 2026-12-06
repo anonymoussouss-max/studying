@@ -1,0 +1,135 @@
+/* The two desks, together: presence (who is at their desk), shared study, and Claire's plan when she chooses to share it.
+   Pure functions over plain JSON, run by both servers (worker/pavilion-worker.mjs, tools/pavilion-server.cjs) on POST/GET /api/desk.
+   Privacy is decided here, on the server: each person sees only "here / studying" about the other, never subjects, minutes,
+   tasks or progress. Claire's plan leaves the server only when her own setting allows it, and only to Ayan.
+   Nothing here changes study records, Gu or cultivation. */
+(function (g) {
+  'use strict';
+  const PEOPLE = ['ayan', 'partner'];
+  const other = mid => mid === 'ayan' ? 'partner' : 'ayan';
+  const HERE_MS = 150000;                       // a desk checks in every 45 s; 2.5 min without one means gone
+  const MODES = ['quiet', 'sync', 'finish'];    // Quiet Company, Synchronized, Finish Together
+  const PERMS = ['none', 'suggest', 'edit'];
+  const blank = () => ({ pres: {}, together: null, plan: { perm: 'none' }, notes: [], n: 0 });
+  const err = (status, msg) => Object.assign(new Error(msg), { status });
+  const str = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const int = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+
+  // a session that nobody answered (30 min), that ran long past its length, or that ended 10 min ago, is cleared
+  function tidy(D, now) {
+    const T = D.together; if (!T) return;
+    const len = (T.minutes || 60) * 60000;
+    if ((T.ended && now - T.ended > 600000) || (!T.start && now - T.at > 1800000) || (T.start && now - T.start > len + 1800000)) D.together = null;
+  }
+
+  function apply(D, mid, b, now) {
+    if (!PEOPLE.includes(mid)) throw err(403, 'not a member');
+    b = b && typeof b === 'object' ? b : {};
+    D.pres = D.pres || {}; D.notes = D.notes || []; D.plan = D.plan || { perm: 'none' };
+    tidy(D, now);
+    const T = D.together;
+    switch (b.op) {
+      case 'beat': D.pres[mid] = b.hide ? { at: 0 } : { at: now, studying: !!b.studying }; break;
+      case 'away': D.pres[mid] = { at: 0 }; break;
+      case 'invite': {
+        if (!MODES.includes(b.mode)) throw err(400, 'unknown mode');
+        if (T && !T.ended && T.by !== mid) throw err(409, 'There is already an invitation. Join it or leave it first.');
+        const work = int(b.work, 10, 90, 25), rest = int(b.rest, 0, 30, 5);
+        D.together = { mode: b.mode, by: mid, at: now, joined: [mid], start: null, minutes: int(b.minutes, 10, 240, 60), work, rest, done: {}, ended: 0 };
+        break;
+      }
+      case 'join':
+        if (!T || T.ended) throw err(409, 'That invitation has ended.');
+        if (!T.joined.includes(mid)) { T.joined.push(mid); T.start = now; }
+        break;
+      case 'done':
+        if (!T || T.ended || !T.joined.includes(mid) || T.mode !== 'finish') throw err(409, 'Nothing to finish.');
+        T.done[mid] = now; if (PEOPLE.every(p => T.done[p])) T.ended = now;
+        break;
+      case 'leave': if (T && !T.ended) { T.ended = now; T.left = mid; } break;
+      case 'plan': {
+        if (mid !== 'partner') throw err(403, 'Only Claire shares her plan.');
+        const perm = PERMS.includes(b.perm) ? b.perm : 'none';
+        if (perm === 'none') { D.plan = { perm: 'none' }; D.notes = D.notes.filter(x => x.status !== 'new'); break; }
+        const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 40).map(x => x && x.rest
+          ? { rest: true, from: int(x.from, 0, 1440, 0), to: int(x.to, 0, 1440, 0) }
+          : { id: str(x && x.id, 24), t: str(x && x.t, 140), from: int(x && x.from, 0, 1440, 0), to: int(x && x.to, 0, 1440, 0), due: str(x && x.due, 10) });
+        const later = (Array.isArray(b.later) ? b.later : []).slice(0, 20).map(x => ({ id: str(x && x.id, 24), t: str(x && x.t, 140), min: int(x && x.min, 0, 1440, 0) }));
+        D.plan = { perm, lock: !!b.lock, d: str(b.d, 10), blocks, later, at: now };
+        break;
+      }
+      case 'suggest': {
+        if (mid !== 'ayan') throw err(403, 'Only Ayan suggests changes to Claire\'s plan.');
+        const P = D.plan; if (!P || P.perm === 'none') throw err(403, 'Claire isn\'t sharing her plan.');
+        const text = str(b.text, 200), ids = new Set((P.blocks || []).concat(P.later || []).map(x => x.id).filter(Boolean));
+        let order = Array.isArray(b.order) ? b.order.map(x => str(x, 24)).filter(x => ids.has(x)).slice(0, 40) : null;
+        if (order && (P.perm !== 'edit' || P.lock)) throw err(403, P.lock ? 'Claire locked today\'s plan.' : 'Claire allows suggestions only.');
+        if (!text && !(order && order.length)) throw err(400, 'Write a suggestion.');
+        D.notes.push({ n: ++D.n, text, order: order && order.length ? order : null, at: now, status: 'new' });
+        D.notes = D.notes.slice(-20);
+        break;
+      }
+      case 'seen': {
+        if (mid !== 'partner') throw err(403, 'Only Claire answers suggestions.');
+        const x = D.notes.find(y => y.n === Number(b.n)); if (x && x.status === 'new') x.status = b.ok ? 'accepted' : 'dismissed';
+        break;
+      }
+      default: throw err(400, 'unknown op');
+    }
+    return D;
+  }
+
+  function view(D, mid, now) {
+    D = D || blank(); const o = other(mid), p = (D.pres || {})[o] || {};
+    const here = !!p.at && now - p.at < HERE_MS;
+    const T = D.together && !(D.together.ended && now - D.together.ended > 600000) ? D.together : null;
+    const v = { me: mid, other: { here, studying: here && !!p.studying }, together: T ? JSON.parse(JSON.stringify(T)) : null, now };
+    const P = D.plan || { perm: 'none' };
+    if (mid === 'ayan') {
+      v.plan = P.perm === 'none' ? { perm: 'none' } : P;
+      v.notes = P.perm === 'none' ? [] : (D.notes || []).slice(-10);
+    } else {
+      v.plan = { perm: P.perm || 'none', lock: !!P.lock };
+      v.notes = (D.notes || []).filter(x => x.status === 'new');
+    }
+    return v;
+  }
+
+  // the shared clock of a synchronized session: which block, and how long is left in it
+  function phase(T, now) {
+    if (!T || !T.start) return null;
+    const w = T.work * 60000, r = T.rest * 60000, cyc = w + r, t = now - T.start;
+    if (t >= T.minutes * 60000) return { over: true };
+    const k = Math.floor(t / cyc), into = t - k * cyc;
+    return into < w ? { work: true, round: k + 1, left: w - into } : { work: false, round: k + 1, left: cyc - into };
+  }
+
+  /* the shared-study card, the same on both desks. Buttons carry data-dk (invite, join, leave, done); the page sends them.
+     o: { name (the other person), btn (button class), pri (primary class), small (muted text class) } */
+  const LABEL = { quiet: 'Quiet company', sync: 'Synchronized', finish: 'Finish together' };
+  const ABOUT = { quiet: 'Each of you studies your own way. You can see the other is there.', sync: 'One shared clock: focus and rest at the same time.', finish: 'Each of you sets your own goal. The session ends when you have both finished.' };
+  const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function ui(v, o, now) {
+    const e = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const N = e(o.name), b = (dk, label, extra, pri) => `<button type="button" class="${o.btn}${pri ? ' ' + o.pri : ''}" data-dk="${dk}"${extra || ''}>${label}</button>`;
+    const T = v.together, me = v.me, st = v.other.studying ? `${N} is studying at their desk.` : v.other.here ? `${N} is at their desk.` : `${N} isn't at their desk right now.`;
+    let h = `<p>${st}</p>`;
+    if (!T || T.ended) {
+      if (T && T.ended) h += `<p class="${o.small}">${T.mode === 'finish' && !T.left ? 'You both finished. That was the session.' : 'The shared session has ended.'}</p>`;
+      h += `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="${o.small}">For <select data-dk-min aria-label="How long">${[30, 60, 90, 120].map(m => `<option value="${m}"${m === 60 ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+        ${MODES.map(m => b('invite', 'Invite: ' + LABEL[m], ` data-mode="${m}" title="${e(ABOUT[m])}"`)).join('')}</div>`;
+      return h;
+    }
+    const mine = T.by === me, both = T.joined.length > 1;
+    h += `<p><b>${LABEL[T.mode]}</b> · ${T.minutes} min${T.mode === 'sync' ? ` · ${T.work} / ${T.rest}` : ''}. <span class="${o.small}">${ABOUT[T.mode]}</span></p>`;
+    if (!both) return h + (mine ? `<p class="${o.small}">Waiting for ${N} to join.</p>${b('leave', 'Cancel the invitation')}` : `<p>${N} invites you.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${b('join', 'Join', '', 1)}${b('leave', 'Not now')}</div>`);
+    if (T.mode === 'sync') { const p = phase(T, now); h += `<p data-dk-clock style="font-size:28px;font-variant-numeric:tabular-nums;margin:4px 0">${p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'}</p>`; }
+    if (T.mode === 'finish') h += `<p class="${o.small}">${T.done[me] ? 'You marked yours done.' : 'Yours is still going.'} ${T.done[me === 'ayan' ? 'partner' : 'ayan'] ? N + ' has finished.' : N + ' is still going.'}</p>`;
+    return h + `<div style="display:flex;gap:8px;flex-wrap:wrap">${T.mode === 'finish' && !T.done[me] ? b('done', 'Mine is done', '', 1) : ''}${b('leave', 'Leave the session')}</div>`;
+  }
+  // refreshes a synchronized clock in place, once a second
+  function tickClock(root, v, now) { const el = root && root.querySelector('[data-dk-clock]'), T = v && v.together; if (!el || !T || T.mode !== 'sync') return; const p = phase(T, now); el.textContent = p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'; }
+
+  const API = { blank, apply, view, phase, tidy, ui, tickClock, MODES, PERMS, HERE_MS, LABEL };
+  if (typeof module === 'object' && module.exports) module.exports = API; else g.KDDesk = API;
+})(typeof self !== 'undefined' ? self : this);

@@ -10,7 +10,7 @@
 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const O = require('../universe/core.js');
+const O = require('../universe/core.js'), DK = require('../universe/desk.js');
 const DATA = process.env.OLU_DATA || path.join(os.homedir(), '.our-little-universe', 'room.json');
 const PORT = +process.env.PORT || 8790;
 const ORIGINS = (process.env.OLU_ORIGINS || 'http://localhost:8767,http://127.0.0.1:8767').split(',').map(s => s.trim()).filter(Boolean);
@@ -56,6 +56,11 @@ function makeServer(opts) {
       if (u.pathname === '/api/view') return json(res, 200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return json(res, 200, d.room.chat.filter(c => c.n < before).slice(-80)); }
       if (u.pathname === '/api/turn') return json(res, 200, { iceServers: [] }); // the local test room has no relay
+      if (u.pathname === '/api/desk') {
+        d.desk = d.desk || DK.blank();
+        if (req.method === 'POST') { try { DK.apply(d.desk, mid, await body(req).catch(() => null), now); } catch (e) { return json(res, e.status || 400, { err: e.message }); } persist(); }
+        return json(res, 200, DK.view(d.desk, mid, now));
+      }
       if (u.pathname === '/api/device' && req.method === 'POST') { const code = invite(d, mid, now); persist(); return json(res, 200, { link: `${PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}` }); }
       if (u.pathname === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });

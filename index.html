@@ -20647,4 +20647,107 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   addEventListener('resize', render);
 })();
 </script>
+<script src="universe/desk.js"></script>
+<style id="kd-desk-link-style">
+#kdl-pill{position:fixed;z-index:9000;left:12px;bottom:58px;display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;border:1px solid rgba(169,136,88,.55);background:rgba(23,23,28,.86);color:#e8dcc4;font:14px/1.2 Georgia,serif;cursor:pointer}
+#kdl-pill i{width:9px;height:9px;border-radius:50%;background:#4a4a52;display:inline-block}
+#kdl-pill i.here{background:#c9a35a;box-shadow:0 0 6px #c9a35a}#kdl-pill i.studying{background:#f0cd82;box-shadow:0 0 9px #f0cd82}
+#kdl-pill.ask{border-color:#c9a35a;box-shadow:0 0 0 2px rgba(201,163,90,.35)}
+#kdl-box{position:fixed;z-index:9001;left:12px;bottom:102px;width:min(440px,calc(100vw - 24px));max-height:min(calc(100dvh - 170px),620px);overflow:auto;padding:14px 16px;border-radius:12px;border:1px solid rgba(169,136,88,.5);background:rgba(23,23,28,.95);color:#e8dcc4;font:15px/1.45 Georgia,serif;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#kdl-box[hidden]{display:none}#kdl-box h3{font-weight:400;font-size:16px;margin:12px 0 6px;color:#bfb29a}#kdl-box h2{font-weight:400;font-size:19px;margin:0 0 4px}
+#kdl-box p{margin:6px 0}.kdl-small{font-size:13px;color:#a9a294}
+.kdl-btn{background:rgba(208,198,179,.07);border:1px solid rgba(169,136,88,.45);color:#e8dcc4;border-radius:999px;padding:5px 12px;cursor:pointer;font:13.5px Georgia,serif}
+.kdl-btn.kdl-pri{background:#873B42;border-color:#873B42;color:#f3e9dc}.kdl-btn:disabled{opacity:.45;cursor:default}
+#kdl-box select,#kdl-box textarea{background:rgba(208,198,179,.07);border:1px solid rgba(169,136,88,.45);color:#e8dcc4;border-radius:8px;padding:5px 8px;font:inherit}
+#kdl-box textarea{width:100%;resize:vertical}
+#kdl-box ul{list-style:none;margin:4px 0;padding:0}#kdl-box li{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(169,136,88,.2)}
+#kdl-box li .t{min-width:7.4em;color:#a9a294;font-variant-numeric:tabular-nums;font-size:13px}#kdl-box li .g{flex:1;min-width:0;overflow-wrap:anywhere}
+</style>
+<script id="kd-desk-link-script">
+/* ---------- the other desk, from Ayan's side: whether Claire is at the desk, shared study, and Claire's plan when shared ----------
+   Uses Ayan's own Our Little Universe sign-in on this device. Sends only "at the desk" and "studying" (yes/no) about Ayan;
+   the server (universe/desk.js) decides what each person sees. Hidden entirely until this device is signed in as Ayan. */
+(function () {
+  'use strict';
+  const DK = window.KDDesk; let L = null;
+  try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); if (c && c.server && c.token && c.mid === 'ayan') L = { server: c.server, token: c.token }; } catch (e) {}
+  if (!DK || !L) return;
+  let V = null, key = '', ord = null, ordAt = 0, msg = '';
+  const hide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
+  const studying = () => { try { const a = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}').active; return !!(a && a.running); } catch (e) { return false; } };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const at = m => { const h = Math.floor(m / 60) % 24; return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  const pill = document.createElement('button'); pill.id = 'kdl-pill'; pill.type = 'button'; pill.setAttribute('aria-expanded', 'false'); pill.setAttribute('aria-controls', 'kdl-box');
+  const box = document.createElement('section'); box.id = 'kdl-box'; box.hidden = true; box.setAttribute('aria-label', 'Claire');
+  document.body.append(pill, box);
+
+  async function desk(op) {
+    try {
+      const r = await fetch(L.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + L.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + L.token } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (op && op.op !== 'beat') { msg = j.err || 'That didn\'t go through.'; draw(true); } return; }
+      j.skew = Date.now() - (j.now || Date.now()); V = j; draw();
+    } catch (e) {}
+  }
+  const beat = () => desk({ op: 'beat', studying: studying(), hide: hide() });
+
+  function draw(force) {
+    if (!V) return;
+    const T = V.together, ask = T && !T.ended && T.joined.length < 2 && T.by === 'partner';
+    pill.className = ask ? 'ask' : '';
+    pill.innerHTML = `<i class="${V.other.studying ? 'studying' : V.other.here ? 'here' : ''}"></i>${ask ? 'Claire invites you' : 'Claire'}`;
+    pill.title = V.other.studying ? 'Claire is studying' : V.other.here ? 'Claire is at the desk' : 'Claire isn’t at the desk';
+    const P = V.plan || { perm: 'none' };
+    if (P.at !== ordAt) { ordAt = P.at; ord = null; }
+    const k = JSON.stringify([V.other, T, P.at, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
+    if (!force && k === key) return; key = k;
+    if (box.hidden) return;
+    const f = document.activeElement; if (!force && f && box.contains(f) && /TEXTAREA|SELECT/.test(f.tagName)) return;
+    box.innerHTML = body();
+  }
+  function ids(P) { const s = []; (P.blocks || []).concat(P.later || []).forEach(x => { if (x.id && !s.includes(x.id)) s.push(x.id); }); return s; }
+  function body() {
+    const P = V.plan || { perm: 'none' }, canOrder = P.perm === 'edit' && !P.lock;
+    const names = {}; (P.blocks || []).concat(P.later || []).forEach(x => { if (x.id) names[x.id] = x.t; });
+    let h = `<h2>Claire</h2>${msg ? `<p class="kdl-small" role="status">${esc(msg)}</p>` : ''}<h3>Study together</h3>${DK.ui(V, { name: 'Claire', btn: 'kdl-btn', pri: 'kdl-pri', small: 'kdl-small' }, Date.now() - V.skew)}`;
+    msg = '';
+    h += `<h3>Claire's plan today</h3>`;
+    if (P.perm === 'none') h += `<p class="kdl-small">Claire isn't sharing the plan. It's Claire's choice, in the desk settings.</p>`;
+    else {
+      h += P.blocks && P.blocks.length ? `<ul>${P.blocks.map(b => `<li><span class="t">${at(b.from)}–${at(b.to)}</span><span class="g">${b.rest ? '<span class="kdl-small">Rest</span>' : esc(b.t)}</span></li>`).join('')}</ul>` : '<p class="kdl-small">No plan for today yet.</p>';
+      if (P.later && P.later.length) h += `<p class="kdl-small">For tomorrow: ${P.later.map(x => esc(x.t)).join(', ')}.</p>`;
+      if (P.lock) h += `<p class="kdl-small">Claire locked today's plan.</p>`;
+      if (canOrder && (P.blocks || []).length) {
+        ord = ord || ids(P);
+        h += `<h3>A new order</h3><p class="kdl-small">Claire lets you change the order. It applies on Claire's desk, and Claire can step back from it.</p><ul>${ord.map((id, i) => `<li><span class="g">${esc(names[id] || '')}</span><button type="button" class="kdl-btn" data-kdl="up" data-i="${i}"${i ? '' : ' disabled'} aria-label="Move ${esc(names[id] || '')} earlier">↑</button></li>`).join('')}</ul>`;
+      }
+      h += `<h3>A suggestion</h3><textarea rows="2" maxlength="200" id="kdl-text" placeholder="A short note for Claire's plan"></textarea>
+        <p><button type="button" class="kdl-btn kdl-pri" data-kdl="send">${canOrder ? 'Send the note and the new order' : 'Send the note'}</button></p>`;
+      const sent = (V.notes || []).slice(-4).reverse();
+      if (sent.length) h += `<p class="kdl-small">Sent: ${sent.map(x => `${esc(x.text || 'a new order')} (${x.status === 'new' ? 'not seen yet' : x.status})`).join(' · ')}</p>`;
+    }
+    h += `<h3>This desk</h3><p><button type="button" class="kdl-btn" data-kdl="hide" aria-pressed="${hide()}">${hide() ? 'Hidden from Claire' : 'Hide when I\'m at my desk'}</button></p>
+      <p class="kdl-small">Claire sees only whether you're at your desk and whether you're studying. Never subjects, times or progress.</p>`;
+    return h;
+  }
+  pill.addEventListener('click', () => { box.hidden = !box.hidden; pill.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { draw(true); desk(); } });
+  box.addEventListener('click', e => {
+    const d = e.target.closest('button[data-dk]');
+    if (d) { const op = d.dataset.dk; if (op === 'invite') { const m = box.querySelector('[data-dk-min]'); desk({ op, mode: d.dataset.mode, minutes: m ? Number(m.value) : 60, work: 25, rest: 5 }); } else desk({ op }); return; }
+    const b = e.target.closest('button[data-kdl]'); if (!b) return;
+    if (b.dataset.kdl === 'up') { const i = Number(b.dataset.i); if (i > 0) { [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(true); } }
+    if (b.dataset.kdl === 'hide') { try { localStorage.setItem('kd-desk-hide', hide() ? '0' : '1'); } catch (x) {} beat(); draw(true); }
+    if (b.dataset.kdl === 'send') {
+      const P = V.plan || {}, text = (box.querySelector('#kdl-text') || {}).value || '', moved = ord && ord.join() !== ids(P).join();
+      if (!text.trim() && !moved) { msg = 'Write a note, or change the order first.'; return draw(true); }
+      msg = 'Sent.'; desk(Object.assign({ op: 'suggest', text }, moved && P.perm === 'edit' && !P.lock ? { order: ord } : {}));
+    }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { box.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
+  setInterval(() => { if (V && !box.hidden) DK.tickClock(box, V, Date.now() - V.skew); }, 1000);
+  setInterval(() => { if (!document.hidden) beat(); }, 45000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+  beat();
+})();
+</script>
 </body></html>
