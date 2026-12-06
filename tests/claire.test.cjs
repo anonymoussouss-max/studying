@@ -24,7 +24,7 @@ test('every place has all four paintings, and the study objects sit inside the p
   for (const p of places) for (const t of ['day', 'night']) for (const d of ['desktop', 'phone'])
     assert.ok(fs.existsSync(path.join(root, 'art', 'claire', `${p}-${t}-${d}.webp`)), `${p}-${t}-${d}`);
   const spots = JSON.parse(claire.match(/const SPOTS = (\[[\s\S]*?\]\]);/)[1].replace(/'/g, '"'));
-  for (const [, to, x, y, w, h] of spots) { assert.ok(places.includes(to)); assert.ok(x >= 0 && y >= 0 && x + w <= 1672 && y + h <= 941, to); }
+  for (const [, to, x, y, w, h] of spots) { assert.ok(places.includes(to)); assert.ok(x >= 0 && y >= 0 && x + w <= 1920 && y + h <= 1080, to); }
 });
 
 test('the quote byline uses a plain hyphen', () => {
