@@ -151,7 +151,7 @@ test('home: painted by default, every place has an object, labels appear on hove
   assert.ok(st.cls.has('kqp-painted'));
   assert.match(st.html, /<g class="kq-scene kq-painted" aria-hidden="true"><image class="kq-day" href="art\/quarters-day-desktop\.webp"[^>]*\/><image class="kq-night" href="art\/quarters-night-desktop\.webp"/, 'the room is a painting, with a day and a night version in the same frame');
   assert.match(st.html, /aria-label="Tea pavilion · teacup"><rect class="kq-hit" x="398" y="662"/, 'the Tea pavilion hotspot sits on the painted teacup');
-  assert.match(st.html, /viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
+  assert.match(st.html, /viewBox="0 0 1672 941" preserveAspectRatio="none"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
   // cabinet → Gu, notebook → Writing table, bookshelf → archive, scroll → calendar, doorway → courtyard, round window → Our Little Universe
   const targets = [...Kq.HOME.map(h => h[1])];
   for (const t of ['study:cultivation', 'today', 'practice', 'library:courses', 'plan', 'settings', 'company']) assert.ok(targets.includes(t), 'no object for ' + t);
