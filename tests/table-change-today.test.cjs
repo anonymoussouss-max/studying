@@ -32,7 +32,7 @@ test('a normal exam period still behaves as before (only lecture and priority bl
 
 test("today's hours follow the 6/8/10 choice", () => {
   const SP = load(D, 9), min = h => study(day(SP, h ? { hours: { [D]: h } } : {})).filter(r => !/German|Course|Astro/.test(r.title)).reduce((a, r) => a + r.e - r.s, 0);
-  assert.ok(min(6) < min(8) && min(8) < min(10), [min(6), min(8), min(10)].join(' '));
+  assert.ok(min(6) < min(8) && min(8) <= min(10) && min(10) <= 600, [min(6), min(8), min(10)].join(' ') + ' (study ends at 10 PM, so 10 h may not fit)');
 });
 
 test('the writing table panel offers hours, exam-only and the everyday switches, and asks before stopping', () => {

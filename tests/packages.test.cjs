@@ -18,10 +18,11 @@ const sum = rs => rs.reduce((n, r) => n + r.e - r.s, 0), lecs = t => pcm(t).filt
 const fixed = t => t.rows.filter(r => r.kind === 'life' && !r.brk);
 const behindPC = { maths: 900, physics: 10, chem: 10 }; // Maths far ahead of its 45% share: Physics + Chemistry are behind
 
-test('a lecture is one block, never split, and never crosses a fixed break', () => {
+test('a lecture never crosses a fixed break, and is split only by one (study ends at 10 PM)', () => {
   for (const d of [TUE, FRI]) for (const W of [600, 660, 720, 780, 840, 900]) for (const h of [0, 8, 10]) {
     const t = day({ wake: { [d]: W }, hours: h ? { [d]: h } : {} }, d);
-    for (const s of ['maths', 'physics', 'chem']) assert.ok(lecs(t).filter(r => r.subj === s).length <= 1, `${d} ${W} ${h}h: ${s} lecture in one block`);
+    for (const s of ['maths', 'physics', 'chem']) { const p = lecs(t).filter(r => r.subj === s).sort((a, b) => a.s - b.s);
+      for (let i = 1; i < p.length; i++) assert.ok(fixed(t).some(f => f.s >= p[i - 1].e && f.e <= p[i].s), `${d} ${W} ${h}h: ${s} lecture parts are split only by a fixed row`); }
     for (const r of lecs(t)) assert.ok(!fixed(t).some(f => f.s < r.e && r.s < f.e), `${d} ${W} ${h}h: ${r.title} crosses a fixed row`);
   }
 });
@@ -50,9 +51,9 @@ test('Maths follow-up is the same day: re-solving, then TAH/KCLS, then KTK', () 
 });
 
 test('a package that doesn\'t fit moves whole to tomorrow; it is never squeezed or cut short', () => {
-  const t = day({ wake: { [TUE]: 900 }, hours: { [TUE]: 8 } }); // 3 PM wake: Maths fits after lunch, Physics no longer does
-  assert.ok(t.moved.some(p => p.subj === 'physics'), 'Physics moves');
-  assert.ok(!pcm(t).some(r => r.subj === 'physics'), 'and none of it is planned today');
+  const t = day({ wake: { [TUE]: 900 }, hours: { [TUE]: 8 } }); // 3 PM wake, study ends at 10 PM: not every package fits
+  assert.ok(t.moved.length >= 1, 'a package moves');
+  for (const p of t.moved) assert.ok(!lecs(t).some(r => r.subj === p.subj), p.subj + ': none of its lecture is planned today');
   const ten = day({ wake: { [TUE]: 720 }, hours: { [TUE]: 10 } });
   for (const p of ten.moved) assert.ok(!lecs(ten).some(r => r.subj === p.subj), p.subj + ' lecture is not partly planned');
   assert.ok(ten.moved.length >= 1, 'a 12 PM wake cannot hold all three packages');
@@ -71,7 +72,7 @@ test('pauses between subjects are 10-20 minutes, never forced inside a package',
   for (const [W, h, c] of [[720, 8, {}], [600, 10, {}], [720, 0, { actual14: behindPC }]]) {
     const t = day({ wake: { [TUE]: W }, hours: h ? { [TUE]: h } : {} }, TUE, c), rows = t.rows;
     for (const p of rows.filter(r => /^Pause/.test(r.title))) assert.ok(p.e - p.s >= 5 && p.e - p.s <= 20, 'pause ' + (p.e - p.s));
-    const k = pcm(t); for (let i = 1; i < k.length; i++) if (k[i].subj === k[i - 1].subj && k[i].s > k[i - 1].e) assert.ok(rows.some(r => r.kind === 'life' && !r.brk && r.s >= k[i - 1].e && r.e <= k[i].s) || rows.some(r => r.kind === 'study' && r.s >= k[i - 1].e && r.e <= k[i].s && !['maths', 'physics', 'chem'].includes(r.subj)), 'a gap inside a package is only a fixed break');
+    const k = pcm(t).filter(r => r.role === 'K'); for (let i = 1; i < k.length; i++) if (k[i].subj === k[i - 1].subj && k[i].s > k[i - 1].e) assert.ok(rows.some(r => r.kind === 'life' && !r.brk && r.s >= k[i - 1].e && r.e <= k[i].s) || rows.some(r => r.kind === 'study' && r.s >= k[i - 1].e && r.e <= k[i].s && !['maths', 'physics', 'chem'].includes(r.subj)), 'a gap inside a package is only a fixed break');
   }
 });
 

@@ -33,7 +33,7 @@ test('Maths: Basic Mathematics 01 and 08 allocate 123 and 114 minutes across eno
   assert.deepStrictEqual(est(ref('m11', 'Basic Mathematics', 1, 23), 'maths').secs, 7360);
   assert.strictEqual(est(ref('m11', 'Basic Mathematics', 1, 23), 'maths').min, 123, '02:02:40 rounds up to 123');
   assert.strictEqual(est(ref('m11', 'Basic Mathematics', 8, 23), 'maths').min, 114, '01:53:16 rounds up to 114');
-  for (const [done, min, wake] of [[0, 123, 720], [7, 114, 720], [0, 123, 840], [7, 114, 840]]) {
+  for (const [done, min, wake] of [[0, 123, 720], [7, 114, 720], [0, 123, 660], [7, 114, 660]]) { // a 2 PM wake no longer holds the Maths package by 10 PM
     const L = lab(at(SP.seedSyllabus(), 'm11', 0, done), { focus: { [MON]: 'maths' }, wake: { [MON]: wake } }), t = day(L, wake), r = lecRows(t, 'maths', done + 1);
     assert.strictEqual(r.reduce((a, x) => a + x.e - x.s, 0), min, `lecture ${done + 1}: ${min} minutes in total`);
     assert.ok(r.every(x => x.task.est.src === 'video' && /video runtime/.test(x.title)));
