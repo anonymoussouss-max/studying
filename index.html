@@ -1456,7 +1456,9 @@ body.habit-shh #hb-session-card {text-align:center;}
         const undo=(((S.replanUndo||{})[dayIso])||[]).reduce((n,u)=>n+Math.max(0,+(u&&u.grant)||0),0),over=Math.round(used-elapsed-undo);
         if(over>=5){let left=over;const trimmed=[];
           for(let i=segs.length-1;i>=0&&left>0;i--){const x=segs[i];if(x.kind!=='study'||x.s<nowC||!['L','P','R','H','SUN','K'].includes(x.role))continue;
-            const len=x.e-x.s,cut=len-Math.min(left,len)<15||(x.role==='K'&&x.part==='lec')?len:Math.min(left,len); // a lecture is never cut short
+            // a lecture is never cut short, and never dropped for an overrun smaller than itself (7 Dec 2026: 7 min over freed a 2 h 24 min lecture)
+            const len=x.e-x.s,lec=x.role==='K'&&x.part==='lec';if(lec&&left<len)continue;
+            const cut=lec||len-Math.min(left,len)<15?len:Math.min(left,len);
             trimmed.push({s:x.e-cut,e:x.e});left-=cut;
             if(cut>=len)segs[i]={s:x.s,e:x.e,kind:'rest',id:'free-rp'+x.s,title:'Free time · re-planned'};
             else{segs.splice(i+1,0,{s:x.e-cut,e:x.e,kind:'rest',id:'free-rp'+(x.e-cut),title:'Free time · re-planned'});x.e-=cut;}}
