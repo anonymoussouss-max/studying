@@ -46,7 +46,7 @@
         if (!T.joined.includes(mid)) { T.joined.push(mid); T.start = now; }
         break;
       case 'done':
-        if (!T || T.ended || !T.joined.includes(mid) || T.mode !== 'finish') throw err(409, 'Nothing to finish.');
+        if (!T || T.ended || !T.joined.includes(mid) || T.mode !== 'finish' || T.joined.length < 2) throw err(409, 'Nothing to finish.');
         T.done[mid] = now; if (PEOPLE.every(p => T.done[p])) T.ended = now;
         break;
       case 'leave': if (T && !T.ended) { T.ended = now; T.left = mid; } break;
@@ -91,7 +91,7 @@
     const T = D.together && !(D.together.ended && now - D.together.ended > 600000) ? D.together : null;
     // an allowlist: only these fields leave the server (no invitation, finishing or writing times)
     const together = T ? { mode: T.mode, by: T.by, minutes: T.minutes, work: T.work, rest: T.rest, joined: T.joined.slice(), start: T.start, ended: !!T.ended, left: T.left || null,
-      done: Object.fromEntries(PEOPLE.filter(x => T.done && T.done[x]).map(x => [x, true])) } : null;
+      done: T.joined.length > 1 ? Object.fromEntries(PEOPLE.filter(x => T.done && T.done[x]).map(x => [x, true])) : {} } : null;
     const v = { me: mid, hide: !!(D.hide || {})[mid], other: { here, studying: here && !!p.studying }, together, now };
     const P = D.plan || { perm: 'none' };
     if (mid === 'ayan') {

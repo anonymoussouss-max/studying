@@ -74,17 +74,6 @@ test('Gu: one activation per turn across both people, and a new deal of the same
   assert.throws(() => O.apply(S, 'partner', { id: 'u2', type: 'gu.claire.use', gid: 'c012' }, 15), /Already used|One power per turn/);
 });
 
-test('Gu: switching to Classic mid-game switches powers off; the loadout is fixed when the game starts', () => {
-  let S = room();
-  S = go(S, 'partner', { id: 'p1', type: 'gu.claire.publish', n: 1, equip: [{ id: 'c012', stage: 1 }] }, 2);
-  S = go(S, 'ayan', { id: 'r1', type: 'round.start', game: 'question' }, 10);
-  S = go(S, 'partner', { id: 'p2', type: 'gu.claire.publish', n: 30, equip: [{ id: 'c032' }, { id: 'c012' }] }, 11);
-  assert.deepEqual(GE.claireList(S, S.round, 'partner', 12).map(x => x.id), ['c012'], 'publishing mid-game changes nothing in it');
-  S.round.gu = { tern: { by: 'ayan' } }; S.carry = { cat: 'x', val: 'y' };
-  S = go(S, 'ayan', { id: 'm1', type: 'gu.mode', mode: 'classic' }, 13);
-  assert.deepEqual(S.round.gu, {}); assert.equal(S.carry, null);
-});
-
 test('Gu: only a true dice reroll is offered on the rose dice; the refined bonus is kept for where it adds something', () => {
   assert.deepEqual(G.GU.filter(g => g.adapters.includes('dice')).map(g => g.id), ['c001']);
   let S = room();
@@ -136,22 +125,32 @@ test('opening Claire\'s desk re-shares her plan without changing her setting', (
   assert.equal(D.plan.perm, 'none', 'a malformed setting still fails closed on the server');
 });
 
-test('Classic undoes powers still in effect: a running peek, timer seconds from Claire\'s Gu, a set-aside game', () => {
+test('Gu: the mode and the loadout are fixed when a game is dealt; a change applies from the next game', () => {
   let S = room();
   S = go(S, 'partner', { id: 'p1', type: 'gu.claire.publish', n: 1, equip: [{ id: 'c012', stage: 1 }] }, 2);
   S = go(S, 'ayan', { id: 'r1', type: 'round.start', game: 'question' }, 10);
-  S = go(S, 'ayan', { id: 't1', type: 'round.timer', mins: 2 }, 11);
-  const until = S.round.timer.until;
-  S = go(S, 'partner', { id: 'u1', type: 'gu.claire.use', gid: 'c012' }, 12);
-  assert.equal(S.round.timer.until, until + 5000);
-  S.round.data.peekUntil = 99; S.parked = { gu: { tern: {} }, data: {} };
-  S = go(S, 'partner', { id: 'm1', type: 'gu.mode', mode: 'classic' }, 13);
-  assert.equal(S.round.timer.until, until); assert.equal(S.round.data.peekUntil, undefined); assert.deepEqual(S.parked.gu, {});
+  S = go(S, 'partner', { id: 'p2', type: 'gu.claire.publish', n: 30, equip: [{ id: 'c032' }, { id: 'c012' }] }, 11);
+  assert.deepEqual(GE.claireList(S, S.round, 'partner', 12).map(x => x.id), ['c012'], 'publishing mid-game changes nothing in it');
+  S = go(S, 'ayan', { id: 'm1', type: 'gu.mode', mode: 'classic' }, 13);
+  assert.equal(GE.roundMode(S, S.round), 'cultivation', 'the game in progress keeps its mode');
+  const v = O.viewFor(S, 'ayan', 14); assert.equal(v.guMode.now, 'cultivation'); assert.equal(v.guMode.next, 'classic');
+  S = go(S, 'ayan', { id: 'x1', type: 'round.abandon' }, 15);
+  S = go(S, 'ayan', { id: 'r2', type: 'round.start', game: 'question' }, 16);
+  assert.equal(GE.roundMode(S, S.round), 'classic');
+  assert.throws(() => O.apply(S, 'partner', { id: 'u1', type: 'gu.claire.use', gid: 'c012' }, 17), /Classic/);
 });
 
-test('one power per turn: a turn passes only when the other person moves', () => {
-  const r = { tseq: 3, guTurn: 3 };
-  assert.ok(GE.turnUsed(r));
-  r.acts = 9; assert.ok(GE.turnUsed(r), 'more strokes by the same person are the same turn');
-  r.tseq = 4; assert.ok(!GE.turnUsed(r));
+test('one power per turn: after a power, the next needs a move by the other person, whoever uses it', () => {
+  const r = { A: 'ayan', B: 'partner', moves: {} };
+  GE.markTurn(r, 'partner'); assert.ok(GE.turnUsed(r));
+  r.moves.partner = 5; assert.ok(GE.turnUsed(r), 'her own strokes or guesses do not pass the turn');
+  r.moves.ayan = 1; assert.ok(!GE.turnUsed(r), 'Ayan moved');
+  GE.markTurn(r, 'ayan'); r.moves.ayan = 2; assert.ok(GE.turnUsed(r));
+});
+
+test('desk: "finish together" begins once both have joined; an invitation shows only what it invites to', () => {
+  const D = DK.blank();
+  DK.apply(D, 'partner', { op: 'invite', mode: 'finish', minutes: 90 }, t);
+  assert.throws(() => DK.apply(D, 'partner', { op: 'done' }, t + 1), /Nothing to finish/);
+  assert.deepEqual(DK.view(D, 'ayan', t + 2).together.done, {});
 });

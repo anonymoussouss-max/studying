@@ -14,8 +14,12 @@
   const load = n => { for (const [k, s, a] of LOAD) if (n >= k) return { slots: s, acts: a }; return { slots: 0, acts: 0 }; };
   // only the bracket a collection is in leaves her desk, so a single finished task doesn't show up in the room
   const bracket = n => { for (const [k] of LOAD) if (n >= k) return k; return 0; };
-  // one activation per turn, shared by both people's Gu: a turn passes when the other person makes a move (r.tseq)
-  const turnUsed = r => !!r && r.guTurn !== undefined && r.guTurn === (r.tseq || 0);
+  // one activation per turn, shared by both people's Gu: after a power, the next needs a move by the other person (whoever uses it)
+  const otherIn = (r, m) => m === r.A ? r.B : r.A;
+  const turnUsed = r => !!(r && r.guLast) && ((r.moves || {})[otherIn(r, r.guLast.by)] || 0) === r.guLast.seen;
+  const markTurn = (r, mid) => { r.guLast = { by: mid, seen: (r.moves || {})[otherIn(r, mid)] || 0 }; };
+  // the mode a game was dealt with holds for that game (older rounds without one follow the current choice)
+  const roundMode = (S, r) => (r && r.status === 'active' && r.gmode) || mode(S);
   const MODES = ['classic', 'cultivation', 'coop'];
   const MODE_NAMES = { classic: 'Classic (no Gu powers)', cultivation: 'Cultivation (Gu powers on)', coop: 'Cooperative (powers help the shared goal)' };
   const LIVE = ['dice', 'timed'];
@@ -40,7 +44,7 @@
 
   // Claire's equipped Gu, each with whether it can be used right now and why not
   function claireList(S, r, mid, now) {
-    const C = (r && r.cload) || S.claireGu || { n: 0, equip: [] }, md = mode(S), L = load(C.n || 0), h = live(S, r, now), u = (r && r.cgu) || { uses: 0, used: [] };
+    const C = (r && r.cload) || S.claireGu || { n: 0, equip: [] }, md = roundMode(S, r), L = load(C.n || 0), h = live(S, r, now), u = (r && r.cgu) || { uses: 0, used: [] };
     return (C.equip || []).map(x => {
       const gu = Cat.byId(x.id); if (!gu) return null;
       const fit = gu.adapters.filter(a => h.includes(a));
@@ -60,7 +64,7 @@
     if (!it) throw new Error('that Gu is not equipped');
     if (!it.ok) throw new Error(it.why);
     r.cgu = r.cgu || { uses: 0, used: [], bonus: false };
-    r.cgu.uses++; r.cgu.used.push(id); r.guTurn = r.tseq || 0;
+    r.cgu.uses++; r.cgu.used.push(id); markTurn(r, mid);
     // a fully refined (ascended) Gu adds one small unit, once per match, only where the unit exists (seconds on a timer)
     const bonus = it.adapter === 'timed' && it.stage >= 3 && !r.cgu.bonus; if (bonus) r.cgu.bonus = true;
     return { adapter: it.adapter, seconds: it.adapter === 'timed' ? seconds(it.power) + (bonus ? 5 : 0) : 0, name: it.name, power: it.power, bonus };
@@ -73,6 +77,6 @@
     return { n, equip };
   }
 
-  const API = { LOAD, load, bracket, turnUsed, MODES, MODE_NAMES, LIVE, WHERE, mode, live, seconds, worksIn, claireList, claireUse, cleanPublish };
+  const API = { LOAD, load, bracket, turnUsed, markTurn, roundMode, MODES, MODE_NAMES, LIVE, WHERE, mode, live, seconds, worksIn, claireList, claireUse, cleanPublish };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_GU = API;
 })(typeof self !== 'undefined' ? self : this);
