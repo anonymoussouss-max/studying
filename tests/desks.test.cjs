@@ -91,7 +91,7 @@ test('the pages: Claire\'s window light sits on the distant window, and Ayan\'s 
   const g = claire.match(/cd-glow\$\{[^\n]*pct\((\d+), (\d+), (\d+), (\d+)\)/);
   const [x, y, w, h] = g.slice(1).map(Number);
   assert.ok(x < 1132 && x + w > 1148 && y < 445 && y + h > 465, 'covers the distant tower window');
-  assert.match(claire, /companion: 'none' \};/, 'her plan is private until she shares it');
+  assert.match(claire, /companion: 'none'[ ,]/, 'her plan is private until she shares it');
   const s = index.match(/<script id="kd-desk-link-script">([\s\S]*?)<\/script>/)[1];
   assert.match(s, /c\.mid === 'ayan'/);
   assert.match(s, /op: 'beat', studying: studying\(\) \}/); assert.match(s, /op: 'hide', on: !hide\(\)/);
