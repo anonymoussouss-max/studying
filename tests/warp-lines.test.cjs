@@ -107,10 +107,11 @@ test('the line opens only for an obtained Gu, asks before writing, and lives in 
 
 test('the narrator reads the day\'s quote: motto-voice/NNN.mp3, stops when the quote closes, silent with the desk muted', () => {
   assert.ok(mottoSrc.includes("const VOICE = id => 'motto-voice/' + String(id).padStart(3, '0') + '.mp3';"));
-  assert.ok(mottoSrc.includes("if (localStorage.getItem('ame-mute-v1') === '1') return;"), 'the sound switch silences it');
-  assert.ok(mottoSrc.includes("el.classList.add('on'); speak(r.id);"), 'starts with the words');
-  assert.ok(mottoSrc.includes("voice = a; hall(a);") && mottoSrc.includes("cv.buffer = IR; dry.gain.value = 0.9; wet.gain.value = 0.5;"), 'a hall reverb around the voice');
-  assert.ok(mottoSrc.includes("if (AC.state !== 'running') { AC.resume().catch(() => {}); return; }"), 'never routes into a paused audio context (that would mute the voice)');
+  assert.ok(mottoSrc.includes("function prep(id) { try { if (localStorage.getItem('ame-mute-v1') === '1') return null;"), 'the sound switch silences it');
+  assert.ok(mottoSrc.includes("\n    (drop ? f => f() : requestAnimationFrame)(() => { el.classList.toggle('ink', ink); el.classList.add('on'); timer = setTimeout("), 'the voice starts with the words');
+  assert.ok(/play\(a\); \/\/ [^\n]*\n    \(drop \? f => f\(\)/.test(mottoSrc), 'the voice plays right before the words');
+  assert.ok(mottoSrc.includes("voice = a; hall(a);") && mottoSrc.includes("cv.buffer = IR; dry.gain.value = 1.62; wet.gain.value = 0.9;"), 'a hall reverb around the voice');
+  assert.ok(mottoSrc.includes("if (AC.state !== 'running') { AC.resume().catch(() => {}); return null; }"), 'never routes into a paused audio context (that would mute the voice)');
   assert.ok(mottoSrc.includes("if (voice) { try { voice.pause(); } catch (e) {} voice = null; }"), 'closing the quote stops the voice');
   assert.ok(mottoSrc.includes("const later = () => { if (talking()) voice.addEventListener('ended'"), 'the quote stays up until the voice ends');
   const gen = fs.readFileSync(path.join(__dirname, '..', 'tools', 'motto-voice.cjs'), 'utf8');
@@ -118,4 +119,15 @@ test('the narrator reads the day\'s quote: motto-voice/NNN.mp3, stops when the q
   assert.ok(gen.includes("SPEED = 0.84") && gen.includes("prosody: { speed: SPEED"), 'slower than the default');
   assert.ok(gen.includes("reference_id: VOICE") && gen.includes("'e0d7279559794041979dcd8d4409d713'"));
   assert.ok(gen.includes("String(i + 1).padStart(3, '0') + '.mp3'"), 'same names as the page plays');
+});
+
+test('the beat: it winds up, the voice comes in on the drop, the drop loops under the voice, then it fades', () => {
+  assert.ok(mottoSrc.includes("const BEAT = { url: 'motto-voice/beat.mp3', start: 3.4, drop: 6.96, loopEnd: 14.3, gain: 0.1 };"));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'motto-voice', 'beat.mp3')), 'the beat file ships with the site');
+  assert.ok(mottoSrc.includes("src.loop = true; src.loopStart = BEAT.drop; src.loopEnd = BEAT.loopEnd;") && mottoSrc.includes("src.start(t, BEAT.start); beat = { src, g }; return t + BEAT.drop - BEAT.start;"));
+  assert.ok(mottoSrc.includes("const a = prep(r.id), drop = await beatIn();") && mottoSrc.includes("while (drop && AC.currentTime < drop - 0.008)"), 'the voice loads during the wind-up; words and voice wait for the drop on the audio clock');
+  assert.ok(mottoSrc.includes("if (!showing || el.dataset.id !== String(r.id)) { beatOut(1.2); return; }"), 'closed during the wind-up: the beat stops');
+  assert.ok(mottoSrc.includes("a.addEventListener('ended', () => beatOut(3));") && mottoSrc.includes("voice = null; } beatOut(1.2); }"), 'fades after the voice, and when the quote closes');
+  assert.ok(mottoSrc.includes("if (localStorage.getItem('ame-mute-v1') === '1' || !ctx()) return 0;"), 'no beat with the sound off or audio not running: the voice starts at once');
+  assert.ok(mottoSrc.includes("OUT = AC.createDynamicsCompressor();"), 'a limiter so voice and beat never clip');
 });
