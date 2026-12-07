@@ -20672,8 +20672,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const DK = window.KDDesk; let L = null;
   try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); if (c && c.server && c.token && c.mid === 'ayan') L = { server: c.server, token: c.token }; } catch (e) {}
   if (!DK || !L) return;
-  let V = null, key = '', ord = null, ordAt = 0, msg = '';
-  const hide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
+  let V = null, key = '', ord = null, ordAt = '', msg = '';
+  // hiding lives on the server (one setting for every device); an older per-device choice is carried over once
+  const hide = () => !!(V && V.hide);
+  const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
   const studying = () => { try { const a = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}').active; return !!(a && a.running); } catch (e) { return false; } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const at = m => { const h = Math.floor(m / 60) % 24; return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
@@ -20686,10 +20688,12 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       const r = await fetch(L.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + L.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + L.token } });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (op && op.op !== 'beat') { msg = j.err || 'That didn\'t go through.'; draw(true); } return; }
-      j.skew = Date.now() - (j.now || Date.now()); V = j; draw();
+      j.skew = Date.now() - (j.now || Date.now()); V = j;
+      if (!V.hide && oldHide()) { try { localStorage.removeItem('kd-desk-hide'); } catch (x) {} return desk({ op: 'hide', on: true }); }
+      draw();
     } catch (e) {}
   }
-  const beat = () => desk({ op: 'beat', studying: studying(), hide: hide() });
+  const beat = () => desk({ op: 'beat', studying: studying() });
 
   function draw(force) {
     if (!V) return;
@@ -20698,8 +20702,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     pill.innerHTML = `<i class="${V.other.studying ? 'studying' : V.other.here ? 'here' : ''}"></i>${ask ? 'Claire invites you' : 'Claire'}`;
     pill.title = V.other.studying ? 'Claire is studying' : V.other.here ? 'Claire is at the desk' : 'Claire isn’t at the desk';
     const P = V.plan || { perm: 'none' };
-    if (P.at !== ordAt) { ordAt = P.at; ord = null; }
-    const k = JSON.stringify([V.other, T, P.at, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
+    const pk = JSON.stringify([P.d, P.blocks, P.later]); if (pk !== ordAt) { ordAt = pk; ord = null; }
+    const k = JSON.stringify([V.other, V.hide, T, pk, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
     if (!force && k === key) return; key = k;
     if (box.hidden) return;
     const f = document.activeElement; if (!force && f && box.contains(f) && /TEXTAREA|SELECT/.test(f.tagName)) return;
@@ -20724,7 +20728,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       h += `<h3>A suggestion</h3><textarea rows="2" maxlength="200" id="kdl-text" placeholder="A short note for Claire's plan"></textarea>
         <p><button type="button" class="kdl-btn kdl-pri" data-kdl="send">${canOrder ? 'Send the note and the new order' : 'Send the note'}</button></p>`;
       const sent = (V.notes || []).slice(-4).reverse();
-      if (sent.length) h += `<p class="kdl-small">Sent: ${sent.map(x => `${esc(x.text || 'a new order')} (${x.status === 'new' ? 'not seen yet' : x.status})`).join(' · ')}</p>`;
+      if (sent.length) h += `<p class="kdl-small">Sent: ${sent.map(x => `${esc(x.text || 'a new order')} (${x.status === 'new' ? 'not seen yet' : esc(x.status)})`).join(' · ')}</p>`;
     }
     h += `<h3>This desk</h3><p><button type="button" class="kdl-btn" data-kdl="hide" aria-pressed="${hide()}">${hide() ? 'Hidden from Claire' : 'Hide when I\'m at my desk'}</button></p>
       <p class="kdl-small">Claire sees only whether you're at your desk and whether you're studying. Never subjects, times or progress.</p>`;
@@ -20736,7 +20740,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (d) { const op = d.dataset.dk; if (op === 'invite') { const m = box.querySelector('[data-dk-min]'); desk({ op, mode: d.dataset.mode, minutes: m ? Number(m.value) : 60, work: 25, rest: 5 }); } else desk({ op }); return; }
     const b = e.target.closest('button[data-kdl]'); if (!b) return;
     if (b.dataset.kdl === 'up') { const i = Number(b.dataset.i); if (i > 0) { [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(true); } }
-    if (b.dataset.kdl === 'hide') { try { localStorage.setItem('kd-desk-hide', hide() ? '0' : '1'); } catch (x) {} beat(); draw(true); }
+    if (b.dataset.kdl === 'hide') desk({ op: 'hide', on: !hide() });
     if (b.dataset.kdl === 'send') {
       const P = V.plan || {}, text = (box.querySelector('#kdl-text') || {}).value || '', moved = ord && ord.join() !== ids(P).join();
       if (!text.trim() && !moved) { msg = 'Write a note, or change the order first.'; return draw(true); }

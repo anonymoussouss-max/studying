@@ -105,9 +105,14 @@ export class Room {
       if (u.pathname === '/api/desk') {
         d.desk = d.desk || DK.blank();
         if (req.method === 'POST') {
-          const recent = (this.rate.get(mid) || []).filter(x => now - x < 1000); if (recent.length > 10) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(mid, recent);
-          try { DK.apply(d.desk, mid, await req.json().catch(() => null), now); } catch (e) { return this.json(e.status || 400, { err: e.message }); }
-          await this.save();
+          const rk = mid + ':desk', recent = (this.rate.get(rk) || []).filter(x => now - x < 1000); if (recent.length > 10) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(rk, recent);
+          // a desk body is small: refuse anything over 64 KB before parsing it
+          if (Number(req.headers.get('content-length') || 0) > 65536) return this.json(413, { err: 'too large' });
+          const raw = await req.text(); if (raw.length > 65536) return this.json(413, { err: 'too large' });
+          let b = null; try { b = JSON.parse(raw); } catch (e) { b = null; }
+          const before = JSON.stringify(d.desk);
+          try { DK.apply(d.desk, mid, b, now); } catch (e) { d.desk = JSON.parse(before); return this.json(e.status || 400, { err: e.message }); }
+          try { await this.save(); } catch (e) { d.desk = JSON.parse(before); return this.json(500, { err: 'could not save' }); }
         }
         return this.json(200, DK.view(d.desk, mid, now));
       }

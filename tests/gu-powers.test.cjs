@@ -25,7 +25,7 @@ test('Claire publishes only a count and her equipped Gu, capped by her slots; on
   S = go(S, 'partner', { id: 'p1', type: 'gu.claire.publish', n: 6, equip: [{ id: 'c001', stage: 3, task: 'secret essay' }, { id: 'c001' }, { id: 'nope' }, { id: 'c012', stage: 1 }, { id: 'c002' }] }, 3);
   assert.deepEqual(S.claireGu.equip, [{ id: 'c001', stage: 3 }, { id: 'c012', stage: 1 }], 'two slots at 6 Gu; no duplicates, no unknown ids');
   const v = O.viewFor(S, 'ayan', 4);
-  assert.equal(v.claireGu.n, 6); assert.ok(!JSON.stringify(v).includes('secret essay'), 'never the tasks behind them');
+  assert.equal(v.claireGu.n, 5, 'only the bracket (1, 5, 15, 30) of her collection'); assert.ok(!('at' in v.claireGu), 'nor when it changed'); assert.ok(!JSON.stringify(v).includes('secret essay'), 'never the tasks behind them');
 });
 
 test('First Wick rerolls the rose dice once, before the rolled game begins; one activation per match', () => {
@@ -54,7 +54,7 @@ test('a timed Gu adds its seconds to a running round timer; an ascended one adds
   assert.equal(S.round.timer.until, until + 10000, 'five seconds, plus five for being fully refined');
   assert.throws(() => O.apply(S, 'partner', { id: 'u2', type: 'gu.claire.use', gid: 'c032' }, 13), /One power per turn/);
   S = go(S, 'ayan', { id: 'm1', type: 'gu.mode', mode: 'coop' }, 14); S = go(S, 'partner', { id: 'm2', type: 'gu.mode', mode: 'coop' }, 14);
-  S.round.n = 1;
+  S.round.acts = 1; // someone made a move: a new turn
   S = go(S, 'ayan', { id: 'u3', type: 'gu.claire.use', gid: 'c032' }, 15);
   assert.equal(S.round.timer.until, until + 20000, 'Focus Bat: ten seconds, used by Ayan in cooperative mode');
   assert.throws(() => O.apply(S, 'partner', { id: 'u4', type: 'gu.claire.use', gid: 'c012' }, 16), /Already used|activations/);

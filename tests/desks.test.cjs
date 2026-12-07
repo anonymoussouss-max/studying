@@ -94,7 +94,7 @@ test('the pages: Claire\'s window light sits on the distant window, and Ayan\'s 
   assert.match(claire, /companion: 'none' \};/, 'her plan is private until she shares it');
   const s = index.match(/<script id="kd-desk-link-script">([\s\S]*?)<\/script>/)[1];
   assert.match(s, /c\.mid === 'ayan'/);
-  assert.match(s, /op: 'beat', studying: studying\(\), hide: hide\(\)/);
+  assert.match(s, /op: 'beat', studying: studying\(\) \}/); assert.match(s, /op: 'hide', on: !hide\(\)/);
   assert.match(s, /return !!\(a && a\.running\)/);
   assert.ok(index.indexOf('src="universe/desk.js"') < index.indexOf('id="kd-desk-link-script"'));
 });

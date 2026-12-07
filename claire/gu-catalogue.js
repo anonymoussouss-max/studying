@@ -107,7 +107,7 @@
     [100, 'Twin Horizon Gu', 'Complete a major independently chosen academic goal', 'Two interwoven miniature indigo and jade serpents', 'Allow both cooperative players to receive one applicable small hint', 'project plan']
   ];
   // which game adapters a power can work in, read from its wording; a game that isn't listed plays it unmodified
-  const ADAPT = [[/\bdie\b|reroll|roll/i, 'dice'], [/\bcard|deck|draw\b|discard/i, 'card'], [/board|movement|space\b/i, 'board'], [/letter|vowel|consonant|word/i, 'word'],
+  const ADAPT = [[/^(?!.*movement)(?=.*(\bdie\b|reroll))/i, 'dice'], [/\bcard|deck|draw\b|discard/i, 'card'], [/board|movement|space\b/i, 'board'], [/letter|vowel|consonant|word/i, 'word'],
     [/memory/i, 'memory'], [/trivia|question/i, 'trivia'], [/puzzle|tile/i, 'puzzle'], [/exploration|route|map node|objective/i, 'explore'], [/cooperative|teammate|team\b|both cooperative/i, 'coop'], [/timer|seconds|timed/i, 'timed']];
   const slug = s => s.replace(/ Gu$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const GU = ROWS.map(([n, name, task, look, power, kinds]) => ({

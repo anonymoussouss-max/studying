@@ -147,7 +147,7 @@ textarea{width:100%;resize:vertical}
   function load() {
     try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return valid(d) ? fill(d) : blank(); } catch (e) { return blank(); }
   }
-  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.routine.companionSet) s.routine.companion = 'none'; if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; return s; };
+  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.routine.companionSet) s.routine.companion = 'none'; if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; (s.todos || []).forEach(t => { if (t.done && t.claimed === undefined) t.claimed = true; }); return s; };
   function valid(d) { return d && typeof d === 'object' && ['subjects', 'todos', 'links', 'sessions'].every(k => d[k] === undefined || Array.isArray(d[k])); }
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { note('Could not save on this device.'); } };
@@ -369,7 +369,7 @@ textarea{width:100%;resize:vertical}
     const tp = todayPlan(), m = nowMin();
     if (tp && S.routine.adaptive && !S.lock && !S.timer && Date.now() - tp.at > 15 * 60000 &&
       tp.blocks.some(b => !b.rest && b.to <= m && S.todos.some(t => t.id === b.id && !t.done))) {
-      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), 'moved what slipped to later'); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
+      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), 'moved what slipped to later', true); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
     }
   }, 60000);
 
@@ -384,20 +384,26 @@ textarea{width:100%;resize:vertical}
       const r = await fetch(LINK.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + LINK.token } });
       const j = await r.json().catch(() => ({}));
       if (r.status === 404 && !deskOff) { deskOff = true; if (place === 'company') render(); }
-      if (!r.ok) { if (op && op.op !== 'beat' && op.op !== 'plan') note(j.err || 'That didn\'t go through.'); return null; }
-      j.skew = Date.now() - (j.now || Date.now()); DV = j; seen(); return j;
+      if (!r.ok) { if (op && op.op !== 'beat' && (op.op !== 'plan' || op.perm !== undefined)) note(op.op === 'plan' ? 'Your sharing setting didn\'t reach the room. Try it again.' : j.err || 'That didn\'t go through.'); return null; }
+      j.skew = Date.now() - (j.now || Date.now()); DV = j;
+      // the room holds her sharing and hiding settings, so every device of hers agrees
+      const pm = (j.plan && j.plan.perm) || 'none', hd = !!j.hide;
+      if (pm !== S.routine.companion || hd !== !!S.routine.hidePresence) { S.routine.companion = pm; S.routine.companionSet = true; S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
+      seen(); return j;
     } catch (e) { return null; }
   }
-  const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run), hide: !!S.routine.hidePresence });
-  function sharePlan() {
-    const perm = S.routine.companion || 'none', tp = todayPlan();
-    if (perm === 'none') return desk({ op: 'plan', perm: 'none' });
-    return desk({ op: 'plan', perm, lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks : [], later: tp ? tp.later : [] });
+  const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run) });
+  // only titles and time blocks leave this desk, and only while she shares; the setting itself is sent only when she changes it
+  function sharePlan(change) {
+    const perm = change || S.routine.companion || 'none', tp = todayPlan(), set = change ? { perm } : {};
+    if (perm === 'none') return change ? desk({ op: 'plan', perm: 'none' }) : Promise.resolve(null);
+    return desk(Object.assign({ op: 'plan', lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set));
   }
   const applyOrder = (x, why) => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: x.order })), why); save(); sharePlan(); };
   function seen() {
     // "can change it": an order from Ayan applies on its own unless today's plan is locked, and "Step back" undoes it
-    for (const x of DV.notes || []) if (x.order && S.routine.companion === 'edit' && !S.lock && !auto.has(x.n)) {
+    // only today's orders, and never while she is hidden (answering would show she's at her desk): then she chooses with "Use it"
+    for (const x of DV.notes || []) if (x.order && x.d === ymd() && S.routine.companion === 'edit' && !S.lock && !S.routine.hidePresence && !auto.has(x.n)) {
       auto.add(x.n); applyOrder(x, 'Ayan changed the order'); desk({ op: 'seen', n: x.n, ok: true });
       flash = 'Ayan changed the order of today\'s plan.' + (x.text ? ' "' + x.text + '"' : '') + ' "Step back" in the clock gallery undoes it.';
     }
@@ -420,7 +426,7 @@ textarea{width:100%;resize:vertical}
     : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
   const notesHTML = () => {
     const ns = ((DV && DV.notes) || []).filter(x => !auto.has(x.n)); if (!ns.length) return '';
-    return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || 'A new order for today')}${x.order ? ' <span class="cd-small">· a new order for today</span>' : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${x.n}">${x.order ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${x.n}">Dismiss</button></li>`).join('')}</ul>`;
+    return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || 'A new order for today')}${x.order ? ' <span class="cd-small">· a new order for today</span>' : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${Number(x.n)}">${x.order ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${Number(x.n)}">Dismiss</button></li>`).join('')}</ul>`;
   };
   setInterval(() => { if (DV) DK.tickClock($('cd-panel'), DV, Date.now() - DV.skew); }, 1000);
   if (LINK) { setInterval(() => { if (!document.hidden) beat(); }, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); }); }
@@ -429,9 +435,9 @@ textarea{width:100%;resize:vertical}
   const GE = window.OLU_GU;
   let pubKey = '';
   function publishGu() {
-    if (!LINK) return; const n = owned().length, equip = shelfIds().map(id => ({ id, stage: S.gu[id].stage })), k = JSON.stringify([n, equip]);
+    if (!LINK) return; const n = GE.bracket(owned().length), equip = shelfIds().map(id => ({ id, stage: S.gu[id].stage })), k = JSON.stringify([n, equip]);
     if (k === pubKey) return; pubKey = k;
-    fetch(LINK.server + '/api/act', { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify({ act: { id: 'cgu' + uid(), type: 'gu.claire.publish', n, equip } }) }).catch(() => { pubKey = ''; });
+    fetch(LINK.server + '/api/act', { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify({ act: { id: 'cgu' + uid(), type: 'gu.claire.publish', n, equip } }) }).then(r => { if (!r.ok) pubKey = ''; }).catch(() => { pubKey = ''; });
   }
 
   /* ---------- Iroha and Kaguya, on Claire's desk ----------
@@ -451,11 +457,17 @@ textarea{width:100%;resize:vertical}
   const INSTR = w => '[Desk note for ' + WHO[w] + ': this is Claire\'s own desk, not Ayan\'s. You are talking with Claire (BA, Psychology and English). Use only the context sent with this message; never mention Ayan\'s studies or conversations. Rest is never failure; a short session still counts. '
     + 'You may suggest at most ONE action, as the very last line, exactly: ACTION {json}. Allowed: {"type":"add_task","t":"short title","kind":"one of ' + KINDS.map(k => k[0]).filter(Boolean).join('|') + '","size":1-5,"due":"YYYY-MM-DD or empty"}, '
     + '{"type":"set_size","id":"task id from openTasks","size":1-5}, {"type":"replan"}, {"type":"stop_timer"}. If a deadline matters and is missing, ask for it first. Claire confirms every action herself.]';
+  const realDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T12:00:00')) && new Date(d + 'T12:00:00').toISOString().slice(0, 10) === d;
   function parseAction(text) {
-    const m = /\n?ACTION\s*(\{[\s\S]*\})\s*$/.exec(text); if (!m) return { text, action: null };
+    text = String(text).slice(0, 4000);
+    const i = text.lastIndexOf('ACTION'), m = i >= 0 ? /^ACTION\s*(\{[\s\S]*\})\s*$/.exec(text.slice(i)) : null; if (!m) return { text, action: null };
     let a = null; try { a = JSON.parse(m[1]); } catch (e) {}
-    const ok = a && (a.type === 'add_task' ? typeof a.t === 'string' && a.t.trim() : a.type === 'set_size' ? S.todos.some(x => x.id === a.id && !x.done) : a.type === 'replan' || a.type === 'stop_timer');
-    return { text: text.slice(0, m.index).trim(), action: ok ? a : null };
+    const size = a && Number(a.size), sizeOk = Number.isInteger(size) && size >= 1 && size <= 5;
+    let act = null;
+    if (a && a.type === 'add_task' && typeof a.t === 'string' && a.t.trim() && sizeOk) act = { type: 'add_task', t: a.t.trim().slice(0, 140), kind: typeof a.kind === 'string' && Object.prototype.hasOwnProperty.call(KIND, a.kind) ? a.kind : '', size, due: typeof a.due === 'string' && realDay(a.due) ? a.due : '' };
+    if (a && a.type === 'set_size' && sizeOk && S.todos.some(x => x.id === a.id && !x.done)) act = { type: 'set_size', id: String(a.id), size };
+    if (a && (a.type === 'replan' || a.type === 'stop_timer')) act = { type: a.type };
+    return { text: text.slice(0, i).trim(), action: act };
   }
   async function askCompanion(text) {
     const w = S.who || 'iroha', log = chatOf(w); if (thinking || !text.trim()) return;
@@ -478,24 +490,29 @@ textarea{width:100%;resize:vertical}
     if (yes) {
       const a = m.action;
       if (a.type === 'add_task') {
-        const kind = KIND[a.kind] ? a.kind : '', size = Math.min(5, Math.max(1, Number(a.size) || 1)), due = /^\d{4}-\d{2}-\d{2}$/.test(a.due || '') ? a.due : '';
+        const kind = Object.prototype.hasOwnProperty.call(KIND, a.kind) ? a.kind : '', size = Math.min(5, Math.max(1, Math.round(Number(a.size)) || 1)), due = realDay(a.due || '') ? a.due : '';
         const x = { id: uid(), t: String(a.t).trim().slice(0, 140), s: '', kind, size, due, done: false }; x.egg = C.pickGu(S, kind, size); S.todos.push(x);
         msg = 'Added to your tasks.' + (x.egg ? ' An egg waits on it: ' + G.byId(x.egg).name + '.' : '');
       }
       if (a.type === 'set_size') {
         // a new difficulty: the time already spent stays; a sleeping egg is chosen again to match, an awakened Gu stays hers
         const x = S.todos.find(t => t.id === a.id && !t.done);
-        if (x) { x.size = Math.min(5, Math.max(1, Number(a.size) || 1)); if (x.egg && !S.gu[x.egg]) { x.egg = null; x.egg = C.pickGu(S, x.kind, x.size); } msg = 'Updated how big that task is.' + (x.egg ? ' Its egg is now ' + G.byId(x.egg).name + '.' : ''); }
+        if (x) { x.size = Math.min(5, Math.max(1, Math.round(Number(a.size)) || 1)); if (x.egg && !S.gu[x.egg]) { x.egg = null; x.egg = C.pickGu(S, x.kind, x.size); } msg = 'Updated how big that task is.' + (x.egg ? ' Its egg is now ' + G.byId(x.egg).name + '.' : ''); }
       }
-      if (a.type === 'replan') { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: (todayPlan() || {}).order })), WHO[w] + ' re-planned with you'); sharePlan(); msg = 'Today\'s plan moved to fit from now. "Step back" undoes it.'; }
+      if (a.type === 'replan') { if (S.lock) { msg = 'Today\'s plan is locked. Unlock it first to re-plan.'; } else C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: (todayPlan() || {}).order })), WHO[w] + ' re-planned with you'); if (!S.lock) { sharePlan(); msg = 'Today\'s plan moved to fit from now. "Step back" undoes it.'; } }
       if (a.type === 'stop_timer') msg = S.timer ? logTimer() + ' Rest well.' : 'No timer was running.';
     }
     save(); msg ? note(msg) : render();
   }
+  const proposalText = a => {
+    if (a.type === 'add_task') return 'Add task: "' + a.t + '"' + (a.kind ? ' · ' + KIND[a.kind] : '') + ' · size ' + a.size + (a.due ? ' · due ' + a.due : '');
+    if (a.type === 'set_size') { const x = S.todos.find(t => t.id === a.id); return 'Change the size of "' + (x ? x.t : 'a task') + '" from ' + (x ? x.size || 1 : '?') + ' to ' + a.size; }
+    return a.type === 'replan' ? 'Re-plan today from now' : 'Stop and log the timer';
+  };
   const companionHTML = () => {
     const w = S.who || 'iroha', log = chatOf(w).slice(-8), off = chatOf(w).length - log.length;
     return `<h3>Talk it through</h3><div class="cd-row">${Object.keys(WHO).map(k => `<button class="cd-btn" type="button" data-a="ask" data-who="${k}" aria-pressed="${k === w}">${WHO[k]}</button>`).join('')}</div>
-      <ul class="cd-list">${log.map((m, j) => `<li><span class="cd-grow"><b style="font-weight:400;color:var(--brass)">${m.role === 'user' ? 'You' : WHO[w]}:</b> ${esc(m.content)}${m.action && !m.done ? `<br><span class="cd-small">${esc(m.action.type === 'add_task' ? 'Add task: ' + m.action.t : m.action.type === 'set_size' ? 'Change a task\'s size to ' + m.action.size : m.action.type === 'replan' ? 'Re-plan today from now' : 'Stop and log the timer')}</span> <button class="cd-btn pri" type="button" data-a="aiyes" data-i="${off + j}">Do it</button> <button class="cd-btn" type="button" data-a="aino" data-i="${off + j}">No thanks</button>` : m.done ? ` <span class="cd-small">(${m.done === 'done' ? 'done' : 'not done'})</span>` : ''}</span></li>`).join('') || `<li class="cd-small">Tell ${WHO[w]} about a task, a deadline, or that you need to stop.</li>`}</ul>
+      <ul class="cd-list">${log.map((m, j) => `<li><span class="cd-grow"><b style="font-weight:400;color:var(--brass)">${m.role === 'user' ? 'You' : WHO[w]}:</b> ${esc(m.content)}${m.action && !m.done ? `<br><span class="cd-small">${esc(proposalText(m.action))}</span> <button class="cd-btn pri" type="button" data-a="aiyes" data-i="${off + j}">Do it</button> <button class="cd-btn" type="button" data-a="aino" data-i="${off + j}">No thanks</button>` : m.done ? ` <span class="cd-small">(${m.done === 'done' ? 'done' : 'not done'})</span>` : ''}</span></li>`).join('') || `<li class="cd-small">Tell ${WHO[w]} about a task, a deadline, or that you need to stop.</li>`}</ul>
       <form class="cd-row" data-f="ask"><input type="text" name="q" maxlength="1000" placeholder="Message ${WHO[w]}" aria-label="Message ${WHO[w]}" style="flex:1"${thinking ? ' disabled' : ''}><button class="cd-btn pri"${thinking ? ' disabled' : ''}>${thinking ? 'Thinking…' : 'Send'}</button></form>
       <p class="cd-small">These conversations stay on this device and are separate from Ayan's. Each message is sent to the companion service for a reply.</p>`;
   };
@@ -531,7 +548,7 @@ textarea{width:100%;resize:vertical}
     revert: () => { if (C.revert(S)) { save(); sharePlan(); note('Back to the previous plan.'); } },
     noteok: b => { const x = ((DV && DV.notes) || []).find(y => y.n === Number(b.dataset.n)); if (!x) return; if (x.order) applyOrder(x, 'you used Ayan\'s order'); desk({ op: 'seen', n: x.n, ok: true }); if (x.order) note('Done. "Step back" undoes it.'); },
     noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
-    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') beat(); },
+    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') desk({ op: 'hide', on: S.routine.hidePresence }); },
     time: b => { S.time = b.dataset.v; save(); render(); },
     export: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
@@ -554,6 +571,7 @@ textarea{width:100%;resize:vertical}
       const a = fromTime(f.a.value), b = fromTime(f.b.value);
       if (!(b - a >= 30)) { note('The study window needs to end at least 30 minutes after it starts.'); return false; }
       Object.assign(S.routine, { start: a, end: b, mode: f.m.value, target: Number(f.w.value) || 2 }); flash = 'Routine saved.';
+      const tp = todayPlan(); if (tp) { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: tp.order })), 'your study window changed'); flash += ' Today\'s plan now fits it.'; sharePlan(); }
     }
   };
 
@@ -568,7 +586,7 @@ textarea{width:100%;resize:vertical}
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.matches('input[type=checkbox][data-a=tick]')) ACT.tick(t);
-    if (t.matches('select[data-a=companion]')) { S.routine.companion = t.value; S.routine.companionSet = true; save(); sharePlan(); }
+    if (t.matches('select[data-a=companion]')) { S.routine.companion = t.value; S.routine.companionSet = true; save(); sharePlan(t.value); }
     if (t.matches('input[type=file][data-a=import]') && t.files[0]) {
       const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (!valid(d) || d.v !== 1) throw 0; if (!confirm('Replace this desk with the backup?')) return; S = fill(d); save(); note('Backup restored.'); } catch (x) { note('That file isn\'t a Claire\'s Desk backup.'); } };
       r.readAsText(t.files[0]);

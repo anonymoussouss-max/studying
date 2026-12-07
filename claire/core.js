@@ -58,11 +58,14 @@
     if (st > g.stage) { g.stage = st; out.rose = STAGES[st]; }
     return out;
   }
-  // un-ticking a task puts its Gu back to sleep only if nothing else has happened to it since
+  // un-ticking a task puts its Gu back to sleep only if nothing else depends on it: this task awakened it, it was never fed,
+  // it isn't on her shelf, and losing it wouldn't close a shelf compartment that holds another Gu
   function unfinishTask(state, task) {
     const g = task.egg && state.gu && state.gu[task.egg];
-    if (g && g.feed === 0) { delete state.gu[task.egg]; return true; }
-    return false;
+    if (!g || g.feed !== 0 || g.stage !== 1 || (g.task && g.task !== task.id)) return false;
+    const shelf = (state.shelf || []).filter(id => state.gu[id]), n = Object.keys(state.gu).length;
+    if (shelf.includes(task.egg) || (slots(n - 1) < slots(n) && shelf.length > slots(n - 1))) return false;
+    delete state.gu[task.egg]; return true;
   }
 
   /* ---------- the study shelf: 4 compartments, opened by collection size ---------- */
@@ -83,7 +86,7 @@
     const open = (state.todos || []).filter(t => !t.done).map((t, i) => ({ t, i, due: t.due || '9999-12-31', left: Math.max(10, (SIZE_MIN[t.size] || 20) - (t.spent || 0)) }));
     // an order she accepted (from Ayan's suggestion) comes first; anything it doesn't list follows in the usual order
     const ord = Array.isArray(opts.order) ? opts.order : null, rk = o => { const i = ord ? ord.indexOf(o.t.id) : -1; return i < 0 ? 1e3 : i; };
-    if (ord) open.sort((a, b) => rk(a) - rk(b) || a.i - b.i);
+    if (ord) open.sort((a, b) => rk(a) - rk(b) || (rk(a) === 1e3 ? (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) : 0) || a.i - b.i);
     else if (R.priority !== false) open.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (b.t.size || 1) - (a.t.size || 1) || a.i - b.i);
     let at = Math.max(R.start, Math.ceil(nowMin / 5) * 5);
     const blocks = [], later = [];
@@ -102,11 +105,12 @@
     return { blocks, later, start: R.start, end: R.end, order: ord };
   }
   // plan history: every change keeps the previous plan, so she can step back (up to 12)
-  function keep(state, plan, why) {
-    state.planHist = (state.planHist || []).concat(state.today ? [state.today] : []).slice(-12);
-    state.today = Object.assign({ at: Date.now(), why }, plan);
+  function keep(state, plan, why, auto) {
+    if (!(auto && state.today && state.today.auto)) state.planHist = (state.planHist || []).concat(state.today ? [state.today] : []).slice(-12);
+    state.today = Object.assign({ at: Date.now(), why }, plan, auto ? { auto: true } : {});
   }
-  function revert(state) { const p = (state.planHist || []).pop(); if (p) state.today = p; return !!p; }
+  // stepping back is a fresh choice: the adaptive planner waits its usual 15 minutes before touching it
+  function revert(state) { const p = (state.planHist || []).pop(); if (p) state.today = Object.assign({}, p, { at: Date.now() }); return !!p; }
 
   const api = { ymd, addDays, monday, weeks, cultivation, RANK_AT, RANK_NAMES, STAGES, REFINE_AT, ASCEND_AT, pickGu, finishTask, unfinishTask, SLOT_AT, slots, MODES, SIZE_MIN, planDay, keep, revert };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.ClaireCore = api;
