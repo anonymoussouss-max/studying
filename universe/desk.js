@@ -10,9 +10,10 @@
   const HERE_MS = 150000;                       // a desk checks in every 45 s; 2.5 min without one means gone
   const MODES = ['quiet', 'sync', 'finish'];    // Quiet Company, Synchronized, Finish Together
   const PERMS = ['none', 'suggest', 'edit'];
-  const blank = () => ({ pres: {}, together: null, plan: { perm: 'none' }, notes: [], n: 0 });
+  const blank = () => ({ pres: {}, hide: {}, together: null, plan: { perm: 'none' }, notes: [], n: 0 });
   const err = (status, msg) => Object.assign(new Error(msg), { status });
-  const str = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  // control, direction-override and zero-width characters out; cut by characters, never mid-surrogate
+  const str = (s, n) => Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f​-‏‪-‮⁠-⁩﻿]/g, ' ').trim()).slice(0, n).join('');
   const int = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
   // a session that nobody answered (30 min), that ran long past its length, or that ended 10 min ago, is cleared
@@ -25,15 +26,17 @@
   function apply(D, mid, b, now) {
     if (!PEOPLE.includes(mid)) throw err(403, 'not a member');
     b = b && typeof b === 'object' ? b : {};
-    D.pres = D.pres || {}; D.notes = D.notes || []; D.plan = D.plan || { perm: 'none' };
+    D.pres = D.pres || {}; D.hide = D.hide || {}; D.notes = D.notes || []; D.plan = D.plan || { perm: 'none' };
     tidy(D, now);
     const T = D.together;
     switch (b.op) {
-      case 'beat': D.pres[mid] = b.hide ? { at: 0 } : { at: now, studying: !!b.studying }; break;
+      // hiding is kept here, per person, so a second open device or a late heartbeat can't undo it
+      case 'beat': D.pres[mid] = D.hide[mid] || b.hide ? { at: 0 } : { at: now, studying: !!b.studying }; break;
+      case 'hide': D.hide[mid] = !!b.on; if (b.on) D.pres[mid] = { at: 0 }; break;
       case 'away': D.pres[mid] = { at: 0 }; break;
       case 'invite': {
         if (!MODES.includes(b.mode)) throw err(400, 'unknown mode');
-        if (T && !T.ended && T.by !== mid) throw err(409, 'There is already an invitation. Join it or leave it first.');
+        if (T && !T.ended && (T.by !== mid || T.joined.length > 1)) throw err(409, T.joined.length > 1 ? 'You are studying together now. Leave the session first.' : 'There is already an invitation. Join it or leave it first.');
         const work = int(b.work, 10, 90, 25), rest = int(b.rest, 0, 30, 5);
         D.together = { mode: b.mode, by: mid, at: now, joined: [mid], start: null, minutes: int(b.minutes, 10, 240, 60), work, rest, done: {}, ended: 0 };
         break;
@@ -49,23 +52,26 @@
       case 'leave': if (T && !T.ended) { T.ended = now; T.left = mid; } break;
       case 'plan': {
         if (mid !== 'partner') throw err(403, 'Only Claire shares her plan.');
-        const perm = PERMS.includes(b.perm) ? b.perm : 'none';
-        if (perm === 'none') { D.plan = { perm: 'none' }; D.notes = D.notes.filter(x => x.status !== 'new'); break; }
+        // the setting lives here: a desk changes it only when she changes it (b.perm present); a plain re-share keeps it
+        const perm = b.perm === undefined ? (D.plan.perm || 'none') : PERMS.includes(b.perm) ? b.perm : 'none';
+        if (perm === 'none') { D.plan = { perm: 'none' }; D.notes = []; break; }
+        // only titles and time blocks are kept: no due dates, no minutes, no times of change
         const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 40).map(x => x && x.rest
           ? { rest: true, from: int(x.from, 0, 1440, 0), to: int(x.to, 0, 1440, 0) }
-          : { id: str(x && x.id, 24), t: str(x && x.t, 140), from: int(x && x.from, 0, 1440, 0), to: int(x && x.to, 0, 1440, 0), due: str(x && x.due, 10) });
-        const later = (Array.isArray(b.later) ? b.later : []).slice(0, 20).map(x => ({ id: str(x && x.id, 24), t: str(x && x.t, 140), min: int(x && x.min, 0, 1440, 0) }));
-        D.plan = { perm, lock: !!b.lock, d: str(b.d, 10), blocks, later, at: now };
+          : { id: str(x && x.id, 24), t: str(x && x.t, 140), from: int(x && x.from, 0, 1440, 0), to: int(x && x.to, 0, 1440, 0) });
+        const later = (Array.isArray(b.later) ? b.later : []).slice(0, 20).map(x => ({ id: str(x && x.id, 24), t: str(x && x.t, 140) }));
+        D.plan = { perm, lock: !!b.lock, d: str(b.d, 10), blocks, later };
         break;
       }
       case 'suggest': {
         if (mid !== 'ayan') throw err(403, 'Only Ayan suggests changes to Claire\'s plan.');
         const P = D.plan; if (!P || P.perm === 'none') throw err(403, 'Claire isn\'t sharing her plan.');
         const text = str(b.text, 200), ids = new Set((P.blocks || []).concat(P.later || []).map(x => x.id).filter(Boolean));
-        let order = Array.isArray(b.order) ? b.order.map(x => str(x, 24)).filter(x => ids.has(x)).slice(0, 40) : null;
+        let order = Array.isArray(b.order) ? [...new Set(b.order.map(x => str(x, 24)).filter(x => ids.has(x)))].slice(0, 40) : [];
+        if (!order.length) order = null;
         if (order && (P.perm !== 'edit' || P.lock)) throw err(403, P.lock ? 'Claire locked today\'s plan.' : 'Claire allows suggestions only.');
-        if (!text && !(order && order.length)) throw err(400, 'Write a suggestion.');
-        D.notes.push({ n: ++D.n, text, order: order && order.length ? order : null, at: now, status: 'new' });
+        if (!text && !order) throw err(400, 'Write a suggestion.');
+        D.notes.push({ n: ++D.n, text, order, d: P.d || '', status: 'new' });
         D.notes = D.notes.slice(-20);
         break;
       }
@@ -83,14 +89,19 @@
     D = D || blank(); const o = other(mid), p = (D.pres || {})[o] || {};
     const here = !!p.at && now - p.at < HERE_MS;
     const T = D.together && !(D.together.ended && now - D.together.ended > 600000) ? D.together : null;
-    const v = { me: mid, other: { here, studying: here && !!p.studying }, together: T ? JSON.parse(JSON.stringify(T)) : null, now };
+    // an allowlist: only these fields leave the server (no invitation, finishing or writing times)
+    const together = T ? { mode: T.mode, by: T.by, minutes: T.minutes, work: T.work, rest: T.rest, joined: T.joined.slice(), start: T.start, ended: !!T.ended, left: T.left || null,
+      done: Object.fromEntries(PEOPLE.filter(x => T.done && T.done[x]).map(x => [x, true])) } : null;
+    const v = { me: mid, hide: !!(D.hide || {})[mid], other: { here, studying: here && !!p.studying }, together, now };
     const P = D.plan || { perm: 'none' };
     if (mid === 'ayan') {
-      v.plan = P.perm === 'none' ? { perm: 'none' } : P;
-      v.notes = P.perm === 'none' ? [] : (D.notes || []).slice(-10);
+      v.plan = P.perm === 'none' ? { perm: 'none' } : { perm: P.perm, lock: !!P.lock, d: P.d || '',
+        blocks: (P.blocks || []).map(x => x.rest ? { rest: true, from: x.from, to: x.to } : { id: x.id, t: x.t, from: x.from, to: x.to }),
+        later: (P.later || []).map(x => ({ id: x.id, t: x.t })) };
+      v.notes = P.perm === 'none' ? [] : (D.notes || []).slice(-10).map(x => ({ n: x.n, text: x.text, order: x.order, status: x.status }));
     } else {
       v.plan = { perm: P.perm || 'none', lock: !!P.lock };
-      v.notes = (D.notes || []).filter(x => x.status === 'new');
+      v.notes = (D.notes || []).filter(x => x.status === 'new').map(x => ({ n: x.n, text: x.text, order: x.order, d: x.d || '' }));
     }
     return v;
   }
@@ -121,7 +132,7 @@
       return h;
     }
     const mine = T.by === me, both = T.joined.length > 1;
-    h += `<p><b>${LABEL[T.mode]}</b> · ${T.minutes} min${T.mode === 'sync' ? ` · ${T.work} / ${T.rest}` : ''}. <span class="${o.small}">${ABOUT[T.mode]}</span></p>`;
+    h += `<p><b>${e(LABEL[T.mode] || '')}</b> · ${Number(T.minutes) || 0} min${T.mode === 'sync' ? ` · ${Number(T.work) || 0} / ${Number(T.rest) || 0}` : ''}. <span class="${o.small}">${e(ABOUT[T.mode] || '')}</span></p>`;
     if (!both) return h + (mine ? `<p class="${o.small}">Waiting for ${N} to join.</p>${b('leave', 'Cancel the invitation')}` : `<p>${N} invites you.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${b('join', 'Join', '', 1)}${b('leave', 'Not now')}</div>`);
     if (T.mode === 'sync') { const p = phase(T, now); h += `<p data-dk-clock style="font-size:28px;font-variant-numeric:tabular-nums;margin:4px 0">${p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'}</p>`; }
     if (T.mode === 'finish') h += `<p class="${o.small}">${T.done[me] ? 'You marked yours done.' : 'Yours is still going.'} ${T.done[me === 'ayan' ? 'partner' : 'ayan'] ? N + ' has finished.' : N + ' is still going.'}</p>`;
