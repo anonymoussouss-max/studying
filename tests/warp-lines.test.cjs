@@ -10,11 +10,13 @@ const run = (st, n, rand) => { const out = []; for (let i = 0; i < n; i++) { con
 
 test('160 distinct quotes, attributed to Ayan, and every one of them in exactly one tier', () => {
   assert.strictEqual(QUOTES.length, 160); assert.strictEqual(new Set(QUOTES).size, 160);
-  assert.strictEqual(QUOTES[47], 'Let my ambition be limitless and my conclusions remain honest.', 'numbering follows the collection (48)');
-  assert.ok(QUOTES[159].startsWith('Even if my lifetime proves insufficient'), '160');
+  assert.ok(QUOTES[0].startsWith('People ask whether I know a warp drive can be made.'), 'v3 bank, in its preference order (1)');
+  assert.strictEqual(QUOTES[159], 'My desire to succeed is great. Greater still must be my willingness to discover exactly where I am wrong.', '160');
+  assert.ok(QUOTES.every(q => typeof q === 'string' && q.trim() === q && q.length > 0), 'non-empty');
+  assert.ok(!QUOTES.includes('Let my ambition be limitless and my conclusions remain honest.'), 'the old bank is gone');
   const ids = TIERS.flat(); assert.strictEqual(ids.length, 160); assert.strictEqual(new Set(ids).size, 160);
   for (let i = 1; i <= 160; i++) assert.ok(ids.includes(i), 'missing ' + i);
-  assert.strictEqual(JSON.stringify(TIERS.map(t => t.length)), '[20,30,40,40,30]'); assert.strictEqual(TIERS[0][0], 48);
+  assert.strictEqual(JSON.stringify(TIERS.map(t => t.length)), '[20,30,40,40,30]'); assert.strictEqual(TIERS[0][0], 1); assert.strictEqual(TIERS[4][29], 160);
   assert.strictEqual(BY, 'Ayan - The Path Beyond Light');
   assert.ok(!/Fang Yuan|Reverend Insanity/.test(mottoSrc.replace(/\/\*[\s\S]*?\*\//g, '')), 'never presented as Fang Yuan or the novel');
 });
@@ -39,7 +41,7 @@ test('the rotation survives a refresh or reopening, and every place advances the
   const st = JSON.parse(store.k); assert.strictEqual(st.rot, 3); assert.strictEqual(st.i, 80);
   assert.ok(QUOTES.length && next({ order: [1, 2], i: 9 }).id >= 1, 'a broken saved state starts a fresh rotation');
   assert.ok(mottoSrc.includes("navigator.locks.request('kg-motto'"), 'two tabs take one at a time');
-  assert.ok(/const KEYS = \[[^\]]*'kg-motto-v2'/.test(html), 'synced and backed up with the desk');
+  assert.ok(/const KEYS = \[[^\]]*'kg-motto-v3'/.test(html) && !html.includes('kg-motto-v2'), 'a fresh key, synced and backed up with the desk');
 });
 
 test('favourites lean early in each rotation but tiers still mix', () => {
@@ -50,11 +52,15 @@ test('favourites lean early in each rotation but tiers still mix', () => {
   assert.ok(early > 0, 'some randomness: other tiers reach the opening twenty');
 });
 
-test('long quotes break at sentences and stay up longer; shown once per fresh page load (never again on changing places), never during focus', () => {
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(lines(QUOTES[11]))), ['If the road beyond light exists, I shall search for it.', 'If it does not, I shall seek to understand why.']);
-  assert.strictEqual(lines(QUOTES[13]).length, 1);
-  assert.ok(readMs(QUOTES[141]) > readMs(QUOTES[13])); assert.ok(readMs('x') >= 8000 && readMs('x'.repeat(900)) <= 22000);
-  assert.ok(mottoSrc.includes('setTimeout(show, 900)') && !mottoSrc.includes("p === 'kt-p-table'") && mottoSrc.split('setTimeout(show, 900)').length === 2, 'once per page load, not on changing places');
+test('long quotes break at sentences and stay up longer; shown once a study day on opening the writing table, never during focus', () => {
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(lines(QUOTES[1]))), ['There is a difference between the universe refusing me and my ignorance failing to find a way.', 'I have no right to confuse the two.']);
+  assert.strictEqual(lines(QUOTES[19]).length, 1);
+  assert.ok(readMs(QUOTES[68]) > readMs(QUOTES[19])); assert.ok(readMs('x') >= 8000 && readMs('x'.repeat(900)) <= 22000);
+  assert.ok(!mottoSrc.includes('setTimeout(show, 900)'), 'no longer on every page load');
+  assert.ok(mottoSrc.includes("const check = () => { const now = B.classList.contains('kt-p-table'); if (now && !atTable) setTimeout(() => { if (B.classList.contains('kt-p-table')) show(); }, 700); atTable = now; };"), 'on opening the writing table');
+  assert.ok(mottoSrc.includes("if (st && st.day === day()) return null; // today's quote was already shown") && mottoSrc.includes('r.st.day = day();'), 'once a study day, kept in the synced rotation');
+  assert.ok(mottoSrc.includes('st.i -= 1; st.last = st.i > 0 ? st.order[st.i - 1] : null; delete st.day;'), 'a quote given back can still be shown today');
+  assert.ok(mottoSrc.includes('if (!r) { showing = false; return; }'));
   assert.ok(html.includes('body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}'));
   assert.ok(mottoSrc.includes("if (busy() || showing) return;"), 'nothing is used up while a session runs');
   assert.ok(html.includes('html[data-kd-time="night"] #kg-motto{') && html.includes('(prefers-reduced-motion:no-preference){#kg-motto.ink'));
@@ -95,4 +101,16 @@ test('the line opens only for an obtained Gu, asks before writing, and lives in 
   assert.ok(cultSrc.includes("Write this line permanently? You can\\'t edit it afterwards."));
   assert.ok(/BK_KEYS = [^\n]*'kg-cult-v1'/.test(html));
   assert.ok(!/data-a="cvowedit"|F\.cvowedit/.test(html), 'no edit path');
+});
+
+test('the narrator reads the day\'s quote: motto-voice/NNN.mp3, stops when the quote closes, silent with the desk muted', () => {
+  assert.ok(mottoSrc.includes("const VOICE = id => 'motto-voice/' + String(id).padStart(3, '0') + '.mp3';"));
+  assert.ok(mottoSrc.includes("if (localStorage.getItem('ame-mute-v1') === '1') return;"), 'the sound switch silences it');
+  assert.ok(mottoSrc.includes("el.classList.add('on'); speak(r.id);"), 'starts with the words');
+  assert.ok(mottoSrc.includes("if (voice) { try { voice.pause(); } catch (e) {} voice = null; }"), 'closing the quote stops the voice');
+  assert.ok(mottoSrc.includes("const later = () => { if (talking()) voice.addEventListener('ended'"), 'the quote stays up until the voice ends');
+  const gen = fs.readFileSync(path.join(__dirname, '..', 'tools', 'motto-voice.cjs'), 'utf8');
+  assert.ok(gen.includes("const key = process.env.FISH_API_KEY;") && !/console\.\w+\([^\n]*(\+ ?key\b|\$\{key\})/.test(gen), 'the key only comes from the environment and is never printed');
+  assert.ok(gen.includes("reference_id: VOICE") && gen.includes("'e0d7279559794041979dcd8d4409d713'"));
+  assert.ok(gen.includes("String(i + 1).padStart(3, '0') + '.mp3'"), 'same names as the page plays');
 });
