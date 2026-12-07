@@ -61,6 +61,14 @@
     ds.forEach(d => { run = prev != null && d - prev <= 2 ? run + 1 : 1; prev = d; if (run > best) best = run; });
     const last = ds[ds.length - 1], alive = last != null && today - last <= 2;
     return { streak: alive ? run : 0, best, total: ds.length, today: last === today, lastAgo: last == null ? null : today - last }; }
+  // ----- time together: counted only while both of you have the pavilion open (a live connection each, not the refresh grace) -----
+  // ticks come with every presence change and every 15 s while anyone is connected; a gap over a minute (a server restart) is not counted
+  const GAP = 60000;
+  const bothLive = S => { const ms = Object.keys(S.members); return ms.length === 2 && ms.every(m => { const p = S.pres[m]; return !!p && !p.gone && p.on > 0; }); };
+  function timeTick(S, now) { const T = S.time || (S.time = { ms: 0, since: null, seen: null }); const live = bothLive(S);
+    if (T.since != null && (!live || now - T.seen > GAP)) { T.ms += Math.max(0, Math.min(now, T.seen + GAP) - T.since); T.since = null; T.seen = null; if (!live) return true; }
+    if (live) { const start = T.since == null; if (start) T.since = now; T.seen = now; return start; } return false; }
+  const timeView = (S, now) => { const T = S.time || { ms: 0 }; return { ms: T.ms + (T.since != null ? Math.max(0, Math.min(now, T.seen + GAP) - T.since) : 0), live: T.since != null }; };
   // AI guests: Kaguya and Iroha may read the chat only while invited AND after every member has agreed; either can withdraw at once
   const aiReads = S => S.guests !== 'none' && Object.keys(S.members || {}).length > 0 && Object.keys(S.members).every(m => S.aiOk && S.aiOk[m]);
   const seated = (S, who) => S.guests === 'both' || S.guests === who;
@@ -77,7 +85,7 @@
   }
   // a new shared visit begins when both become present; queued reminders for that visit are delivered once
   function tick(S, now) {
-    const b = bothHere(S, now); let changed = false;
+    const b = bothHere(S, now); let changed = timeTick(S, now);
     if (b && !S.visit.both) { S.visit.shared++; changed = true;
       S.reminders.forEach(r => { if (r.st === 'queued' && S.visit.shared >= r.visit) { r.st = 'delivered'; r.deliveredAt = now; } });
       (S.gifts || []).forEach(g => { if (g.st === 'queued' && S.visit.shared >= g.visit) { g.st = 'delivered'; g.deliveredAt = now; } }); }
@@ -586,7 +594,7 @@
     V.tourGate = { ready: Object.fromEntries(Object.keys(S.members).map(m => [m, readyNow(S, m, now)])), later: tg.later != null && tg.later === S.visit.shared, open: !!tg.open };
     V.pages = (S.pages || []).filter(p => p.to === mid || p.from === mid).map(p => p.to === mid ? { id: p.id, from: p.from, title: p.title, text: p.text, st: p.st } : { id: p.id, to: p.to, title: p.title, text: p.text, st: p.st, at: p.at, openedAt: p.openedAt });
     V.aiOk = Object.assign({}, S.aiOk || {}); V.aiReads = aiReads(S); V.explained = clone(S.explained || {});
-    V.together = together(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
+    V.together = together(S, now); V.time = timeView(S, now); V.watch = S.watch ? Object.assign({}, S.watch, { now }) : null; V.call = S.call ? clone(S.call) : null;
     V.tour = S.tour ? clone(S.tour) : null; V.tourDone = !!S.tourDone; V.tourWho = TOUR_WHO.map(w => w && w !== 'each' ? roleMid(S, w) : w);
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
     V.claireGu = { n: (S.claireGu || {}).n || 0, equip: (S.claireGu || {}).equip || [] }; V.guMode = { mine: (S.guMode || {})[mid] || 'cultivation', now: GE.mode(S) };
