@@ -70,3 +70,14 @@ test('profile pictures: only small image data URLs are kept, and they can be rem
   S = O.apply(S, 'partner', { id: 'ph5', type: 'profile', bio: 'still here' }, T0).S; assert.equal(S.members.partner.photo, tiny, 'other edits keep the photo');
   S = O.apply(S, 'partner', { id: 'ph6', type: 'profile', photo: null }, T0).S; assert.equal(S.members.partner.photo, null);
 });
+
+test('a failed answer says why: a blocked microphone or a call that could not connect, never "declined"', () => {
+  for (const [why, want] of [['no-mic', 'no-mic'], ['failed', 'failed'], ['declined', 'declined'], ['something else', 'hung up']]) {
+    let S = room(); O.presence(S, 'ayan', +1, T0); O.presence(S, 'partner', +1, T0);
+    S = step(S, 'ayan', 'call.start', { kind: 'voice', sdp: SDP }, T0); S = step(S, 'partner', 'call.end', { call: S.call.id, why }, T0 + 5);
+    assert.equal(S.call.why, want);
+  }
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.ok(html.includes("act('call.end', { call: c.id, why: e && e.name === 'NotAllowedError' ? 'no-mic' : 'failed' });"));
+  assert.ok(html.includes("why === 'no-mic' ? '📞 ' + nm(P()) + ' tried to answer, but the microphone is blocked in that browser'"));
+});
