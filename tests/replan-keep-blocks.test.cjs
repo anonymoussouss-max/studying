@@ -72,3 +72,9 @@ test('the button and its undo; setting a wake time starts the day over and clear
   const t = day(895, 0, 800, 1010);
   assert.strictEqual(t.shift, null);
 });
+
+test('the button sits beside "I just woke up" on the table, and on the desk\'s Change today card', () => {
+  assert.match(html, /b\('kgdwake', 'now', 'I just woke up'\)\}\$\{b\('kgdshift', 'now', '↻ Re-plan from now'/);
+  assert.match(html, /sc\.shift && sc\.shift\[d\] != null \? b\('kgdshift', 'undo', 'Undo re-plan'/);
+  assert.match(html, /data-a="kgdfood">🍽 Food break now<\/button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now"/);
+});
