@@ -7,15 +7,17 @@
 <style>
 /* her palette: charcoal #17171C, slate #292C34, teal-grey #35484B, plum #59435F, faded blue #647A96, parchment #D0C6B3, worn amber #A98858, dull vermilion #873B42, jade #657D70 */
 :root{--R:1.7778;--wine:#873B42;--brass:#A98858;--jade:#657D70;--plum:#59435F;--blue:#647A96;--ink:#D0C6B3;--ink2:#a9a294;--panel:rgba(23,23,28,.9);--line:rgba(169,136,88,.42);--field:rgba(208,198,179,.06);--serif:Georgia,'Times New Roman',serif}
-html[data-time=day]{--ink:#292C34;--ink2:#4f5560;--panel:rgba(232,224,207,.94);--line:rgba(89,67,95,.35);--field:rgba(41,44,52,.06)}
+html[data-time=day]{--ink:#292425;--ink2:#382e32;--panel:#b2a596;--line:#746455;--field:#bfb09e;--brass:#503821;--jade:#304a3e;--blue:#384d65;--plum:#48334f}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:#17171C;color:var(--ink);font:16px/1.45 var(--serif);overflow-x:hidden}
-html[data-time=day] body{background:#D0C6B3}
-/* the painting: one per place, per light, per screen shape. Landscape: the whole painting in its true proportions (never stretched);
-   a soft blurred copy of the same room fills the bands on screens of another shape */
-#cd-stage{position:fixed;z-index:0;--w:min(100vw,calc(100dvh * var(--R)));--h:calc(var(--w) / var(--R));height:var(--h);width:var(--w);top:calc((100dvh - var(--h)) / 2);left:calc(50vw - var(--w) / 2);background:var(--art) 0 0/100% 100% no-repeat;transition:opacity .25s}
-@media (max-aspect-ratio:4/5){#cd-stage{--h:max(100dvh,calc(100vw * 1920 / 1080));--w:max(100vw,calc(100dvh * 1080 / 1920));top:0}}
+html[data-time=day] body{background:#39332f}
+/* The painting and its live objects share the same natural-proportion plane.
+   Fill the viewport, keeping the upper furniture visible; no stretching or blurred fill. */
+#cd-stage{position:fixed;z-index:0;--w:max(100vw,calc(100dvh * 1920 / 1080));--h:calc(var(--w) * 1080 / 1920);height:var(--h);width:var(--w);top:calc((100dvh - var(--h)) * .18);left:calc((100vw - var(--w)) / 2);transition:opacity .25s}
+#cd-stage::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--art) 0 0/100% 100% no-repeat;filter:brightness(1.06)}
+html[data-time=day] #cd-stage::before{filter:brightness(1.14) contrast(1.02)}
+@media (max-aspect-ratio:4/5){#cd-stage{--h:max(100dvh,calc(100vw * 1920 / 1080));--w:calc(var(--h) * 1080 / 1920);top:0}}
 .cd-spot{position:absolute;background:transparent;border:0;border-radius:10px;cursor:pointer;padding:0}
 .cd-spot span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 12px;border-radius:999px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:14px;opacity:0;transition:opacity .15s}
 .cd-spot:is(:hover,:focus-visible){outline:2px dashed var(--brass);outline-offset:-3px}
@@ -34,7 +36,7 @@ html[data-time=day] body{background:#D0C6B3}
 .cd-gu.st3 img{filter:drop-shadow(0 0 5px rgba(169,136,88,.7)) saturate(1.08)}
 .cd-shelf .cd-sig{font-size:clamp(10px,1vw,16px)}
 /* top bar */
-#cd-top{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(var(--panel),transparent)}
+#cd-top{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
 #cd-top h1{font-size:19px;font-weight:400;margin:0;letter-spacing:.02em}
 #cd-top .cd-where{color:var(--ink2);font-size:14px}
 #cd-top .cd-sp{flex:1}
@@ -112,7 +114,6 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 #cd-dock img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 10%;background:#1b1b22;border:1px solid var(--line)}
 #cd-dock img+img{margin-left:-14px}
 @media (max-width:700px){#cd-dock{top:62px;bottom:auto;right:10px}}
-body::before{content:"";position:fixed;inset:-40px;z-index:0;pointer-events:none;background:var(--art) center/cover no-repeat;filter:blur(22px) brightness(.75) saturate(.9)}
 </style></head><body>
 <div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
 <button id="cd-dock" type="button" data-a="talk" data-who="kaguya" aria-label="Chat with Kaguya and Iroha"><img src="kaguya-p-idle.webp" alt=""><img src="iroha-idle.webp" alt="">Chat</button>
@@ -542,7 +543,7 @@ body::before{content:"";position:fixed;inset:-40px;z-index:0;pointer-events:none
 
   /* ---------- Iroha and Kaguya in the study (desktop): a short line now and then, drawn only from her own desk ----------
      The same companions as on Ayan's desk, with their own lines for Claire. Nothing here leaves the device. A tap opens the conversation. */
-  const PALS = { iroha: { img: 'quarters/iroha-desk.webp', box: [292, 630, 186, 310] }, kaguya: { img: 'quarters/kaguya-still.webp', box: [1452, 690, 220, 249] } };
+  const PALS = { iroha: { img: 'quarters/iroha-desk.webp', box: [292, 585, 186, 310] }, kaguya: { img: 'quarters/kaguya-still.webp', box: [1452, 640, 220, 249] } };
   let say = null, sayN = 0;
   function palLines(w) {
     const n = nowMin(), tp = todayPlan(), open = S.todos.filter(x => !x.done), m = minsOn(ymd()), R = S.routine, I = w === 'iroha', L = [];

@@ -26,8 +26,3 @@ test('the quick bar, the chat button and the countdown', () => {
   assert.match(claire, /<button id="cd-dock" type="button" data-a="talk"/);
   assert.match(claire, /' · in ' \+ hm\(next\.from - n\)/);
 });
-
-test('the painting keeps its proportions; the bands show a blurred copy of the room', () => {
-  assert.match(claire, /--w:min\(100vw,calc\(100dvh \* var\(--R\)\)\);--h:calc\(var\(--w\) \/ var\(--R\)\)/);
-  assert.match(claire, /body::before\{[^}]*background:var\(--art\) center\/cover[^}]*blur\(22px\)/);
-});
