@@ -63,7 +63,7 @@ test('the button and its undo; setting a wake time starts the day over and clear
   assert.match(html, /data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks<\/button>/);
   // Undo steps back one re-plan at a time; "Again from now" keeps the earlier one to return to
   assert.match(html, /if \(b\.dataset\.v === 'undo'\) \{ const p = was\.pop\(\); if \(p != null\) sc\.shift\[d\] = p; else delete sc\.shift\[d\];/);
-  assert.match(html, /if \(sc\.shift\[d\] != null\) was\.push\(sc\.shift\[d\]\); sc\.shift\[d\] = c;/);
+  assert.match(html, /if \(sc\.shift\[d\] != null\) was\.push\(sc\.shift\[d\]\); sc\.shift\[d\] = \{ at: c, used: \+SP\(\)\.gentleUsed\(d\) \|\| 0 \};/);
   assert.match(html, /if \(S\(\)\.shiftWas\) delete S\(\)\.shiftWas\[d\];/);
   // the note says what happens to what doesn't fit, without promising a carry-over that doesn't exist
   assert.match(html, /An unfinished lecture or revision comes back on the next study day/);
@@ -77,4 +77,22 @@ test('the button sits beside "I just woke up" on the table, and on the desk\'s C
   assert.match(html, /b\('kgdwake', 'now', 'I just woke up'\)\}\$\{b\('kgdshift', 'now', '↻ Re-plan from now'/);
   assert.match(html, /sc\.shift && sc\.shift\[d\] != null \? b\('kgdshift', 'undo', 'Undo re-plan'/);
   assert.match(html, /data-a="kgdfood">🍽 Food break now<\/button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now"/);
+});
+
+// Codex round 2: study logged after a re-plan doesn't rewrite it, and a block is never moved earlier than planned
+const dayH = (W, h, shift, now, used) => SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { [D]: W }, hours: { [D]: h }, shift: shift == null ? {} : { [D]: shift } } }, D, 1, now,
+  { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used });
+test('study logged after the re-plan keeps the carried lecture where it was put', () => {
+  const at = 840, a = dayH(600, 6, { at, used: 0 }, at, 0), b = dayH(600, 6, { at, used: 0 }, at + 60, 60);
+  const fut = t => JSON.stringify(t.rows.filter(r => r.kind === 'study' && r.s >= at).map(r => [r.role, r.part || '', r.s, r.e]));
+  assert.strictEqual(fut(b), fut(a), 'the same blocks at the same times');
+  assert.ok(a.rows.some(r => r.part === 'lec' && r.s === at), 'the missed lecture starts at the moment of the re-plan');
+});
+test('on a day on track, free time stays free and nothing starts earlier than planned', () => {
+  const W = 600, at = 840, base = dayH(W, 6, null, at, 0);
+  const done = base.rows.filter(r => r.kind === 'study' && r.role !== 'C' && r.s < at).reduce((n, r) => n + Math.min(r.e, at) - r.s, 0);
+  const a = dayH(W, 6, null, at, done), b = dayH(W, 6, { at, used: done }, at, done);
+  const fut = t => JSON.stringify(t.rows.filter(r => r.kind === 'study' && r.e > at).map(r => [r.role, Math.max(r.s, at), r.e]));
+  assert.strictEqual(fut(b), fut(a));
+  assert.ok(base.rows.some(r => r.kind === 'rest' && r.s >= at && r.e - r.s >= 30), 'the fixture has free time after the moment');
 });
