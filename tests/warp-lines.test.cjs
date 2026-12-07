@@ -109,7 +109,7 @@ test('the narrator reads the day\'s quote: motto-voice/NNN.mp3, stops when the q
   assert.ok(mottoSrc.includes("const VOICE = id => 'motto-voice/' + String(id).padStart(3, '0') + '.mp3';"));
   assert.ok(mottoSrc.includes("if (localStorage.getItem('ame-mute-v1') === '1') return;"), 'the sound switch silences it');
   assert.ok(mottoSrc.includes("el.classList.add('on'); speak(r.id);"), 'starts with the words');
-  assert.ok(mottoSrc.includes("voice = a; hall(a);") && mottoSrc.includes("cv.buffer = IR; dry.gain.value = 0.9; wet.gain.value = 0.7;"), 'a hall reverb around the voice');
+  assert.ok(mottoSrc.includes("voice = a; hall(a);") && mottoSrc.includes("cv.buffer = IR; dry.gain.value = 0.9; wet.gain.value = 0.5;"), 'a hall reverb around the voice');
   assert.ok(mottoSrc.includes("if (AC.state !== 'running') { AC.resume().catch(() => {}); return; }"), 'never routes into a paused audio context (that would mute the voice)');
   assert.ok(mottoSrc.includes("if (voice) { try { voice.pause(); } catch (e) {} voice = null; }"), 'closing the quote stops the voice');
   assert.ok(mottoSrc.includes("const later = () => { if (talking()) voice.addEventListener('ended'"), 'the quote stays up until the voice ends');
