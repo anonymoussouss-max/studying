@@ -57,8 +57,10 @@ test('✓ Done on a lecture block asks, then finishes the lecture so its revisio
 });
 
 test('✓ Done on a PCM block asks which subject was studied and credits that subject', () => {
-  assert.match(html, /prompt\('Which subject did you study in this block\? Maths, Physics or Chemistry',plannedSub\)/);
+  assert.match(html, /prompt\('Which subject did you study in this block\? Maths, Physics or Chemistry'\+\(mixed\?' \(or Other\)':''\),mixed\?'':plannedSub\)/);
+  assert.match(html, /if\(mixed\|\|\['Maths','Physics','Chemistry'\]\.includes\(plannedSub\)\)/, 'an earlier (subject-less) block asks too');
+  assert.match(html, /if\(b\.past&&b\.minutes<5\)return '';/, 'no buttons on a leftover sliver of an earlier slot');
   assert.match(html, /const swapped=sub!==plannedSub;/);
-  assert.match(html, /task:swapped\?sub\+' \(instead of the planned block\)':b\.title,topic:swapped\?sub:b\.title,subject:sub,/);
+  assert.match(html, /task:swapped\?sub\+\(mixed\?' · '\+b\.title:' \(instead of the planned block\)'\):b\.title,topic:swapped\?sub:b\.title,subject:sub,/);
   assert.match(html, /window\.__kgFinishLecture = subj => \{ syncLectureTime\(\); const t = finishLecture\(subj, timerTake\(subj\)\);/);
 });
