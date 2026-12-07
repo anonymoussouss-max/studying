@@ -108,7 +108,9 @@ export class Room {
           const rk = mid + ':desk', recent = (this.rate.get(rk) || []).filter(x => now - x < 1000); if (recent.length > 10) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(rk, recent);
           // a desk body is small: refuse anything over 64 KB before parsing it
           if (Number(req.headers.get('content-length') || 0) > 65536) return this.json(413, { err: 'too large' });
-          const raw = await req.text(); if (raw.length > 65536) return this.json(413, { err: 'too large' });
+          let raw = ''; const rd = req.body ? req.body.getReader() : null, dec = new TextDecoder(); let size = 0;
+          if (rd) for (;;) { const { done, value } = await rd.read(); if (done) break; size += value.length; if (size > 65536) { try { await rd.cancel(); } catch (e) {} return this.json(413, { err: 'too large' }); } raw += dec.decode(value, { stream: true }); }
+          raw += dec.decode();
           let b = null; try { b = JSON.parse(raw); } catch (e) { b = null; }
           const before = JSON.stringify(d.desk);
           try { DK.apply(d.desk, mid, b, now); } catch (e) { d.desk = JSON.parse(before); return this.json(e.status || 400, { err: e.message }); }

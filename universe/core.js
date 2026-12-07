@@ -122,7 +122,7 @@
   }
   const swap = r => { const t = r.A; r.A = r.B; r.B = t; r.turn = r.turn ? r.A : null; };
   // a replacement deal of the same match (redeal, something lighter, a rerolled die) keeps what was already used and the loadout
-  const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guTurn', 'cload'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
+  const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guTurn', 'tseq', 'lastBy', 'cload'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
   const TURNS = new Set(['date', 'constellation', 'tuesday']);
   const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
   const sealDone = (r, key) => !!r.open[key];
@@ -397,7 +397,7 @@
         if (Object.keys(r.ask.votes).length >= Object.keys(S.members).length) delete r.ask; break; }
       case 'play': { need(r && r.status === 'active', 'no game on the table'); need(!r.ask, 'waiting for both to choose'); need(Object.keys(S.members).includes(mid), 'not a player');
         if (!GAME[r.game].solo && !(P && here(S, P, now)) && !['end', 'away'].includes(act.do)) E('your partner stepped away; the round is saved for when you are both here');
-        const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
+        const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; if (r.lastBy !== mid) { r.tseq = (r.tseq || 0) + 1; r.lastBy = mid; } r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
       case 'round.redeal': { need(r && r.status === 'active', 'no game'); need(!r.acts, 'this round has started; end it to deal a new one'); need((r.deals || 0) < 20, 'that is plenty of deals');
         const nr = keepGu(newRound(S, r.game, r.by, now, r.id.split('~')[0] + '~' + ((r.deals || 0) + 1), r.mood), r); nr.gu = r.gu; nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
       case 'tone': { S.tone = act.v === 'sweet' ? 'sweet' : 'playful'; break; }
@@ -415,15 +415,15 @@
       case 'parked.end': { need(S.parked, 'nothing set aside'); S.parked.endOk = Object.assign({}, S.parked.endOk, { [mid]: true });
         if (Object.keys(S.parked.endOk).length >= Object.keys(S.members).length || !P) { S.parked = null; } break; }
       case 'gu.use': { need(r && r.status === 'active', 'no game'); need(GE.mode(S) !== 'classic', 'Classic mode: no Gu powers this game'); const key = act.key; const a = guUsable(S, key, r.game); need(a, 'that Gu is not here or does not work in this game'); need(!r.gu[SIGNATURE[key] || key] && !(r.guUsed || []).includes(key), 'already used this round'); need(!GE.turnUsed(r), 'One power per turn.');
-        r.gu[SIGNATURE[key] || key] = { by: mid, at: now }; r.guUsed = (r.guUsed || []).concat(key); r.guTurn = r.acts || 0; r.guMoment = { name: a.n, action: a.a, effect: a.e, by: mid };
+        r.gu[SIGNATURE[key] || key] = { by: mid, at: now }; r.guUsed = (r.guUsed || []).concat(key); r.guTurn = r.tseq || 0; r.guMoment = { name: a.n, action: a.a, effect: a.e, by: mid };
         if (SIGNATURE[key] === 'lynx' && r.game === 'dark') r.data.peekUntil = now + 2500; break; }
       // Gu modes, chosen by each player; Claire's equipped Gu (a count and the equipped ones only, never the tasks behind them)
       case 'gu.mode': { need(GE.MODES.includes(act.mode), 'unknown mode'); S.guMode = Object.assign({}, S.guMode, { [mid]: act.mode });
-        if (GE.mode(S) === 'classic') { if (r && r.status === 'active') { r.gu = {}; delete r.guMoment; } S.carry = null; } break; }
+        if (GE.mode(S) === 'classic') { for (const x of [r && r.status === 'active' ? r : null, S.parked].filter(Boolean)) { x.gu = {}; delete x.guMoment; if (x.data) delete x.data.peekUntil; if (x.timer && x.cguSec) x.timer.until -= x.cguSec * 1000; x.cguSec = 0; } S.carry = null; } break; }
       case 'gu.claire.publish': { need(S.members[mid].role === 'partner', 'only Claire publishes her Gu'); S.claireGu = Object.assign(GE.cleanPublish(act), { at: now }); break; }
       case 'gu.claire.use': { need(r && r.status === 'active', 'no game'); let u = null; try { u = GE.claireUse(S, r, mid, String(act.gid || ''), now); } catch (e) { need(false, e.message); }
         r.cguLog = (r.cguLog || []).concat({ name: u.name, power: u.power, by: mid, at: now, bonus: u.bonus, what: u.adapter === 'dice' ? 'rerolled the rose dice' : `added ${u.seconds} seconds to the timer` });
-        if (u.adapter === 'timed') r.timer.until += u.seconds * 1000;
+        if (u.adapter === 'timed') { r.timer.until += u.seconds * 1000; r.cguSec = (r.cguSec || 0) + u.seconds; }
         if (u.adapter === 'dice') { const both = P && here(S, P, now), fit = GAMES.filter(x => (both || x.solo) && (x.id !== 'tribunal' || S.guests === 'both') && x.id !== r.game); need(fit.length, 'no other game fits right now');
           const fresh = fit.filter(x => !(S.recent || []).includes(x.id)), gm = pick(seed(r.id + ':' + now), fresh.length ? fresh : fit), nr = keepGu(newRound(S, gm.id, r.by, now, r.id, null), r); S.round = nr;
           S.dice = Object.assign({}, S.dice, { game: gm.id, title: gm.title }); S.recent = (S.recent || []).concat(gm.id).slice(-6); }
