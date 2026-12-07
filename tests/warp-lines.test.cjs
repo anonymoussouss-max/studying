@@ -61,6 +61,8 @@ test('long quotes break at sentences and stay up longer; shown once a study day 
   assert.ok(mottoSrc.includes("if (st && st.day === day()) return null; // today's quote was already shown") && mottoSrc.includes('r.st.day = day();'), 'once a study day, kept in the synced rotation');
   assert.ok(mottoSrc.includes('st.i -= 1; st.last = st.i > 0 ? st.order[st.i - 1] : null; delete st.day;'), 'a quote given back can still be shown today');
   assert.ok(mottoSrc.includes('if (!r) { showing = false; return; }'));
+  assert.ok(mottoSrc.includes("const day = () => { const n = new Date(); return n.getFullYear()") && !/getHours() < 4/.test(mottoSrc), 'a new quote from midnight, not 4 AM');
+  assert.ok(mottoSrc.includes("if (B.classList.contains('kt-p-table')) setTimeout(show, 60000); }, 20000);"), 'with the table open, the new day brings its quote at 12:01');
   assert.ok(html.includes('body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}'));
   assert.ok(mottoSrc.includes("if (busy() || showing) return;"), 'nothing is used up while a session runs');
   assert.ok(html.includes('html[data-kd-time="night"] #kg-motto{') && html.includes('(prefers-reduced-motion:no-preference){#kg-motto.ink'));

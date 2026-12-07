@@ -20427,7 +20427,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 })();
 </script>
 <script id="kg-motto-script">
-/* The Path Beyond Light: Ayan's 160 original quotes (v3, 7 Dec 2026), shown once a study day, the first time the writing table opens,
+/* The Path Beyond Light: Ayan's 160 original quotes (v3, 7 Dec 2026), shown once a calendar day (a new one from midnight), the first time the writing table opens,
    and read aloud by the narrator (Fish Audio TTS, made once into motto-voice/NNN.mp3; the text alone when a file is missing or sound is off).
    They are Ayan's own words, never Fang Yuan's: the 蝉 popup keeps the real Reverend Insanity audio clips with their own rotation.
    One rotation shared by every place, every tab and (through sync) every device: all 160 once before any repeats; a quote is used up
@@ -20625,7 +20625,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   if (typeof document === 'undefined' || !document.body) return;
 
   // read, advance and save in one step; with several tabs open the browser lock lets only one tab take at a time
-  const day = () => { const n = new Date(); if (n.getHours() < 4) n.setDate(n.getDate() - 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+  // a new quote from midnight (Ayan, 7 Dec 2026): a quote at 11:59 PM and another at 12:01 AM are both fine
+  const day = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
   function take() {
     const run = () => { let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (st && st.day === day()) return null; // today's quote was already shown
@@ -20686,10 +20687,12 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     requestAnimationFrame(() => { el.classList.toggle('ink', ink); el.classList.add('on'); speak(r.id); timer = setTimeout(() => { el.classList.remove('ink'); timer = setTimeout(later, readMs(r.text)); }, revealMs); });
   }
   window.KgMotto.show = show;
-  // once a study day, the first time the writing table opens (opening it is a tap, so the narrator may play); other places never show it
+  // once a day, the first time the writing table opens (opening it is a tap, so the narrator may play); other places never show it.
+  // With the table open as midnight passes, the new day's quote comes then.
   let atTable = false;
   const check = () => { const now = B.classList.contains('kt-p-table'); if (now && !atTable) setTimeout(() => { if (B.classList.contains('kt-p-table')) show(); }, 700); atTable = now; };
   new MutationObserver(check).observe(B, { attributes: true, attributeFilter: ['class'] }); setTimeout(check, 900);
+  let seenDay = day(); setInterval(() => { const d = day(); if (d === seenDay) return; seenDay = d; if (B.classList.contains('kt-p-table')) setTimeout(show, 60000); }, 20000);
 })();
 </script>
 <script id="kg-universe-bridge">
