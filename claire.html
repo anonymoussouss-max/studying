@@ -12,8 +12,9 @@ html[data-time=day]{--ink:#292C34;--ink2:#4f5560;--panel:rgba(232,224,207,.94);-
 html,body{margin:0;height:100%}
 body{background:#17171C;color:var(--ink);font:16px/1.45 var(--serif);overflow-x:hidden}
 html[data-time=day] body{background:#D0C6B3}
-/* the painting: one per place, per light, per screen shape. Landscape: nearly whole, a little taller than the screen, stretched across the width if the screen is very wide */
-#cd-stage{position:fixed;z-index:0;--h:110dvh;--w:max(100vw,calc(var(--h) * var(--R)));height:var(--h);width:var(--w);top:calc((100dvh - var(--h)) * .3);left:calc(50vw - var(--w) / 2);background:var(--art) 0 0/100% 100% no-repeat;transition:opacity .25s}
+/* the painting: one per place, per light, per screen shape. Landscape: the whole painting in its true proportions (never stretched);
+   a soft blurred copy of the same room fills the bands on screens of another shape */
+#cd-stage{position:fixed;z-index:0;--w:min(100vw,calc(100dvh * var(--R)));--h:calc(var(--w) / var(--R));height:var(--h);width:var(--w);top:calc((100dvh - var(--h)) / 2);left:calc(50vw - var(--w) / 2);background:var(--art) 0 0/100% 100% no-repeat;transition:opacity .25s}
 @media (max-aspect-ratio:4/5){#cd-stage{--h:max(100dvh,calc(100vw * 1920 / 1080));--w:max(100vw,calc(100dvh * 1080 / 1920));top:0}}
 .cd-spot{position:absolute;background:transparent;border:0;border-radius:10px;cursor:pointer;padding:0}
 .cd-spot span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 12px;border-radius:999px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:14px;opacity:0;transition:opacity .15s}
@@ -94,9 +95,29 @@ textarea{width:100%;resize:vertical}
 .cd-glow.dim{opacity:.55;animation:none}
 @keyframes cd-flick{0%,100%{opacity:.85}45%{opacity:1}60%{opacity:.92}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.cd-glow{animation:none}}
+/* Iroha and Kaguya stand in the study; a short line appears above one of them now and then */
+.cd-pal{position:absolute;z-index:2;border:0;background:none;padding:0;cursor:pointer}
+.cd-pal img{width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 8px 14px rgba(20,12,6,.45));transition:transform .2s}
+.cd-pal:is(:hover,:focus-visible) img{transform:translateY(-3px)}
+html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow(0 8px 14px rgba(0,0,0,.5))}
+.cd-say{position:absolute;z-index:3;transform:translate(-20%,calc(-100% - 10px));width:max-content;max-width:300px;padding:10px 30px 10px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:14px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.3);animation:cd-in .25s ease-out}
+.cd-say b{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);margin-bottom:3px}
+.cd-say button{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--ink2);font-size:16px;cursor:pointer;padding:2px 4px}
+@keyframes cd-in{from{opacity:0;margin-top:6px}to{opacity:1;margin-top:0}}
+@media (prefers-reduced-motion:reduce){.cd-say{animation:none}.cd-pal img{transition:none}}
+/* the quick bar (as on Ayan's desk) and the chat button */
+#cd-quick{display:flex;gap:6px;margin-right:8px}
+@media (max-width:900px){#cd-quick{display:none}}
+#cd-dock{position:fixed;right:18px;bottom:18px;z-index:5;display:flex;align-items:center;gap:6px;padding:5px 14px 5px 6px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:15px var(--serif);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#cd-dock img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 10%;background:#1b1b22;border:1px solid var(--line)}
+#cd-dock img+img{margin-left:-14px}
+@media (max-width:700px){#cd-dock{top:62px;bottom:auto;right:10px}}
+body::before{content:"";position:fixed;inset:-40px;z-index:0;pointer-events:none;background:var(--art) center/cover no-repeat;filter:blur(22px) brightness(.75) saturate(.9)}
 </style></head><body>
 <div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
+<button id="cd-dock" type="button" data-a="talk" data-who="kaguya" aria-label="Chat with Kaguya and Iroha"><img src="kaguya-p-idle.webp" alt=""><img src="iroha-idle.webp" alt="">Chat</button>
 <header id="cd-top"><h1>Claire's Desk</h1><span class="cd-where" id="cd-where"></span><span class="cd-sp"></span>
+<span id="cd-quick"><button class="cd-btn" type="button" data-go="practice">Focus</button><button class="cd-btn" type="button" data-go="company">Short break</button><button class="cd-btn" type="button" data-a="talk" data-who="iroha">Talk to Iroha about today</button></span>
 <button class="cd-btn" id="cd-time" type="button" aria-label="Light: change between auto, day and night"></button>
 <button class="cd-btn" id="cd-menu" type="button" aria-expanded="false" aria-controls="cd-places">Places ▾</button></header>
 <nav id="cd-places" hidden aria-label="Places"></nav>
@@ -141,7 +162,7 @@ textarea{width:100%;resize:vertical}
   // her BA (Psychology and English) courses as a starting point; she can rename or remove any of them in the antechamber
   const COURSES = ['Psychopathology', 'Child Psychology', 'Social Psychology', 'Counselling', 'Psychology Practicals', 'Literary Criticism', 'Linguistics', 'Media Writing'];
   // Ayan sees nothing of her plan until she chooses to share it
-  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'none' };
+  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'none', pals: true };
   const blank = () => ({ v: 1, subjects: COURSES.map((name, i) => ({ id: 'c' + i, name, c: COLORS[i % COLORS.length] })), todos: [], links: [], sessions: [], plan: {}, timer: null, time: 'auto',
     gu: {}, shelf: [], routine: Object.assign({}, ROUTINE), today: null, planHist: [], lock: false });
   function load() {
@@ -186,10 +207,11 @@ textarea{width:100%;resize:vertical}
     const t = isNight() ? 'night' : 'day', dev = phone() ? 'phone' : 'desktop';
     document.documentElement.dataset.time = t;
     const st = $('cd-stage');
-    st.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`);
+    st.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`); document.body.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`);
     st.innerHTML = place === 'quarters' && dev === 'desktop' ? SPOTS.map(([n, p, x, y, w, h]) =>
       `<button type="button" class="cd-spot" data-go="${p}" aria-label="${esc(n)}: ${esc(NAME[p])}" style="${pct(x, y, w, h)}"><span>${esc(NAME[p])}</span></button>`).join('')
       + shelfIds().map((id, i) => `<button type="button" class="cd-shelf" data-go="cabinet" aria-label="${esc(G.byId(id).name)}, on the study shelf" style="${pct(...SHELF[i])}">${guPic(id, S.gu[id].stage)}</button>`).join('')
+      + palsHTML()
       + (DV && DV.other.here ? `<div class="cd-glow${DV.other.studying ? '' : ' dim'}" aria-hidden="true" style="${pct(1119, 444, 40, 46)}"></div>` : '') : '';
     $('cd-time').textContent = (S.time === 'auto' ? 'Auto · ' : '') + (t === 'night' ? '☾ Night' : '☀ Day');
     $('cd-where').textContent = NAME[place];
@@ -212,7 +234,7 @@ textarea{width:100%;resize:vertical}
       const plan = (S.plan[dow()] || '').trim();
       return `<h2>${hi}, Claire</h2>
         <p>${m ? `You've studied <b>${hm(m)}</b> today.` : 'Nothing logged yet today.'}${S.timer ? ' Your timer is running in the courtyard.' : ''}</p>
-        ${next ? `<p class="cd-small">Next on today's plan: ${esc(next.t)}, ${at(next.from)}.</p>` : plan ? `<p class="cd-small">Today's plan: ${esc(plan)}</p>` : ''}
+        ${next ? `<p class="cd-small">Next on today's plan: ${esc(next.t)}, ${at(next.from)}${next.from > n ? ' · in ' + hm(next.from - n) : ' · now'}.</p>` : plan ? `<p class="cd-small">Today's plan: ${esc(plan)}</p>` : ''}
         ${presLine()}<p class="cd-small">${open.length ? `${open.length} task${open.length > 1 ? 's' : ''} open.` : 'No open tasks.'} ${cu.name}, ${cu.active} active week${cu.active === 1 ? '' : 's'}. ${owned().length} of 100 Gu found.</p>
         <div class="cd-row" style="margin-top:8px">${S.timer ? '<button class="cd-btn pri" type="button" data-go="practice">Back to the timer</button>' : begin}</div>
         <div class="cd-grid">${PLACES.slice(1).map(([id, n, w]) => `<button class="cd-btn" type="button" data-go="${id}" title="${esc(w)}">${esc(n)}</button>`).join('')}</div>`;
@@ -310,7 +332,8 @@ textarea{width:100%;resize:vertical}
           <label class="cd-small">Active week = <select name="w">${opts([1, 2, 3, 4, 5, 6, 7].map(d => [d, d + ' day' + (d > 1 ? 's' : '')]), R.target)}</select></label><button class="cd-btn pri">Save</button></form>
         <div class="cd-row" style="margin-top:8px"><button class="cd-btn" type="button" data-a="flag" data-k="adaptive" aria-pressed="${!!R.adaptive}">Adaptive plan</button>
           <button class="cd-btn" type="button" data-a="flag" data-k="priority" aria-pressed="${R.priority !== false}">Assignment priority (due first)</button>
-          <button class="cd-btn" type="button" data-a="flag" data-k="hidePresence" aria-pressed="${!!R.hidePresence}">Hide when I'm at my desk</button></div>
+          <button class="cd-btn" type="button" data-a="flag" data-k="hidePresence" aria-pressed="${!!R.hidePresence}">Hide when I'm at my desk</button>
+          <button class="cd-btn" type="button" data-a="flag" data-k="pals" aria-pressed="${R.pals !== false}">Iroha and Kaguya in the study</button></div>
         <p class="cd-small">Ayan's desk shows only whether you're at yours, and whether you're studying. Hiding turns that off.</p>
         <p class="cd-small">Ayan and your plan: <select data-a="companion" aria-label="What Ayan can do with your plan">${opts([['none', 'Can\'t see it'], ['suggest', 'Can suggest changes'], ['edit', 'Can change it (not when locked)']], R.companion)}</select> Ayan sees today's plan only if you allow it, and never your progress or Gu.</p>
         <h3>Subjects</h3><form class="cd-row" data-f="subj"><input type="text" name="n" maxlength="40" placeholder="Subject name" aria-label="Subject name" style="flex:1"><button class="cd-btn pri"${S.subjects.length >= 12 ? ' disabled' : ''}>Add subject</button></form>
@@ -517,7 +540,34 @@ textarea{width:100%;resize:vertical}
       <p class="cd-small">These conversations stay on this device and are separate from Ayan's. Each message is sent to the companion service for a reply.</p>`;
   };
 
+  /* ---------- Iroha and Kaguya in the study (desktop): a short line now and then, drawn only from her own desk ----------
+     The same companions as on Ayan's desk, with their own lines for Claire. Nothing here leaves the device. A tap opens the conversation. */
+  const PALS = { iroha: { img: 'quarters/iroha-desk.webp', box: [292, 630, 186, 310] }, kaguya: { img: 'quarters/kaguya-still.webp', box: [1452, 690, 220, 249] } };
+  let say = null, sayN = 0;
+  function palLines(w) {
+    const n = nowMin(), tp = todayPlan(), open = S.todos.filter(x => !x.done), m = minsOn(ymd()), R = S.routine, I = w === 'iroha', L = [];
+    const next = tp && tp.blocks.find(b => !b.rest && b.to > n && !(S.todos.find(t => t.id === b.id) || {}).done);
+    if (n >= R.end || n < 300) { L.push(I ? 'The study window has closed for today. Rest is part of the work.' : 'It\'s late. The books will keep until tomorrow.'); return L; }
+    if (S.timer) { L.push(I ? 'The timer is running. One thing at a time; I\'ll stay quiet.' : 'Focus, then. I\'ll guard the door.'); return L; }
+    if (next) { const d = next.from - n; L.push(I ? `Next on the plan: ${next.t}, ${d > 0 ? 'at ' + at(next.from) + '. No rush before then.' : 'now. Ten minutes is enough to begin.'}` : d > 0 ? `${next.t} at ${at(next.from)}. Until then, the desk is yours.` : `${next.t} is up now. Shall we?`); }
+    if (m) L.push(I ? `${hm(m)} studied today. That counts, even if it felt slow.` : `${hm(m)} already. Don't let anyone call that nothing.`);
+    else if (open.length) L.push(I ? `${open.length} open task${open.length > 1 ? 's' : ''}. Ten minutes on the smallest one is a real start.` : 'Pick one task. Just one. The rest can wait their turn.');
+    else L.push(I ? 'No tasks yet. Add one in the writing alcove and an egg will wait on it.' : 'An empty list. Suspicious. Or restful: your choice.');
+    if (open.some(x => x.egg && !S.gu[x.egg])) L.push(I ? 'An egg is waiting on one of your tasks. Finishing it wakes the Gu.' : 'Something is sleeping on your task list. Finish a task and see what wakes.');
+    return L;
+  }
+  function palSay() {
+    if (place !== 'quarters' || phone() || S.routine.pals === false || document.hidden) return;
+    const w = sayN++ % 2 ? 'kaguya' : 'iroha', L = palLines(w); if (!L.length) return;
+    say = { w, text: L[Math.floor(Date.now() / 60000) % L.length], until: Date.now() + 15000 }; paint();
+    setTimeout(() => { if (say && Date.now() >= say.until) { say = null; paint(); } }, 15100);
+  }
+  const palsHTML = () => S.routine.pals === false ? '' : Object.entries(PALS).map(([w, p]) => `<button type="button" class="cd-pal" data-a="talk" data-who="${w}" aria-label="Talk to ${WHO[w]}" style="${pct(...p.box)}"><img src="${p.img}" alt=""></button>`).join('')
+    + (say && say.until > Date.now() ? `<div class="cd-say" role="status" style="left:${(PALS[say.w].box[0] / 19.2).toFixed(2)}%;top:${(PALS[say.w].box[1] / 10.8).toFixed(2)}%"><b>${WHO[say.w]}</b>${esc(say.text)}<button type="button" data-a="hush" aria-label="Close">×</button></div>` : '');
+
   const ACT = {
+    talk: b => { S.who = b.dataset.who === 'kaguya' ? 'kaguya' : 'iroha'; save(); say = null; go('table'); setTimeout(() => { const i = $('cd-panel').querySelector('form[data-f="ask"] input'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } }, 60); },
+    hush: () => { say = null; paint(); },
     tick: b => {
       const x = S.todos.find(t => t.id === b.dataset.id); if (!x) return; x.done = b.checked;
       let msg = ''; if (x.done && !x.claimed) { x.claimed = true; msg = guNews(C.finishTask(S, x)); } else if (!x.done && x.claimed && C.unfinishTask(S, x)) x.claimed = false;
@@ -602,6 +652,7 @@ textarea{width:100%;resize:vertical}
   matchMedia('(max-aspect-ratio:4/5)').addEventListener('change', paint);
   window.ClaireDesk = { get state() { return S; }, PLACES, SPOTS, SHELF, go };
   fromHash();
+  setTimeout(palSay, 4000); setInterval(palSay, 50000);
   if (LINK) beat().then(() => sharePlan()).then(() => publishGu());
 })();
 </script>
