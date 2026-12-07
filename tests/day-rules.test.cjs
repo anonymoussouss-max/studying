@@ -51,7 +51,14 @@ test('after 3 hours logged, the latest finished lecture\'s revision comes before
 });
 
 test('✓ Done on a lecture block asks, then finishes the lecture so its revision and homework appear', () => {
-  assert.match(html, /const lk=\/\^\(Finish\|Watch\) \.\*· lecture \/\.test\(b\.title\|\|''\)/);
-  assert.match(html, /if\(lk&&window\.__kgFinishLecture&&confirm\('Did you finish the whole lecture\?/);
+  assert.match(html, /const lk=swapped\|\|\/\^\(Finish\|Watch\) \.\*· lecture \/\.test\(b\.title\|\|''\)\?\(\{Maths:'maths',Physics:'physics',Chemistry:'chem'\}\[sub\]/);
+  assert.match(html, /if\(lk&&window\.__kgFinishLecture&&confirm\(swapped\?'Did you finish a whole '\+sub\+' lecture in this block\?/);
+  assert.match(html, /'Did you finish the whole lecture\?\\n'\+b\.title/);
+});
+
+test('✓ Done on a PCM block asks which subject was studied and credits that subject', () => {
+  assert.match(html, /prompt\('Which subject did you study in this block\? Maths, Physics or Chemistry',plannedSub\)/);
+  assert.match(html, /const swapped=sub!==plannedSub;/);
+  assert.match(html, /task:swapped\?sub\+' \(instead of the planned block\)':b\.title,topic:swapped\?sub:b\.title,subject:sub,/);
   assert.match(html, /window\.__kgFinishLecture = subj => \{ syncLectureTime\(\); const t = finishLecture\(subj, timerTake\(subj\)\);/);
 });
