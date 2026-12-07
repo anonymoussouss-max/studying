@@ -20653,18 +20653,34 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // the desk's sound switch (ame-mute-v1) silences the narrator too; a missing file or a blocked play leaves the words alone
   // a hall around the voice, like the edits (7 Dec 2026): the dry voice plus a soft 2.6 s echo tail made here, so no extra files.
   // Only when the browser's audio is already running; otherwise the plain voice plays (routing into a paused context would mute it).
-  let AC = null, IR = null;
-  function hall(a) { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = AC || new C(); if (AC.state !== 'running') { AC.resume().catch(() => {}); return; }
+  let AC = null, IR = null, OUT = null;
+  const ctx = () => { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = AC || new C(); if (AC.state !== 'running') { AC.resume().catch(() => {}); return null; } return AC; } catch (e) { return null; } };
+  // everything goes through one gentle limiter, so the voice and the beat together never clip
+  const master = () => { if (!OUT) { OUT = AC.createDynamicsCompressor(); OUT.threshold.value = -3; OUT.knee.value = 0; OUT.ratio.value = 20; OUT.attack.value = 0.003; OUT.release.value = 0.25; OUT.connect(AC.destination); } return OUT; };
+  // the voice is raised (x1.8) so it sits about 6 dB over the beat
+  function hall(a) { try { if (!ctx()) return;
     if (!IR) { const sr = AC.sampleRate, n = Math.floor(sr * 2.6); IR = AC.createBuffer(2, n, sr);
       for (let c = 0; c < 2; c++) { const d = IR.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4) * Math.min(1, i / (sr * 0.02)); } }
-    const src = AC.createMediaElementSource(a), dry = AC.createGain(), wet = AC.createGain(), cv = AC.createConvolver(); cv.buffer = IR; dry.gain.value = 0.9; wet.gain.value = 0.5;
-    src.connect(dry).connect(AC.destination); src.connect(cv).connect(wet).connect(AC.destination); } catch (e) {} }
-  function speak(id) { try { if (localStorage.getItem('ame-mute-v1') === '1') return; const a = new Audio(VOICE(id)); voice = a; hall(a);
-    a.addEventListener('error', () => { if (voice === a) voice = null; }); const p = a.play(); if (p && p.catch) p.catch(() => { if (voice === a) voice = null; }); } catch (e) { voice = null; } }
+    const src = AC.createMediaElementSource(a), dry = AC.createGain(), wet = AC.createGain(), cv = AC.createConvolver(); cv.buffer = IR; dry.gain.value = 1.62; wet.gain.value = 0.9;
+    src.connect(dry).connect(master()); src.connect(cv).connect(wet).connect(master()); } catch (e) {} }
+  // the beat (8 Dec 2026), like the edits: it winds up, the voice comes in on the drop, the dropped part loops under the voice,
+  // and it fades out once the voice ends. Times are in the beat file: start at the hit at 3.4 s (a 3.5 s wind-up), drop at 6.96 s,
+  // loop 6.96–14.3 s. No beat when sound is off, the browser's audio isn't running yet, or the file can't load: then the voice starts at once.
+  const BEAT = { url: 'motto-voice/beat.mp3', start: 3.4, drop: 6.96, loopEnd: 14.3, gain: 0.1 };
+  let beatBuf = null, beat = null;
+  const loadBeat = () => beatBuf || (beatBuf = fetch(BEAT.url).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).catch(() => { beatBuf = null; return null; }));
+  async function beatIn() { try { if (localStorage.getItem('ame-mute-v1') === '1' || !ctx()) return 0; const buf = await loadBeat(); if (!buf || !showing) return 0;
+    const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = buf; src.loop = true; src.loopStart = BEAT.drop; src.loopEnd = BEAT.loopEnd; g.gain.value = BEAT.gain;
+    const t = AC.currentTime + 0.05; src.connect(g).connect(master()); src.start(t, BEAT.start); beat = { src, g }; return t + BEAT.drop - BEAT.start; } catch (e) { return 0; } } // → the drop, on the audio clock
+  function beatOut(sec) { if (!beat || !AC) return; const { src, g } = beat; beat = null; try { const t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + sec); src.stop(t + sec + 0.05); } catch (e) {} }
+  // the voice is loaded during the wind-up (prep) and started exactly on the drop (play)
+  function prep(id) { try { if (localStorage.getItem('ame-mute-v1') === '1') return null; const a = new Audio(VOICE(id)); a.preload = 'auto'; voice = a; hall(a);
+    a.addEventListener('ended', () => beatOut(3)); a.addEventListener('error', () => { if (voice === a) voice = null; }); try { a.load(); } catch (e) {} return a; } catch (e) { voice = null; return null; } }
+  function play(a) { if (!a || voice !== a) return; try { const p = a.play(); if (p && p.catch) p.catch(() => { if (voice === a) voice = null; }); } catch (e) { voice = null; } }
   const talking = () => !!voice && !voice.paused && !voice.ended;
   // the quote stays up while the narrator is still speaking, then for a moment after
   const later = () => { if (talking()) voice.addEventListener('ended', () => { timer = setTimeout(hide, 1500); }, { once: true }); else hide(); };
-  function hide() { if (el) el.classList.remove('on', 'ink'); clearTimeout(timer); showing = false; if (voice) { try { voice.pause(); } catch (e) {} voice = null; } }
+  function hide() { if (el) el.classList.remove('on', 'ink'); clearTimeout(timer); showing = false; if (voice) { try { voice.pause(); } catch (e) {} voice = null; } beatOut(1.2); }
   function build() {
     el = document.createElement('div'); el.id = 'kg-motto'; el.setAttribute('role', 'status'); el.tabIndex = -1;
     el.title = 'Tap to show it all; tap again to close';
@@ -20692,7 +20708,12 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const ink = !RM.matches, revealMs = ink ? w * 55 + 900 : 0;
     let watch = 0; const guard = setInterval(() => { if (++watch > 6 || !showing || el.dataset.id !== String(r.id)) return clearInterval(guard);
       if (covered()) { clearInterval(guard); hide(); giveBack(r.id).then(() => setTimeout(show, 2500)); } }, 500);
-    requestAnimationFrame(() => { el.classList.toggle('ink', ink); el.classList.add('on'); speak(r.id); timer = setTimeout(() => { el.classList.remove('ink'); timer = setTimeout(later, readMs(r.text)); }, revealMs); });
+    // with the beat, the words and the voice arrive together on the drop
+    const a = prep(r.id), drop = await beatIn();
+    while (drop && AC.currentTime < drop - 0.008) await new Promise(res => setTimeout(res, Math.max(4, (drop - AC.currentTime) * 1000 - 12)));
+    if (!showing || el.dataset.id !== String(r.id)) { beatOut(1.2); return; }
+    play(a); // after a wind-up the box is long built, so the words come at once; otherwise wait a frame for the fade-in
+    (drop ? f => f() : requestAnimationFrame)(() => { el.classList.toggle('ink', ink); el.classList.add('on'); timer = setTimeout(() => { el.classList.remove('ink'); timer = setTimeout(later, readMs(r.text)); }, revealMs); });
   }
   window.KgMotto.show = show;
   // once a day, the first time the writing table opens (opening it is a tap, so the narrator may play); other places never show it.
