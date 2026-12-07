@@ -20171,35 +20171,43 @@ html body.kt-on:not(.kt-p-home) #kg-main#kg-main{position:relative;z-index:1}
 #kd-spots .kd-spot:is(:hover,:focus-visible) span{opacity:1}
 @media (hover:none){#kd-spots .kd-spot span{opacity:.92;font-size:12px;padding:2px 9px}}
 html body.kt-on:not(.kt-p-home) #kg-main#kg-main{pointer-events:none}html body.kt-on:not(.kt-p-home) #kg-main#kg-main>*{pointer-events:auto}
-/* landscape screens: the whole painting fits below the top bar in its true proportions (never stretched); on screens wider than the painting,
-   the side bands show a soft blurred copy of the same room. --kd-zoom (default 1) can enlarge it, trimming mostly from the floor */
-@media (min-aspect-ratio:4/5){
-  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted.kqp-painted{--kt:64px;--avh:calc(100dvh - var(--kt));--fw:min(max(100vw,calc(var(--avh) * 1672 / 941)),calc(min(100vw,calc(var(--avh) * 1672 / 941)) * var(--kd-zoom,1)));--aw:var(--fw);--ah:calc(var(--fw) * 941 / 1672);left:calc(50vw - var(--aw) / 2)!important;top:calc(var(--kt) + (var(--avh) - var(--ah)) * .3)!important;width:var(--aw)!important;height:var(--ah)!important}
-  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{content:"";position:absolute;inset:-40px;background:url(art/quarters-day-desktop.webp) center/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
-  html[data-kd-time=night] body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{background-image:url(art/quarters-night-desktop.webp);filter:blur(22px) brightness(.6)}
+/* A single full-viewport, aspect-correct picture plane. All scene hitboxes use the same
+   width, height and anchor as the painting. The top bar overlays the scene, not its layout.
+   On wider/shorter displays, crop the quiet lower floor instead of adding blurred wings. */
+html:has(>body.kt-on){
+  --kd-aw:max(100vw,calc(100dvh * 1672 / 941));
+  --kd-ah:calc(var(--kd-aw) * 941 / 1672);
+  --kd-left:calc((100vw - var(--kd-aw)) / 2);
+  --kd-top:calc((100dvh - var(--kd-ah)) * .18);
 }
-/* landscape screens, every place: the painting fills the screen below the top bar, trimmed mostly from the floor; the objects layer uses the same box */
-@media (min-aspect-ratio:4/5){
-  html:has(>body.kt-on:not(.kt-p-home)){--kd-kt:64px;--kd-avh:calc(100dvh - var(--kd-kt));--kd-fw:min(max(100vw,calc(var(--kd-avh) * 1672 / 941)),calc(min(100vw,calc(var(--kd-avh) * 1672 / 941)) * var(--kd-zoom,1)));--kd-aw:var(--kd-fw);--kd-ah:calc(var(--kd-fw) * 941 / 1672);--kd-top:calc(var(--kd-kt) + (var(--kd-avh) - var(--kd-ah)) * .3)}
-  html:has(>body.kt-on:not(.kt-p-home))::before{inset:auto;left:calc(50vw - var(--kd-aw) / 2);top:var(--kd-top);width:var(--kd-aw);height:var(--kd-ah);background-size:100% 100%;background-position:0 0}
-  html:has(>body.kt-on:not(.kt-p-home))::after{content:"";position:fixed;inset:-40px;z-index:-2;background:var(--kd-art,none) center/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
-  html[data-kd-time=night]:has(>body.kt-on:not(.kt-p-home))::after{filter:blur(22px) brightness(.6)}
-  #kd-spots.kd-dt{width:var(--kd-aw);height:var(--kd-ah);left:calc(50vw - var(--kd-aw) / 2);top:var(--kd-top);bottom:auto}
+@media (max-aspect-ratio:4/5){
+  html:has(>body.kt-on){
+    --kd-ah:max(100dvh,calc(100vw * 1672 / 941));
+    --kd-aw:calc(var(--kd-ah) * 941 / 1672);
+    --kd-top:0px;
+  }
 }
+html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted.kqp-painted{
+  --aw:var(--kd-aw);--ah:var(--kd-ah);
+  left:var(--kd-left)!important;top:var(--kd-top)!important;
+  width:var(--aw)!important;height:var(--ah)!important;
+}
+html:has(>body.kt-on:not(.kt-p-home))::before{
+  inset:auto;left:var(--kd-left);top:var(--kd-top);
+  width:var(--kd-aw);height:var(--kd-ah);
+  background-size:100% 100%;background-position:0 0;
+}
+#kd-spots:is(.kd-dt,.kd-ph){
+  width:var(--kd-aw);height:var(--kd-ah);
+  left:var(--kd-left);top:var(--kd-top);bottom:auto;
+}
+/* No duplicated, blurred fill behind the original painting. */
+html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before,
+html:has(>body.kt-on:not(.kt-p-home))::after{content:none!important}
 /* the Gu in the Gu Repository's painted glass case: sits on the case floor, a touch dimmer at night, never takes clicks */
 #kd-spots .kd-case{position:absolute;pointer-events:none;display:flex;align-items:flex-end;justify-content:center}
 #kd-spots .kd-case svg{width:100%;height:100%;filter:drop-shadow(0 6px 6px rgba(40,20,10,.28))}
 html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shadow(0 6px 6px rgba(0,0,0,.4))}
-/* phones: the portrait painting fits the screen width (nothing cut at the sides), anchored at the top; below it a blurred copy of the same room */
-@media (max-aspect-ratio:4/5){
-  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on>.kq-stage.kqp-painted.kqp-painted{--aw:100vw;--ah:calc(100vw * 1672 / 941);left:0!important;top:0!important;width:var(--aw)!important;height:var(--ah)!important}
-  html body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{content:"";position:absolute;inset:-40px;background:url(art/quarters-day-phone.webp) center bottom/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
-  html[data-kd-time=night] body.kt-on.kt-p-home #kg-main #kg-scene.quarters.kqp-on::before{background-image:url(art/quarters-night-phone.webp);filter:blur(22px) brightness(.6)}
-  html:has(>body.kt-on:not(.kt-p-home))::before{background-size:100% auto;background-position:center top}
-  html:has(>body.kt-on:not(.kt-p-home))::after{content:"";position:fixed;inset:-40px;z-index:-2;background:var(--kd-art,none) center bottom/cover no-repeat;filter:blur(22px) brightness(.78) saturate(.9);pointer-events:none}
-  html[data-kd-time=night]:has(>body.kt-on:not(.kt-p-home))::after{filter:blur(22px) brightness(.6)}
-  #kd-spots.kd-ph{--aw:100vw;--ah:calc(100vw * 1672 / 941);left:0}
-}
 /* desktop: the status card and the cultivation plaque are small notes side by side on the floor strip along the bottom edge, left of the chat button, clear of Kaguya and the furniture */
 @media (min-aspect-ratio:4/5){
   html body.kt-on.kt-p-home #kg-main#kg-main#kg-main>#kqp-sun#kqp-sun{bottom:14px;right:478px;width:min(300px,calc(100vw - 36px))!important;min-width:0!important;max-width:300px!important;padding:8px 12px!important;border-width:1px!important;box-shadow:inset 0 0 0 3px var(--g-paper),inset 0 0 0 4px var(--g-line),3px 4px 0 var(--g-hatch)!important;opacity:.94}
@@ -20756,10 +20764,40 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 })();
 </script>
 <style id="kd-calm-style">
-/* day light: the floating cards were much brighter than the painting. Parchment a shade deeper (ink stays above 11:1, muted text above 5:1),
-   the painting lifted a little, and the cards let a hint of the room through */
-html:not([data-kd-time="night"]){--g-paper:#ece0d3;--g-paper2:#e4d5c6;--g-field:#f4ebe1;--g-plaster:#dccabc}
-html:not([data-kd-time="night"]) body.kt-on .kqp-home image,html:not([data-kd-time="night"]):has(>body.kt-on:not(.kt-p-home))::before{filter:brightness(1.07) saturate(1.06) contrast(1.03)}
-html:not([data-kd-time="night"]) body.kt-on.kt-p-home #kg-bar{background:color-mix(in srgb,var(--g-paper) 82%,transparent)!important}
+/* Quiet, aged parchment instead of bright cream. Night retains its charcoal palette.
+   Keep the contrast of text and controls, not the glare of a large white surface. */
+html:not([data-kd-time="night"]):has(>body.kt-on){
+  --g-paper:#b5a795;--g-paper2:#a99a88;--g-field:#bfb09c;--g-plaster:#332c28;
+  --g-ink:#2b2420;--g-muted:#382e29;--g-walnut:#4e382d;--g-burgundy:#512a32;
+  --g-celadon:#60313a;--g-celadon-d:#4c242d;--g-celadon-p:#b9a398;--g-on:#f1e3cf;
+  --g-terra:#62422b;--g-terra-d:#553420;--g-line:#82715f;--g-ctl:#63503e;
+  --g-lilac:#43324e;--g-lilac-p:#b0a0ac;--g-rose:#263b30;--g-jade:#263b30;
+  --g-rose-p:#a8ae98;--g-jade-p:#a8ae98;--g-focus:#253b30;--g-inkline:#634d3e;
+  --g-hatch:rgba(43,30,24,.26);--g-hatch-l:rgba(43,30,24,.07);
+}
+html:not([data-kd-time="night"]) body.kt-on:is(.kt-p-cabinet,.kt-p-library,.kt-p-settings,.kt-p-plan,.kt-p-practice){--g-tint:var(--g-paper2)}
+/* Lift the room, never the characters, Gu, controls or text. */
+html:not([data-kd-time="night"]) body.kt-on .kq-painted>.kq-day,
+html:not([data-kd-time="night"]):has(>body.kt-on:not(.kt-p-home))::before{filter:brightness(1.16) contrast(1.02)}
+html[data-kd-time="night"] body.kt-on #kg-scene.quarters .kq-painted>.kq-night,
+html[data-kd-time="night"]:has(>body.kt-on:not(.kt-p-home))::before{filter:brightness(1.06)}
+html body.kt-on #kg-scene .kqp-home .kq-ltx{fill:var(--g-ink)}
+html body.kt-on #kg-bar{background:var(--g-paper)!important;backdrop-filter:none}
+html body.kt-on.kt-p-home #kg-bar{background:var(--g-paper)!important;backdrop-filter:none}
+html body.kt-on #moon-lab .kl-list>li[data-qrow]>span:first-child{
+  background:var(--g-paper2);color:var(--g-ink);border-color:var(--g-ctl)
+}
+html body.kt-on #moon-lab .kl-list>li[data-qrow]>span:first-child :is(b,span,small,.kl-small){color:var(--g-ink)!important}
+html body.kt-on #moon-lab #kqc-gu .kqc-label{background:var(--g-field);border-color:var(--g-ctl);color:var(--g-ink)}
+html body.kt-on #moon-lab .kqc-st-studying{color:var(--g-ink)}
+html body.kt-on #kg-main #moon-lab .klib-toc{background:var(--g-paper2)!important;color:var(--g-ink)!important}
+html body.kt-on #kg-main #moon-lab .klib-full .klib-chips :is(span,b){background:var(--g-paper2)!important;color:var(--g-ink)!important;border-color:var(--g-ctl)!important}
+@media (min-width:1100px) and (min-aspect-ratio:4/3){
+  html body.kt-on:not(.kt-p-home) #kg-main#kg-main{
+    box-sizing:border-box;min-width:0;width:min(1000px,52vw)!important;
+    max-width:calc(100vw - 32px)!important;margin-left:auto!important;margin-right:16px!important;
+  }
+  html body.kt-on:not(.kt-p-home).kg-dock-open #kg-main#kg-main{width:min(1000px,calc(100vw - 480px))!important;margin-right:16px!important}
+}
 </style>
 </body></html>
