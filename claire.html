@@ -401,34 +401,45 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
      Uses her own Our Little Universe sign-in on this device (signed in as Claire); without it, none of this runs.
      The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
   const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
-  const DK = window.KDDesk, auto = new Set(); let DV = null, dvKey = '', deskOff = false;
-  async function desk(op) {
+  const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = null, permSeq = 0;
+  const ack = n => { acked.add(n); desk({ op: 'seen', n, ok: true }).then(j => { if (!j) acked.delete(n); }); };
+  // q: which sharing change this request carries (only the latest one is kept for a retry)
+  async function desk(op, q) {
     if (!LINK) return null;
     try {
+      const t0 = Date.now();
       const r = await fetch(LINK.server + '/api/desk', op ? { method: 'POST', headers: { authorization: 'Bearer ' + LINK.token, 'content-type': 'application/json' }, body: JSON.stringify(op) } : { headers: { authorization: 'Bearer ' + LINK.token } });
       const j = await r.json().catch(() => ({}));
       if (r.status === 404 && !deskOff) { deskOff = true; if (place === 'company') render(); }
-      if (!r.ok) { if (op && op.op !== 'beat' && (op.op !== 'plan' || op.perm !== undefined)) note(op.op === 'plan' ? 'Your sharing setting didn\'t reach the room. Try it again.' : j.err || 'That didn\'t go through.'); return null; }
-      j.skew = Date.now() - (j.now || Date.now()); DV = j;
+      if (!r.ok) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; } if (op && op.op !== 'beat' && (op.op !== 'plan' || op.perm !== undefined || op.loud)) note(op.op === 'plan' ? (op.perm !== undefined ? 'Your sharing setting didn\'t reach the room yet. It tries again in a minute.' : 'Ayan\'s view of your plan didn\'t update yet. It tries again in a minute.') : j.err || 'That didn\'t go through.'); return null; }
+      if (op && op.op === 'plan') { planDirty = false; if (op.perm !== undefined && q === permSeq) pendPerm = null; }
+      j.skew = j.now ? (t0 + Date.now()) / 2 - j.now : 0; DV = j;
       // the room holds her sharing and hiding settings, so every device of hers agrees
       const pm = (j.plan && j.plan.perm) || 'none', hd = !!j.hide;
-      if (pm !== S.routine.companion || hd !== !!S.routine.hidePresence) { S.routine.companion = pm; S.routine.companionSet = true; S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
+      // while her own change of the setting is still on its way, the room's older value doesn't replace it
+      if ((pendPerm === null && pm !== S.routine.companion) || hd !== !!S.routine.hidePresence) { if (pendPerm === null) S.routine.companion = pm; S.routine.companionSet = true; S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
       seen(); return j;
-    } catch (e) { return null; }
+    } catch (e) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; } return null; }
   }
-  const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run) });
+  // a plan update that didn't arrive is sent again with the next check-in
+  const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run) }).then(j => { if (j && planDirty) sharePlan(); return j; });
   // only titles and time blocks leave this desk, and only while she shares; the setting itself is sent only when she changes it
-  function sharePlan(change) {
-    const perm = change || S.routine.companion || 'none', tp = todayPlan(), set = change ? { perm } : {};
-    if (perm === 'none') return change ? desk({ op: 'plan', perm: 'none' }) : Promise.resolve(null);
-    return desk(Object.assign({ op: 'plan', lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set));
+  function sharePlan(change, loud) {
+    // a sharing change that hasn't reached the room yet rides along with every update until it does
+    const want = change || pendPerm, q = change ? ++permSeq : permSeq;
+    const perm = want || S.routine.companion || 'none', tp = todayPlan(), set = Object.assign(want ? { perm } : {}, loud ? { loud: true } : {});
+    if (perm === 'none') { if (!want) planDirty = false; return want ? desk({ op: 'plan', perm: 'none' }, q) : Promise.resolve(null); }
+    return desk(Object.assign({ op: 'plan', lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set), q);
   }
   const applyOrder = (x, why) => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: x.order })), why); save(); sharePlan(); };
   function seen() {
     // "can change it": an order from Ayan applies on its own unless today's plan is locked, and "Step back" undoes it
     // only today's orders, and never while she is hidden (answering would show she's at her desk): then she chooses with "Use it"
-    for (const x of DV.notes || []) if (x.order && x.d === ymd() && S.routine.companion === 'edit' && !S.lock && !S.routine.hidePresence && !auto.has(x.n)) {
-      auto.add(x.n); applyOrder(x, 'Ayan changed the order'); desk({ op: 'seen', n: x.n, ok: true });
+    // an order already used is remembered on this desk, so a lost answer can't bring it back after "Step back"; the answer is sent again
+    const used = S.dkUsed || [];
+    for (const x of DV.notes || []) if (used.includes(x.n) && !acked.has(x.n)) { auto.add(x.n); ack(x.n); }
+    for (const x of DV.notes || []) if (x.order && x.d === ymd() && S.routine.companion === 'edit' && !S.lock && !S.routine.hidePresence && !auto.has(x.n) && !used.includes(x.n)) {
+      auto.add(x.n); S.dkUsed = (S.dkUsed || []).concat(x.n).slice(-30); applyOrder(x, 'Ayan changed the order'); ack(x.n);
       flash = 'Ayan changed the order of today\'s plan.' + (x.text ? ' "' + x.text + '"' : '') + ' "Step back" in the clock gallery undoes it.';
     }
     const k = JSON.stringify([DV.other, DV.together, (DV.notes || []).map(x => x.n), !!flash]);
@@ -437,7 +448,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   }
   function deskBtn(k) {
     const op = k.dataset.dk;
-    if (op !== 'invite') return desk({ op });
+    if (op !== 'invite') return desk({ op, sid: DV && DV.together ? DV.together.sid : null });
     const m = $('cd-panel').querySelector('[data-dk-min]'), [work, rest] = C.MODES[S.routine.mode === 'deep' ? 'deep' : 'pomodoro'];
     desk({ op, mode: k.dataset.mode, minutes: m ? Number(m.value) : 60, work, rest });
   }
@@ -449,8 +460,9 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
     : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
   const notesHTML = () => {
-    const ns = ((DV && DV.notes) || []).filter(x => !auto.has(x.n)); if (!ns.length) return '';
-    return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || 'A new order for today')}${x.order ? ' <span class="cd-small">· a new order for today</span>' : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${Number(x.n)}">${x.order ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${Number(x.n)}">Dismiss</button></li>`).join('')}</ul>`;
+    const ns = ((DV && DV.notes) || []).filter(x => !auto.has(x.n) && !(S.dkUsed || []).includes(x.n)); if (!ns.length) return '';
+    const isToday = x => x.order && x.d === ymd();
+    return `<h3>From Ayan</h3><ul class="cd-list">${ns.map(x => `<li><span class="cd-grow">${esc(x.text || (isToday(x) ? 'A new order for today' : 'An order for an earlier day'))}${x.order ? ` <span class="cd-small">· ${isToday(x) ? 'a new order for today' : 'for an earlier day'}</span>` : ''}</span><button class="cd-btn" type="button" data-a="noteok" data-n="${Number(x.n)}">${isToday(x) ? 'Use it' : 'Thanks'}</button><button class="cd-btn" type="button" data-a="noteno" data-n="${Number(x.n)}">Dismiss</button></li>`).join('')}</ul>`;
   };
   setInterval(() => { if (DV) DK.tickClock($('cd-panel'), DV, Date.now() - DV.skew); }, 1000);
   if (LINK) { setInterval(() => { if (!document.hidden) beat(); }, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); }); }
@@ -595,9 +607,15 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     aiyes: b => doProposal(Number(b.dataset.i), true),
     aino: b => doProposal(Number(b.dataset.i), false),
     suggest: () => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: (todayPlan() || {}).order })), todayPlan() ? 'you re-planned' : 'you planned the day'); save(); sharePlan(); render(); },
-    lock: () => { S.lock = !S.lock; save(); sharePlan(); render(); },
+    lock: () => { S.lock = !S.lock; save(); sharePlan(undefined, true); render(); },
     revert: () => { if (C.revert(S)) { save(); sharePlan(); note('Back to the previous plan.'); } },
-    noteok: b => { const x = ((DV && DV.notes) || []).find(y => y.n === Number(b.dataset.n)); if (!x) return; if (x.order) applyOrder(x, 'you used Ayan\'s order'); desk({ op: 'seen', n: x.n, ok: true }); if (x.order) note('Done. "Step back" undoes it.'); },
+    noteok: b => {
+      const x = ((DV && DV.notes) || []).find(y => y.n === Number(b.dataset.n)); if (!x) return;
+      const use = x.order && x.d === ymd();
+      if (use && S.lock) return note('Today\'s plan is locked. Unlock it first to use this order.');
+      if (use) { S.dkUsed = (S.dkUsed || []).concat(x.n).slice(-30); auto.add(x.n); applyOrder(x, 'you used Ayan\'s order'); ack(x.n); note('Done. "Step back" undoes it.'); }
+      else desk({ op: 'seen', n: x.n, ok: !x.order });
+    },
     noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
     flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') desk({ op: 'hide', on: S.routine.hidePresence }); },
     time: b => { S.time = b.dataset.v; save(); render(); },

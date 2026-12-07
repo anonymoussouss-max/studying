@@ -58,7 +58,7 @@ function makeServer(opts) {
       if (u.pathname === '/api/turn') return json(res, 200, { iceServers: [] }); // the local test room has no relay
       if (u.pathname === '/api/desk') {
         d.desk = d.desk || DK.blank();
-        if (req.method === 'POST') { try { DK.apply(d.desk, mid, await body(req).catch(() => null), now); } catch (e) { return json(res, e.status || 400, { err: e.message }); } persist(); }
+        if (req.method === 'POST') { const b = await body(req).catch(() => null), before = JSON.stringify(d.desk); try { DK.apply(d.desk, mid, b, now); persist(); } catch (e) { d.desk = JSON.parse(before); return e.status ? json(res, e.status, { err: e.message }) : json(res, 500, { err: 'could not save' }); } }
         return json(res, 200, DK.view(d.desk, mid, now));
       }
       if (u.pathname === '/api/device' && req.method === 'POST') { const code = invite(d, mid, now); persist(); return json(res, 200, { link: `${PAGE}#join=${code}@${encodeURIComponent(PUBLIC)}` }); }
