@@ -982,7 +982,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const PLAN_WAKE={normal:720,early:600,late:780,later:840,verylate:900};
   const T_RD=[1430,1520]; // protected reading after dinner, 11:50 PM-1:20 AM (moved 29 Nov 2026; was 9:20-11:20 PM)
   function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{}},(L&&L.sched)||{});
-    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize'])if(!s[k]||typeof s[k]!=='object')s[k]={};
+    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift'])if(!s[k]||typeof s[k]!=='object')s[k]={};
     if(!s.diploma||typeof s.diploma!=='object')s.diploma={week:120,heavy:{}};if(!s.diploma.heavy)s.diploma.heavy={};if(!Array.isArray(s.exams))s.exams=[];
     s.german=Math.max(15,Math.min(90,Math.round((+s.german||30)/5)*5));return s;}
   // which template a wake time picks when the plan is Auto
@@ -1385,6 +1385,49 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(r.s<sx.from)out.push(Object.assign({},r,{e:sx.from}));if(r.e>sx.to)out.push(Object.assign({},r,{s:sx.to}));}
     for(const [s,e,kind,title,id] of sx.blocks)out.push(kind==='study'?{s,e,kind,title,subj:'diploma',role:'D',task:{type:'diploma'},special:true}:{s,e,kind,title,id:id||'sp-'+s});
     return out.sort((a,b)=>a.s-b.s);}
+  // ---- "Re-plan from now · keep my blocks" (7 Dec 2026): today's own blocks laid out again from a moment, like waking up then,
+  // without starting the day over. Study already logged covers the earlier blocks in time order; a missed lecture goes back in first,
+  // then the rest of the day in its order, then other missed work, around every fixed row (meals, tea, the commitment, exams); the plan's
+  // own breaks move along. A lecture stays one block and waits for a gap that holds it; independent work fills gaps a lecture
+  // can't use. Nothing is dropped unless it would end after the limit: 10 PM, or the plan's own last study block if that was
+  // later, never past 11:30 PM. What doesn't fit goes to the next study day like any deferred work. Courses (outside the budget)
+  // aren't carried and don't set the limit.
+  const SHIFT_LIMIT=1320,SHIFT_MAX=1410;
+  function shiftDay(segs,at,used){
+    const all=segs.slice().sort((a,b)=>a.s-b.s),isStudy=x=>x.kind==='study',isBrk=x=>/^(brk-|cx-break)/.test(x.id||'');
+    const fixed=x=>!isStudy(x)&&!isBrk(x)&&(x.kind==='life'||x.kind==='sleep');
+    const lastEnd=all.filter(x=>isStudy(x)&&x.role!=='C').reduce((m,x)=>Math.max(m,x.e),0),limit=Math.min(SHIFT_MAX,Math.max(SHIFT_LIMIT,lastEnd));
+    const limC=Math.min(SHIFT_MAX,Math.max(limit,all.filter(isStudy).reduce((m,x)=>Math.max(m,x.e),0))); // courses keep their own evening slot
+    const item=(x,len)=>{const c=Object.assign({},x,{len});delete c.s;delete c.e;return c;};
+    let left=Math.max(0,+used||0),carried=0;const carry=[],queue=[],out=[],fx=[];
+    // how much of a block up to the moment wasn't done; a lecture not watched in full is carried whole (what's left of it)
+    const account=(x,done)=>{if(x.role==='C')return 0;const got=Math.min(left,done);left-=got;const miss=done-got;
+      if(x.part==='lec'){if(miss>0){const l=x.e-x.s-got;carry.push(item(x,l));carried+=l;return 1;}return 0;}
+      if(miss>=15){carry.push(item(x,miss));carried+=miss;}return 0;};
+    for(const x of all){
+      if(x.e<=at){out.push(x);if(isStudy(x))account(x,x.e-x.s);continue;}
+      if(x.s<at){
+        if(isStudy(x)){out.push(Object.assign({},x,{e:at}));if(!account(x,at-x.s))queue.push(item(x,x.e-at));}
+        else if(fixed(x))fx.push(x);else out.push(Object.assign({},x,{e:at}));
+        continue;}
+      if(isStudy(x))queue.push(item(x,x.e-x.s));else if(fixed(x))fx.push(x);else if(isBrk(x))queue.push(Object.assign(item(x,x.e-x.s),{brk:true}));
+    }
+    fx.sort((a,b)=>a.s-b.s);const gaps=[];{let c=at;for(const f of fx){if(f.s>c)gaps.push([c,f.s]);c=Math.max(c,f.e);}}
+    // a missed lecture goes back in first (its revision and homework follow it); other missed work goes after the rest of the day
+    const work=carry.filter(w=>w.part==='lec').concat(queue,carry.filter(w=>w.part!=='lec')),placed=[];let n=0;
+    const free=(s,e)=>{if(e>s)placed.push({s,e,kind:'rest',id:'free-sh'+s,title:'Free time · nothing owed'});};
+    const chain=(w,l)=>w.role==='K'&&l.role==='K'&&w.subj===l.subj; // a lecture's own follow-ups stay behind it
+    for(const [g0,g1] of gaps){let t=g0;const end=Math.min(g1,limit),endOf=x=>Math.min(g1,x.role==='C'?limC:limit);
+      while(work.length){let w=work[0],room=endOf(w)-t;if(room<5)break;
+        if(w.brk){work.shift();if(t>g0&&work.length&&room>=w.len+15){const p=Object.assign({},w,{s:t,e:t+w.len,id:'brk-sh'+t});delete p.len;delete p.brk;placed.push(p);t+=w.len;}continue;}
+        if(w.part==='lec'&&w.len>room){ // the lecture waits for a gap that holds it; independent work can use this one
+          const j=work.findIndex((x,k)=>k>0&&!x.brk&&x.part!=='lec'&&!chain(x,w)&&(x.len<=room||room>=15));if(j<0)break;w=work.splice(j,1)[0];work.unshift(w);room=endOf(w)-t;if(room<5)break;}
+        const lec=w.part==='lec',m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
+        const p=Object.assign({},w,{s:t,e:t+m,id:'sh'+(n++)});delete p.len;placed.push(p);t+=m;w.len-=m;if(w.len<5)work.shift();}
+      free(t,g1);}
+    const r=out.concat(fx,placed).filter(x=>x.e>x.s).sort((a,b)=>a.s-b.s);r.cuts=segs.cuts||[];
+    r.shift={at,limit,carried:Math.round(carried),left:work.filter(w=>!w.brk&&w.len>=5&&w.role!=='C').map(w=>({role:w.role,subj:w.subj||null,min:Math.round(w.len)}))};
+    return r;}
   function templateDay(L,dayIso,dow,nowClock,ctx={}){
     const S=schedOf(L),W0=(S.wake||{})[dayIso]!=null?+S.wake[dayIso]:null,chosen=PLAN_IDS.includes((S.plan||{})[dayIso])?S.plan[dayIso]:'auto';
     const resolve=(p,W)=>p==='auto'?autoPlan(W,dow):p;
@@ -1446,6 +1489,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const role of ['P','H','K'])for(const g of segs.slice().reverse()){if(dip<5)break;if(g.kind!=='study'||g.role!==role||g.ext||(role==='K'&&g.part==='lec')||(nowClock!=null&&g.e<=nowClock))continue;const len=g.e-g.s;
       if(len<=dip||len-dip<15){g.role='D';dip-=len;}else{const k=segs.indexOf(g);segs.splice(k+1,0,Object.assign({},g,{s:g.s+dip,role:g.role}));g.e=g.s+dip;g.role='D';dip=0;}}
 
+    // "Re-plan from now · keep my blocks": a moment chosen today lays the rest of the day out again from then
+    let shifted=null;{const at=(S.shift||{})[dayIso];if(at!=null&&isFinite(+at)&&+at>=W&&!GR){const used=ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0;
+      segs=shiftDay(segs,+at,used);shifted=segs.shift;}}
     // automatic re-plan (handoff §11): when study ran past its planned time, the day's total stays inside today's allowance.
     // over = study actually done − planned study time already elapsed (minus what Undo kept). The latest future PCM blocks
     // give way to free time (never the block in progress, German, diploma, astrophysics or C exam); assign() then moves what
@@ -1469,7 +1515,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
     const sx=SPECIAL_DAYS[dayIso],spOn=!!sx&&!['stop','gentle','reduced'].includes(plan)&&!GR;
-    return {rows:spOn?specialRows(sx,rows):rows,special:spOn?sx.name:'',deferred,moved:spOn?[]:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
+    return {rows:spOn?specialRows(sx,rows):rows,special:spOn?sx.name:'',deferred,shift:shifted,moved:spOn?[]:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
   }
   const WEEK_BUDGET={lighter:270,minimal:150},DAY_HOURS=[6,8,10],OK_HOURS=[4,5,6,7,8,10];
   // C exam (IT23102, Thu 26 Nov 2026, 10 AM): Ayan's dated timetable, added 23 Nov. After its last day nothing of it shows; no record is touched.
@@ -9080,6 +9126,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const foc = sc.focus[v.d] || 'auto';
     return `<div class="kg-plan-row" role="group" aria-label="Today's plan">${PRESETS.map(btn).join('')}${ext}<button type="button" data-a="kgdoff" aria-pressed="${v.kind === 'rest'}"><b>Day off</b><small>no study credit, no catch-up</small></button></div>
       <form data-f="kgdwake" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Woke at <input type="time" name="at" value="${woke != null ? timeVal(+woke) : ''}"></label><button>Set</button>${quick}<button type="button" class="kl-ghost" data-a="kgdwake" data-v="now">Now</button></form>
+      <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned from ${clk(+sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1320)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit by then: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '; it waits for the next study day.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 10 PM.`}</p>
       <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>`;
   }
   // question tracker (handoff §7): unique questions, not pages; attempts, checking and doubts are kept apart
@@ -9203,7 +9250,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdext: () => { const d = today(); S().extend[d] = !S().extend[d]; audit('extended evening', S().extend[d] ? 'on' : 'off'); redo(S().extend[d] ? 'extended evening on. it’s voluntary: six hours was already a full day 🌙' : 'back to the normal evening 🌙'); },
     kgdoff: () => { const d = today(); if ((L.dayTypes || {})[d]?.t === 'rest') { delete L.dayTypes[d]; audit('day off', 'undone'); return redo(); }
       window.HabitDesk?.pauseActive?.(); (L.dayTypes = L.dayTypes || {})[d] = { t: 'rest' }; audit('day off', 'chosen by you'); redo('day off. nothing is owed and nothing gets added to tomorrow 🌙'); },
-    kgdwake: b => { const d = today(); let c = b.dataset.v === 'now' ? Math.floor(nowC() / 5) * 5 : +b.dataset.v; S().wake[d] = c; delete S().switches[d]; if (WAKE[S().plan[d]]) S().plan[d] = 'auto'; audit('wake time', clk(c)); redo(); },
+    kgdshift: b => { const d = today(), sc = S(); sc.shift = sc.shift || {}; if (b.dataset.v === 'undo') { delete sc.shift[d]; audit('re-plan from now', 'undone'); } else { const c = Math.floor(nowC() / 5) * 5; sc.shift[d] = c; audit('re-plan from now', clk(c)); } redo(); },
+    kgdwake: b => { const d = today(); let c = b.dataset.v === 'now' ? Math.floor(nowC() / 5) * 5 : +b.dataset.v; S().wake[d] = c; delete S().switches[d]; if (S().shift) delete S().shift[d]; if (WAKE[S().plan[d]]) S().plan[d] = 'auto'; audit('wake time', clk(c)); redo(); },
     kgdfocus: b => { const d = today(), s = b.dataset.v; if (s === 'auto') delete S().focus[d]; else S().focus[d] = s; redo(); },
     kgdfood: () => { const d = today(), at = Math.ceil(nowC() / 5) * 5; (S().food[d] = S().food[d] || []).push({ at, len: 20 }); window.HabitDesk?.pauseActive?.(); audit('food break', clk(at)); redo('food break now. the plan makes room; nothing gets squeezed later 🌙'); },
     kgdgo: b => { if (b.dataset.v === 'resume') { window.__ktWant = 'session'; M.go('today'); document.getElementById('hb-session-card')?.scrollIntoView({ behavior: 'smooth' }); return; }
