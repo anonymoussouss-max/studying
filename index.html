@@ -9109,11 +9109,11 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   }
   // automatic re-plan (§11): one line, with Undo. Undo keeps every minute already logged; it only brings the earlier blocks back.
   // the Planner (universe/planner.js): what it chose for today and why, with Undo and a switch to turn it off
-  function plannerHTML(v) {
+  function plannerHTML(v, at = 'data-a') {
     const p = (S().planner || {})[v.d]; if (!p) return '';
     const name = f => f === 'auto' ? 'the scheduler\'s own pick' : SN[f] || f;
     if (p.undone) return `<p class="kl-small" data-kg="planner">🧭 You undid the Planner's choice for today; it won't change today on its own again.</p>`;
-    return `<p class="kl-small" data-kg="planner"><b>🧭 Planner:</b> ${p.focus === p.was ? 'kept today\'s focus on ' + esc(name(p.focus)) : 'today\'s focus is now ' + esc(name(p.focus)) + ' (was ' + esc(name(p.was)) + ')'}. ${esc(p.reason)}${p.focus !== p.was ? ` <button type="button" class="kl-ghost" data-a="kgdplannerundo">Undo</button>` : ''} <button type="button" class="kl-ghost" data-a="kgdplanneroff">${window.KDPlanner && !KDPlanner.on('ayan') ? 'Turn the Planner on' : 'Turn the Planner off'}</button></p>`;
+    return `<p class="kl-small" data-kg="planner"><b>🧭 Planner:</b> ${p.focus === p.was ? 'kept today\'s focus on ' + esc(name(p.focus)) : 'today\'s focus is now ' + esc(name(p.focus)) + ' (was ' + esc(name(p.was)) + ')'}. ${esc(p.reason)}${p.focus !== p.was ? ` <button type="button" class="kl-ghost" ${at}="kgdplannerundo">Undo</button>` : ''} <button type="button" class="kl-ghost" ${at}="kgdplanneroff">${window.KDPlanner && !KDPlanner.on('ayan') ? 'Turn the Planner on' : 'Turn the Planner off'}</button></p>`;
   }
   function replanHTML(v) {
     const r = v.info.replan, u = v.info.replanUndo || [];
@@ -9440,12 +9440,13 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const d = today(), sp = SP(), sc = S(), cur = sp.dayHours(sc, d), ex = (sc.exams || []).find(x => x && x.only && x.from <= d && d <= x.end), rest = sp.dayKind(d).t === 'rest';
     const b = (a, v, label, pressed, title) => `<button type="button" data-tq="${a}"${v != null ? ` data-v="${esc(String(v))}"` : ''}${pressed != null ? ` aria-pressed="${!!pressed}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const ap = Date.now() < new Date('2026-12-01T16:00:00').getTime() ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM</span><a href="applied-physics.html" target="_blank" rel="noopener">Applied Physics answer bank</a>${b('apquiz', null, 'Test me with Iroha')}</div>` : '';
-    return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>
+    let pl = ''; try { pl = plannerHTML(view(), 'data-tq'); } catch (e) {}
+    return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>${pl}
       <div class="kg-tq-row" role="group" aria-label="Study hours today"><span class="kg-tq-h">HOURS</span>${[0, ...sp.DAY_HOURS].map(h => b('kgdhrs', h, h ? h + 'h' : 'Plan default', h === cur)).join('')}</div>
       ${ex ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><span>Every study block today is <b>${esc(ex.name)}</b> preparation.</span>${b('kgdexamdel', ex.id, 'Back to the normal plan')}</div>`
         : `<form data-tqf="kgdexamonly" class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><input name="name" maxlength="60" required placeholder="Exam name, e.g. Applied Physics" aria-label="Exam name"><button>Only exam prep today</button></form>`}
       ${ap}
-      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div></section>`;
+      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplanner', null, '🧭 Ask the Planner', null, 'The Planner picks today\'s focus subject from your forecast, exams and owed work. Undo puts it back.')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div></section>`;
   };
   document.addEventListener('click', e => { const t = e.target.closest?.('[data-tq]'); if (!t) return; const a = t.dataset.tq;
     if ((a === 'kgdoff' && !t.matches('[aria-pressed="true"]') || a === 'kgdplan') && !confirm(a === 'kgdoff' ? 'Make today a day off? Nothing is owed and nothing moves to tomorrow.' : 'Stop today\'s plan now?')) return;

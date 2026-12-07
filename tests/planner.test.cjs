@@ -108,3 +108,10 @@ test('button presses are unlimited and never use up the 6 automatic asks', async
   assert.equal(P.allowed('ayan'), true, 'automatic asks are still all available');
   assert.equal(P.MAX_AUTO, 6);
 });
+
+test('the writing table\'s Change today has the Planner: its line at the top and its button next to Iroha\'s', () => {
+  const ctl = fn(index, 'window.__kgTableCtl = () => {', '\n  };');
+  assert.match(ctl, /plannerHTML\(view\(\), 'data-tq'\)/);
+  assert.match(ctl, /b\('kgdtalk', null, '💬 Talk to Iroha'\)\}\$\{b\('kgdplanner', null, '🧭 Ask the Planner'/);
+  assert.match(index, /\$\{at\}="kgdplannerundo"/);
+});
