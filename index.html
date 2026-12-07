@@ -9369,6 +9369,12 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if (behind < 15 || now - Math.max(at, 0) < 10) return; // on time, or re-planned a moment ago
       M.ACTIONS.kgdshift({ dataset: { v: 'now', auto: '1' } });
       audit('re-plan on its own', dur(behind) + ' behind');
+      // one plain line from Iroha: how far behind, what comes next, and what no longer fits today
+      const v2 = view(), sf = v2 && v2.info && v2.info.shift, from = sf && isFinite(+sf.at) ? +sf.at : now;
+      const nx = v2 && (v2.rows || []).find(r => r.kind === 'study' && !/^Courses/.test(r.title || '') && r.end + 630 > from);
+      const sum = {}; for (const x of (sf && Array.isArray(sf.left) ? sf.left : [])) { const k = { G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'Study'; sum[k] = (sum[k] || 0) + (+x.min || 0); }
+      const left = Object.entries(sum).map(([k, m]) => k + ' ' + dur(m)).join(' and ');
+      window.__irohaSay?.(`You were ${dur(behind)} behind, so I laid the rest of today out again from ${clk(from)}.` + (nx ? ` Next: ${nx.title}, ${clk(Math.max(nx.start + 630, from))}.` : '') + (left ? ` ${left} won't fit today; nothing else is owed.` : ' Everything still fits today.'), { force: 1, face: 'study', delay: 0 });
     } catch (e) {}
   }
   window.__kgAutoShift = autoShift;
@@ -20739,10 +20745,15 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 })();
 </script>
 <script src="universe/desk.js"></script>
+<script src="universe/desk-chat.js"></script>
 <style id="kd-desk-link-style">
 #kdl-pill{position:fixed;z-index:9000;left:12px;bottom:58px;display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;border:1px solid rgba(169,136,88,.55);background:rgba(23,23,28,.86);color:#e8dcc4;font:14px/1.2 Georgia,serif;cursor:pointer}
-#kdl-pill i{width:9px;height:9px;border-radius:50%;background:#4a4a52;display:inline-block}
-#kdl-pill i.here{background:#c9a35a;box-shadow:0 0 6px #c9a35a}#kdl-pill i.studying{background:#f0cd82;box-shadow:0 0 9px #f0cd82}
+#kdl-pill .kdl-new{font:600 12px/1 system-ui,sans-serif;padding:3px 7px;border-radius:999px;background:#c9a35a;color:#1b1712}
+/* the desk lamp: lit while Claire is at the desk, brighter while Claire is studying */
+#kg-scene .kdl-lamp{pointer-events:none;fill:#ffd892;filter:blur(14px);mix-blend-mode:screen;opacity:0;transition:opacity 1.2s ease}
+#kg-scene .kdl-lamp.on{opacity:.55}#kg-scene .kdl-lamp.on.studying{opacity:.9;animation:kdl-flick 5s ease-in-out infinite}
+@keyframes kdl-flick{50%{opacity:.7}}
+@media (prefers-reduced-motion:reduce){#kg-scene .kdl-lamp{transition:none;animation:none!important}}
 #kdl-pill.ask{border-color:#c9a35a;box-shadow:0 0 0 2px rgba(201,163,90,.35)}
 #kdl-box{position:fixed;z-index:9001;left:12px;bottom:102px;width:min(440px,calc(100vw - 24px));max-height:min(calc(100dvh - 170px),620px);overflow:auto;padding:14px 16px;border-radius:12px;border:1px solid rgba(169,136,88,.5);background:rgba(23,23,28,.95);color:#e8dcc4;font:15px/1.45 Georgia,serif;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #kdl-box[hidden]{display:none}#kdl-box h3{font-weight:400;font-size:16px;margin:12px 0 6px;color:#bfb29a}#kdl-box h2{font-weight:400;font-size:19px;margin:0 0 4px}
@@ -20763,7 +20774,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const DK = window.KDDesk; let L = null;
   try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); if (c && c.server && c.token && c.mid === 'ayan') L = { server: c.server, token: c.token }; } catch (e) {}
   if (!DK || !L) return;
-  let V = null, key = '', ord = null, ordAt = '', msg = '';
+  let V = null, key = '', ord = null, ordAt = '', msg = '', unread = 0;
   // hiding lives on the server (one setting for every device); an older per-device choice is carried over once
   const hide = () => !!(V && V.hide);
   const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
@@ -20773,6 +20784,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const pill = document.createElement('button'); pill.id = 'kdl-pill'; pill.type = 'button'; pill.setAttribute('aria-expanded', 'false'); pill.setAttribute('aria-controls', 'kdl-box'); pill.hidden = true; // shown once the room answers
   const box = document.createElement('section'); box.id = 'kdl-box'; box.hidden = true; box.setAttribute('aria-label', 'Claire');
   document.body.append(pill, box);
+  box.innerHTML = '<div id="kdl-main"></div><h3>Chat with Claire</h3><div id="kdl-chat"></div>'; const main = box.querySelector('#kdl-main');
+  // the lantern in the painted room (the same spot as its own faint flame); added again if the room is redrawn
+  const lamp = () => {
+    let e = document.querySelector('#kg-scene .kdl-lamp'); if (e) return e;
+    const fl = document.querySelector('#kg-scene .kq-flame'); if (!fl) return null;
+    e = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    e.setAttribute('cx', fl.getAttribute('cx')); e.setAttribute('cy', fl.getAttribute('cy')); e.setAttribute('rx', '78'); e.setAttribute('ry', '92'); e.setAttribute('class', 'kdl-lamp');
+    (fl.closest('.kq-glow') || fl).after(e); return e;
+  };
+  const CHAT = window.KDChat ? window.KDChat.make({ server: L.server, token: L.token, me: 'ayan', names: { ayan: 'Ayan', partner: 'Claire' }, btn: 'kdl-btn', pri: 'kdl-pri', small: 'kdl-small', onUnread: n => { if (n !== unread) { unread = n; draw(); } } }) : null;
+  if (CHAT) box.querySelector('#kdl-chat').append(CHAT.el); else box.querySelector('#kdl-chat').previousElementSibling.remove();
 
   async function desk(op) {
     try {
@@ -20786,12 +20808,16 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     } catch (e) {}
   }
   const beat = () => desk({ op: 'beat', studying: studying() });
+  // the room may be drawn after the first answer, or redrawn later: keep the lantern in step
+  const lit = () => { if (!V) return; const lp = lamp(); if (lp) lp.setAttribute('class', 'kdl-lamp' + (V.other.studying ? ' on studying' : V.other.here ? ' on' : '')); };
+  setInterval(lit, 3000);
 
   function draw(force) {
     if (!V) return;
     const T = V.together, ask = T && !T.ended && T.joined.length < 2 && T.by === 'partner';
     pill.hidden = false; pill.className = ask ? 'ask' : '';
-    pill.innerHTML = `<i class="${V.other.studying ? 'studying' : V.other.here ? 'here' : ''}"></i>${ask ? 'Claire invites you' : 'Claire'}`;
+    pill.innerHTML = `${ask ? 'Claire invites you' : '💬 Claire'}${unread ? ` <b class="kdl-new">${unread} new</b>` : ''}`;
+    lit();
     pill.title = V.other.studying ? 'Claire is studying' : V.other.here ? 'Claire is at the desk' : 'Claire isn’t at the desk';
     const P = V.plan || { perm: 'none' };
     const pk = JSON.stringify([P.d, P.blocks, P.later]); if (pk !== ordAt) { ordAt = pk; ord = null; }
@@ -20799,8 +20825,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (!force && k === key) return;
     if (box.hidden) { key = k; return; }
     // while typing, wait: the change is drawn on the next check-in after the field loses focus
-    const f = document.activeElement; if (!force && f && box.contains(f) && /TEXTAREA|SELECT/.test(f.tagName)) return;
-    key = k; box.innerHTML = body();
+    const f = document.activeElement; if (!force && f && main.contains(f) && /TEXTAREA|SELECT/.test(f.tagName)) return;
+    key = k; main.innerHTML = body();
   }
   function ids(P) { const s = []; (P.blocks || []).concat(P.later || []).forEach(x => { if (x.id && !s.includes(x.id)) s.push(x.id); }); return s; }
   const today = () => { const d = new Date(Date.now() - ((V && V.skew) || 0)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -20830,7 +20856,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       <p class="kdl-small">Claire sees only whether you're at your desk and whether you're studying. Never subjects, times or progress.</p>`;
     return h;
   }
-  pill.addEventListener('click', () => { box.hidden = !box.hidden; pill.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { draw(true); desk(); } });
+  pill.addEventListener('click', () => { box.hidden = !box.hidden; pill.setAttribute('aria-expanded', String(!box.hidden)); if (CHAT) CHAT.show(!box.hidden); if (!box.hidden) { draw(true); desk(); } });
   box.addEventListener('click', e => {
     const d = e.target.closest('button[data-dk]');
     if (d) { const op = d.dataset.dk; if (op === 'invite') { const m = box.querySelector('[data-dk-min]'); desk({ op, mode: d.dataset.mode, minutes: m ? Number(m.value) : 60, work: 25, rest: 5 }); } else desk({ op, sid: V.together ? V.together.sid : null }); return; }
@@ -20843,7 +20869,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       msg = 'Sent.'; desk(Object.assign({ op: 'suggest', text }, moved && P.perm === 'edit' && !P.lock ? { order: ord } : {}));
     }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { box.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { box.hidden = true; pill.setAttribute('aria-expanded', 'false'); if (CHAT) CHAT.show(false); } });
   setInterval(() => { if (V && !box.hidden) DK.tickClock(box, V, Date.now() - V.skew); }, 1000);
   setInterval(() => { if (!document.hidden) beat(); }, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
