@@ -9138,10 +9138,12 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   // automatic re-plan (§11): one line, with Undo. Undo keeps every minute already logged; it only brings the earlier blocks back.
   // the Planner (universe/planner.js): what it chose for today and why, with Undo and a switch to turn it off
   function plannerHTML(v, at = 'data-a') {
-    const p = (S().planner || {})[v.d]; if (!p) return '';
+    // while the button's ask is running, or when it failed, say so here too: the writing table can't see Kaguya's speech (7 Dec 2026)
+    const nt = window.__kgPlannerNote ? `<p class="kl-small" data-kg="planner-note">🧭 ${esc(window.__kgPlannerNote)}</p>` : '';
+    const p = (S().planner || {})[v.d]; if (!p) return nt;
     const name = f => f === 'auto' ? 'the scheduler\'s own pick' : SN[f] || f;
-    if (p.undone) return `<p class="kl-small" data-kg="planner">🧭 You undid the Planner's choice for today; it won't change today on its own again.</p>`;
-    return `<p class="kl-small" data-kg="planner"><b>🧭 Planner:</b> ${p.focus === p.was ? 'kept today\'s focus on ' + esc(name(p.focus)) : 'today\'s focus is now ' + esc(name(p.focus)) + ' (was ' + esc(name(p.was)) + ')'}. ${esc(p.reason)}${p.focus !== p.was ? ` <button type="button" class="kl-ghost" ${at}="kgdplannerundo">Undo</button>` : ''} <button type="button" class="kl-ghost" ${at}="kgdplanneroff">${window.KDPlanner && !KDPlanner.on('ayan') ? 'Turn the Planner on' : 'Turn the Planner off'}</button></p>`;
+    if (p.undone) return nt + `<p class="kl-small" data-kg="planner">🧭 You undid the Planner's choice for today; it won't change today on its own again.</p>`;
+    return nt + `<p class="kl-small" data-kg="planner"><b>🧭 Planner:</b> ${p.focus === p.was ? 'kept today\'s focus on ' + esc(name(p.focus)) : 'today\'s focus is now ' + esc(name(p.focus)) + ' (was ' + esc(name(p.was)) + ')'}. ${esc(p.reason)}${p.focus !== p.was ? ` <button type="button" class="kl-ghost" ${at}="kgdplannerundo">Undo</button>` : ''} <button type="button" class="kl-ghost" ${at}="kgdplanneroff">${window.KDPlanner && !KDPlanner.on('ayan') ? 'Turn the Planner on' : 'Turn the Planner off'}</button></p>`;
   }
   function replanHTML(v) {
     const r = v.info.replan, u = v.info.replanUndo || [];
@@ -9429,23 +9431,26 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   }
   const FOCI = ['maths', 'physics', 'chem', 'auto'];
   let plannerBusy = false;
+  // a line on both the Today card and the writing table (the table only redraws when it is told to)
+  const plannerTell = m => { window.__kgPlannerNote = m || ''; window.HabitDesk?.refresh?.(); window.DeskStore?.setState?.({ habitRevision: Date.now() }); setTimeout(() => M.render(), 30); };
   async function runPlanner(why, manual) {
     const P = window.KDPlanner; if (plannerBusy || !P) return;
     const d = today(), sc = S(), mine = (sc.planner || {})[d];
     if (!manual && (!P.on('ayan') || (mine && mine.undone))) return;
-    const v = view(); if (!v || !v.info || v.info.gentle || v.kind === 'rest' || v.kind === 'exam' || v.info.examPrep) { if (manual) M.K?.('The Planner leaves rest, exam and gentle days as they are.'); return; }
+    const v = view(); if (!v || !v.info || v.info.gentle || v.kind === 'rest' || v.kind === 'exam' || v.info.examPrep) { if (manual) { M.K?.('The Planner leaves rest, exam and gentle days as they are.'); plannerTell('The Planner leaves rest, exam and gentle days as they are.'); } return; }
     // a focus Ayan set by hand today wins over automatic asks
     if (!manual && sc.focus[d] && !(mine && mine.focus === sc.focus[d])) return;
     if (!manual && !P.allowed('ayan')) return;
-    plannerBusy = true; if (manual) M.K?.('🧭 Asking the Planner…');
+    plannerBusy = true; if (manual) { M.K?.('🧭 Asking the Planner…'); plannerTell('Asking the Planner… (up to half a minute)'); }
     let ans = null; try { ans = await P.ask('ayan', Object.assign({ why }, plannerBrief(v)), '{"focus":"maths" | "physics" | "chem" | "auto", "reason":"one sentence"}. focus is today\'s focus subject; "auto" leaves it to the scheduler\'s 14-day shares.', { manual: !!manual }); } catch (e) {}
     plannerBusy = false;
     const r = ans && P.reason(ans.reason);
-    if (!ans || !FOCI.includes(ans.focus) || !r) { if (manual) M.K?.('The Planner couldn\'t answer just now. Today\'s plan stays as it is.'); return; }
+    if (!ans || !FOCI.includes(ans.focus) || !r) { if (manual) { M.K?.('The Planner couldn\'t answer just now. Today\'s plan stays as it is.'); plannerTell('The Planner couldn\'t answer just now (offline or busy). Today\'s plan stays as it is; try again in a minute.'); } return; }
+    window.__kgPlannerNote = '';
     const was = sc.focus[d] || 'auto';
     sc.planner = sc.planner && typeof sc.planner === 'object' ? sc.planner : {};
     sc.planner[d] = { at: Date.now(), focus: ans.focus, was, reason: r, why: String(why || '').slice(0, 120) };
-    if (ans.focus === was) { save(); setTimeout(() => M.render(), 30); return; }
+    if (ans.focus === was) { save(); plannerTell(''); if (manual) M.K?.('🧭 The Planner kept today\'s focus: ' + r); return; }
     if (ans.focus === 'auto') delete sc.focus[d]; else sc.focus[d] = ans.focus;
     audit('planner', ans.focus + ' · ' + r); redo();
   }

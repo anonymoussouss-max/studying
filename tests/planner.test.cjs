@@ -115,3 +115,12 @@ test('the writing table\'s Change today has the Planner: its line at the top and
   assert.match(ctl, /b\('kgdtalk', null, '💬 Talk to Iroha'\)\}\$\{b\('kgdplanner', null, '🧭 Ask the Planner'/);
   assert.match(index, /\$\{at\}="kgdplannerundo"/);
 });
+
+test('the button reports on the writing table too: asking, kept, or could not answer, and the table redraws', () => {
+  const ayan = read('index.html');
+  assert.match(ayan, /const plannerTell = m => \{ window\.__kgPlannerNote = m \|\| ''; window\.HabitDesk\?\.refresh\?\.\(\); window\.DeskStore\?\.setState\?\.\(\{ habitRevision: Date\.now\(\) \}\);/);
+  assert.match(ayan, /plannerTell\('Asking the Planner… \(up to half a minute\)'\)/);
+  assert.match(ayan, /plannerTell\('The Planner couldn.{1,2}t answer just now \(offline or busy\)/);
+  assert.match(ayan, /if \(ans\.focus === was\) \{ save\(\); plannerTell\(''\);/, 'a kept focus redraws the table');
+  assert.match(ayan, /const p = \(S\(\)\.planner \|\| \{\}\)\[v\.d\]; if \(!p\) return nt;/);
+});
