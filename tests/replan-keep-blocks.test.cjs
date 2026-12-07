@@ -96,3 +96,10 @@ test('on a day on track, free time stays free and nothing starts earlier than pl
   assert.strictEqual(fut(b), fut(a));
   assert.ok(base.rows.some(r => r.kind === 'rest' && r.s >= at && r.e - r.s >= 30), 'the fixture has free time after the moment');
 });
+
+test('a log re-plans on its own only when 15 min or more behind', () => {
+  assert.match(html, /if \(behind < 15 \|\| now - Math\.max\(at, 0\) < 10\) return;/);
+  assert.match(html, /M\.ACTIONS\.kgdshift\(\{ dataset: \{ v: 'now', auto: '1' \} \}\);/);
+  assert.match(html, /toast\(`Logged \$\{m\} min\. It counts like a timed session\.`\);setTimeout\(\(\)=>window\.__kgAutoShift\?\.\(\),0\);/);
+  assert.match(html, /h\.sessions\.push\(s\);h\.active=null;h\.shh=false;delete h\.shhAway;setTimeout\(\(\)=>window\.__kgAutoShift\?\.\(\),300\);/);
+});

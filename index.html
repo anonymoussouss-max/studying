@@ -4636,7 +4636,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       const cap=Math.max(180,b.minutes),ans=prompt('How many minutes did you study for this block?\n'+b.title,String(b.minutes));if(ans==null)return;const m=Math.round(Number(ans));
       if(!Number.isFinite(m)||m<1||m>cap){toast('Enter the minutes you studied, from 1 to '+cap+'.');return;}
       const s={id:'done-'+Date.now().toString(36),date:today(),task:b.title,topic:b.title,subject:blockSubject(b),kind:'recall',noRecall:true,hard:false,comeback:false,minutes:m,endedAt:Date.now(),attempts:0,correct:0,win:'Marked done from the schedule',discovery:'',distractions:[],mood:'calm',recall:[],score:null,max:300,block:b.id,manual:true};
-      s.xp=C.xp?C.xp(s):0;h.sessions.push(s);save();render();toast(`Logged ${m} min. It counts like a timed session.`);},
+      s.xp=C.xp?C.xp(s):0;h.sessions.push(s);save();render();toast(`Logged ${m} min. It counts like a timed session.`);setTimeout(()=>window.__kgAutoShift?.(),0);},
     fallback:()=>{const form=$('hb-start'),draft=form?formObject(form):null;patchDay(today(),{shortDay:!days()[today()]?.shortDay});render();if(draft){const fresh=$('hb-start');for(const [name,value] of Object.entries(draft)){const el=fresh.elements[name];if(el)el.type==='checkbox'?el.checked=true:el.value=value;}}toast(days()[today()]?.shortDay?'Eight hours. Today’s focus stays protected; enjoy the breaks.':'Twelve-hour plan restored. Your saved work is intact.');},
     'block-task':el=>{if(h.active){window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Your current timer is already open. Finish it before starting another block.');return;}const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(b=>b.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}const subject=blockSubject(b);window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();try{begin({phone:true,subject:subject==='Mathematics'?'Maths':subject,task:b.title,topic:b.title,kind:b.id==='errors'?'mistakes':'recall',minutes:Math.min(180,b.minutes),hard:false});$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(err){toast(err.message||'Could not start the timer.');}},
     rescue:()=>{const f=$('hb-start');f.elements.minutes.value=5;f.elements.kind.value='review';f.elements.hard.checked=false;f.elements.task.value='Open my notes, choose one question, and attempt the first step';f.elements.phone.focus();say('you don’t have to feel ready. open the page, try one step for five minutes, then decide. tiny steps still count!');window.__irohaSay?.('Just five minutes. If it\'s awful after that, we\'ll talk.',{face:'stern'});},
@@ -4668,7 +4668,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       else if(f.id==='hb-closeout') {
         const a=h.active; if(!a)throw new Error('No session to save.');
         const s=C.complete(h,a,{...v,recall:[v.recall1,v.recall2,v.recall3]});
-        h.sessions.push(s);h.active=null;h.shh=false;delete h.shhAway;
+        h.sessions.push(s);h.active=null;h.shh=false;delete h.shhAway;setTimeout(()=>window.__kgAutoShift?.(),300);
         const nextSuggestion=C.nextTask(h,C.add(today(),1));
         h.next={...nextSuggestion,task:String(v.next||'').trim()||nextSuggestion.task,date:C.add(today(),1),reason:'Chosen in your last close-out'};
         const surprise=s.minutes>=5?drop():null;
@@ -9129,7 +9129,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const foc = sc.focus[v.d] || 'auto';
     return `<div class="kg-plan-row" role="group" aria-label="Today's plan">${PRESETS.map(btn).join('')}${ext}<button type="button" data-a="kgdoff" aria-pressed="${v.kind === 'rest'}"><b>Day off</b><small>no study credit, no catch-up</small></button></div>
       <form data-f="kgdwake" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Woke at <input type="time" name="at" value="${woke != null ? timeVal(+woke) : ''}"></label><button>Set</button>${quick}<button type="button" class="kl-ghost" data-a="kgdwake" data-v="now">Now</button></form>
-      <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned from ${clk(typeof sc.shift[v.d] === 'object' ? +sc.shift[v.d].at : +sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1320)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit today: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '. An unfinished lecture or revision comes back on the next study day, and the week\'s diploma hours spread over the days left; nothing else is owed.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 10 PM.`}</p>
+      <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned${sc.shiftAuto && sc.shiftAuto[v.d] ? ' on its own' : ''} from ${clk(typeof sc.shift[v.d] === 'object' ? +sc.shift[v.d].at : +sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1320)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit today: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '. An unfinished lecture or revision comes back on the next study day, and the week\'s diploma hours spread over the days left; nothing else is owed.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 10 PM.`}</p>
       <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>`;
   }
   // question tracker (handoff §7): unique questions, not pages; attempts, checking and doubts are kept apart
@@ -9253,7 +9253,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdext: () => { const d = today(); S().extend[d] = !S().extend[d]; audit('extended evening', S().extend[d] ? 'on' : 'off'); redo(S().extend[d] ? 'extended evening on. it’s voluntary: six hours was already a full day 🌙' : 'back to the normal evening 🌙'); },
     kgdoff: () => { const d = today(); if ((L.dayTypes || {})[d]?.t === 'rest') { delete L.dayTypes[d]; audit('day off', 'undone'); return redo(); }
       window.HabitDesk?.pauseActive?.(); (L.dayTypes = L.dayTypes || {})[d] = { t: 'rest' }; audit('day off', 'chosen by you'); redo('day off. nothing is owed and nothing gets added to tomorrow 🌙'); },
-    kgdshift: b => { const d = today(), sc = S(); sc.shift = sc.shift || {}; sc.shiftWas = sc.shiftWas && typeof sc.shiftWas === 'object' ? sc.shiftWas : {}; const was = sc.shiftWas[d] = Array.isArray(sc.shiftWas[d]) ? sc.shiftWas[d] : [];
+    kgdshift: b => { const d = today(), sc = S(); sc.shift = sc.shift || {}; sc.shiftWas = sc.shiftWas && typeof sc.shiftWas === 'object' ? sc.shiftWas : {}; const was = sc.shiftWas[d] = Array.isArray(sc.shiftWas[d]) ? sc.shiftWas[d] : []; sc.shiftAuto = sc.shiftAuto && typeof sc.shiftAuto === 'object' ? sc.shiftAuto : {}; sc.shiftAuto[d] = !!b.dataset.auto && b.dataset.v !== 'undo';
       // Undo steps back one re-plan at a time: after "Again from now", it returns to the earlier re-plan, then to the plan before any
       if (b.dataset.v === 'undo') { const p = was.pop(); if (p != null) sc.shift[d] = p; else delete sc.shift[d]; audit('re-plan from now', 'undone'); }
       else { const c = Math.floor(nowC() / 5) * 5; if (sc.shift[d] != null) was.push(sc.shift[d]); sc.shift[d] = { at: c, used: +SP().gentleUsed(d) || 0 }; audit('re-plan from now', clk(c)); } redo(); },
@@ -9351,6 +9351,30 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       redo(`today is ${name} only. other subjects pause and pick up tomorrow where they stopped 🌙`); }
   });
   M.FORMS.kgdexamonly = v => M.ACTIONS.kgdexamonly(v);
+  // ---- re-plan on its own after a log (7 Dec 2026): each time a block or a timed session is logged, compare the study planned
+  // so far (since the last re-plan, courses left out) with the study logged in that time. 15 minutes or more behind lays the day
+  // out again from now, exactly like "Re-plan from now"; on time (or ahead) changes nothing. Gentle Return days keep their own rules.
+  let autoSig = null;
+  function autoShift() {
+    try {
+      const d = today(), sc = S(); if (sc.autoShift === false) return;
+      const h = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}, ses = (Array.isArray(h.sessions) ? h.sessions : []).filter(x => x && x.date === d && x.subject !== 'Other');
+      const sig = d + ':' + ses.length + ':' + ses.reduce((n, x) => n + (+x.minutes || 0), 0);
+      if (autoSig === null || autoSig.split(':')[0] !== d) { autoSig = sig; return; } // the first look on a day only notes what is logged
+      if (sig === autoSig) return; autoSig = sig;
+      const v = view(); if (!v || !Array.isArray(v.rows) || (v.info && v.info.gentle) || v.kind === 'rest') return;
+      const now = v.now + 630, sh = (sc.shift || {})[d], at = sh == null ? -Infinity : typeof sh === 'object' ? +sh.at : +sh, base = sh && typeof sh === 'object' ? +sh.used || 0 : 0;
+      const planned = v.rows.filter(r => r.kind === 'study' && !/^Courses/.test(r.title || '')).reduce((n, r) => n + Math.max(0, Math.min(r.end + 630, now) - Math.max(r.start + 630, at)), 0);
+      const behind = Math.round(planned - ((+SP().gentleUsed(d) || 0) - (sh && typeof sh === 'object' ? base : 0)));
+      if (behind < 15 || now - Math.max(at, 0) < 10) return; // on time, or re-planned a moment ago
+      M.ACTIONS.kgdshift({ dataset: { v: 'now', auto: '1' } });
+      audit('re-plan on its own', dur(behind) + ' behind');
+    } catch (e) {}
+  }
+  window.__kgAutoShift = autoShift;
+  setInterval(() => { if (!document.hidden) autoShift(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) autoShift(); });
+  setTimeout(autoShift, 1500);
   // ---- "Change today" on the writing table: hours, exam-only, and the everyday switches, all reusing the desk's own actions ----
   window.__kgTableCtl = () => {
     const d = today(), sp = SP(), sc = S(), cur = sp.dayHours(sc, d), ex = (sc.exams || []).find(x => x && x.only && x.from <= d && d <= x.end), rest = sp.dayKind(d).t === 'rest';
