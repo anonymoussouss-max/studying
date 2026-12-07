@@ -127,6 +127,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 <script src="claire/core.js"></script>
 <script src="universe/desk.js"></script>
 <script src="universe/desk-chat.js"></script>
+<script src="universe/planner.js"></script>
 <script src="universe/gu-effects.js"></script>
 <script id="cd-script">
 (function () {
@@ -320,11 +321,15 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
         <h3>Today</h3><p class="cd-small">Built from your open tasks, earliest due first, between ${at(R.start)} and ${at(R.end)} in ${esc(MODE_NAMES[R.mode])} blocks. ${R.adaptive ? (S.lock ? 'Locked: nothing moves on its own.' : 'If a block slips past, the rest moves later on its own.') : 'It only changes when you ask.'}</p>
         <div class="cd-row"><button class="cd-btn pri" type="button" data-a="suggest">${tp ? 'Re-plan from now' : 'Plan today from my tasks'}</button>
           ${tp ? `<button class="cd-btn" type="button" data-a="lock" aria-pressed="${!!S.lock}">${S.lock ? 'Locked' : 'Lock this plan'}</button>` : ''}
-          ${(S.planHist || []).length ? `<button class="cd-btn" type="button" data-a="revert">Step back to the previous plan</button>` : ''}</div>
+          ${(S.planHist || []).length ? `<button class="cd-btn" type="button" data-a="revert">Step back to the previous plan</button>` : ''}
+          <button class="cd-btn" type="button" data-a="planner">🧭 Ask the Planner</button>
+          <button class="cd-btn" type="button" data-a="plannerOn" aria-pressed="${!!(window.KDPlanner && KDPlanner.on('claire'))}">Planner orders my day</button></div>
         ${tp ? `<ul class="cd-list cd-blocks">${tp.blocks.map(b => `<li class="${b.rest ? 'rest' : ''}${b.to <= n ? ' done' : ''}"><span class="cd-t">${at(b.from)}–${at(b.to)}</span><span class="cd-grow">${b.rest ? 'Rest' : esc(b.t)}${b.due ? ` <span class="cd-small">· due ${esc(b.due)}</span>` : ''}</span></li>`).join('') || '<li class="cd-small">No open tasks to plan.</li>'}</ul>
           ${tp.later.length ? `<p class="cd-small">For tomorrow: ${tp.later.map(l => esc(l.t) + ' (' + hm(l.min) + (l.overdue ? ', overdue' : '') + ')').join(', ')}.</p>` : ''}
           <p class="cd-small">Last change: ${esc(tp.why || '')}, ${new Date(tp.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>` : ''}
-        ${notesHTML()}<h3>The week</h3><p class="cd-small">What you'd like to study each day. Saved as you type.</p>
+        ${notesHTML()}<h3>Your goals</h3><p class="cd-small">The Planner reads these when it orders your tasks (for example: an essay grade you're aiming for, or a reading list to finish by May). Saved as you type.</p>
+        <textarea data-goals rows="3" maxlength="600" style="width:100%" aria-label="Your goals">${esc(S.goals || '')}</textarea>
+        <h3>The week</h3><p class="cd-small">What you'd like to study each day. Saved as you type.</p>
         <div class="cd-plan">${DAYS.map((n, i) => `<label class="${i === dow() ? 'today' : ''}">${n}${i === dow() ? ' · today' : ''}<textarea rows="2" maxlength="300" data-plan="${i}">${esc(S.plan[i] || '')}</textarea></label>`).join('')}</div><p>${back()}</p>`;
     },
     settings() {
@@ -397,6 +402,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     if (tp && S.routine.adaptive && !S.lock && !S.timer && Date.now() - tp.at > 15 * 60000 &&
       tp.blocks.some(b => !b.rest && b.to <= m && S.todos.some(t => t.id === b.id && !t.done))) {
       C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), 'moved what slipped to later', true); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
+      runPlanner('a block slipped past, so the rest moved later');
     }
   }, 60000);
 
@@ -438,6 +444,30 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     const perm = want || S.routine.companion || 'none', tp = todayPlan(), set = Object.assign(want ? { perm } : {}, loud ? { loud: true } : {});
     if (perm === 'none') { if (!want) planDirty = false; return want ? desk({ op: 'plan', perm: 'none' }, q) : Promise.resolve(null); }
     return desk(Object.assign({ op: 'plan', lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set), q);
+  }
+  // ---- the Planner (7 Dec 2026, universe/planner.js): an independent AI orders today's open tasks on its own; "Step back" undoes it.
+  // It reads only this desk's tasks, routine and goals, plus whether Ayan is at the desk: never chats, Gu or anything of Ayan's.
+  // A locked plan, a plan made by hand and an order from Ayan stay as they are.
+  const plannerBrief = why => { const tp = todayPlan(), R = S.routine; return { why, today: ymd(), now: at(nowMin()), studyDay: at(R.start) + '–' + at(R.end), mode: MODE_NAMES[R.mode] || R.mode,
+    goals: String(S.goals || '').trim().slice(0, 600) || null, subjects: S.subjects.map(x => x.name),
+    openTasks: S.todos.filter(x => !x.done).slice(0, 30).map(x => ({ id: x.id, t: x.t, kind: x.kind || '', size: x.size || 1, due: x.due || '', spentMin: Math.round(+x.spent || 0), subject: x.s ? subjName(x.s) : '' })),
+    studiedTodayMin: minsOn(ymd()), planNow: tp ? tp.blocks.filter(b => !b.rest).map(b => at(b.from) + ' ' + b.t) : [], ayanAtDesk: !!(DV && DV.other && DV.other.here) }; };
+  let plannerBusy = false;
+  async function runPlanner(why, manual) {
+    const P = window.KDPlanner; if (plannerBusy || !P) return;
+    if (S.lock) { if (manual) note('Today\'s plan is locked. Unlock it first.'); return; }
+    const tp = todayPlan(), open = S.todos.filter(x => !x.done);
+    if (!open.length) { if (manual) note('No open tasks to plan.'); return; }
+    if (!manual && (!P.on('claire') || S.plannerUndone === ymd() || (tp && (!tp.auto || /^Ayan/.test(tp.why || ''))) || !P.allowed('claire'))) return;
+    plannerBusy = true; if (manual) note('🧭 Asking the Planner…');
+    let ans = null; try { ans = await P.ask('claire', plannerBrief(why), '{"order":["task ids from openTasks, first to last"], "reason":"one sentence"}. Every id must come from openTasks; tasks left out follow in the usual order.', { manual: !!manual }); } catch (e) {}
+    plannerBusy = false;
+    const ids = new Set(S.todos.filter(x => !x.done).map(x => x.id)), order = ans && Array.isArray(ans.order) ? [...new Set(ans.order.filter(id => ids.has(id)))] : [], r = ans && P.reason(ans.reason);
+    if (!order.length || !r || S.lock) { if (manual) note('The Planner couldn\'t answer just now. Your plan stays as it is.'); return; }
+    // with no plan yet today, the usual order is kept first, so "Step back" has somewhere to go
+    if (!todayPlan()) C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin())), 'the usual order (earliest due first)', true);
+    C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order })), 'Planner: ' + r, true); S.plannerAt = ymd(); save(); sharePlan();
+    if (place === 'plan' || place === 'quarters') render();
   }
   const applyOrder = (x, why) => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: x.order })), why); save(); sharePlan(); };
   function seen() {
@@ -618,7 +648,9 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     aino: b => doProposal(Number(b.dataset.i), false),
     suggest: () => { C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, nowMin(), { order: (todayPlan() || {}).order })), todayPlan() ? 'you re-planned' : 'you planned the day'); save(); sharePlan(); render(); },
     lock: () => { S.lock = !S.lock; save(); sharePlan(undefined, true); render(); },
-    revert: () => { if (C.revert(S)) { save(); sharePlan(); note('Back to the previous plan.'); } },
+    revert: () => { const wasP = /^Planner/.test((todayPlan() || {}).why || ''); if (C.revert(S)) { if (wasP) S.plannerUndone = ymd(); save(); sharePlan(); note(wasP ? 'Back to the previous plan. The Planner won\'t change today on its own again.' : 'Back to the previous plan.'); } },
+    planner: () => runPlanner('Claire asked', true),
+    plannerOn: () => { const P = window.KDPlanner; if (!P) return; P.setOn('claire', !P.on('claire')); render(); },
     noteok: b => {
       const x = ((DV && DV.notes) || []).find(y => y.n === Number(b.dataset.n)); if (!x) return;
       const use = x.order && x.d === ymd();
@@ -673,9 +705,11 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   });
   document.addEventListener('submit', e => { const f = e.target, k = f.dataset.f; if (!FORMS[k]) return; e.preventDefault(); if (FORMS[k](f) !== false) { save(); render(); const i = $('cd-panel').querySelector(`form[data-f="${k}"] input[type=text]`); if (i) i.focus(); } });
   let pt = 0;
-  document.addEventListener('input', e => { const t = e.target; if (t.dataset.plan != null) { S.plan[t.dataset.plan] = t.value.slice(0, 300); clearTimeout(pt); pt = setTimeout(save, 400); } });
+  document.addEventListener('input', e => { const t = e.target; if (t.dataset.goals != null) { S.goals = t.value.slice(0, 600); clearTimeout(pt); pt = setTimeout(save, 400); return; } if (t.dataset.plan != null) { S.plan[t.dataset.plan] = t.value.slice(0, 300); clearTimeout(pt); pt = setTimeout(save, 400); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
   $('cd-menu').addEventListener('click', () => menu($('cd-places').hidden));
+  const plannerMorning = () => { try { const tp = todayPlan(); if (!document.hidden && S.plannerAt !== ymd() && (!tp || tp.auto)) runPlanner('the first look at today'); } catch (e) {} };
+  setTimeout(plannerMorning, 4000); document.addEventListener('visibilitychange', plannerMorning);
   $('cd-time').addEventListener('click', () => { S.time = S.time === 'auto' ? (isNight() ? 'day' : 'night') : 'auto'; save(); paint(); if (place === 'settings') render(); });
   addEventListener('hashchange', fromHash);
   matchMedia('(max-aspect-ratio:4/5)').addEventListener('change', paint);

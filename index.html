@@ -9047,7 +9047,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const nb = v.nextBreak;
     return `<div class="kg-now3"><div class="kg-now kg-now-main"><p class="kl-eyebrow">DO THIS NOW</p>${head}${v.info && v.info.gentle ? '' : reasonHTML(v)}<div class="kl-row" style="flex-wrap:wrap">${start}</div>${tools}${flow}${g}</div>
       <div class="kg-now"><p class="kl-eyebrow">NEXT PROTECTED BREAK</p><p><b>${nb ? esc(nb.title) : 'None left today'}</b></p>${nb ? `<p class="kl-small">${hm(nb.start)}–${hm(nb.end)} · in ${dur(nb.start - v.now)}</p>` : ''}<p class="kl-small">Done today: <b>${dur(v.done)}</b> on your timer · planned ${dur(v.planned)}</p></div>
-      <div class="kg-now"><p class="kl-eyebrow">CHANGE TODAY</p><div class="kl-row" style="flex-wrap:wrap"><button type="button" data-a="kgdtalk">💬 Talk to Iroha</button><button type="button" class="kl-ghost" data-a="kgdfood">🍽 Food break now</button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now" title="Lays out what's left (and what you didn't get to) from now, around meals, keeping your blocks.">↻ Re-plan from now</button><button type="button" class="kl-ghost" data-a="kgdplan" data-v="stop" title="Ends today's plan now. No permission needed.">Stop for today</button></div><details${ko('plan')}><summary class="kl-small">Plan, wake time, heavy subject</summary>${pickerHTML(v)}</details></div></div>`;
+      <div class="kg-now"><p class="kl-eyebrow">CHANGE TODAY</p><div class="kl-row" style="flex-wrap:wrap"><button type="button" data-a="kgdtalk">💬 Talk to Iroha</button><button type="button" class="kl-ghost" data-a="kgdplanner">🧭 Ask the Planner</button><button type="button" class="kl-ghost" data-a="kgdfood">🍽 Food break now</button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now" title="Lays out what's left (and what you didn't get to) from now, around meals, keeping your blocks.">↻ Re-plan from now</button><button type="button" class="kl-ghost" data-a="kgdplan" data-v="stop" title="Ends today's plan now. No permission needed.">Stop for today</button></div><details${ko('plan')}><summary class="kl-small">Plan, wake time, heavy subject</summary>${pickerHTML(v)}</details></div></div>`;
   }
   // ---- weekly check: estimated vs actual, one bottleneck, one change you apply (never more hours) ----
   function weeklyCheck(v) {
@@ -9108,6 +9108,13 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     return extra + `<p class="kl-small"><b>Deferred to the next study day:</b> ${list.map(x => esc(x.title) + ' (' + dur(x.min) + ')').join('; ') || 'nothing'}${cut ? ` · ${dur(cut)} of study gave way to a food break or exam time` : ''}. Nothing is added to today to make up for it.</p>`;
   }
   // automatic re-plan (§11): one line, with Undo. Undo keeps every minute already logged; it only brings the earlier blocks back.
+  // the Planner (universe/planner.js): what it chose for today and why, with Undo and a switch to turn it off
+  function plannerHTML(v) {
+    const p = (S().planner || {})[v.d]; if (!p) return '';
+    const name = f => f === 'auto' ? 'the scheduler\'s own pick' : SN[f] || f;
+    if (p.undone) return `<p class="kl-small" data-kg="planner">🧭 You undid the Planner's choice for today; it won't change today on its own again.</p>`;
+    return `<p class="kl-small" data-kg="planner"><b>🧭 Planner:</b> ${p.focus === p.was ? 'kept today\'s focus on ' + esc(name(p.focus)) : 'today\'s focus is now ' + esc(name(p.focus)) + ' (was ' + esc(name(p.was)) + ')'}. ${esc(p.reason)}${p.focus !== p.was ? ` <button type="button" class="kl-ghost" data-a="kgdplannerundo">Undo</button>` : ''} <button type="button" class="kl-ghost" data-a="kgdplanneroff">${window.KDPlanner && !KDPlanner.on('ayan') ? 'Turn the Planner on' : 'Turn the Planner off'}</button></p>`;
+  }
   function replanHTML(v) {
     const r = v.info.replan, u = v.info.replanUndo || [];
     if (r && r.freed) return `<p class="kl-small" data-kg="replan"><b>Re-planned automatically:</b> study ran ${dur(r.over)} past its planned time, so ${r.trimmed.map(t => clk(t.s) + '–' + clk(t.e)).join(', ')} is now free time and today stays inside its allowance${r.moved.length ? '; what no longer fits moves to the next study day' : ''}. <button type="button" class="kl-ghost" data-a="kgdreplanundo" data-v="${r.over}">Undo</button></p>`;
@@ -9238,7 +9245,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (syncLectureTime()) save();
     const v = view();
     return `<section class="kl-card kg-plan kg-day"><p class="kl-eyebrow">YOUR STUDY DAY · ${esc(planLabel(v))}${v.info.examPrep ? ' · exam period: ' + esc(v.info.examPrep) : ''}</p>
-      ${doNowHTML(v)}${replanHTML(v)}${deferredHTML(v)}${changesHTML()}
+      ${doNowHTML(v)}${replanHTML(v)}${plannerHTML(v)}${deferredHTML(v)}${changesHTML()}
       <details class="kg-more"${ko('more')}><summary>More: today's blocks, this week, homework and German, readiness, settings</summary>
       ${timelineHTML(v)}${weekHTML(v)}${workHTML()}${readyHTML()}
       <p class="kl-small">Six hours is a complete normal day. Late days are shorter by design, not failed. Meals, your commitment, breaks and bedtime come before any task; unfinished work moves on, it is never squeezed in.</p>
@@ -9375,8 +9382,55 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       const sum = {}; for (const x of (sf && Array.isArray(sf.left) ? sf.left : [])) { const k = { G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'Study'; sum[k] = (sum[k] || 0) + (+x.min || 0); }
       const left = Object.entries(sum).map(([k, m]) => k + ' ' + dur(m)).join(' and ');
       window.__irohaSay?.(`You were ${dur(behind)} behind, so I laid the rest of today out again from ${clk(from)}.` + (nx ? ` Next: ${nx.title}, ${clk(Math.max(nx.start + 630, from))}.` : '') + (left ? ` ${left} won't fit today; nothing else is owed.` : ' Everything still fits today.'), { force: 1, face: 'study', delay: 0 });
+      setTimeout(() => window.__kgPlanner?.('Ayan was ' + dur(behind) + ' behind, so the rest of today was laid out again'), 0);
     } catch (e) {}
   }
+  // ---- the Planner (7 Dec 2026): an independent AI picks today's focus subject on its own, with Undo. It sees only Ayan's
+  // own study data and what Claire shares (presence, and Claire's plan when shared); never mood, journal, chats or health.
+  function plannerBrief(v) {
+    const sp = SP(), d = v.d, sc = S();
+    let fc = null; try { const x = sp.forecast(L, { weeks: weeksHistory() }); fc = { weeksLeftLow: x.weeksLow, weeksLeftHigh: x.weeksHigh, aimWeeksTotal: x.aimWeeks, fromRealStudy: !x.provisional, plannedWeeklyMin: x.plannedWeekly, actualWeeklyMin: x.actualWeekly, lecturesDone: Object.fromEntries(SUB.map(k => [k, x.per[k].done + '/' + x.per[k].total])) }; } catch (e) {}
+    let a14 = {}; try { a14 = sp.schedCtx(d).actual14 || {}; } catch (e) {}
+    let owed = []; try { owed = (sp.buildTasks(L, d) || []).filter(t => t && SUB.includes(t.subj)).slice(0, 14).map(t => ({ subj: t.subj, type: t.type, title: String(t.title || '').slice(0, 90), min: Math.round(+t.rem || 0) })); } catch (e) {}
+    const since = sc.since || d, weeks = Math.max(0, Math.floor((Date.parse(d + 'T12:00:00') - Date.parse(since + 'T12:00:00')) / 6048e5));
+    return { today: d, weekday: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][v.dow], now: clk(nowC()), plan: planLabel(v), hours: v.info.hours || null,
+      studyPlannedMin: v.planned, studiedMin: v.done, focusNow: v.info.focus || null, focusSetBy: sc.focus[d] ? 'set' : 'auto', targetSharePct: sc.split || null, last14DaysMin: a14, weeksSinceStart: weeks,
+      forecast: fc, exams: (sc.exams || []).filter(e => e && (e.end || e.from || '') >= d).slice(0, 4).map(e => ({ name: e.name, from: e.from, end: e.end })), owed,
+      restOfToday: v.rows.filter(r => r.kind === 'study' && r.end > v.now).slice(0, 10).map(r => clk(r.start + 630) + ' ' + String(r.title || '').slice(0, 80)),
+      claire: window.__kdlShared?.() || null };
+  }
+  const FOCI = ['maths', 'physics', 'chem', 'auto'];
+  let plannerBusy = false;
+  async function runPlanner(why, manual) {
+    const P = window.KDPlanner; if (plannerBusy || !P) return;
+    const d = today(), sc = S(), mine = (sc.planner || {})[d];
+    if (!manual && (!P.on('ayan') || (mine && mine.undone))) return;
+    const v = view(); if (!v || !v.info || v.info.gentle || v.kind === 'rest' || v.kind === 'exam' || v.info.examPrep) { if (manual) M.K?.('The Planner leaves rest, exam and gentle days as they are.'); return; }
+    // a focus Ayan set by hand today wins over automatic asks
+    if (!manual && sc.focus[d] && !(mine && mine.focus === sc.focus[d])) return;
+    if (!manual && !P.allowed('ayan')) return;
+    plannerBusy = true; if (manual) M.K?.('🧭 Asking the Planner…');
+    let ans = null; try { ans = await P.ask('ayan', Object.assign({ why }, plannerBrief(v)), '{"focus":"maths" | "physics" | "chem" | "auto", "reason":"one sentence"}. focus is today\'s focus subject; "auto" leaves it to the scheduler\'s 14-day shares.', { manual: !!manual }); } catch (e) {}
+    plannerBusy = false;
+    const r = ans && P.reason(ans.reason);
+    if (!ans || !FOCI.includes(ans.focus) || !r) { if (manual) M.K?.('The Planner couldn\'t answer just now. Today\'s plan stays as it is.'); return; }
+    const was = sc.focus[d] || 'auto';
+    sc.planner = sc.planner && typeof sc.planner === 'object' ? sc.planner : {};
+    sc.planner[d] = { at: Date.now(), focus: ans.focus, was, reason: r, why: String(why || '').slice(0, 120) };
+    if (ans.focus === was) { save(); setTimeout(() => M.render(), 30); return; }
+    if (ans.focus === 'auto') delete sc.focus[d]; else sc.focus[d] = ans.focus;
+    audit('planner', ans.focus + ' · ' + r); redo();
+  }
+  window.__kgPlanner = runPlanner;
+  Object.assign(M.ACTIONS, {
+    kgdplanner: () => runPlanner('Ayan asked', true),
+    kgdplannerundo: () => { const d = today(), sc = S(), p = (sc.planner || {})[d]; if (!p || p.undone) return; if (p.was === 'auto') delete sc.focus[d]; else sc.focus[d] = p.was; p.undone = true; audit('planner', 'undone'); redo(); },
+    kgdplanneroff: () => { const P = window.KDPlanner; if (!P) return; P.setOn('ayan', !P.on('ayan')); save(); setTimeout(() => M.render(), 30); }
+  });
+  // the first look at a day: the Planner sets the day's focus once (later asks follow automatic re-plans)
+  const plannerMorning = () => { try { if (!document.hidden && !(S().planner || {})[today()]) runPlanner('the first look at today'); } catch (e) {} };
+  setTimeout(plannerMorning, 4000);
+  document.addEventListener('visibilitychange', plannerMorning);
   window.__kgAutoShift = autoShift;
   setInterval(() => { if (!document.hidden) autoShift(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) autoShift(); });
@@ -20746,6 +20800,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 </script>
 <script src="universe/desk.js"></script>
 <script src="universe/desk-chat.js"></script>
+<script src="universe/planner.js"></script>
 <style id="kd-desk-link-style">
 #kdl-pill{position:fixed;z-index:9000;left:12px;bottom:58px;display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;border:1px solid rgba(169,136,88,.55);background:rgba(23,23,28,.86);color:#e8dcc4;font:14px/1.2 Georgia,serif;cursor:pointer}
 #kdl-pill .kdl-new{font:600 12px/1 system-ui,sans-serif;padding:3px 7px;border-radius:999px;background:#c9a35a;color:#1b1712}
@@ -20775,6 +20830,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); if (c && c.server && c.token && c.mid === 'ayan') L = { server: c.server, token: c.token }; } catch (e) {}
   if (!DK || !L) return;
   let V = null, key = '', ord = null, ordAt = '', msg = '', unread = 0;
+  window.__kdlShared = () => { if (!V) return null; const P = V.plan || {}, o = V.other || {};
+    return { claireAtDesk: !!o.here, claireStudying: !!o.studying, studyingTogether: !!V.together, clairePlanToday: P.perm && P.perm !== 'none' && P.d === today() ? (P.blocks || []).filter(b => b && !b.rest).slice(0, 12).map(b => at(b.from) + '–' + at(b.to) + ' ' + String(b.t || '').slice(0, 60)) : null }; };
   // hiding lives on the server (one setting for every device); an older per-device choice is carried over once
   const hide = () => !!(V && V.hide);
   const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
