@@ -87,10 +87,15 @@ test('both servers answer /api/desk for signed-in members only', async () => {
   assert.match(fs.readFileSync(path.join(root, 'tools', 'pavilion-server.cjs'), 'utf8'), /u\.pathname === '\/api\/desk'[\s\S]*DK\.apply\(d\.desk, mid,[\s\S]*DK\.view\(d\.desk, mid, now\)/);
 });
 
-test('the pages: Claire\'s window light sits on the distant window, and Ayan\'s desk sends only yes/no about studying', () => {
-  const g = claire.match(/cd-glow\$\{[^\n]*pct\((\d+), (\d+), (\d+), (\d+)\)/);
+test('the pages: the lamp lights for the other person, and Ayan\'s desk sends only yes/no about studying', () => {
+  const g = claire.match(/cd-glow\$\{[^\n]*?pct\((\d+), (\d+), (\d+), (\d+)\)/);
   const [x, y, w, h] = g.slice(1).map(Number);
-  assert.ok(x < 1132 && x + w > 1148 && y < 445 && y + h > 465, 'covers the distant tower window');
+  assert.ok(x < 1652 && x + w > 1652 && y < 700 && y + h > 700, 'covers the oil lamp on Claire\'s desk');
+  const d = claire.match(/cd-glow[^\n]*: pct\((\d+), (\d+), (\d+), (\d+)\)/).slice(1).map(Number);
+  assert.ok(d[0] < 1324 && d[0] + d[2] > 1324 && d[1] < 590 && d[1] + d[3] > 590, 'covers the lamp in the day painting');
+  assert.match(index, /lp\.setAttribute\('class', 'kdl-lamp' \+ \(V\.other\.studying \? ' on studying' : V\.other\.here \? ' on' : ''\)\)/);
+  assert.match(index, /const fl = document\.querySelector\('#kg-scene \.kq-flame'\)/, 'the glow sits on the painted lantern');
+  assert.doesNotMatch(index, /#kdl-pill i\.here/, 'no separate online dot');
   assert.match(claire, /companion: 'none'[ ,]/, 'her plan is private until she shares it');
   const s = index.match(/<script id="kd-desk-link-script">([\s\S]*?)<\/script>/)[1];
   assert.match(s, /c\.mid === 'ayan'/);

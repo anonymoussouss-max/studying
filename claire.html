@@ -126,6 +126,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 <script src="claire/gu-catalogue.js"></script>
 <script src="claire/core.js"></script>
 <script src="universe/desk.js"></script>
+<script src="universe/desk-chat.js"></script>
 <script src="universe/gu-effects.js"></script>
 <script id="cd-script">
 (function () {
@@ -213,7 +214,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       `<button type="button" class="cd-spot" data-go="${p}" aria-label="${esc(n)}: ${esc(NAME[p])}" style="${pct(x, y, w, h)}"><span>${esc(NAME[p])}</span></button>`).join('')
       + shelfIds().map((id, i) => `<button type="button" class="cd-shelf" data-go="cabinet" aria-label="${esc(G.byId(id).name)}, on the study shelf" style="${pct(...SHELF[i])}">${guPic(id, S.gu[id].stage)}</button>`).join('')
       + palsHTML()
-      + (DV && DV.other.here ? `<div class="cd-glow${DV.other.studying ? '' : ' dim'}" aria-hidden="true" style="${pct(1119, 444, 40, 46)}"></div>` : '') : '';
+      + (DV && DV.other.here ? `<div class="cd-glow${DV.other.studying ? '' : ' dim'}" aria-hidden="true" style="${t === 'night' ? pct(1592, 620, 120, 170) : pct(1264, 505, 120, 170)}"></div>` : '') : '';
     $('cd-time').textContent = (S.time === 'auto' ? 'Auto · ' : '') + (t === 'night' ? '☾ Night' : '☀ Day');
     $('cd-where').textContent = NAME[place];
     $('cd-places').innerHTML = PLACES.map(([id, n, w]) => `<button type="button" data-go="${id}"${id === place ? ' aria-current="page"' : ''}>${esc(n)}<small>${esc(w)}</small></button>`).join('');
@@ -294,6 +295,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       return `<h2>Fireside parlour</h2><p>Sit down for a while. Breaks don't count as study time.</p>
         <div class="cd-row"><a class="cd-btn pri" href="universe.html?arrive=1" target="_blank" rel="noopener">🌹 Visit Our Little Universe ↗</a></div>
         <h3>Study together</h3>${together()}
+        ${window.__cdChat ? '<h3>Chat with Ayan</h3><div id="cd-chat-slot"></div>' : ''}
         <h3>A short break</h3><div class="cd-row">${[5, 10, 15].map(n => `<button class="cd-btn" type="button" data-a="brk" data-n="${n}">${n} min</button>`).join('')}</div>
         <p class="cd-small" id="cd-brk">${brk ? 'Break ends at ' + new Date(brk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : ''}</p>${back()}`;
     },
@@ -352,6 +354,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     paint();
     $('cd-panel').innerHTML = (flash ? `<p class="cd-small" role="status">${esc(flash)}</p>` : '') + (P[place] || P.quarters)();
     flash = '';
+    const cc = window.__cdChat, cs = $('cd-chat-slot'); if (cc) { if (cs) cs.append(cc.el); cc.show(!!cs); }
   }
 
   /* ---------- moving between places: #place in the address, so back/forward work ---------- */
@@ -402,6 +405,11 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
      The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
   const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
   const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = null, permSeq = 0;
+  // the room's chat, in the fireside parlour; a new message shows as a line on the desk
+  let chatN = 0;
+  window.__cdChat = LINK && window.KDChat ? window.KDChat.make({ server: LINK.server, token: LINK.token, me: 'partner', names: { ayan: 'Ayan', partner: 'Claire' }, btn: 'cd-btn', pri: 'pri', small: 'cd-small',
+    onUnread: n => { if (n !== chatN) { chatN = n; const f = document.activeElement; if (place === 'quarters' && !(f && $('cd-panel').contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) render(); } } }) : null;
+  if (window.__cdChat && place === 'company') render();
   const ack = n => { acked.add(n); desk({ op: 'seen', n, ok: true }).then(j => { if (!j) acked.delete(n); }); };
   // q: which sharing change this request carries (only the latest one is kept for a retry)
   async function desk(op, q) {
@@ -454,8 +462,10 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   }
   const presLine = () => {
     if (!DV) return ''; const T = DV.together, inv = T && !T.ended && T.joined.length < 2 && T.by === 'ayan';
-    const s = DV.other.studying ? 'Ayan\'s window is lit: they\'re studying too.' : DV.other.here ? 'Ayan\'s window is lit.' : '';
-    return s || inv ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
+    // on the desktop the lamp on the desk shows it; the phone picture has no lamp, so it's said in words there
+    const s = !phone() ? '' : DV.other.studying ? 'Ayan\'s at the desk, studying too.' : DV.other.here ? 'Ayan\'s at the desk.' : '';
+    const nu = window.__cdChat ? window.__cdChat.unread() : 0;
+    return s || inv || nu ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}${nu ? ` ${nu} new message${nu > 1 ? 's' : ''} from Ayan in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
   };
   const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
     : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);

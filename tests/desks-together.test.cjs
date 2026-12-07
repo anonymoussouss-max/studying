@@ -70,7 +70,7 @@ test('Ayan\'s desk: a plan from an earlier day is not shown as today\'s, and an 
   assert.match(deskScript, /const k = JSON\.stringify\(\[today\(\), /);
   assert.match(deskScript, /Claire hasn\\'t opened the desk today/);
   // the drawn state is remembered only when it was actually drawn
-  assert.match(deskScript, /TEXTAREA\|SELECT\/\.test\(f\.tagName\)\) return;\n\s*key = k; box\.innerHTML = body\(\);/);
+  assert.match(deskScript, /TEXTAREA\|SELECT\/\.test\(f\.tagName\)\) return;\n\s*key = k; main.innerHTML = body\(\);/);
 });
 
 test('both desks count half the round trip, so a slow answer does not shift the shared clock', () => {
