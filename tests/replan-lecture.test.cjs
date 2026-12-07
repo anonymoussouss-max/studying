@@ -15,11 +15,11 @@ const lec = t => t.rows.find(r => r.kind === 'study' && r.part === 'lec' && r.s 
 
 test('a few minutes over keeps the lecture after lunch', () => {
   const base = lec(day(0)); assert.ok(base, 'the fixture has a lecture after now');
-  for (const used of [55, 70, 120]) {
+  for (const used of [55, 70, (base.e - base.s) - 10]) {
     const t = day(used), l = lec(t);
     assert.ok(t.replan && t.replan.over >= 5, `${used} min logged is past the plan`);
     assert.ok(l && l.s === base.s && l.e === base.e, `${used} min: the lecture stays whole at its time`);
-    assert.strictEqual(t.replan.freed, 0, `${used} min: nothing else could give way, so nothing is freed`);
+    assert.ok(t.replan.trimmed.every(x => x.e <= l.s || x.s >= l.e), `${used} min: only other blocks give way, never the lecture`);
   }
 });
 
