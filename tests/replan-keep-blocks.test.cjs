@@ -61,7 +61,12 @@ test('across wake times, moments and logged study: no overlap with fixed rows, n
 
 test('the button and its undo; setting a wake time starts the day over and clears it', () => {
   assert.match(html, /data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks<\/button>/);
-  assert.match(html, /kgdshift: b => \{[^\n]*delete sc\.shift\[d\][^\n]*sc\.shift\[d\] = c;/);
+  // Undo steps back one re-plan at a time; "Again from now" keeps the earlier one to return to
+  assert.match(html, /if \(b\.dataset\.v === 'undo'\) \{ const p = was\.pop\(\); if \(p != null\) sc\.shift\[d\] = p; else delete sc\.shift\[d\];/);
+  assert.match(html, /if \(sc\.shift\[d\] != null\) was\.push\(sc\.shift\[d\]\); sc\.shift\[d\] = c;/);
+  assert.match(html, /if \(S\(\)\.shiftWas\) delete S\(\)\.shiftWas\[d\];/);
+  // the note says what happens to what doesn't fit, without promising a carry-over that doesn't exist
+  assert.match(html, /An unfinished lecture or revision comes back on the next study day/);
   assert.match(html, /kgdwake: b => \{[^\n]*if \(S\(\)\.shift\) delete S\(\)\.shift\[d\];/);
   // a moment before the wake time is ignored
   const t = day(895, 0, 800, 1010);
