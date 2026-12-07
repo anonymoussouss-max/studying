@@ -1806,7 +1806,9 @@ body.habit-shh #hb-session-card {text-align:center;}
   // context the templates need from the real logs: 14 days of study by subject, whether anything is logged today, today's diploma share
   function schedCtx(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
     const ss=Array.isArray(habit.sessions)?habit.sessions:[],from=add8(day,-14),a14={},k={Maths:'maths',Physics:'physics',Chemistry:'chem'};
-    for(const s of ss){if(!s||s.date<from||s.date>day)continue;const t=k[s.subject];if(t)a14[t]=(a14[t]||0)+(+s.minutes||0);}
+    // the 14 days before today only: today's own study must not change which subject today is for (7 Dec 2026: 50 min of Maths
+    // logged at lunch switched the rest of the day to Chemistry)
+    for(const s of ss){if(!s||s.date<from||s.date>=day)continue;const t=k[s.subject];if(t)a14[t]=(a14[t]||0)+(+s.minutes||0);}
     const w=new Date(day+'T12:00:00').getDay(),mon=add8(day,w===0?-6:1-w),S=schedOf(labData()),target=+((S.diploma.heavy||{})[mon])||+S.diploma.week||0;
     const dipDone=ss.filter(s=>s&&s.date>=mon&&s.date<day&&(s.subject==='Diploma')).reduce((n,s)=>n+(+s.minutes||0),0);
     const daysLeft=w===0?0:7-w,loggedAny=ss.some(s=>s&&s.date===day&&s.subject!=='Other'&&(+s.minutes||0)>0)||Object.values(((desk.state||desk).days||{})[day]?.completed||{}).some(x=>+x>0)||!!(habit.active&&habit.active.date===day);
