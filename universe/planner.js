@@ -41,7 +41,7 @@ Good orders: anything due soonest first, especially overdue work; then work that
   // ask(desk, brief, schema, { manual }) → the parsed object, or null when not allowed, offline or unreadable
   async function ask(desk, brief, schema, o = {}) {
     if (!MANUAL[desk] || (!o.manual && !allowed(desk))) return null;
-    note(desk);
+    if (!o.manual) note(desk); // only automatic asks count toward the day's limit; pressing the button is unlimited
     const content = prompt(desk, brief, schema).slice(0, 13500);
     try {
       const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);

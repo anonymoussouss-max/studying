@@ -100,3 +100,11 @@ test('no pronouns for Claire in the Planner\'s text', () => {
   const texts = [src.slice(src.indexOf('claire: `'), src.indexOf('`', src.indexOf('claire: `') + 9)), fn(claire, '// ---- the Planner', 'const applyOrder'), fn(claire, '<h3>Your goals</h3>', '<h3>The week</h3>')];
   for (const t of texts) assert.doesNotMatch(t, /\b(she|her|hers|herself)\b/i);
 });
+
+test('button presses are unlimited and never use up the 6 automatic asks', async () => {
+  const { P, sent } = load();
+  for (let i = 0; i < 20; i++) assert.ok(await P.ask('ayan', {}, 'x', { manual: true }));
+  assert.equal(sent.length, 20);
+  assert.equal(P.allowed('ayan'), true, 'automatic asks are still all available');
+  assert.equal(P.MAX_AUTO, 6);
+});
