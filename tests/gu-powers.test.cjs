@@ -54,7 +54,7 @@ test('a timed Gu adds its seconds to a running round timer; an ascended one adds
   assert.equal(S.round.timer.until, until + 10000, 'five seconds, plus five for being fully refined');
   assert.throws(() => O.apply(S, 'partner', { id: 'u2', type: 'gu.claire.use', gid: 'c032' }, 13), /One power per turn/);
   S = go(S, 'ayan', { id: 'm1', type: 'gu.mode', mode: 'coop' }, 14); S = go(S, 'partner', { id: 'm2', type: 'gu.mode', mode: 'coop' }, 14);
-  S.round.acts = 1; // someone made a move: a new turn
+  S.round.tseq = 1; // the other person made a move: a new turn
   S = go(S, 'ayan', { id: 'u3', type: 'gu.claire.use', gid: 'c032' }, 15);
   assert.equal(S.round.timer.until, until + 20000, 'Focus Bat: ten seconds, used by Ayan in cooperative mode');
   assert.throws(() => O.apply(S, 'partner', { id: 'u4', type: 'gu.claire.use', gid: 'c012' }, 16), /Already used|activations/);

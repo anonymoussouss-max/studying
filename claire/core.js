@@ -104,9 +104,9 @@
     while (blocks.length && blocks[blocks.length - 1].rest) blocks.pop();
     return { blocks, later, start: R.start, end: R.end, order: ord };
   }
-  // plan history: every change keeps the previous plan, so she can step back (up to 12)
+  // plan history: every change keeps the previous plan, so she can step back (up to 30)
   function keep(state, plan, why, auto) {
-    if (!(auto && state.today && state.today.auto)) state.planHist = (state.planHist || []).concat(state.today ? [state.today] : []).slice(-12);
+    state.planHist = (state.planHist || []).concat(state.today ? [state.today] : []).slice(-30);
     state.today = Object.assign({ at: Date.now(), why }, plan, auto ? { auto: true } : {});
   }
   // stepping back is a fresh choice: the adaptive planner waits its usual 15 minutes before touching it

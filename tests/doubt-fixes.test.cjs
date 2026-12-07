@@ -58,7 +58,7 @@ test('desk: a note with an empty order is still a note; a running session can\'t
 
 test('the worker refuses large desk bodies, keeps its own rate count, and rolls back a failed save', () => {
   const w = fs.readFileSync(path.join(__dirname, '..', 'worker', 'pavilion-worker.mjs'), 'utf8');
-  assert.match(w, /raw\.length > 65536/); assert.match(w, /mid \+ ':desk'/); assert.match(w, /d\.desk = JSON\.parse\(before\)/);
+  assert.match(w, /size > 65536/); assert.ok(!/await req\.text\(\)/.test(w.slice(w.indexOf("'/api/desk'"), w.indexOf("'/api/desk'") + 2000)), 'never buffers the whole body first'); assert.match(w, /mid \+ ':desk'/); assert.match(w, /d\.desk = JSON\.parse\(before\)/);
 });
 
 test('Gu: one activation per turn across both people, and a new deal of the same match keeps what was used', () => {
@@ -111,8 +111,9 @@ test('Claire: un-ticking undoes an awakening only when nothing depends on it', (
 test('Claire: automatic re-plans share one history entry, stepping back holds, and unlisted tasks keep due order', () => {
   const st = { todos: [], today: null, planHist: [] };
   C.keep(st, { blocks: [1] }, 'you planned'); C.keep(st, { blocks: [2] }, 'auto', true); C.keep(st, { blocks: [3] }, 'auto', true);
-  assert.equal(st.planHist.length, 1); assert.deepEqual(st.planHist[0].blocks, [1]);
-  const before = Date.now(); C.revert(st); assert.deepEqual(st.today.blocks, [1]); assert.ok(st.today.at >= before);
+  assert.equal(st.planHist.length, 2, 'every change, automatic ones too, can be stepped back');
+  const before = Date.now(); C.revert(st); assert.deepEqual(st.today.blocks, [2]); assert.ok(st.today.at >= before);
+  C.revert(st); assert.deepEqual(st.today.blocks, [1]);
   const s2 = { routine: { start: 600, end: 1320 }, todos: [{ id: 'x', t: 'X', size: 1 }, { id: 'y', t: 'Y', size: 1, due: '2026-12-08' }, { id: 'z', t: 'Z', size: 1 }] };
   const p = C.planDay(s2, 600, { order: ['z'], today: '2026-12-07' });
   assert.deepEqual(p.blocks.filter(b => !b.rest).map(b => b.id), ['z', 'y', 'x']);
@@ -124,4 +125,33 @@ test('Claire: companion proposals are checked field by field and say exactly wha
   assert.match(claire, /text = String\(text\)\.slice\(0, 4000\)/);
   assert.match(claire, /'Change the size of "'/);
   assert.match(claire, /GE\.bracket\(owned\(\)\.length\)/);
+});
+
+// ---- doubt cycle 2 (Codex) ----
+test('opening Claire\'s desk re-shares her plan without changing her setting', () => {
+  assert.match(claire, /beat\(\)\.then\(\(\) => sharePlan\(\)\)/, 'the heartbeat reply is never passed as a setting');
+  const D = DK.blank();
+  DK.apply(D, 'partner', { op: 'plan', perm: 'edit', blocks: [{ id: 'a', t: 'A', from: 600, to: 625 }] }, t);
+  DK.apply(D, 'partner', { op: 'plan', perm: { me: 'partner' }, blocks: [] }, t + 1);
+  assert.equal(D.plan.perm, 'none', 'a malformed setting still fails closed on the server');
+});
+
+test('Classic undoes powers still in effect: a running peek, timer seconds from Claire\'s Gu, a set-aside game', () => {
+  let S = room();
+  S = go(S, 'partner', { id: 'p1', type: 'gu.claire.publish', n: 1, equip: [{ id: 'c012', stage: 1 }] }, 2);
+  S = go(S, 'ayan', { id: 'r1', type: 'round.start', game: 'question' }, 10);
+  S = go(S, 'ayan', { id: 't1', type: 'round.timer', mins: 2 }, 11);
+  const until = S.round.timer.until;
+  S = go(S, 'partner', { id: 'u1', type: 'gu.claire.use', gid: 'c012' }, 12);
+  assert.equal(S.round.timer.until, until + 5000);
+  S.round.data.peekUntil = 99; S.parked = { gu: { tern: {} }, data: {} };
+  S = go(S, 'partner', { id: 'm1', type: 'gu.mode', mode: 'classic' }, 13);
+  assert.equal(S.round.timer.until, until); assert.equal(S.round.data.peekUntil, undefined); assert.deepEqual(S.parked.gu, {});
+});
+
+test('one power per turn: a turn passes only when the other person moves', () => {
+  const r = { tseq: 3, guTurn: 3 };
+  assert.ok(GE.turnUsed(r));
+  r.acts = 9; assert.ok(GE.turnUsed(r), 'more strokes by the same person are the same turn');
+  r.tseq = 4; assert.ok(!GE.turnUsed(r));
 });

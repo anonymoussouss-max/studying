@@ -14,8 +14,8 @@
   const load = n => { for (const [k, s, a] of LOAD) if (n >= k) return { slots: s, acts: a }; return { slots: 0, acts: 0 }; };
   // only the bracket a collection is in leaves her desk, so a single finished task doesn't show up in the room
   const bracket = n => { for (const [k] of LOAD) if (n >= k) return k; return 0; };
-  // one activation per turn, shared by both people's Gu: a turn ends when someone makes a move
-  const turnUsed = r => !!r && r.guTurn !== undefined && r.guTurn === (r.acts || 0);
+  // one activation per turn, shared by both people's Gu: a turn passes when the other person makes a move (r.tseq)
+  const turnUsed = r => !!r && r.guTurn !== undefined && r.guTurn === (r.tseq || 0);
   const MODES = ['classic', 'cultivation', 'coop'];
   const MODE_NAMES = { classic: 'Classic (no Gu powers)', cultivation: 'Cultivation (Gu powers on)', coop: 'Cooperative (powers help the shared goal)' };
   const LIVE = ['dice', 'timed'];
@@ -60,7 +60,7 @@
     if (!it) throw new Error('that Gu is not equipped');
     if (!it.ok) throw new Error(it.why);
     r.cgu = r.cgu || { uses: 0, used: [], bonus: false };
-    r.cgu.uses++; r.cgu.used.push(id); r.guTurn = r.acts || 0;
+    r.cgu.uses++; r.cgu.used.push(id); r.guTurn = r.tseq || 0;
     // a fully refined (ascended) Gu adds one small unit, once per match, only where the unit exists (seconds on a timer)
     const bonus = it.adapter === 'timed' && it.stage >= 3 && !r.cgu.bonus; if (bonus) r.cgu.bonus = true;
     return { adapter: it.adapter, seconds: it.adapter === 'timed' ? seconds(it.power) + (bonus ? 5 : 0) : 0, name: it.name, power: it.power, bonus };
