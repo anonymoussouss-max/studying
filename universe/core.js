@@ -355,7 +355,7 @@
         c.rev++; c.offer = { rev: c.rev, from: mid, sdp: act.sdp }; c.answer = null; break; }
       case 'call.screen': { const c = S.call; need(c && c.id === act.call && c.st === 'live', 'no call'); if (act.on) { need(!c.screen || c.screen === mid, (nameOf(S, c.screen)) + ' is sharing right now'); c.screen = mid; } else if (c.screen === mid) c.screen = null; break; }
       case 'call.end': { const c = S.call; if (!c || c.st === 'ended' || c.id !== act.call) return { S: S0, stale: true };
-        S.call = { id: c.id, by: c.by, kind: c.kind, st: 'ended', at: c.at, liveAt: c.liveAt || null, endedAt: now, why: act.why === 'declined' ? 'declined' : act.why === 'missed' ? 'missed' : 'hung up', endedBy: mid }; break; }
+        S.call = { id: c.id, by: c.by, kind: c.kind, st: 'ended', at: c.at, liveAt: c.liveAt || null, endedAt: now, why: ['declined', 'missed', 'no-mic', 'failed'].includes(act.why) ? act.why : 'hung up', endedBy: mid }; break; }
       case 'settings': { S.priv[mid] = Object.assign({}, S.priv[mid], { mute: !!act.mute, chime: !!act.chime }); break; }
       case 'draft': { S.priv[mid] = Object.assign({}, S.priv[mid], { draft: txt(act.text, 2000) }); break; }
       // ----- night -----
