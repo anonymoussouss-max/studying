@@ -3320,6 +3320,7 @@ window.__KG_BUILTIN = {
       await window.__kgMemFresh?.(); const msgs = withActivity(iconv, "iroha");
       // the site's own notes ride on your message, so the cap leaves room for them as well as your words
       if (ipdf && !image) { const parts = pdfParts(text), last = msgs.pop(); last.content = last.content.slice(0, 10000) + `\n\n[Use the PDF parts above when they help, and name the page. Only part of the PDF is sent each time, so if the answer isn't there, say which topic I should ask about instead of guessing. Map of the whole PDF, one line per part:\n${pdfMap()}\nWhen you ask me questions, take them from this PDF at the level of its content (whole problems or real concept questions), spread across its sections, and name the page. Don't break a question into tiny arithmetic steps; that is only a hint after I get it wrong.]`; msgs.push(...parts, last); }
+      if (!image) { const t = window.__kgWsTail?.(text); if (t) msgs[msgs.length - 1].content += t; }
       const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : ipdf ? 30000 : 15000, image);
       typing.remove();
       if (r.reply) { iAdd("ame", r.reply); popAdd("i", r.reply); iconv.push({ role: "assistant", content: r.reply }); saveI(); face(talkFace(r.reply), 8000); window.__kgAfterReply?.("iroha", text, r.reply); }
@@ -14900,7 +14901,18 @@ You may not delete notes or history, change cultivation progress, or touch accou
       lectures: outcomes || [], untested: ws.sk.filter(id => !g.some(q => q.sk === id)).length,
       changes: entries.filter(e => !['ask', 'start', 'session', 'finish'].includes(e.op)).map(e => e.text).slice(-12) };
   }
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, report, RULES, addDays, days };
+  // A short reminder at the very end of my message: the block note sits among many other notes, and a smaller model can lose it,
+  // or take the PDF parts sent again with each message for a new upload.
+  const NEXT_RE = /\b(next|another|new|more|skip)\b|\b(quiz|test|ask) me\b|\b(go on|continue|carry on)\b/i;
+  function tail(ws, text) {
+    if (!ws) return '';
+    const open = ws.qs.find(q => !q.v && !q.skipped), graded = ws.qs.filter(q => q.v).length, wants = NEXT_RE.test(String(text || ''));
+    const head = `\n\n[Reminder, not typed by me: review block ${ws.id} is still running and you are running it (${graded} of ${ws.plan} graded). Any document parts with this message are its sources, sent again each time: not a new upload, so don't remark on them.`;
+    if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above. If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
+    if (graded >= ws.plan) return head + ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.]';
+    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me, then offer the next question.]');
+  }
+  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, report, RULES, addDays, days };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -15102,6 +15114,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   }
   const baseTutor = window.__kgTutorNote;
   window.__kgTutorNote = () => L().ws ? C.note(ctxFor(L().ws)) : (baseTutor ? baseTutor() : '');
+  window.__kgWsTail = text => C.tail(L().ws, text);
   // the PDF parts sent with a message lean towards the skill being tested
   window.__kgPdfFocus = () => { const ws = L().ws; if (!ws) return ''; const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
     const s = open ? sk(open.sk) : sk(ws.sk.find(id => !shown.has(id)) || ws.sk[0]); return s ? s.name : ''; };

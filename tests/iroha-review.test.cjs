@@ -139,3 +139,18 @@ test('what Iroha may and may not do on the desk', () => {
   for (const k of ['plan', 'food', 'block', 'focus']) assert.ok(now.includes(`'${k}'`), k);
   for (const k of ['set', 'dayoff', 'meds', 'exam', 'examday', 'progress', 'lecturedone', 'addchapter', 'german', 'diploma']) assert.ok(!now.includes(`'${k}'`), k + ' still waits for Apply');
 });
+
+test('"next question" during a block ends the message with a reminder that the block is running (Haiku took the resent PDF parts for a new upload)', () => {
+  assert.strictEqual(C.tail(null, 'next question'), '', 'no block, no reminder');
+  const ws = block(); ws.qs.push({ id: 'q1', n: 1, sk: 's1', text: 'x', turn: 1, v: 'confident' });
+  const t = C.tail(ws, 'next question');
+  assert.match(t, /review block wB1 is still running/);
+  assert.match(t, /not a new upload/);
+  assert.match(t, /ask Q2 now/);
+  assert.doesNotMatch(C.tail(ws, 'why is the log base flipped?'), /ask Q2 now/, 'a doubt is answered first');
+  asked(ws, 2, 's2', 'q2');
+  assert.match(C.tail(ws, 'next question'), /Q2 \(id q2, skill s2\) is still open/);
+  ws.qs[1].v = 'wrong'; ws.plan = 2;
+  assert.match(C.tail(ws, 'next'), /planned questions are done/);
+  assert.match(html, /window\.__kgWsTail\?\.\(text\)/, 'the chat sends it after the PDF parts');
+});
