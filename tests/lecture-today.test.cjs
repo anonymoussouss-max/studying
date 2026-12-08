@@ -27,7 +27,9 @@ test('a lecture finished today: by the button, or a count raised by one; a catch
   const r = (made, owed) => ({ subj: 'physics', made, owed });
   assert.strictEqual(SP.finishedToday({ revs: [r(D, false)] }, 'physics', D), true);
   assert.strictEqual(SP.finishedToday({ revs: [r(D, true)] }, 'physics', D), true);
-  assert.strictEqual(SP.finishedToday({ revs: [r(D, true), r(D, true)] }, 'physics', D), false);
+  const q = (id, owed) => ({ id: 'rv' + id.toString(36), subj: 'physics', made: D, owed });
+  assert.strictEqual(SP.finishedToday({ revs: [q(1765180000000, true), q(1765180000001, true)] }, 'physics', D), false, 'one save of two lectures');
+  assert.strictEqual(SP.finishedToday({ revs: [q(1765150000000, true), q(1765180000000, true)] }, 'physics', D), true, 'two saves of one lecture each');
   assert.strictEqual(SP.finishedToday({ revs: [r('2026-12-07', false)] }, 'physics', D), false);
   assert.strictEqual(SP.finishedToday({ revs: [r(D, false)] }, 'chem', D), false);
 });
