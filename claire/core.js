@@ -20,9 +20,10 @@
     const t = Math.min(7, Math.max(1, Number(target) || 2));
     return Object.keys(by).sort().map(m => ({ m, days: by[m], active: by[m] >= t }));
   }
-  function cultivation(sessions, target) {
+  function cultivation(sessions, target, floor) {
     const w = weeks(sessions, target), active = w.filter(x => x.active).length;
     let r = 0; RANK_AT.forEach((n, i) => { if (active >= n) r = i; });
+    r = Math.min(RANK_AT.length - 1, Math.max(r, (Math.floor(+floor) || 1) - 1));
     const next = RANK_AT[r + 1];
     return { active, rank: r + 1, name: RANK_NAMES[r], next: next == null ? null : next, toNext: next == null ? 0 : next - active, weeks: w };
   }
@@ -110,7 +111,7 @@
     state.today = Object.assign({ at: Date.now(), why }, plan, auto ? { auto: true } : {});
   }
   // stepping back is a fresh choice: the adaptive planner waits its usual 15 minutes before touching it
-  function revert(state) { const p = (state.planHist || []).pop(); if (p) state.today = Object.assign({}, p, { at: Date.now() }); return !!p; }
+  function revert(state) { const h = state.planHist || [], p = h[h.length - 1]; if (!p || !state.today || p.d !== state.today.d) return false; h.pop(); state.today = Object.assign({}, p, { at: Date.now() }); return true; }
 
   const api = { ymd, addDays, monday, weeks, cultivation, RANK_AT, RANK_NAMES, STAGES, REFINE_AT, ASCEND_AT, pickGu, finishTask, unfinishTask, SLOT_AT, slots, MODES, SIZE_MIN, planDay, keep, revert };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.ClaireCore = api;
