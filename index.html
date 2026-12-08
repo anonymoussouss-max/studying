@@ -3320,7 +3320,13 @@ window.__KG_BUILTIN = {
     // a page or document I name wins; a page range alone keeps the lecture or document from my last message
     const ref = pdfRef(question); if (ref.from && !ref.doc && !ref.lec && prev) { const pr = pdfRef(prev); ref.doc = pr.doc; ref.lec = pr.lec; }
     const named = pdfPick(ipdf.parts, ref);
+    const fd = named ? [] : (window.__kgPdfFocusDoc?.() || []), fidx = fd.length ? ipdf.parts.map((p, i) => i).filter(i => fd.includes((String(ipdf.parts[i].text).match(/^\[Document ([A-Z]):/) || [])[1])) : [];
     if (named) pick = named;
+    else if (top >= 2 && !QUIZ_RE.test(question)) pick = scored.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
+    else if (fidx.length) {
+      if (!QUIZ_RE.test(question) && ipdf.cur && ipdf.cur.some(i => fidx.includes(i))) pick = ipdf.cur;
+      else { const key = fd.join(""), at = ((ipdf.fnext || (ipdf.fnext = {}))[key] || 0) % fidx.length; pick = []; for (let k = 0; k < Math.min(PDF_SEND, fidx.length); k++) pick.push(fidx[(at + k) % fidx.length]); ipdf.fnext[key] = (at + PDF_SEND) % fidx.length; }
+    }
     else if (ftop >= Math.min(2, fw.length) && ftop > 0 && top < 2) pick = fs.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
     else if (QUIZ_RE.test(question) || !ipdf.cur) { ipdf.next = ipdf.next || 0; pick = []; for (let k = 0; k < Math.min(PDF_SEND, n); k++) pick.push((ipdf.next + k) % n); ipdf.next = (ipdf.next + PDF_SEND) % n; }
     else if (top >= 2) pick = scored.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
@@ -15177,6 +15183,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
   // the PDF parts sent with a message lean towards the skill being tested
   window.__kgPdfFocus = () => { const ws = L().ws; if (!ws) return ''; const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
     const s = open ? sk(open.sk) : sk(ws.sk.find(id => !shown.has(id)) || ws.sk[0]); return s ? s.name : ''; };
+  // ...and which documents (letters) hold that lecture, so its pages go with my messages (8 Dec 2026: Lec 19 was the only
+  // untested skill, but its notes, Document E, never reached her because the parts were picked by matching words)
+  window.__kgPdfFocusDoc = () => { const ws = L().ws; if (!ws || !ws.pdf || !Array.isArray(ws.pdf.docs)) return [];
+    const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk)), s = sk(open ? open.sk : ws.sk.find(id => !shown.has(id)) || ws.sk[0]);
+    if (!s) return []; const titles = new Set(ws.items.filter(it => (s.lectures || []).includes(it.lec) || (it.skills || []).includes(s.id)).map(it => it.title));
+    return ws.pdf.docs.filter(d => d.status === 'readable' && titles.has(d.lec)).map(d => d.k); };
   if (window.__kgAdminNote && typeof window.__kgAdminNote.iroha === 'string') window.__kgAdminNote.iroha += '\n\n[Your desk changes to today (plan, wake, extend, food, piano, focus, block, lecture timestamp, revisiondone, homework, hwdone, doubt) now apply at once and can be undone. The others still wait for my Apply tap.]';
 
   // ---- reading <<act>> lines out of Iroha's replies; each reply to something you typed is one turn ----

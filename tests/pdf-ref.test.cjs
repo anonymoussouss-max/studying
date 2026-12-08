@@ -34,3 +34,11 @@ test('a scanned PDF sent in chat goes as the pages named, up to 3, not always pa
   assert.match(html, /imgs\.length === 1 \? imgs\[0\] : imgs/);
   assert.doesNotMatch(html, /I can only read one page as a picture/);
 });
+
+test('in a review block, the lecture being tested sends its own document\'s pages, in turn (Lec 19 never reached Iroha)', () => {
+  assert.match(html, /window\.__kgPdfFocusDoc = \(\) => \{/);
+  assert.match(html, /ws\.pdf\.docs\.filter\(d => d\.status === 'readable' && titles\.has\(d\.lec\)\)\.map\(d => d\.k\)/);
+  const at = s => html.indexOf(s);
+  assert.ok(at('if (named) pick = named;') < at('else if (fidx.length) {') && at('else if (fidx.length) {') < at('else if (ftop >= Math.min(2, fw.length)'), 'named pages, then a topic, then the tested lecture, then the rest');
+  assert.match(html, /ipdf\.fnext\[key\] = \(at \+ PDF_SEND\) % fidx\.length;/, '"continue" moves on through that document');
+});
