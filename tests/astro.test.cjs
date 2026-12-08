@@ -88,13 +88,14 @@ test('kept apart from PCM: course practice adds no PCM skill credit, misses or s
   assert.match(html, /c\.skills = \(Array\.isArray\(c\.skills\) \? c\.skills : \[\]\)\.concat\(out\)/, 'old course skills are moved, not deleted');
 });
 
-test("hours targets: the day's study matches 4-7 h, 8 h stops at what fits before bedtime, Sunday ignores it", () => {
+test("hours targets: the day's study matches 4-7 h, longer targets stop at what fits by 10 PM, Sunday ignores it", () => {
   const D = '2026-11-24', day = (h, extra = {}) => sum(study(SP.templateDay(Object.assign({ syl: SP.seedSyllabus(), sched: Object.assign({ reading: false, wake: { [D]: 720 }, hours: { [D]: h } }, extra) }), D, 2, -1, C0)));
-  assert.deepStrictEqual([4, 5, 6, 7].map(h => day(h)), [240, 300, 360, 420]);
-  assert.strictEqual(day(8), 470, '7 h 50 is the most a normal day holds');
+  assert.deepStrictEqual([4, 5, 6].map(h => day(h)), [240, 300, 360]);
+  // 9 Dec 2026, Ayan: the extended evening ends at 10 PM too, so a noon wake holds 6 h 10 at most
+  assert.deepStrictEqual([day(7), day(8)], [370, 370], 'what fits by 10 PM');
   assert.strictEqual(day(9), 360, 'an unknown target is ignored');
   const t8 = SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, hours: { [D]: 8 } } }, D, 2, -1, C0);
-  assert.ok(study(t8).every(r => r.e <= 1530), 'no study after 1:30 AM');
+  assert.ok(study(t8).every(r => r.e <= 1320), 'no study after 10 PM');
   assert.strictEqual(sum(study(SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { '2026-11-29': 720 }, hours: { '2026-11-29': 8 } } }, '2026-11-29', 0, -1, C0)), r => r.subj !== 'german' && !r.optional), sum(study(SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { '2026-11-29': 720 } } }, '2026-11-29', 0, -1, C0)), r => r.subj !== 'german' && !r.optional), 'Sunday stays light');
   assert.strictEqual(sum(study(SP.templateDay(lab({ min: 30 }, { hours: { [MON]: 4 } }), MON, 1, -1, C0)), r => r.subj === 'astro'), 30, 'course time still fits inside a 4 h day');
 });

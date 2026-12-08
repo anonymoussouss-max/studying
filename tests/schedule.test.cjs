@@ -29,7 +29,7 @@ test('1. every template has its checked study total, German included', () => {
     assert.strictEqual(total(rows), want, name);
     assert.strictEqual(study(rows).filter(r => r.subj === 'german').reduce((n, r) => n + r.minutes, 0), 30, name + ' German');
   }
-  assert.strictEqual(total(deskRows(720, { extend: { [MON]: true } })), 470, 'extended evening');
+  assert.strictEqual(total(deskRows(720, { extend: { [MON]: true } })), 370, 'extended evening, ending at 10 PM (9 Dec 2026)');
   assert.strictEqual(total(deskRows(690)), 360, '11:30 wake');
 });
 
@@ -239,7 +239,8 @@ test('German is exactly the chosen minutes in every template, and the total neve
   for (const g of [60, 90]) {
     const s = P0.skeleton(720, 'normal', { german: g, extend: true, from: 750 }).filter(x => x.kind === 'study');
     assert.ok(!s.some(x => x.role === 'G' && x.ext), 'German never moves into the optional extension');
-    assert.strictEqual(s.reduce((n, x) => n + x.e - x.s, 0), 470);
+    assert.strictEqual(s.reduce((n, x) => n + x.e - x.s, 0), 370);
+    assert.ok(s.every(x => x.e <= 1320), 'study ends by 10 PM');
   }
   const r = P0.skeleton(720, 'reduced', { german: 60, from: 900 }).filter(x => x.kind === 'study');
   assert.strictEqual(r.filter(x => x.role === 'G').reduce((n, x) => n + x.e - x.s, 0), 60, 'a lighter day keeps the chosen German');

@@ -26,7 +26,7 @@ test('the maximum is a cap on all study, evening and night first, with German on
   for (const m of [15, 30, 60, 90, 120]) {
     const st = study(day({ on: true, max: m }));
     assert.strictEqual(sum(st), m, m + ' min');
-    assert.ok(st.every(r => r.s >= 1260 && r.e <= 1520), 'after the 8:30-9 commitment, before getting ready for bed');
+    assert.ok(st.every(r => r.e <= 1320), 'study ends by 10 PM (9 Dec 2026)');
     assert.ok(!st.some(r => r.subj === 'german'), 'no German unless picked');
   }
   assert.ok(study(day({ on: true, max: 120, day: { [D]: { picks: ['german'] } } })).some(r => r.subj === 'german'), 'German when picked');
