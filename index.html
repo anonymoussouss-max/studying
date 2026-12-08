@@ -9244,15 +9244,46 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   // Lecture counts are locked: lectures count from study sessions. Only "lectures done" in these catch-up chapters can be set by hand.
   const CATCHUP = { m11: ['Basic Mathematics'], p11: ['Motion in a Straight Line', 'Units and Dimensions', 'Vectors'], pc11: ['Basic Concepts'] };
   const countEditable = (id, name) => (CATCHUP[id] || []).includes(name); M.countEditable = countEditable;
+  // apply the Lecture progress form to the syllabus. Ids are made from one counter so a bulk change never repeats one.
+  function lectureRecount(sy, v, o) { let t = o.now; const out = { changed: [], subjs: new Set(), raised: new Set(), added: 0, addedMaths: false, removed: 0, kept: 0 };
+    for (const [id, c] of Object.entries(sy.courses || {})) { c.done = c.done || []; const subj = c.subj;
+      (c.chapters || []).forEach((x, k) => { const dn = v['d_' + id + '_' + k]; if (dn === undefined || dn === '' || !isFinite(+dn)) return;
+        const was = c.done[k] || 0, now = Math.max(0, Math.min(x[1] || 400, Math.round(+dn))); if (now === was) return;
+        c.done[k] = now; out.changed.push(`${x[0]} ${was} → ${now}`); if (subj) out.subjs.add(subj);
+        if (now > was) { if (subj) out.raised.add(subj); if (!o.owe || !subj) return;
+          for (let n = was + 1; n <= now; n++) { const title = `${x[0]} · lecture ${n}`; if (sy.revs.some(q => q && q.subj === subj && q.title === title)) continue;
+            const rid = 'rv' + (t++).toString(36); sy.revs.push({ id: rid, subj, title, done: false, made: o.today, stage: 'reattempt', owed: true });
+            let after = rid; for (const hw of SP().cycleAfterLecture(sy, subj, title, rid, o.today)) { hw.id = 'hw' + (t++).toString(36) + hw.stage; hw.after = after; after = hw.id; out.addedMaths = true; }
+            out.added++; } }
+        else for (let n = now + 1; n <= was; n++) { const title = `${x[0]} · lecture ${n}`;
+          const mine = q => q && q.subj === subj && (q.title === title || q.lec === title), rv = sy.revs.filter(mine), hw = sy.hw.filter(mine);
+          if (!rv.length && !hw.length) continue;
+          if (rv.some(q => q.done || (q.stage && q.stage !== 'reattempt')) || hw.some(q => q.status && q.status !== 'open')) { out.kept++; continue; }
+          sy.revs = sy.revs.filter(q => !mine(q)); sy.hw = sy.hw.filter(q => !mine(q)); out.removed++; } });
+    }
+    out.subjs = [...out.subjs]; out.raised = [...out.raised]; return out; }
+  M.lectureRecount = lectureRecount;
+  // Lecture progress (8 Dec 2026): "lectures done" in every chapter can be set by hand, to fix a wrong finish or catch up after
+  // watching ahead. Chapter totals stay locked. Raising a count adds the owed revision (and Maths TAH/KCLS + KTK) of each newly
+  // counted lecture; lowering it removes the follow-ups of the uncounted lectures unless they were started. Counts are coverage only.
+  function lectureProgressHTML() { const sy = syl(), sp = SP(), pos = sy.pos || {};
+    const now = SUB.map(s => { const p = pos[s], n = sp.nextLecture(sy, s);
+      return `<li class="kl-small"><b>${SN[s]}</b>: ${p && p.course ? `in progress · ${esc(p.chapter || '')} lecture ${+p.lec || 1}` : n && !n.missing ? `next · ${esc(n.chapter)} lecture ${n.lec} of ${n.of}` : n ? `next chapter has no lecture count yet (${esc(n.chapter)})` : 'every counted lecture is done'}</li>`; }).join('');
+    const rows = Object.entries(sy.courses).map(([id, c]) => {
+      const here = SUB.map(s => pos[s] && pos[s].course === id ? pos[s] : sp.nextLecture(sy, s)).filter(n => n && !n.missing && n.course === id);
+      const ch = (c.chapters || []).map((x, k) => { const nx = here.find(n => n.ci === k);
+        return `<li class="kl-small">${esc(x[0])} <input name="d_${esc(id)}_${k}" type="number" min="0" max="${x[1] ?? 400}" value="${(c.done || [])[k] || 0}" style="width:4.2em" aria-label="lectures done in ${esc(x[0])}"> / ${x[1] ?? '?'}${nx ? ` · <b>lecture ${+nx.lec || 1} is next</b>` : ''}</li>`; }).join('');
+      return `<details${here.length ? ' open' : ''}><summary class="kl-small">${esc(c.name)} · ${esc(c.teacher || '')}${c.provisional ? ' · provisional count' : ''}</summary><ul class="kl-list">${ch}</ul></details>`;
+    }).join('');
+    return `<details class="kg-more" data-kg="lecprog"><summary>Lecture progress: fix a wrong finish or catch up</summary><ul class="kl-list">${now}</ul>
+      <form data-f="kgdsyl" class="kl-stack"><p class="kl-small">Set how many lectures of each chapter are done. Watched up to lecture 8 and starting 9? Set the chapter to 8. Raising a count adds the revision of each newly counted lecture (Maths also TAH/KCLS and KTK) as owed work; lowering it removes the revision and homework of those lectures unless you already started them. Chapter totals stay fixed, and counts are coverage only, never mastery.</p>${rows}
+      <label class="kl-small"><input type="checkbox" name="owe" value="1" checked> Add owed revision and homework for newly counted lectures</label><button>Save lecture counts</button></form></details>`;
+  }
   function forecastHTML() {
     const sp = SP(), f = sp.forecast(L, { weeks: weeksHistory() }), u = understanding(), fmt = w => { const dt = new Date(); dt.setDate(dt.getDate() + w * 7); return dt.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }); };
     const aim = new Date(Date.parse((S().since || today()) + 'T12:00:00')); aim.setMonth(aim.getMonth() + 24);
     const aimTxt = aim.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     const per = SUB.map(s => `${SN[s]} ${f.per[s].done}/${f.per[s].total} lectures`).join(' · ');
-    const rows = Object.entries(syl().courses).map(([id, c]) => {
-      const ch = (c.chapters || []).map((x, k) => countEditable(id, x[0]) ? `<li class="kl-small">${esc(x[0])} <input name="d_${esc(id)}_${k}" type="number" min="0" max="${x[1] ?? 400}" value="${(c.done || [])[k] || 0}" style="width:4.2em" aria-label="lectures done"> / ${x[1] ?? '?'} · catch-up, editable</li>` : `<li class="kl-small">${esc(x[0])} · ${(c.done || [])[k] || 0} / ${x[1] ?? '?'}</li>`).join('');
-      return `<details><summary class="kl-small">${esc(c.name)} · ${esc(c.teacher || '')}${c.provisional ? ' · provisional count' : ''}</summary><ul class="kl-list">${ch}</ul></details>`;
-    }).join('');
     const vsAim = r => !f.complete ? '' : r.weeksHigh <= 104 ? ', inside the aim' : r.weeksLow > 104 ? ', beyond the aim at this pace: the first answer is to adjust priorities and the forecast, not to add hours' : ', overlapping the aim';
     const span = r => f.complete ? `${r.weeksLow}–${r.weeksHigh} weeks (around ${fmt(r.weeksLow)} to ${fmt(r.weeksHigh)})${vsAim(r)}` : `${r.weeksLow}–${r.weeksHigh} weeks for the counted lectures (date pending until every count is confirmed)`;
     const P = f.parts, pr = k => `${dur(P[k][0])}–${dur(P[k][1])}`;
@@ -9278,7 +9309,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
         return `<details data-kg="khazana"><summary class="kl-small">Class 11 Khazana inventory · audit ${esc(sp.KHAZANA11.audit)}: listed runtime, kept apart from your planned counts</summary>
         <p class="kl-small">Each card labelled LECTURE counted once; runtime = listed video runtimes at 1×; extras (titles marked Extra Lecture) are inside the count and runtime. Which cards are in your study plan is not decided yet, so the forecast still uses the planned counts.</p>
         ${Object.entries(K).map(([id, k]) => `<p class="kl-small"><b>${SNx[id]}</b> · ${esc(k.teacher)}, ${esc(k.track)}: ${k.folders} folders, ${k.videos} listed videos (planned: ${k.planned}), ${hms(k.secs)} at 1×, ${k.extras} extras (${hms(k.extraSecs)}).</p><ul class="kl-list">${k.rows.filter(r => r.flags.length).map(r => `<li class="kl-small">${esc(r.folder)}${r.chapter && r.chapter !== r.folder ? ' → ' + esc(r.chapter) : ''}: ${r.videos} videos, ${r.extras} extra · ${esc(r.flags.join('; '))}</li>`).join('')}</ul>`).join('')}</details>`; })()}
-      <form data-f="kgdsyl" class="kl-stack"><p class="kl-small">Lectures done per chapter. Lectures count from your study sessions; counts are locked, except "lectures done" in the catch-up chapters you watched before the desk tracked them (Basic Mathematics, Motion in a Straight Line, Units and Dimensions, Vectors, Basic Concepts).</p>${rows}<button>Save catch-up counts</button></form>
+      <p class="kl-small">Lectures done per chapter are set in <b>Lecture progress</b>.</p>
       <p class="kl-small">${(syl().notes || []).map(esc).join(' ')} German admission and Studienkolleg eligibility need checking against your exact diploma and the institution; nothing here assumes them.</p></details>`;
   }
   function changesHTML() {
@@ -9291,14 +9322,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (syncLectureTime()) save();
     const v = view();
     return `<section class="kl-card kg-plan kg-day"><p class="kl-eyebrow">YOUR STUDY DAY · ${esc(planLabel(v))}${v.info.examPrep ? ' · exam period: ' + esc(v.info.examPrep) : ''}</p>
-      ${doNowHTML(v)}${replanHTML(v)}${plannerHTML(v)}${deferredHTML(v)}${changesHTML()}
+      ${doNowHTML(v)}${replanHTML(v)}${plannerHTML(v)}${deferredHTML(v)}${changesHTML()}${lectureProgressHTML()}
       <details class="kg-more"${ko('more')}><summary>More: today's blocks, this week, homework and German, readiness, settings</summary>
       ${timelineHTML(v)}${weekHTML(v)}${workHTML()}${readyHTML()}
       <p class="kl-small">Six hours is a complete normal day. Late days are shorter by design, not failed. Meals, your commitment, breaks and bedtime come before any task; unfinished work moves on, it is never squeezed in.</p>
       ${settingsHTML(v)}${forecastHTML()}</details></section>`;
   };
   // the writing table is daily-only, so the targets and the full forecast also live on the calendar terrace
-  M.deskTargetsHTML = () => { if (!SP()?.templateDay) return ''; const v = view(); return settingsHTML(v) + forecastHTML(); };
+  M.deskTargetsHTML = () => { if (!SP()?.templateDay) return ''; const v = view(); return lectureProgressHTML() + settingsHTML(v) + forecastHTML(); };
   // ---- actions ----
   const toast = t => M.K?.(t);
   Object.assign(M.ACTIONS, {
@@ -9377,11 +9408,16 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdexamday: v => { const at = readClock(v.at); if (!v.d || at == null) return; let x = S().exams.find(e => e.from <= v.d && v.d <= e.end); if (!x) { x = { id: 'ex' + Date.now().toString(36), name: 'Diploma exams', from: M.add(v.d, -10), end: v.d, days: [] }; S().exams.push(x); }
       x.days = (x.days || []).filter(dd => dd.d !== v.d).concat([{ d: v.d, at, len: Math.max(180, +v.len || 180), travel: (v.travel!=null&&v.travel!==''&&isFinite(+v.travel)?Math.max(0,+v.travel):45) }]); audit('exam day', v.d + ' ' + clk(at)); redo('exam time reserved, with travel and breaks 🌙'); },
     kgd12: v => { const y = String(v.y || ''); if (!SP().L12.years[y]) return; if (SP().applyScenario12(syl(), y)) { audit('Class 12 proxy scenario', y); redo('Class 12 proxy switched to the ' + y + ' planners. Progress kept by chapter 🌙'); } },
-    kgdsyl: v => { const sy = syl(); for (const [id, c] of Object.entries(sy.courses)) { c.done = c.done || [];
-        (c.chapters || []).forEach((x, k) => { const dn = v['d_' + id + '_' + k]; if (countEditable(id, x[0]) && dn !== undefined && dn !== '') c.done[k] = Math.max(0, Math.min(x[1] || 400, +dn)); }); // totals and other chapters are locked
+    kgdsyl: v => { const sy = syl(); sy.revs = Array.isArray(sy.revs) ? sy.revs : []; sy.hw = Array.isArray(sy.hw) ? sy.hw : [];
+      const owe = v.owe === '1' || v.owe === true, r = lectureRecount(sy, v, { owe, today: today(), now: Date.now() });
+      if (!r.changed.length) return toast('no lecture count changed 🌙');
+      for (const s of r.subjs) { const p = (sy.pos || {})[s], n = SP().nextLecture(sy, s); if (p && !(n && n.course === p.course && n.ci === p.ci && n.lec === +p.lec)) delete sy.pos[s]; }
+      for (const s of r.raised) (sy.lastFin = sy.lastFin && typeof sy.lastFin === 'object' ? sy.lastFin : {})[s] = Date.now();
+      for (const [id, c] of Object.entries(sy.courses)) {
         for (const [subj, p] of Object.entries(sy.pos || {})) if (p && p.course === id && c.chapters[p.ci] && (c.done[p.ci] || 0) >= Math.min(+p.lec || 1, c.chapters[p.ci][1] || 999)) delete sy.pos[subj]; // the lecture in progress is now counted: the next one comes from the counts
       }
-      audit('syllabus', 'edited'); redo('syllabus saved 🌙'); }
+      audit('lecture counts', r.changed.join('; ').slice(0, 300));
+      redo('lecture counts saved' + (r.added ? ` · ${r.added} lecture${r.added === 1 ? '' : 's'} added as owed revision${r.addedMaths ? ' and homework' : ''}` : '') + (r.removed ? ` · follow-ups of ${r.removed} removed` : '') + (r.kept ? ` · ${r.kept} kept because you started them` : '') + ' 🌙'); }
   });
   // ---- a running timer never eats a protected break: after 3 minutes of grace it is paused, with a note to save the timestamp ----
   let pausedFor = '';
@@ -21069,5 +21105,7 @@ html body.kt-on #kg-main #moon-lab .klib-full .klib-chips :is(span,b){background
   }
   html body.kt-on:not(.kt-p-home).kg-dock-open #kg-main#kg-main{width:min(1000px,calc(100vw - 480px))!important;margin-right:16px!important}
 }
+/* form fields on day parchment: the plaster backdrop is dark here, so fields take the light field colour, never dark ink on dark */
+html:not([data-kd-time="night"]):has(>body.kt-on) body #kg-main#kg-main :is(#habit-desk,#moon-lab) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){background:var(--g-field)!important;color:var(--g-ink)!important}
 </style>
 </body></html>
