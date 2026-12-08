@@ -89,9 +89,11 @@ test('undo is decided before anything changes', () => {
 });
 
 test('PDFs keep their identity, and an old PDF never stays attached to a new block', () => {
-  assert.match(mod, /text: `\[Document \$\{key\}: \$\{name\}\]\\n` \+ p\.text/);
+  assert.match(mod, /text: `\[Document \$\{key\}: \$\{name\} · \$\{String\(it\.title\)\.slice\(0, 60\)\}\]\\n` \+ p\.text/, 'the header names the lecture too, so "lec 19" finds it');
+  assert.match(mod, /if \(!keys\[e\.files\[j\]\]\) keys\[e\.files\[j\]\] = String\.fromCharCode/, 'a letter stays with its file, even if another file fails to load');
+  assert.match(mod, /Promise\.resolve\(\)\.then\(\(\) => api\.getFile\(id\)\)\.catch\(\(\) => null\)/, 'a file that fails to load never stops the block');
   assert.match(mod, /else \{ window\.__kgDetachPdf\?\.\(\); window\.__kgPdfOwner = ws\.id; \}/);
-  assert.match(mod, /if \(window\.__kgPdfOwner === ws\.id\) \{ window\.__kgDetachPdf\?\.\(\);/);
+  assert.match(mod, /if \(window\.__kgPdfOwner === ws\.id \|\| \(ws\.pdfOwned && !window\.__kgPdfOwner\)\) \{ window\.__kgDetachPdf\?\.\(\);/, 'after a reload the block still detaches its own PDF');
   assert.match(html, /window\.__kgDetachPdf = \(\) => \{ ipdf = null; showChip\(""\); \};/);
   const n = C.note({ ws: { id: 'wB1', title: 'T', plan: 3, qs: [], items: [{ title: 'L20' }], sk: [], pdf: { docs: [{ k: 'A', name: 'L20 notes', lec: 'L20', status: 'readable' }, { k: 'B', name: 'scan', lec: 'L21', status: 'unreadable' }] } }, skills: [], timer: '', block: '', notes: '', lastSaid: '', started: '', minIn: 0 });
   assert.match(n, /A = "L20 notes" \(L20\), readable; B = "scan" \(L21\), unreadable: probably a scan/);
@@ -116,7 +118,8 @@ test('Iroha is told the block id and the exact open question id, and that the de
 
 test('an interrupted block keeps its place: questions, turns and grades are in the saved lab data', () => {
   assert.match(mod, /qs: \[\], turn: 0, gradedTurns: \[\], pdf: null/);
-  assert.match(mod, /if \(who === 'iroha' && answer && ws\) ws\.turn = \(ws\.turn \|\| 0\) \+ 1;/);
+  assert.match(mod, /if \(who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
+  assert.match(html, /window\.__kgTypedAt = Date\.now\(\);\r?\n\s*const long = /);
   assert.match(mod, /setTimeout\(\(\) => \{ paint\(true\); if \(L\(\)\.ws\) attachPdf\(\); \}, 2500\)/);
 });
 
@@ -182,4 +185,50 @@ test('a skill never assessed shows as untested, not a made-up retention percenta
   assert.strictEqual(C.tested({ id: 's', lastTested: '2026-12-01' }), true);
   assert.match(mod, /\$\{t \? C\.pctOf\(s\) \+ '%' : 'untested'\}/);
   assert.match(C.note({ ws: block(), skills: [{ id: 's1', name: 'Base between 0 and 1', pct: 45 }], timer: '', block: '', started: '', minIn: 0 }), /s1 · Base between 0 and 1 · no retention data · untested/);
+});
+
+// ---- doubt-review round 1 (9 Dec 2026): defects found by fresh reviewers, each checked against the code ----
+test('a result already recorded today (a quiz, a Mix In tick) makes a second one same-day: it never stretches the interval', () => {
+  const r = C.schedule({ lastTested: '2026-12-09', last: 'miss', ivl: 1, next: '2026-12-10', pct: 30 }, 'confident', '2026-12-09');
+  assert.deepStrictEqual([r.next, r.sameDay], ['2026-12-10', true]);
+  assert.ok(r.pct <= 30);
+  const t = C.schedule({ lastTested: '2026-12-01T10:00', last: 'ok', ivl: 8, next: '2026-12-09', pct: 70 }, 'hesitant', '2026-12-09');
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(t.next), 'a date with a time is still read as its day');
+});
+
+test('more ways of moving on are commands, not answers; "I need more practice" is not a request for the next question', () => {
+  const ws = asked(block(), 1);
+  for (const cmd of ['skip this question', 'let’s go', "let's continue", 'go ahead', 'next question, please', 'okay so next', 'proceed'])
+    assert.match(C.checkGrade(ws, g(), 2, cmd).err, /command/, cmd);
+  const w2 = block(); w2.qs.push({ id: 'q1', n: 1, sk: 's1', text: 'x', turn: 1, v: 'confident' });
+  assert.doesNotMatch(C.tail(w2, 'I need more practice on this'), /ask Q2 now/);
+});
+
+test('LaTeX in Iroha\'s action strings survives: rightleftharpoons, therefore, boxed, begin', () => {
+  const B = String.fromCharCode(92);
+  const tex = `A ${B}rightleftharpoons B ${B}therefore ${B}boxed{K} ${B}begin{cases} ${B}notin`;
+  const p = C.parseActs(`<<act {"op":"note","title":"Eq","text":"${tex}"}>>`);
+  assert.strictEqual(p.acts[0].text, tex);
+  assert.strictEqual(C.parseActs(`<<act {"op":"note","title":"x","text":"a${B}nnext line"}>>`).acts[0].text, 'a\nnext line', 'a real new line stays one');
+});
+
+test('the block note and reminder never throw on partial data, and old verdicts keep their meaning', () => {
+  assert.doesNotThrow(() => C.note({ ws: { id: 'w', title: 't', plan: 2, qs: [], items: [], sk: [] }, timer: '', block: '', started: '', minIn: 0 }));
+  assert.doesNotThrow(() => C.tail({ id: 'w', plan: 3 }, 'next'));
+  assert.doesNotMatch(C.note({ ws: block(), skills: [{ id: 's1', name: 'n', lastV: 'hesitant' }], timer: '', block: '', started: '', minIn: 0 }), /undefined%/);
+  const old = C.norm({ id: 7, qs: [{ id: 'q', v: 'ok' }, { id: 'r', v: 'miss' }], items: [{ title: 'L' }] });
+  assert.deepStrictEqual([old.id, old.qs[0].v, old.qs[1].v, old.items[0].skills], ['7', 'confident', 'wrong', []]);
+});
+
+test('Undo integrity: snapshots have ids, a changed record is not overwritten, the schedule note no longer crashes', () => {
+  const adm = html.slice(html.indexOf('<script id="kg-admin-council">'), html.indexOf('</script>', html.indexOf('<script id="kg-admin-council">')));
+  assert.match(adm, /today = \(\) => M\.today\(\), syl = \(\) => L\(\)\.syl \|\| \{\};/, 'syl() exists where the schedule note uses it');
+  assert.match(adm, /if \(id && last\.id !== id\) return false;/, 'an undo for one change never undoes another');
+  assert.match(adm, /if \(top && top\.id === snap\.id\) \{ top\.summary/, 'a full stack of 10 no longer breaks the summary or the rollback');
+  assert.match(adm, /!Object\.prototype\.hasOwnProperty\.call\(OPS, k\)/, '"constructor" is not an operation');
+  assert.match(mod, /e\.after = u\.map\(/);
+  assert.match(mod, /that record has changed since/);
+  assert.match(mod, /const mine = probe\.snap \? top && top\.id === probe\.snap/);
+  assert.match(mod, /\} catch \(x\) \{ restore\(u\); L\(\)\.revLog = /, 'finish is all or nothing');
+  assert.match(mod, /\$\{\(r\.changes \|\| \[\]\)\.length \?/);
 });
