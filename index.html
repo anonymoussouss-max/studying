@@ -1012,9 +1012,11 @@ body.habit-shh #hb-session-card {text-align:center;}
       for(const role of roles)for(const x of study.slice().reverse()){if(extra<5)break;if(x.role!==role||x.ext)continue;const take=Math.min(extra,x.e-x.s);
         if(x.e-x.s-take<5){x.role='G';extra-=x.e-x.s;}else{study.push({s:x.e-take,e:x.e,role:'G'});x.e-=take;extra-=take;}}
       study.sort((a,b)=>a.s-b.s);for(let k=study.length-1;k>0;k--)if(study[k].role==='G'&&study[k-1].role==='G'&&study[k-1].e===study[k].s){study[k-1].e=study[k].e;study.splice(k,1);}};
-    // anchors still ahead after waking (one that has started is clipped, never moved)
-    for(const [a,id,title] of [[LUN,'lunch','Lunch · away from the desk'],[T_SNACK,'snacks',PK?'Evening tea':'Snacks'],...(PER?[[PER,'personal','Personal commitment']]:[]),[T_DINNER,'dinner','Dinner']])
-      if(a[1]>start)add(Math.max(a[0],start),a[1],'life',id,title);
+    // anchors still ahead after waking: a meal the wake-up runs into starts after tea, whole (meals are never shortened);
+    // the commitment keeps its real clock time
+    {let at=start;for(const [a,id,title] of [[LUN,'lunch','Lunch · away from the desk'],[T_SNACK,'snacks',PK?'Evening tea':'Snacks'],...(PER?[[PER,'personal','Personal commitment']]:[]),[T_DINNER,'dinner','Dinner']]){
+      if(a[1]<=start)continue;if(id==='personal'){add(Math.max(a[0],start),a[1],'life',id,title);at=Math.max(at,a[1]);continue;}
+      const s0=Math.max(a[0],at);add(s0,s0+a[1]-a[0],'life',id,title);at=s0+a[1]-a[0];}}
     add(T_READY,T_BED,'life','ready','Getting ready for bed');
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:50 PM-1:20 AM is protected reading; study ends by dinner (11:20 PM),
     // the extended evening can run before dinner, but the after-dinner study block and piano are off,
@@ -1142,7 +1144,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     const isFixed=x=>x.kind==='life'&&!x.brk&&x.id!=='piano'&&!/^food-/.test(x.id||'');
     const queue=(o.blockers||[]).filter(b=>!/^food-/.test(b.id||'')).concat((o.blockers||[]).filter(b=>/^food-/.test(b.id||'')));
     for(let qi=0;qi<queue.length;qi++){let b=queue[qi];
-      if(/^food-/.test(b.id||'')){const len=b.e-b.s,fx=seg.filter(isFixed),hit=y=>fx.some(x=>x.s<y+len&&x.e>y);
+      // a meal an exam displaced finds its free time the same way, never on top of the commitment (9 Dec 2026)
+      if(/^food-/.test(b.id||'')||b.meal){const len=b.e-b.s,fx=seg.filter(isFixed),hit=y=>fx.some(x=>x.s<y+len&&x.e>y);
         if(hit(b.s)){const f0=fx.filter(x=>x.s<b.e&&x.e>b.s).sort((p,q)=>p.s-q.s)[0];
           let t1=f0.s-len;while(t1>=W+30&&hit(t1)){const nx=fx.filter(x=>x.s<t1+len&&x.e>t1).reduce((m,x)=>Math.min(m,x.s),t1+len)-len;t1=nx<t1?nx:t1-5;}
           let t2=f0.e;while(t2+len<=T_READY&&hit(t2)){const nx=fx.filter(x=>x.s<t2+len&&x.e>t2).reduce((m,x)=>Math.max(m,x.e),t2);t2=nx>t2?nx:t2+5;}
