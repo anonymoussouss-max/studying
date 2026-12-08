@@ -8966,6 +8966,22 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const title = `${cur.chapter} · lecture ${cur.lec}`, rid = 'rv' + Date.now().toString(36); sy.revs.push({ id: rid, subj, title, done: false, made: today(), stage: 'reattempt' }); SP().cycleAfterLecture(sy, subj, title, rid, today()); delete sy.pos[subj]; (sy.lastFin = sy.lastFin && typeof sy.lastFin === 'object' ? sy.lastFin : {})[subj] = Date.now(); S().flow = { d: today(), kind: 'revise', subj, title };
     audit('lecture finished', SN[subj] + ' · ' + title); return title;
   }
+  // a lecture marked finished by mistake (8 Dec 2026): the newest finish of a subject can be undone for 3 days, while its revision
+  // and homework are untouched; the lecture count goes back by one and its revision and homework leave the plan
+  const rvTime = x => parseInt(String(x || '').slice(2), 36) || 0;
+  function lastFinish(subj) { const sy = syl();
+    const r = (sy.revs || []).filter(x => x && x.subj === subj).sort((a, b) => rvTime(b.id) - rvTime(a.id))[0];
+    if (!r || r.done || (r.stage && r.stage !== 'reattempt') || Date.now() - rvTime(r.id) > 3 * 864e5) return null;
+    const m = /^(.*) · lecture (\d+)$/.exec(r.title || ''); if (!m) return null;
+    if ((sy.hw || []).some(h => h && h.subj === subj && h.lec === r.title && h.status !== 'open')) return null;
+    for (const c of Object.values(sy.courses || {})) { const ci = (c.chapters || []).findIndex(ch => ch && ch[0] === m[1]); if (ci >= 0 && (c.done || [])[ci] === +m[2]) return { r, c, ci }; }
+    return null; }
+  function undoFinish(subj) { const f = lastFinish(subj); if (!f) return null; const sy = syl();
+    f.c.done[f.ci] -= 1; sy.revs = sy.revs.filter(x => x !== f.r); if (Array.isArray(sy.hw)) sy.hw = sy.hw.filter(h => !(h && h.subj === subj && h.lec === f.r.title));
+    const prev = sy.revs.filter(x => x && x.subj === subj).map(x => rvTime(x.id)).sort((a, b) => b - a)[0];
+    if (sy.lastFin && typeof sy.lastFin === 'object') { if (prev) sy.lastFin[subj] = prev; else delete sy.lastFin[subj]; }
+    audit('lecture finish undone', SN[subj] + ' · ' + f.r.title); return f.r.title; }
+  window.__kgLastFinish = s => { const f = lastFinish(s); return f ? f.r.title : null; };
   // lecture time comes only from the paused-aware session timer; a ledger (syl.timerSeen) remembers what each session already gave,
   // so saving a timestamp and then finishing never counts the same minutes twice
   const SUBKEY = { maths: 'math', physics: 'phys', chemistry: 'chem' };
@@ -9299,6 +9315,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdfood: () => { const d = today(), at = Math.ceil(nowC() / 5) * 5; (S().food[d] = S().food[d] || []).push({ at, len: 20 }); window.HabitDesk?.pauseActive?.(); audit('food break', clk(at)); redo('food break now. the plan makes room; nothing gets squeezed later 🌙'); },
     kgdgo: b => { if (b.dataset.v === 'resume') { window.__ktWant = 'session'; M.go('today'); document.getElementById('hb-session-card')?.scrollIntoView({ behavior: 'smooth' }); return; }
       if (!window.HabitDesk?.startBlock) return toast('open the desk below to start a timer 🌙'); window.HabitDesk.startBlock(b.dataset.v); },
+    kgdlecundo: b => { const s = b.dataset.v, f = lastFinish(s); if (!f) return toast('nothing to undo for ' + SN[s]);
+      if (!confirm('Undo "' + f.r.title + '" finished?\n\nThe lecture count goes back by one, and its revision and homework leave the plan.')) return;
+      const t = undoFinish(s); if (t) redo(`${t} is back to not finished.`); },
     kgdlecdone: b => { const s = b.dataset.v; syncLectureTime(); const t = finishLecture(s, timerTake(s)); if (!t) return toast('no lecture to finish for ' + SN[s]); redo(`${t} finished. its whole-lecture revision is next in line 🌙`); },
     kgqsame: b => { const q = SP().qConfirm(syl(), b.dataset.v, b.dataset.y === '1'); if (!q) return; audit('question match', b.dataset.y === '1' ? 'same question' : 'different questions'); redo(); },
     kgqmark: b => { const h = b.dataset.h, q = (syl().qs || []).find(x => x.id === b.dataset.v); if (!q) return; SP().qMark(syl(), q.id, h === 'checked' ? { checked: !SP().qMark(syl(), q.id, {}).checked } : { how: h }, today()); redo(); },
@@ -9475,7 +9494,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const b = (a, v, label, pressed, title) => `<button type="button" data-tq="${a}"${v != null ? ` data-v="${esc(String(v))}"` : ''}${pressed != null ? ` aria-pressed="${!!pressed}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const ap = Date.now() < new Date('2026-12-01T16:00:00').getTime() ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM</span><a href="applied-physics.html" target="_blank" rel="noopener">Applied Physics answer bank</a>${b('apquiz', null, 'Test me with Iroha')}</div>` : '';
     let pl = ''; try { pl = plannerHTML(view(), 'data-tq'); } catch (e) {}
-    return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>${pl}
+    let un = ''; try { un = SUB.map(s => { const t = lastFinish(s); return t ? b('kgdlecundo', s, '↩ Undo “' + esc(t.r.title) + '” finished', null, 'Marked finished by mistake? This puts the lecture back and removes its untouched revision and homework.') : ''; }).join(''); } catch (e) {}
+    return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>${pl}${un ? `<div class="kg-tq-row"><span class="kg-tq-h">FIX</span>${un}</div>` : ''}
       <div class="kg-tq-row" role="group" aria-label="Study hours today"><span class="kg-tq-h">HOURS</span>${[0, ...sp.DAY_HOURS].map(h => b('kgdhrs', h, h ? h + 'h' : 'Plan default', h === cur)).join('')}</div>
       ${ex ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><span>Every study block today is <b>${esc(ex.name)}</b> preparation.</span>${b('kgdexamdel', ex.id, 'Back to the normal plan')}</div>`
         : `<form data-tqf="kgdexamonly" class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><input name="name" maxlength="60" required placeholder="Exam name, e.g. Applied Physics" aria-label="Exam name"><button>Only exam prep today</button></form>`}

@@ -64,3 +64,12 @@ test('✓ Done on a PCM block asks which subject was studied and credits that su
   assert.match(html, /task:swapped\?sub\+\(mixed\?' · '\+b\.title:' \(instead of the planned block\)'\):b\.title,topic:swapped\?sub:b\.title,subject:sub,/);
   assert.match(html, /window\.__kgFinishLecture = subj => \{ syncLectureTime\(\); const t = finishLecture\(subj, timerTake\(subj\)\);/);
 });
+
+test('a lecture finished by mistake can be undone: newest finish only, 3 days, revision and homework untouched', () => {
+  assert.match(html, /if \(!r \|\| r\.done \|\| \(r\.stage && r\.stage !== 'reattempt'\) \|\| Date\.now\(\) - rvTime\(r\.id\) > 3 \* 864e5\) return null;/);
+  assert.match(html, /h\.lec === r\.title && h\.status !== 'open'\)\) return null;/, 'started homework blocks the undo');
+  assert.match(html, /f\.c\.done\[f\.ci\] -= 1; sy\.revs = sy\.revs\.filter\(x => x !== f\.r\);/);
+  assert.match(html, /kgdlecundo: b => \{ const s = b\.dataset\.v, f = lastFinish\(s\);/);
+  assert.match(html, /if \(!confirm\('Undo "' \+ f\.r\.title \+ '" finished\?/, 'asks first');
+  assert.match(html, /b\('kgdlecundo', s, '↩ Undo “' \+ esc\(t\.r\.title\) \+ '” finished'/, 'on the writing table');
+});
