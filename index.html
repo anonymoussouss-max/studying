@@ -1155,7 +1155,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind==='life'&&!x.brk)continue;if(x.e<=s||x.s>=e)continue;if(x.s<s&&x.e>e){seg.splice(k+1,0,Object.assign({},x,{s:e,id:x.id+'b'}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else seg.splice(k,1);}
       seg.push({s,e,kind:'life',id:b.id,title:b.title,blocker:!b.meal});}
     // today's edits to a block's times, only when they don't collide with anything else
-    for(const ed of o.edits||[]){const x=study.find(y=>y.s===ed.from)||seg.find(y=>y.s===ed.from&&y.kind!=='sleep');if(!x)continue;const len=ed.e-ed.s;if(!(len>=5)||ed.s<W+30||ed.e>T_BED||(o.reading&&study.includes(x)&&ed.s<T_DINNER[1]&&ed.e>T_DINNER[0]))continue; // edits may use the freed evening, never dinner
+    for(const ed of o.edits||[]){const x=study.find(y=>y.s===ed.from)||seg.find(y=>y.s===ed.from&&y.kind!=='sleep');if(!x)continue;const len=ed.e-ed.s;if(!(len>=5)||ed.s<W+30||ed.e>T_BED||(study.includes(x)&&ed.e>STUDY_END)||(x.kind==='life'&&len<x.e-x.s)||(o.reading&&study.includes(x)&&ed.s<T_DINNER[1]&&ed.e>T_DINNER[0]))continue; // edits may use the freed evening, never dinner
       const others=seg.concat(study).filter(y=>y!==x&&!(y.kind==='rest'));if(others.some(y=>y.s<ed.e&&y.e>ed.s))continue;x.s=ed.s;x.e=ed.e;x.edited=true;}
     study.sort((a,b)=>a.s-b.s);
     const lastStudy=study.length?study[study.length-1].e:W+30;
@@ -1501,8 +1501,8 @@ body.habit-shh #hb-session-card {text-align:center;}
       segs=segs.map((x,i)=>{if(x.kind!=='study')return x;if(!keep.has(i))return free(x);const k=keep.get(i),from=Math.max(x.s,nowC);if(k>=x.e-from)return x;
         return x.s>=T_PERSONAL[1]?Object.assign({},x,{s:from,e:from+k}):Object.assign({},x,{s:x.e-k});});
       if(!GR.stopped&&!GR.cap){const busy=segs.filter(x=>!(x.kind==='rest'&&/^free/.test(x.id))).sort((a,b)=>a.s-b.s);
-        for(const p of GR.picks){const len=p==='german'?30:15;let t=Math.max(nowC,W+30),at=null;for(const b of busy){if(b.e<=t)continue;if(b.s-t>=len){at=t;break;}t=Math.max(t,b.e);}if(at==null&&T_READY-t>=len)at=t;
-          if(at==null)continue;const r={s:at,e:at+len,kind:'study',role:p==='german'?'G':'Gphys',gentle:p!=='german',picked:true};busy.push(r);busy.sort((a,b)=>a.s-b.s);
+        for(const p of GR.picks){const len=p==='german'?30:15;let t=Math.max(nowC,W+30),at=null;for(const b of busy){if(b.e<=t)continue;if(b.s-t>=len){at=t;break;}t=Math.max(t,b.e);}if(at==null&&STUDY_END-t>=len)at=t;
+          if(at==null||at+len>STUDY_END)continue;const r={s:at,e:at+len,kind:'study',role:p==='german'?'G':'Gphys',gentle:p!=='german',picked:true};busy.push(r);busy.sort((a,b)=>a.s-b.s);
           segs=segs.flatMap(x=>x.kind==='rest'&&/^free/.test(x.id)&&x.s<r.e&&r.s<x.e?[x.s<r.s?Object.assign({},x,{e:r.s}):null,x.e>r.e?Object.assign({},x,{s:r.e,id:x.id+'b'}):null].filter(Boolean):[x]).concat([r]).sort((a,b)=>a.s-b.s);}}
       segs.cuts=[];}
     // C exam plan (Ayan's timetable, 23 Nov): on Mon-Wed C replaces all other study at fixed evening times. Core sittings come first,
