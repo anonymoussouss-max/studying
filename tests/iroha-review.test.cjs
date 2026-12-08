@@ -168,3 +168,18 @@ test('a block saved before #277 (PDF as { name, ok, pages }, no turns) is brough
   assert.strictEqual(C.norm(null), null);
   assert.match(mod, /function paint\(force\) \{ try \{ paint0\(force\); \} catch/, 'a broken card never stops the courtyard');
 });
+
+test('"next question", "okay continue" and "skip" can never be graded as an answer', () => {
+  const ws = asked(block(), 1);
+  for (const cmd of ['next question', 'okay continue', 'Continue pls', 'skip', 'next', 'ok, next one', 'give me another question', "let's go"])
+    assert.match(C.checkGrade(ws, g(), 2, cmd).err, /command/, cmd);
+  for (const ans of ['k > 0', 'next I square both sides, so k = 2', 'continue: x = 3 because the base is less than 1', 'skip the domain check? no: x > 2'])
+    assert.ok(!C.checkGrade(ws, g(), 2, ans).err, ans);
+});
+
+test('a skill never assessed shows as untested, not a made-up retention percentage', () => {
+  assert.strictEqual(C.tested({ id: 's', strength: 'shaky' }), false);
+  assert.strictEqual(C.tested({ id: 's', lastTested: '2026-12-01' }), true);
+  assert.match(mod, /\$\{t \? C\.pctOf\(s\) \+ '%' : 'untested'\}/);
+  assert.match(C.note({ ws: block(), skills: [{ id: 's1', name: 'Base between 0 and 1', pct: 45 }], timer: '', block: '', started: '', minIn: 0 }), /s1 · Base between 0 and 1 · no retention data · untested/);
+});
