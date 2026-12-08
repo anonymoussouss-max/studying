@@ -33,8 +33,11 @@ test('broken saved data or a broken backup loads with those parts reset', () => 
 });
 
 test('sharing and hiding changes survive a reload until the room has them; a slipped block keeps who made the plan', () => {
-  assert.match(html, /pendPerm = S\.pendPerm \|\| null/);
-  assert.match(html, /S\.pendHide = S\.routine\.hidePresence; save\(\); desk\(\{ op: 'hide'/);
+  assert.match(html, /pendPerm = S\.pendPerm && Date\.now\(\) - \(\+S\.pendPermAt \|\| 0\) < PEND_MS \? S\.pendPerm : null/);
+  assert.match(html, /S\.pendHide = S\.routine\.hidePresence; S\.pendHideAt = Date\.now\(\); save\(\); desk\(\{ op: 'hide'/);
+  // a pending change older than 10 minutes is dropped, so an offline device can't bring back an old choice over a newer one
+  assert.match(html, /const PEND_MS = 10 \* 60000;/);
+  assert.match(html, /if \(!change\) freshPend\(\);/);
   assert.match(html, /\/\^Ayan\/\.test\(tp\.why \|\| ''\) \? tp\.why : 'moved what slipped to later', !!tp\.auto\);/);
   assert.match(html, /addEventListener\('storage', e => \{ if \(e\.key !== KEY/);
   assert.match(html, /cleardone: \(\) => \{ S\.todos = S\.todos\.filter\(t => !t\.done\); save\(\); render\(\); sharePlan\(\); \}/);
