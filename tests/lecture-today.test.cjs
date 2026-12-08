@@ -1,0 +1,59 @@
+'use strict';
+// One new lecture per subject per day, the focus keeps its lecture, and a re-plan never counts logged time against a lecture
+// that hadn't started (8 Dec 2026: Motion lecture 9 watched in the Basic Concepts lecture 8 block left that lecture 9 minutes,
+// and Motion lecture 10 took the evening). Synthetic fixtures only. Run: node --test tests/lecture-today.test.cjs
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm'), path = require('path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('root.StudyPlan=api'));
+const D = '2026-12-08', NOW = new Date(D + 'T16:05:00').getTime();
+class FD extends Date { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } }
+const ctx = { Date: FD, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => (k === 'kg-lab-v1' ? '{}' : null), setItem() {} } };
+ctx.globalThis = ctx; ctx.__noCExam = true; vm.runInNewContext(src, ctx); const SP = ctx.StudyPlan;
+
+function syl() {
+  const sy = SP.seedSyllabus();
+  const set = (subj, ch, n) => { for (const id of sy.order[subj]) { const c = sy.courses[id], k = c.chapters.findIndex(x => x[0] === ch); if (k >= 0) { c.done[k] = n; return; } } throw new Error(ch); };
+  set('maths', 'Basic Mathematics', 20); set('chem', 'Basic Concepts', 7); set('physics', 'Motion in a Straight Line', 9);
+  sy.revs = [
+    { id: 'rvmiaa0001', subj: 'chem', title: 'Basic Concepts · lecture 7', done: false, stage: 'reattempt', made: '2026-12-06' },
+    { id: 'rvmiaa0002', subj: 'physics', title: 'Motion in a Straight Line · lecture 8', done: false, stage: 'reattempt', made: '2026-12-07' },
+    { id: 'rvmiaa0003', subj: 'physics', title: 'Motion in a Straight Line · lecture 9', done: false, stage: 'reattempt', made: D, owed: true }];
+  sy.hw = []; return sy;
+}
+const day = (shift) => SP.templateDay({ syl: syl(), sched: { reading: true, wake: { [D]: 800 }, hours: { [D]: 10 }, focus: { [D]: 'chem' }, shift: shift ? { [D]: shift } : {} } }, D, 2, 965, { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 90 });
+const watch = (t, re) => t.rows.filter(r => r.kind === 'study' && re.test(r.title || '') && /^Watch/.test(r.title || ''));
+
+test('a lecture finished today: by the button, or a count raised by one; a catch-up of several is not today\'s lecture', () => {
+  const r = (made, owed) => ({ subj: 'physics', made, owed });
+  assert.strictEqual(SP.finishedToday({ revs: [r(D, false)] }, 'physics', D), true);
+  assert.strictEqual(SP.finishedToday({ revs: [r(D, true)] }, 'physics', D), true);
+  assert.strictEqual(SP.finishedToday({ revs: [r(D, true), r(D, true)] }, 'physics', D), false);
+  assert.strictEqual(SP.finishedToday({ revs: [r('2026-12-07', false)] }, 'physics', D), false);
+  assert.strictEqual(SP.finishedToday({ revs: [r(D, false)] }, 'chem', D), false);
+});
+
+test('no second new lecture of a subject the same day; the week preview still moves on', () => {
+  const t = SP.buildTasks({ syl: syl() }, D);
+  assert.ok(!t.some(x => x.type === 'lecture' && x.subj === 'physics'), 'Motion lecture 10 was offered today');
+  assert.ok(t.some(x => x.type === 'lecture' && x.subj === 'chem' && /Basic Concepts · lecture 8/.test(x.title)));
+  assert.ok(SP.buildTasks({ syl: syl() }, D, { week: true }).some(x => x.type === 'lecture' && x.subj === 'physics'));
+});
+
+test('8 Dec: Basic Concepts lecture 8 is watched in full after now, Motion lecture 10 is not in the day', () => {
+  for (const sh of [null, { at: 965, used: 90 }, { at: 965, used: 90, fresh: ['maths', 'chem'] }]) {
+    const t = day(sh), bc = watch(t, /Basic Concepts · lecture 8/), mins = bc.reduce((n, r) => n + r.e - r.s, 0);
+    assert.strictEqual(watch(t, /Motion in a Straight Line · lecture 10/).length, 0, JSON.stringify(sh));
+    assert.ok(mins >= 95, JSON.stringify(sh) + ': lecture 8 has ' + mins + ' min');
+    for (const r of bc) assert.ok(r.s >= 965, 'a lecture block before now');
+    for (const re of [/Revise Basic Concepts · lecture 7/, /Revise Motion in a Straight Line · lecture 8/, /Revise Motion in a Straight Line · lecture 9/])
+      assert.ok(t.rows.some(r => re.test(r.title || '')), re + ' missing');
+    for (const r of t.rows.filter(r => r.kind === 'study')) assert.ok(r.e <= 1320, r.title + ' ends after 10 PM');
+  }
+});
+
+test('re-plan: a lecture not started at the re-plan gets all its time back; logged time is not counted against it', () => {
+  const segs = [{ s: 840, e: 935, kind: 'study', role: 'K', part: 'lec', subj: 'chem' }, { s: 935, e: 965, kind: 'study', role: 'K', part: 'fu', subj: 'chem' }, { s: 990, e: 1020, kind: 'life', id: 'lunch' }, { s: 1400, e: 1430, kind: 'life', id: 'dinner' }];
+  const lecMin = r => r.filter(x => x.part === 'lec' && x.s >= 960).reduce((n, x) => n + x.e - x.s, 0);
+  assert.strictEqual(lecMin(SP.shiftDay(segs, 960, 95, ["chem"])), 95);
+  assert.match(html, /fresh: \['maths', 'physics', 'chem'\]\.filter\(s => !\(\(sy0\.pos \|\| \{\}\)\[s\] && sy0\.pos\[s\]\.active\) && !SP\(\)\.finishedToday\(sy0, s, d\)\)/);
+});
