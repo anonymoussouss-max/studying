@@ -1283,7 +1283,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       out.push({type:'revision',subj:r.subj,rem:Math.max(10,revMin(syl,r.subj)-(+r.spent||0)),title:`Revise ${r.title} · re-solve ALL class examples independently${at?' · resume at '+at:''}${p.total?' · '+p.open+' of '+p.total+' untouched':''}`,ref:r,ready:true,key:'rv:'+r.id});}
     for(const h of syl.hw||[])if(h&&h.status==='open'&&h.essential!==false&&SUB3.includes(h.subj)){const dep=h.after?(String(h.after).startsWith('rv')?'rv:':'hw:')+h.after:'',after=dep&&(openRv.has(dep)||openHw.has(dep))?dep:'';
       out.push({type:'homework',subj:h.subj,rem:Math.max(10,(+h.mins||stageMin(syl,h.stage,h.subj))-(+h.spent||0)),title:`Homework · ${h.title}${h.next&&!/^parked/.test(h.next)?' · next: '+h.next:''}`,ref:h,key:'hw:'+h.id,after});}
-    if(!opts.noNewLectures)for(const s of SUB3){if(out.some(x=>x.type==='lecture'&&x.subj===s)||(!opts.week&&finishedToday(syl,s,day)))continue;const n=nextLecture(syl,s);if(n&&!n.missing)out.push(lectureTask(syl,s,n));}
+    if(!opts.noNewLectures)for(const s of SUB3){if(out.some(x=>x.type==='lecture'&&x.subj===s)||(!opts.week&&s!==(opts.focus||(schedOf(L).focus||{})[day])&&finishedToday(syl,s,day)))continue;const n=nextLecture(syl,s);if(n&&!n.missing)out.push(lectureTask(syl,s,n));}
     return out;
   }
   // the day's heavy subject: chosen, or the one furthest below its share of the last 14 days of real study
@@ -1463,8 +1463,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const x of S.exams)for(const d of (x&&x.days)||[])if(d&&d.d===dayIso){const at=+d.at,len=Math.max(180,+d.len||180),tr=(d.travel!=null&&d.travel!==''&&isFinite(+d.travel)?Math.max(0,+d.travel):45);if(at>0)examDays.push({s:at-tr,e:at+len+tr,id:'exam-'+at,title:`${x.name||'Diploma exam'} · travel, exam and breaks`});}
     const food=((S.food||{})[dayIso]||[]).filter(f=>f&&+f.at>0).map((f,i)=>({s:+f.at,e:+f.at+Math.max(10,Math.min(45,+f.len||20)),id:'food-'+i,title:'Food break'}));
     const GR=gentleOf(S,dayIso),hrs=GR?0:dayHours(S,dayIso),rd=S.reading!==false;
-    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep});
     const focus=dayFocus(L,dayIso,ctx.actual14||{});
+    // the day's focus may have a second lecture; another subject that finished one today gets none (8 Dec 2026)
+    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
     const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{}):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
     const opt=p=>({dow,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
@@ -9360,7 +9361,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdshift: b => { const d = today(), sc = S(); sc.shift = sc.shift || {}; sc.shiftWas = sc.shiftWas && typeof sc.shiftWas === 'object' ? sc.shiftWas : {}; const was = sc.shiftWas[d] = Array.isArray(sc.shiftWas[d]) ? sc.shiftWas[d] : []; sc.shiftAuto = sc.shiftAuto && typeof sc.shiftAuto === 'object' ? sc.shiftAuto : {}; sc.shiftAuto[d] = !!b.dataset.auto && b.dataset.v !== 'undo';
       // Undo steps back one re-plan at a time: after "Again from now", it returns to the earlier re-plan, then to the plan before any
       if (b.dataset.v === 'undo') { const p = was.pop(); if (p != null) sc.shift[d] = p; else delete sc.shift[d]; audit('re-plan from now', 'undone'); }
-      else { const c = Math.floor(nowC() / 5) * 5; if (sc.shift[d] != null) was.push(sc.shift[d]); const sy0 = syl() || {}; sc.shift[d] = { at: c, used: +SP().gentleUsed(d) || 0, fresh: ['maths', 'physics', 'chem'].filter(s => !((sy0.pos || {})[s] && sy0.pos[s].active) && !SP().finishedToday(sy0, s, d)) }; audit('re-plan from now', clk(c)); } redo(); },
+      else { const c = Math.floor(nowC() / 5) * 5; if (sc.shift[d] != null) was.push(sc.shift[d]); const sy0 = syl() || {}; sc.shift[d] = { at: c, used: +SP().gentleUsed(d) || 0, fresh: ['maths', 'physics', 'chem'].filter(s => !((sy0.pos || {})[s] && sy0.pos[s].active)) }; audit('re-plan from now', clk(c)); } redo(); },
     kgdwake: b => { const d = today(); let c = b.dataset.v === 'now' ? Math.floor(nowC() / 5) * 5 : +b.dataset.v; S().wake[d] = c; delete S().switches[d]; if (S().shift) delete S().shift[d]; if (S().shiftWas) delete S().shiftWas[d]; if (WAKE[S().plan[d]]) S().plan[d] = 'auto'; audit('wake time', clk(c)); redo(); },
     kgdfocus: b => { const d = today(), s = b.dataset.v; if (s === 'auto') delete S().focus[d]; else S().focus[d] = s; redo(); },
     kgdfood: () => { const d = today(), at = Math.ceil(nowC() / 5) * 5; (S().food[d] = S().food[d] || []).push({ at, len: 20 }); window.HabitDesk?.pauseActive?.(); audit('food break', clk(at)); redo('food break now. the plan makes room; nothing gets squeezed later 🌙'); },
