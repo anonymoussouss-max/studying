@@ -11726,7 +11726,8 @@ html body.kg-flow-on #kg-main>#moon-lab{display:block!important}html body.kg-flo
     for (const x of document.querySelectorAll('#kg-mode [data-mode]')) x.setAttribute('aria-pressed', String(x.dataset.mode === m));
     const brk = document.querySelector('#kg-mode [data-mode="break"] .kg-ml'); if (brk) brk.textContent = m === 'break' ? `Short break · ${clock(L.cmode.until)}` : 'Short break';
     // resume is one tap from any page while a session or guided session is open
-    const res = $('kg-resume'); if (res) { const flow = L.flow && L.flow.step !== 'goal', desk = !!read('ame-habit-v1')?.active; res.hidden = !(flow || desk) || (flow && document.body.dataset.tab === 'session'); res.title = flow ? 'Back to your guided session' : 'Back to your session on Today'; }
+    // it only takes you back: it says "Resume" only when the desk timer really is paused (8 Dec 2026: it read Resume while the timer ran)
+    const res = $('kg-resume'); if (res) { const flow = L.flow && L.flow.step !== 'goal', act = read('ame-habit-v1')?.active, desk = !!act; res.hidden = !(flow || desk) || (flow && document.body.dataset.tab === 'session'); res.title = flow ? 'Back to your guided session' : act && act.running ? 'Your timer is running. Back to the session' : 'Back to your session on Today'; const t = !flow && act && act.running ? '⏱ Back to session' : !flow && act && act.phase === 'closeout' ? '✎ Finish session' : '▶ Resume'; if (res.textContent !== t) res.textContent = t; }
   }
   let tries = 0;
   (function mount() { wrapSay(); if (!bar() && tries++ < 60) return setTimeout(mount, 100); sync(); setTimeout(wrapSay, 3000); })();
