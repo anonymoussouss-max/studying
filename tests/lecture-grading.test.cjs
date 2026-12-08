@@ -1,0 +1,25 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+// Doubt review round 1 (9 Dec 2026), lecture tracker. Checked in the preview: a Mix In result moved the skill's next date
+// (due count 1 -> 0), and a second check on the same lecture the same day was refused (stage stayed 2).
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+test('a Mix In or quiz result sets the skill\'s next date (it stayed due every day until an Iroha block graded it)', () => {
+  assert.match(html, /const RC = window\.KgReviewCore, when = x => \{ if \(src === 'iroha' \|\| !RC\) return \{\};/);
+  assert.match(html, /\.\.\.SP\(\)\.recordAttempt\(x, result, d\), \.\.\.when\(x\), att: \{/);
+  assert.match(html, /before = \{ lastTested: s\.lastTested, last: s\.last, strength: s\.strength, okStreak: s\.okStreak, next: s\.next, ivl: s\.ivl, pct: s\.pct \}/, 'Undo restores the date too');
+});
+
+test('one check per lecture per day, a missing stage counts as 0, and a block\'s finish never charges twice', () => {
+  assert.match(html, /if \(e\.lastGraded === today\(\)\) \{ if \(!opt\.quiet\)/);
+  assert.match(html, /e\.stage = \(Number\.isFinite\(\+e\.stage\) \? \+e\.stage : 0\) \+ 1;/);
+  assert.match(html, /if \(!opt\.noCharge\) M\.chargeReview\?\.\('lecture', id\);/);
+  assert.match(html, /M\.lecApi\.grade\(e\.id, out === 'pass', \{ noCharge: true, quiet: true \}\)/);
+});
+
+test('a break moves skill review dates as well as lectures, cards and misses', () => {
+  assert.match(html, /for \(const sk of L\.skills \|\| \[\]\) if \(sk\.next && sk\.next >= today\(\)\) sk\.next = add\(sk\.next, n\);/);
+});
