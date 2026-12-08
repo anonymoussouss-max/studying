@@ -26,3 +26,10 @@ test('only replies are changed, on display; what you type and the saved chat sta
   assert.match(html, /div\.textContent = role === "user" \? text : window\.kgMathText\(text\);/);
   assert.match(html, /div\.textContent = role === "user" \? text : \(window\.kgMathText \? window\.kgMathText\(text\) : text\); imsgs\.appendChild\(div\);/);
 });
+
+test('a log base in brackets is shown too (8 Dec 2026: log_(1/2)(2x − 1) > −2 came through raw)', () => {
+  assert.strictEqual(m('log_(1/2)(2x − 1) > −2'), 'log base ½ of (2x − 1) > −2');
+  assert.strictEqual(m('log_(x+1) 8 = 3'), 'logₓ₊₁ 8 = 3');
+  assert.strictEqual(m('log_(2) 8 and a_(n+1)'), 'log₂ 8 and aₙ₊₁');
+  assert.strictEqual(m('log_(1/3) x'), 'log base ⅓ of x');
+});
