@@ -3290,12 +3290,38 @@ window.__KG_BUILTIN = {
   // a message that names a topic takes the parts that match it; anything else (like an answer) keeps the parts in use.
   const QUIZ_RE = /\b(quiz|next|another|ask me|test me|drill|more questions?|new question|go on|continue)\b/i;
   const PDF_STOP = new Set("the and for with what this that from have your you are was were but not how why when which into then them they its can does did".split(" "));
-  function pdfParts(question) {
+  /* pdf-ref: "pages 10-15", "after page 12", "p. 30", "lec 19", "Document E" in my message pick which parts go (8 Dec 2026:
+     "read after 10-15 pages" could not reach the Lec 19 notes, because parts were picked only by matching words) */
+  const pdfRef = t => {
+    t = String(t || ""); const r = { doc: null, lec: null, from: 0, to: 0 };
+    const d = t.match(/\b(?:doc(?:ument)?|file)\s+([A-Ha-h])\b/i) || t.match(/\b([A-H])\s+(?:file|doc(?:ument)?)\b/); if (d) r.doc = d[1].toUpperCase();
+    const l = t.match(/\blec(?:ture)?\.?\s*(\d{1,3})\b/i); if (l) r.lec = l[1];
+    const g = t.match(/\bp(?:ages?|gs?|p)?\.?\s*(\d{1,3})\s*(?:-|–|to)\s*(\d{1,3})\b/i) || t.match(/\b(\d{1,3})\s*(?:-|–|to)\s*(\d{1,3})\s*pages?\b/i);
+    const one = t.match(/\bp(?:age|g)?\.?\s*(\d{1,3})\b/i) || t.match(/\b(\d{1,3})(?:st|nd|rd|th)?\s+page\b/i);
+    if (g) { r.from = +g[1]; r.to = Math.max(+g[1], +g[2]); } else if (one) r.from = r.to = +one[1];
+    if (r.from && /\b(?:after|from|past|skip(?:ping)?)\s+(?:the\s+(?:first\s+)?)?(?:p(?:ages?|g)?\.?\s*)?\d|\bonwards?\b/i.test(t)) r.to = 9999;
+    return r;
+  };
+  const pdfPick = (parts, r) => {
+    let idx = parts.map((p, i) => i), used = false;
+    const head = p => (String(p.text).match(/^\[Document ([A-Z]): ([^\]\n]*)\]/) || []);
+    if (r.doc) { const k = idx.filter(i => head(parts[i])[1] === r.doc); if (k.length) { idx = k; used = true; } }
+    else if (r.lec) { const re = new RegExp("\\b0?" + r.lec + "\\b"), k = idx.filter(i => re.test(head(parts[i])[2] || "")); if (k.length) { idx = k; used = true; } }
+    if (r.from) { const k = idx.filter(i => +parts[i].to >= r.from && +parts[i].from <= r.to); if (k.length) { idx = k; used = true; } }
+    return used ? idx.slice(0, PDF_SEND) : null;
+  };
+  window.__kgPdfRef = pdfRef; window.__kgPdfPick = pdfPick;
+  /* /pdf-ref */
+  function pdfParts(question, prev) {
     const n = ipdf.parts.length, words = [...new Set(pdfWords(question))].filter(w => !PDF_STOP.has(w));
     const scored = ipdf.parts.map((p, i) => { const low = p.text.toLowerCase(); return { i, s: words.reduce((k, w) => k + (low.includes(w) ? 1 : 0), 0) }; });
     const top = Math.max(0, ...scored.map(x => x.s)); let pick;
     const fw = [...new Set(pdfWords(String(window.__kgPdfFocus?.() || "")))].filter(w => !PDF_STOP.has(w)), fs = fw.length ? ipdf.parts.map((p, i) => { const low = p.text.toLowerCase(); return { i, s: fw.reduce((k, w) => k + (low.includes(w) ? 1 : 0), 0) }; }) : [], ftop = Math.max(0, ...fs.map(x => x.s));
-    if (ftop >= Math.min(2, fw.length) && ftop > 0 && top < 2) pick = fs.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
+    // a page or document I name wins; a page range alone keeps the lecture or document from my last message
+    const ref = pdfRef(question); if (ref.from && !ref.doc && !ref.lec && prev) { const pr = pdfRef(prev); ref.doc = pr.doc; ref.lec = pr.lec; }
+    const named = pdfPick(ipdf.parts, ref);
+    if (named) pick = named;
+    else if (ftop >= Math.min(2, fw.length) && ftop > 0 && top < 2) pick = fs.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
     else if (QUIZ_RE.test(question) || !ipdf.cur) { ipdf.next = ipdf.next || 0; pick = []; for (let k = 0; k < Math.min(PDF_SEND, n); k++) pick.push((ipdf.next + k) % n); ipdf.next = (ipdf.next + PDF_SEND) % n; }
     else if (top >= 2) pick = scored.slice().sort((a, b) => b.s - a.s || a.i - b.i).slice(0, PDF_SEND).map(x => x.i);
     else pick = ipdf.cur;
@@ -3321,8 +3347,9 @@ window.__KG_BUILTIN = {
     try {
       await window.__kgMemFresh?.(); const msgs = withActivity(iconv, "iroha");
       // the site's own notes ride on your message, so the cap leaves room for them as well as your words
-      if (ipdf && !image) { const parts = pdfParts(text), last = msgs.pop(); last.content = last.content.slice(0, 10000) + `\n\n[Use the PDF parts above when they help, and name the page. Only part of the PDF is sent each time, so if the answer isn't there, say which topic I should ask about instead of guessing. Map of the whole PDF, one line per part:\n${pdfMap()}\nWhen you ask me questions, take them from this PDF at the level of its content (whole problems or real concept questions), spread across its sections, and name the page. Don't break a question into tiny arithmetic steps; that is only a hint after I get it wrong.]`; msgs.push(...parts, last); }
+      if (ipdf && !image) { const prevU = iconv.slice(0, -1).reverse().find(m => m.role === "user"), parts = pdfParts(text, prevU && prevU.content), last = msgs.pop(); last.content = last.content.slice(0, 10000) + `\n\n[Use the PDF parts above when they help, and name the page. Only part of the PDF is sent each time, so if the answer isn't there, say which topic I should ask about instead of guessing. Map of the whole PDF, one line per part:\n${pdfMap()}\nWhen you ask me questions, take them from this PDF at the level of its content (whole problems or real concept questions), spread across its sections, and name the page. Don't break a question into tiny arithmetic steps; that is only a hint after I get it wrong.]`; msgs.push(...parts, last); }
       if (!image) { const t = window.__kgWsTail?.(text); if (t) msgs[msgs.length - 1].content += t; }
+      else if (Array.isArray(image)) msgs[msgs.length - 1].content += `\n\n[not typed by me: I sent one tall picture; it comes as ${image.length} strips, top to bottom. Read all of them.]`;
       const long = !image && (!!ipdf || !!window.KgIroha?.ws?.());
       const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : long ? 50000 : 15000, image, long);
       typing.remove();
@@ -3331,11 +3358,20 @@ window.__KG_BUILTIN = {
     } finally { typing.remove(); iSending = false; isend.disabled = false; }
   }
   isend.addEventListener("click", () => iSend());
+  // A tall picture (several slides or pages stacked in one screenshot) shrunk whole to 1400 px became too small to read:
+  // it goes as up to 3 strips instead, each up to 1400 px (the backend takes 3 images at once).
+  const stripsFor = (w, h) => h > w * 1.6 ? Math.min(3, Math.ceil(h / (w * 1.3))) : 1;
   const shrink = async file => {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return { media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .8).split(",")[1] };
+    const bmp = await createImageBitmap(file), n = stripsFor(bmp.width, bmp.height), out = [];
+    for (let i = 0; i < n; i++) {
+      const y0 = Math.round(bmp.height * i / n), sh = Math.round(bmp.height * (i + 1) / n) - y0;
+      const k = Math.min(1, 1400 / Math.max(bmp.width, sh)), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(sh * k); c.getContext("2d").drawImage(bmp, 0, y0, bmp.width, sh, 0, 0, c.width, c.height);
+      out.push({ media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .8).split(",")[1] });
+    }
+    return n === 1 ? out[0] : out;
   };
+  window.__kgStripsFor = stripsFor;
   const pinput = document.createElement("input"); pinput.type = "file"; pinput.accept = "image/*"; pinput.hidden = true;
   const pbtn = document.createElement("button"); pbtn.type = "button"; pbtn.id = "iroha-photo"; pbtn.textContent = "📷"; pbtn.title = "Send a photo of your working"; pbtn.setAttribute("aria-label", "Send a photo of your working");
   isend.parentNode.insertBefore(pbtn, isend); isend.parentNode.appendChild(pinput);
@@ -3410,13 +3446,18 @@ window.__KG_BUILTIN = {
       }
       if (cur) parts.push({ text: cur, from, to: total });
       if (chars < 40) {
-        // a scan has no text to read, so its first page goes as a picture
-        const page = await pdf.getPage(1), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2, 1400 / Math.max(vp0.width, vp0.height)) });
-        const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
-        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        // a scan has no text to read, so pages go as pictures: the ones I named in the box ("pages 10-12"), up to 3, else page 1
+        const want = pdfRef(iinput.value), p0 = Math.min(Math.max(1, want.from || 1), pdf.numPages), p1 = Math.min(pdf.numPages, want.from ? Math.max(p0, Math.min(want.to, p0 + 2)) : 1), imgs = [];
+        for (let pn = p0; pn <= p1; pn++) {
+          const page = await pdf.getPage(pn), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2, 1400 / Math.max(vp0.width, vp0.height)) });
+          const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+          imgs.push({ media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .8).split(",")[1] });
+        }
         ipdf = hadPdf; showChip(hadPdf ? `📄 ${hadPdf.name} · ${hadPdf.pages} pages` : "", !!hadPdf);
-        iAdd("ame", "This PDF is a scan, so I can only read one page as a picture. Reading page 1. For other pages, send photos with 📷.");
-        iSend(iinput.value.trim() || "Read this page and give me the key points.", { media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .8).split(",")[1] }, "📄 ");
+        const pl = p0 === p1 ? "page " + p0 : "pages " + p0 + "-" + p1;
+        iAdd("ame", `This PDF is a scan, so I read it as pictures, up to 3 pages at a time. Reading ${pl} of ${pdf.numPages}. For others, type the pages in the box first (like "pages 10-12"), then send the PDF again.`);
+        iSend(iinput.value.trim() || `Read ${pl} and give me the key points.`, imgs.length === 1 ? imgs[0] : imgs, "📄 ");
         return;
       }
       ipdf = { name: f.name, pages: total, parts };
