@@ -10094,13 +10094,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     // one result per skill per day: a just-explained problem can't later count as solved on my own
     if (s.lastTested === d) { if (src === 'mix') M.K?.('that skill already has a result today. a fresh problem on it comes another day 🌙'); return false; }
     if (meta.sourceEvent && (L.log || []).some(e=>e.sourceEvent===meta.sourceEvent&&e.sk===id)) return false;
-    const att = M.uid(), before = { lastTested: s.lastTested, last: s.last, strength: s.strength, okStreak: s.okStreak };
+    const att = M.uid(), before = { lastTested: s.lastTested, last: s.last, strength: s.strength, okStreak: s.okStreak, next: s.next, ivl: s.ivl, pct: s.pct };
+    const RC = window.KgReviewCore, when = x => { if (src === 'iroha' || !RC) return {}; const sc = RC.schedule(x, { ok: 'confident', hint: 'hinted', miss: 'wrong' }[result], d); return { ivl: sc.ivl, next: sc.next, pct: sc.pct }; };
     const previousDate = SP().previousSkillDate([...(L.log||[]),...(L.flowLog||[])],id,d);
     const event = { d, t: src === 'mix' ? 'recall' : 'skill', ok: result === 'ok', result, ch: s.ch || '', mix: 1, sk: id, skillId:id, att, src,
       sourceEvent:meta.sourceEvent||'', verified:meta.verified===true, verificationSource:String(meta.verificationSource||'').slice(0,300),
       delayed:result==='ok'&&!!previousDate, previousDate, transfer:result==='ok'&&meta.transfer===true,
       budgetMinutes:src!=='flow'&&s.made&&s.made<d?5:0 }; // any older skill costs its 5 min, queued or not; guided sessions charge once through the ledger
-    L.skills = L.skills.map(x => x.id === id ? { ...SP().recordAttempt(x, result, d), att: { id: att, t: Date.now(), src, before, previousAtt:s.att||null, wildWeek:L.wildWeek||null } } : x);
+    L.skills = L.skills.map(x => x.id === id ? { ...SP().recordAttempt(x, result, d), ...when(x), att: { id: att, t: Date.now(), src, before, previousAtt:s.att||null, wildWeek:L.wildWeek||null } } : x);
     (L.log=L.log||[]).push(event);
     (L.revLog = L.revLog || []).push({ d, src: 'skill', ok: result === 'ok', gap: M.gap(d, s.lastTested || s.made || d), att });
     if (L.wildPick?.sk === id) L.wildWeek = weekOf(d);
@@ -10458,13 +10459,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (!SP()?.creditTarget) return; const id = SP().creditTarget(L.skills, { ch, lec });
     if (id && recordSkill(id, 'ok', 'auto')) M.notify?.(`That counts for the skill: ${skill(id).name}.`);
   };
-  function grade(id, ok) {
+  function grade(id, ok, opt = {}) {
     const e = L.lectures.find(x => x.id === id); if (!e) return;
-    e.reviews = (e.reviews || 0) + 1; M.chargeReview?.('lecture', id);
+    if (e.lastGraded === today()) { if (!opt.quiet) M.I?.(`${label(e)} already has its check today. The next one comes on its date.`, { face: 'study' }); return false; }
+    e.reviews = (e.reviews || 0) + 1; if (!opt.noCharge) M.chargeReview?.('lecture', id);
     // how long since you last saw it matters for what a success means
     (L.revLog = L.revLog || []).push({ d: today(), src: 'lecture', ok: !!ok, gap: M.gap(today(), e.lastGraded || e.made || today()) }); if (L.revLog.length > 2000) L.revLog = L.revLog.slice(-2000);
     e.lastGraded = today();
-    if (ok) { e.stage++; delete e.stuck; e.due = e.stage < GAPS.length ? add(today(), GAPS[e.stage] - GAPS[e.stage - 1]) : ''; }
+    if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage < GAPS.length ? add(today(), GAPS[e.stage] - GAPS[e.stage - 1]) : ''; }
     else e.due = add(today(), 2); // needed a hint or missed a step: repair it, and a different problem comes back sooner
     save(); M.render();
     M.I(ok ? (e.due ? `Good. ${label(e)} comes back on day ${GAPS[e.stage]}.` : `${label(e)}: all four checks done. It's yours now.`) : "Good to know. Look over just the weak part once tonight; a different problem on it comes back in two days.", { face: ok ? 'approve' : 'stern' });
@@ -10512,7 +10514,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   /* ---------- a break pauses spaced repetition: every rest day pushes every pending review (lectures, deck cards,
      misses) back one day, so you come back to the schedule exactly as you left it, not a pile ---------- */
   const pendingSR = () => [...L.lectures, ...(L.cards || []), ...(L.attempts || []).filter(x => !x.ok)].filter(x => x.due);
-  const shiftSR = n => { if (n) { for (const x of pendingSR()) x.due = add(x.due, n); window.HabitDesk?.shiftMistakes?.(n); } }; // the older Mistakes notebook waits out breaks too
+  const shiftSR = n => { if (n) { for (const x of pendingSR()) x.due = add(x.due, n); for (const sk of L.skills || []) if (sk.next && sk.next >= today()) sk.next = add(sk.next, n); window.HabitDesk?.shiftMistakes?.(n); } }; // the older Mistakes notebook waits out breaks too
   // anything that was already overdue before the break comes back gently: two lectures a subject, ten cards, five misses a day
   function spreadSR() {
     const d = today(), out = (list, per, key) => { const n = {}; for (const x of list) { const k = key ? key(x) : '', i = n[k] = (n[k] || 0) + 1; x.due = add(d, Math.floor((i - 1) / per)); } };
@@ -15171,7 +15173,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
         const e = (L().lectures || []).find(x => x.id === it.lec); if (!e) continue;
         const out = C.lectureOutcome(it, ws.qs); outcomes.push({ title: it.title, out });
         if (!e.due || e.due > today() || out === 'incomplete' || !M.lecApi) continue;
-        u.push(['lectures', e.id, copy(e)]); M.lecApi.grade(e.id, out === 'pass');
+        u.push(['lectures', e.id, copy(e)]); M.lecApi.grade(e.id, out === 'pass', { noCharge: true, quiet: true });
       }
     } catch (x) { restore(u); L().revLog = (L().revLog || []).filter(y => rev0.has(y)); L().reviewLedger = (L().reviewLedger || []).filter(y => led0.has(y)); throw x; }
     // the review log and the budget ledger entries this finish added are tagged, so Undo can take exactly those back
