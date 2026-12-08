@@ -57,5 +57,16 @@ test('re-plan: a lecture not started at the re-plan gets all its time back; logg
   const segs = [{ s: 840, e: 935, kind: 'study', role: 'K', part: 'lec', subj: 'chem' }, { s: 935, e: 965, kind: 'study', role: 'K', part: 'fu', subj: 'chem' }, { s: 990, e: 1020, kind: 'life', id: 'lunch' }, { s: 1400, e: 1430, kind: 'life', id: 'dinner' }];
   const lecMin = r => r.filter(x => x.part === 'lec' && x.s >= 960).reduce((n, x) => n + x.e - x.s, 0);
   assert.strictEqual(lecMin(SP.shiftDay(segs, 960, 95, ["chem"])), 95);
-  assert.match(html, /fresh: \['maths', 'physics', 'chem'\]\.filter\(s => !\(\(sy0\.pos \|\| \{\}\)\[s\] && sy0\.pos\[s\]\.active\) && !SP\(\)\.finishedToday\(sy0, s, d\)\)/);
+  assert.match(html, /fresh: \['maths', 'physics', 'chem'\]\.filter\(s => !\(\(sy0\.pos \|\| \{\}\)\[s\] && sy0\.pos\[s\]\.active\)\) \};/);
+});
+
+test('the day\'s focus keeps its next lecture even when one of its lectures was counted today (8 Dec: Basic Concepts 7 and 8)', () => {
+  const sy = syl(); sy.revs.push({ id: 'rvmxefbbz0', subj: 'chem', title: 'Basic Concepts · lecture 6', done: false, stage: 'reattempt', made: D, owed: true });
+  assert.strictEqual(SP.finishedToday(sy, 'chem', D), true);
+  const t = SP.buildTasks({ syl: sy, sched: { focus: { [D]: 'chem' } } }, D);
+  assert.ok(t.some(x => x.type === 'lecture' && x.subj === 'chem'), 'Basic Concepts lecture 8 was dropped');
+  assert.ok(!t.some(x => x.type === 'lecture' && x.subj === 'physics'));
+  const d = SP.templateDay({ syl: sy, sched: { reading: true, wake: { [D]: 800 }, hours: { [D]: 10 }, focus: { [D]: 'chem' }, shift: { [D]: { at: 1015, used: 117, fresh: ['maths', 'physics'] } } } }, D, 2, 1020, { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 117 });
+  assert.ok(watch(d, /Basic Concepts · lecture 8/).reduce((n, r) => n + r.e - r.s, 0) >= 95);
+  assert.strictEqual(watch(d, /Motion in a Straight Line · lecture 10/).length, 0);
 });
