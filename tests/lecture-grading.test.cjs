@@ -32,3 +32,8 @@ test('round 2: skill Undo restores the review date, Apply rolls back by snapshot
   assert.match(html, /if \(typed\) window\.__kgTypedAt = Date\.now\(\);/);
   assert.match(html, /L\(\)\.wsHist = hist0; L\(\)\.ws = wsBefore; throw x; \}/);
 });
+
+test('planner: an edited study block never runs past 10 PM, a meal or commitment never shrinks, Gentle picks end by 10 PM', () => {
+  assert.match(html, /\(study\.includes\(x\)&&ed\.e>STUDY_END\)\|\|\(x\.kind==='life'&&len<x\.e-x\.s\)\|\|/);
+  assert.match(html, /if\(at==null&&STUDY_END-t>=len\)at=t;\r?\n\s*if\(at==null\|\|at\+len>STUDY_END\)continue;/);
+});
