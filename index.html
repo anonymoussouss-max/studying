@@ -4858,6 +4858,9 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   setInterval(()=>{
     updateClock();
     const a=h.active;
+    if(a?.running){const seen=Math.max(+a.lastSeen||0,+a.lastStart||0),now=Date.now();
+      if(seen&&now-seen>180000){a.accruedMs=(+a.accruedMs||0)+Math.max(0,seen-(+a.lastStart||seen));a.running=false;a.lastSeen=seen;stopAudio();save();render();say('Paused while the desk was asleep or closed. The time away was not counted; press Resume when you are back.');}
+      else if(now-(+a.lastSeen||0)>30000){a.lastSeen=now;save();}}
     if(a?.running) {
       if(C.elapsed(a)>=a.targetMs){end();say('time! close the books and tell me three things that stayed.');window.__irohaSay?.('Try it from memory first, no peeking. Then note one thing you got wrong.',{face:'stern'});return;}
       if(sleeping() && (a.kind==='mock'||a.hard)){a.accruedMs=C.elapsed(a);a.running=false;stopAudio();save();render();say('It’s wind-down. Save this heavy task and choose light review, or sleep.');return;}
@@ -4894,7 +4897,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   setTimeout(publishJournal,1500);setInterval(publishJournal,30000);window.addEventListener('pagehide',publishJournal);document.addEventListener('visibilitychange',()=>{if(document.hidden)publishJournal();});
   window.HabitDesk.journal=journalSnap;
   window.addEventListener('storage',e=>{if(e.key===C.KEY){h=C.normalize(read(C.KEY,null));if(!document.activeElement?.closest('#habit-desk form'))render();}if(e.key===DK && !document.activeElement?.closest('#habit-desk form'))render();});
-  window.addEventListener('pagehide',()=>{if(h.active?.running){h.active.accruedMs=C.elapsed(h.active);h.active.running=false;save();}stopAudio();});
+  window.addEventListener('pagehide',()=>{if(h.active?.running){h.active.lastSeen=Date.now();save();}stopAudio();});
   // Wake the schedule once its bundled store is ready, without rewriting saved days.
   let attempts=0;const attach=setInterval(()=>{const store=window.DeskStore;if(!store?.getState().hydrated){if(++attempts>100)clearInterval(attach);return;}clearInterval(attach);store.setState({habitRevision:Date.now()});store.subscribe((s,p)=>{if(s.sound!==p.sound){startAudio();if(!s.sound){window.DeskMusic?.stop();window.__kgAmbientOff?.();}}if(s.days!==p.days){const map=$('hb-day-map');if(map)map.outerHTML=dayMap();}});render();if(h.active)focus(true);},100);
   render();
@@ -9513,7 +9516,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if (v.note != null) { const n = String(v.note).replace(/\s+/g, ' ').trim().slice(0, 120); if (n) { p.note = n; p.noteAt = p.at || ''; } else { delete p.note; delete p.noteAt; } }
       audit('lecture timestamp', SN[s] + ' ' + at);
       // a micro-break with Claire: the timer is paused (a break, not study), the place is kept, the pavilion opens beside the desk
-      if (v.claire) { try { if (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}')?.active?.running) document.getElementById('hb-session-card')?.querySelector('[data-action="pause"]')?.click(); } catch (x) {} S().visit = { d: today(), from: Date.now(), subj: s }; window.open('universe.html?arrive=1', '_blank'); return redo('paused and saved. this is a break: enjoy it 🌹'); }
+      if (v.claire) { try { if (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}')?.active?.running) (window.HabitDesk?.pauseActive ? window.HabitDesk.pauseActive() : document.getElementById('hb-session-card')?.querySelector('[data-action="pause"]')?.click()); } catch (x) {} S().visit = { d: today(), from: Date.now(), subj: s }; window.open('universe.html?arrive=1', '_blank'); return redo('paused and saved. this is a break: enjoy it 🌹'); }
       redo('timestamp saved. it picks up from there next time 🌙'); },
     kgrevnext: v => { const r = syl().revs.find(x => x.id === v.id); if (!r) return; r.next = String(v.next || '').trim().slice(0, 40); if (v.spent !== '' && v.spent != null) r.spent = Math.max(0, Math.min(600, +v.spent || 0)); redo('saved · the next block resumes there'); },
     kgqadd: v => { const r = SP().qAdd(syl(), { subj: v.subj, lec: String(v.lec || '').trim(), page: v.page, label: v.label, part: v.part, role: v.role, solution: !!v.solution, d: today() });
@@ -9525,7 +9528,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if (fresh) (L.doubts = L.doubts || []).push({ id: Date.now().toString(36), ch: '', t: `${SN[h.subj]} · ${h.title}: stuck on ${st}`.slice(0, 400), d: today(), done: false });
       h.stuck = st; if (+v.mins) h.mins = Math.max(10, Math.min(300, Math.round(+v.mins))); audit('homework progress', h.title + (hwLine(h) ? ' · ' + hwLine(h) : ''));
       if (v.note != null) { const n = String(v.note).replace(/\s+/g, ' ').trim().slice(0, 120); if (n) h.note = n; else delete h.note; }
-      if (v.claire) { try { if (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}')?.active?.running) document.getElementById('hb-session-card')?.querySelector('[data-action="pause"]')?.click(); } catch (x) {} S().visit = { d: today(), from: Date.now(), hw: h.id }; window.open('universe.html?arrive=1', '_blank'); return redo('paused and saved. this is a break: enjoy it 🌹'); } redo(fresh ? 'saved. the stuck question is in Doubts, so the rest can go on 🌙' : 'progress saved. it carries over with what is left 🌙'); },
+      if (v.claire) { try { if (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}')?.active?.running) (window.HabitDesk?.pauseActive ? window.HabitDesk.pauseActive() : document.getElementById('hb-session-card')?.querySelector('[data-action="pause"]')?.click()); } catch (x) {} S().visit = { d: today(), from: Date.now(), hw: h.id }; window.open('universe.html?arrive=1', '_blank'); return redo('paused and saved. this is a break: enjoy it 🌹'); } redo(fresh ? 'saved. the stuck question is in Doubts, so the rest can go on 🌙' : 'progress saved. it carries over with what is left 🌙'); },
     kgdreadyset: v => { const k = String(v.key || ''); if (!finishedChapters().some(x => x.key === k)) return; const ok = [!!v.c0, !!v.c1, !!v.c2], sy = syl(); (sy.ready = sy.ready && typeof sy.ready === 'object' ? sy.ready : {})[k] = { d: today(), ok, n: ok.filter(Boolean).length }; audit('readiness result', k + ' ' + ok.filter(Boolean).length + '/3'); redo(ok.every(Boolean) ? 'all three on your own: that chapter is ready 🌙' : 'saved. the ones to recheck are listed with the chapter 🌙'); },
     kgdgerman: v => { const m = +v.min; if (![15, 30, 45, 60, 75, 90].includes(m)) return; S().german = m; audit('German minutes', m); redo(`German ${m} min a day, inside the same study total 🌙`); },
     kgdpiano: v => { const d = today(), c = v.at ? readClock(v.at) : null; if (c == null) delete S().piano[d]; else S().piano[d] = c; S().pianoLen = +v.len === 30 ? 30 : 45; redo(); },
@@ -11749,7 +11752,7 @@ html body.kg-flow-on #kg-main>#moon-lab{display:block!important}html body.kg-flo
     if (m === 'break') L.cmode = { m: 'break', until: Math.max(Date.now(), was === 'break' ? L.cmode.until : Date.now()) + (mins || 10) * 60000 };
     else L.cmode = { m };
     // a short break pauses a running desk timer, so the break isn't counted as study
-    if (m === 'break' && was !== 'break' && read('ame-habit-v1')?.active?.running) $('hb-session-card')?.querySelector('[data-action="pause"]')?.click();
+    if (m === 'break' && was !== 'break' && read('ame-habit-v1')?.active?.running) { if (window.HabitDesk?.pauseActive) window.HabitDesk.pauseActive(); else $('hb-session-card')?.querySelector('[data-action="pause"]')?.click(); }
     save(); sync(); M.render();
     if (m === 'break' && was !== 'break') M.K(`break time! until ${clock(L.cmode.until)}. stand up, water, look out of a window. i'll keep it light 🌙`);
     if (m === 'quiet' && was !== 'quiet') M.K("quiet company it is. we're here, no study talk unless you start it 🌙");
@@ -11777,7 +11780,7 @@ html body.kg-flow-on #kg-main>#moon-lab{display:block!important}html body.kg-flo
     const g = document.createElement('div'); g.id = 'kg-mode'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Companion mode');
     g.innerHTML = MODES.map(([k, l, sh]) => `<button type="button" data-mode="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="kg-ml">${l}</span><span class="kg-ms" aria-hidden="true">${sh}</span></button>`).join('');
     const res = document.createElement('button'); res.type = 'button'; res.id = 'kg-resume'; res.hidden = true; res.textContent = '▶ Resume';
-    res.addEventListener('click', () => { if (L.flow && L.flow.step !== 'goal') M.go('study', 'session'); else { window.__ktWant = 'session'; M.go('today'); setTimeout(() => $('hb-session-card')?.scrollIntoView({ block: 'start' }), 80); } });
+    res.addEventListener('click', () => { if (L.flow && L.flow.step !== 'goal') M.go('study', 'session'); else { const act = read('ame-habit-v1')?.active; if (act && !act.running && act.phase !== 'closeout') window.HabitDesk?.resumeActive?.(); window.__ktWant = 'session'; M.go('today'); setTimeout(() => $('hb-session-card')?.scrollIntoView({ block: 'start' }), 80); } });
     g.addEventListener('click', e => { const x = e.target.closest('[data-mode]'); if (x) setMode(x.dataset.mode); });
     b.querySelector('.kg-brand')?.after(g); g.after(res); return true;
   }
