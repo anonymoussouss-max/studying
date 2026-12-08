@@ -2596,11 +2596,11 @@ window.__KG_BUILTIN = {
   const isBusyLine = t => /too many requests at once|too many viewers at once/i.test(String(t));
   let busyUntil = 0; // while the limit is hit, the companions don't start anything on their own
   // Your own messages wait a moment and try once more before showing the notice.
-  async function postMine(messages, context, who, ms, image) {
-    const r = await postChat(messages, context, who, ms, image);
+  async function postMine(messages, context, who, ms, image, long) {
+    const r = await postChat(messages, context, who, ms, image, long);
     if (r.error !== "busy") return r;
     await new Promise(ok => setTimeout(ok, 7000));
-    return postChat(messages, context, who, ms, image);
+    return postChat(messages, context, who, ms, image, long);
   }
   // One backend call shared by Kaguya and Iroha. Resolves to { reply } or { error, detail }.
   // `image` ({ media_type, data }) attaches a screenshot to the last user message, for Iroha's screen watch.
@@ -2619,7 +2619,8 @@ window.__KG_BUILTIN = {
         try { bodyText = (await res.text()).slice(0, 300); } catch (e) {}
         console.error("[companion backend] HTTP " + res.status + " " + res.statusText, bodyText);
         if (res.status === 429) { busyUntil = Date.now() + 45000; return { error: "busy" }; }
-        return { error: "http", detail: res.status };
+        let why = ""; try { const j = JSON.parse(bodyText); why = [j.error, typeof j.details === "string" ? j.details : j.details && (j.details.message || j.details.error?.message)].filter(Boolean).join(": ").slice(0, 160); } catch (e) {}
+        return { error: "http", detail: res.status, why };
       }
       let data;
       try { data = await res.json(); }
@@ -2662,7 +2663,7 @@ window.__KG_BUILTIN = {
     }
     if (r.error === "busy") return "⏳ Too busy right now. Wait about a minute, then send that again.";
     if (window.__kgOnBreak || window.__kgLowest) return who === "iroha" ? "I can't reach the connection right now. It isn't your problem. Try again in a little while." : "my connection's being weird right now! not your problem. try me again in a little while?";
-    return ERR[who][r.error](r.detail);
+    return ERR[who][r.error](r.detail) + (r.error === "http" && r.why ? " (" + r.why + ")" : "");
   }
 
   async function sendMessage() {
@@ -3321,7 +3322,8 @@ window.__KG_BUILTIN = {
       // the site's own notes ride on your message, so the cap leaves room for them as well as your words
       if (ipdf && !image) { const parts = pdfParts(text), last = msgs.pop(); last.content = last.content.slice(0, 10000) + `\n\n[Use the PDF parts above when they help, and name the page. Only part of the PDF is sent each time, so if the answer isn't there, say which topic I should ask about instead of guessing. Map of the whole PDF, one line per part:\n${pdfMap()}\nWhen you ask me questions, take them from this PDF at the level of its content (whole problems or real concept questions), spread across its sections, and name the page. Don't break a question into tiny arithmetic steps; that is only a hint after I get it wrong.]`; msgs.push(...parts, last); }
       if (!image) { const t = window.__kgWsTail?.(text); if (t) msgs[msgs.length - 1].content += t; }
-      const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : ipdf ? 30000 : 15000, image);
+      const long = !image && (!!ipdf || !!window.KgIroha?.ws?.());
+      const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : long ? 50000 : 15000, image, long);
       typing.remove();
       if (r.reply) { iAdd("ame", r.reply); popAdd("i", r.reply); iconv.push({ role: "assistant", content: r.reply }); saveI(); face(talkFace(r.reply), 8000); window.__kgAfterReply?.("iroha", text, r.reply); }
       else { iAdd("ame", failLine("iroha", r, text)); face("stern", 4000); }
