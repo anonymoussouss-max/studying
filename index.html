@@ -9255,14 +9255,22 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
             const rid = 'rv' + (t++).toString(36); sy.revs.push({ id: rid, subj, title, done: false, made: o.today, stage: 'reattempt', owed: true });
             let after = rid; for (const hw of SP().cycleAfterLecture(sy, subj, title, rid, o.today)) { hw.id = 'hw' + (t++).toString(36) + hw.stage; hw.after = after; after = hw.id; out.addedMaths = true; }
             out.added++; } }
-        else for (let n = now + 1; n <= was; n++) { const title = `${x[0]} · lecture ${n}`;
-          const mine = q => q && q.subj === subj && (q.title === title || q.lec === title), rv = sy.revs.filter(mine), hw = sy.hw.filter(mine);
-          if (!rv.length && !hw.length) continue;
-          if (rv.some(q => q.done || (q.stage && q.stage !== 'reattempt')) || hw.some(q => q.status && q.status !== 'open')) { out.kept++; continue; }
-          sy.revs = sy.revs.filter(q => !mine(q)); sy.hw = sy.hw.filter(q => !mine(q)); out.removed++; } });
+      });
     }
+    // lowered counts, and follow-ups left from a count lowered before this form existed: every lecture past its chapter's count
+    // loses its revision and homework, unless one of them was started
+    for (const g of uncounted(sy)) { if (g.started) { out.kept++; continue; }
+      sy.revs = sy.revs.filter(q => !g.items.includes(q)); sy.hw = sy.hw.filter(q => !g.items.includes(q)); out.removed++; }
     out.subjs = [...out.subjs]; out.raised = [...out.raised]; return out; }
   M.lectureRecount = lectureRecount;
+  // revision and homework of lectures the counts don't include ("Basic Mathematics · lecture 21" while 20 are done), one group a lecture
+  function uncounted(sy) { const out = new Map(), revs = sy.revs || [], hw = sy.hw || [];
+    for (const c of Object.values(sy.courses || {})) (c.chapters || []).forEach((x, k) => { const d = (c.done || [])[k] || 0, pre = x[0] + ' · lecture ';
+      for (const q of [...revs, ...hw]) { if (!q || q.subj !== c.subj) continue; const t = hw.includes(q) ? q.lec : q.title;
+        if (typeof t !== 'string' || !t.startsWith(pre)) continue; const n = Number(t.slice(pre.length)); if (!Number.isInteger(n) || n <= d) continue;
+        const key = q.subj + '|' + t, g = out.get(key) || { subj: q.subj, title: t, items: [], started: false }; out.set(key, g); g.items.push(q);
+        if (hw.includes(q) ? q.status && q.status !== 'open' : q.done || (q.stage && q.stage !== 'reattempt')) g.started = true; } });
+    return [...out.values()]; }
   // Lecture progress (8 Dec 2026): "lectures done" in every chapter can be set by hand, to fix a wrong finish or catch up after
   // watching ahead. Chapter totals stay locked. Raising a count adds the owed revision (and Maths TAH/KCLS + KTK) of each newly
   // counted lecture; lowering it removes the follow-ups of the uncounted lectures unless they were started. Counts are coverage only.
@@ -9275,7 +9283,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
         return `<li class="kl-small">${esc(x[0])} <input name="d_${esc(id)}_${k}" type="number" min="0" max="${x[1] ?? 400}" value="${(c.done || [])[k] || 0}" style="width:4.2em" aria-label="lectures done in ${esc(x[0])}"> / ${x[1] ?? '?'}${nx ? ` · <b>lecture ${+nx.lec || 1} is next</b>` : ''}</li>`; }).join('');
       return `<details${here.length ? ' open' : ''}><summary class="kl-small">${esc(c.name)} · ${esc(c.teacher || '')}${c.provisional ? ' · provisional count' : ''}</summary><ul class="kl-list">${ch}</ul></details>`;
     }).join('');
-    return `<details class="kg-more" data-kg="lecprog"><summary>Lecture progress: fix a wrong finish or catch up</summary><ul class="kl-list">${now}</ul>
+    const orf = uncounted(sy), gone = orf.filter(g => !g.started), held = orf.filter(g => g.started);
+    const orfTxt = orf.length ? `<p class="kl-small" data-kg="uncounted"><b>Follow-ups for lectures that aren't counted:</b> ${orf.map(g => esc(SN[g.subj] + ' · ' + g.title)).join('; ')}.${gone.length ? ` Saving removes ${gone.length === orf.length ? 'them' : 'the ones not started yet'}.` : ''}${held.length ? ` Started, so kept: ${held.map(g => esc(g.title)).join('; ')}.` : ''}</p>` : '';
+    return `<details class="kg-more" data-kg="lecprog"${gone.length ? ' open' : ''}><summary>Lecture progress: fix a wrong finish or catch up${gone.length ? ` · ${gone.length} leftover follow-up${gone.length === 1 ? '' : 's'}` : ''}</summary><ul class="kl-list">${now}</ul>${orfTxt}
       <form data-f="kgdsyl" class="kl-stack"><p class="kl-small">Set how many lectures of each chapter are done. Watched up to lecture 8 and starting 9? Set the chapter to 8. Raising a count adds the revision of each newly counted lecture (Maths also TAH/KCLS and KTK) as owed work; lowering it removes the revision and homework of those lectures unless you already started them. Chapter totals stay fixed, and counts are coverage only, never mastery.</p>${rows}
       <label class="kl-small"><input type="checkbox" name="owe" value="1" checked> Add owed revision and homework for newly counted lectures</label><button>Save lecture counts</button></form></details>`;
   }
@@ -9410,14 +9420,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgd12: v => { const y = String(v.y || ''); if (!SP().L12.years[y]) return; if (SP().applyScenario12(syl(), y)) { audit('Class 12 proxy scenario', y); redo('Class 12 proxy switched to the ' + y + ' planners. Progress kept by chapter 🌙'); } },
     kgdsyl: v => { const sy = syl(); sy.revs = Array.isArray(sy.revs) ? sy.revs : []; sy.hw = Array.isArray(sy.hw) ? sy.hw : [];
       const owe = v.owe === '1' || v.owe === true, r = lectureRecount(sy, v, { owe, today: today(), now: Date.now() });
-      if (!r.changed.length) return toast('no lecture count changed 🌙');
+      if (!r.changed.length && !r.removed) return toast('no lecture count changed 🌙');
       for (const s of r.subjs) { const p = (sy.pos || {})[s], n = SP().nextLecture(sy, s); if (p && !(n && n.course === p.course && n.ci === p.ci && n.lec === +p.lec)) delete sy.pos[s]; }
       for (const s of r.raised) (sy.lastFin = sy.lastFin && typeof sy.lastFin === 'object' ? sy.lastFin : {})[s] = Date.now();
       for (const [id, c] of Object.entries(sy.courses)) {
         for (const [subj, p] of Object.entries(sy.pos || {})) if (p && p.course === id && c.chapters[p.ci] && (c.done[p.ci] || 0) >= Math.min(+p.lec || 1, c.chapters[p.ci][1] || 999)) delete sy.pos[subj]; // the lecture in progress is now counted: the next one comes from the counts
       }
-      audit('lecture counts', r.changed.join('; ').slice(0, 300));
-      redo('lecture counts saved' + (r.added ? ` · ${r.added} lecture${r.added === 1 ? '' : 's'} added as owed revision${r.addedMaths ? ' and homework' : ''}` : '') + (r.removed ? ` · follow-ups of ${r.removed} removed` : '') + (r.kept ? ` · ${r.kept} kept because you started them` : '') + ' 🌙'); }
+      audit('lecture counts', (r.changed.join('; ') + (r.removed ? ` · follow-ups of ${r.removed} uncounted lecture${r.removed === 1 ? '' : 's'} removed` : '')).slice(0, 300));
+      redo('lecture counts saved' + (r.added ? ` · ${r.added} lecture${r.added === 1 ? '' : 's'} added as owed revision${r.addedMaths ? ' and homework' : ''}` : '') + (r.removed ? ` · follow-ups of ${r.removed} uncounted lecture${r.removed === 1 ? '' : 's'} removed` : '') + (r.kept ? ` · ${r.kept} kept because you started them` : '') + ' 🌙'); }
   });
   // ---- a running timer never eats a protected break: after 3 minutes of grace it is paused, with a note to save the timestamp ----
   let pausedFor = '';
