@@ -75,14 +75,14 @@ test('an eight-hour day after the weekly review is re-planned inside eight hours
 
 test('capacity is the selected allowance minus German, astrophysics and diploma: never a fixed six hours', () => {
   const six = SP.pcmCapacity(lab(), MON), eight = SP.pcmCapacity(lab({ allow8: { from: MON } }), MON);
-  assert.strictEqual(six.weekly, 6 * (360 - 30) + 60 - 120, '6 days × (6 h − German) + Sunday 60 − diploma 2 h');
-  assert.ok(eight.weekly > six.weekly && eight.weekly <= 6 * (480 - 30) + 60 - 120 && eight.days.every(d => d.fromPlan), 'eight hours after the review: what the planner lays out (its breaks included), never more than the allowance');
+  assert.strictEqual(six.weekly, 6 * (360 - 30) + 60, '6 days × (6 h − German) + Sunday 60; no diploma assignment, no diploma time');
+  assert.ok(eight.weekly > six.weekly && eight.weekly <= 6 * (480 - 30) + 60 && eight.days.every(d => d.fromPlan), 'eight hours after the review: what the planner lays out (its breaks included), never more than the allowance');
   const gentle = SP.pcmCapacity(lab({ gentle: { on: true, max: 90, from: MON, day: {} } }), MON);
   assert.ok(gentle.weekly < six.weekly && gentle.days.every(d => d.pcm <= 90), 'Gentle Return cap lowers capacity');
   const astro = SP.pcmCapacity(lab({ astro: { min: 30 } }), MON);
   assert.strictEqual(astro.weekly, six.weekly - 6 * 30, 'astrophysics comes out of the same allowance');
-  const heavy = SP.pcmCapacity(lab({ diploma: { week: 120, heavy: { [MON]: 300 } } }), MON);
-  assert.strictEqual(heavy.weekly, six.weekly - 180, 'a heavy diploma week is subtracted');
+  const due = SP.pcmCapacity(lab({ diploma: { week: 120, heavy: { [MON]: 300 }, due: [{ id: 'dp1', what: 'A', due: '2026-12-10', min: 120, made: MON }] } }), MON);
+  assert.strictEqual(due.weekly, six.weekly - 120, 'an assignment due this week is subtracted; the old weekly amount is not');
   const f6 = SP.forecast(lab(), {}, MON), f8 = SP.forecast(lab({ allow8: { from: MON } }), {}, MON);
   assert.strictEqual(f6.plannedWeekly, six.weekly);
   assert.ok(f8.pace.weeksLow < f6.pace.weeksLow, 'more capacity, shorter hypothetical pace');

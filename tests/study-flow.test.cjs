@@ -36,7 +36,11 @@ test('week preview: 7 days, a shared queue that moves forward, German and diplom
     assert.ok(d.total <= 390, d.d + ' never above the 6-hour package set (30 min allowed for real lecture lengths)');
     assert.ok(d.items.some(i => i.subj === 'german') || d.total >= 330, d.d + ' keeps German, unless PCM needed the time (7 Dec 2026)');
   }
-  assert.ok(w.slice(1, 6).every(d => d.items.some(i => i.subj === 'diploma')), 'diploma time is held back on weekdays');
+  assert.ok(!w.slice(1).some(d => d.items.some(i => i.subj === 'diploma')), 'no diploma time without an assignment (8 Dec 2026)');
+  const wd = week(lab({ diploma: { due: [{ id: 'dp1', what: 'C assignment 3', due: '2026-11-27', min: 120, made: MON }] } }));
+  const dd = wd.slice(1).filter(d => d.items.some(i => i.subj === 'diploma')).map(d => d.d);
+  assert.ok(dd.length >= 2 && dd.every(d => d < '2026-11-27'), 'an assignment spreads over the days before it is due: ' + dd);
+  assert.ok(wd.slice(1).some(d => d.items.some(i => i.subj === 'diploma' && /C assignment 3/.test(i.title))), 'the block names the assignment');
   for (const s of ['maths', 'physics', 'chem']) assert.ok(w.some(d => d.items.some(i => i.subj === s && i.type === 'lecture')), s + ' lectures appear: the heavy subject rotates through the week');
 });
 
