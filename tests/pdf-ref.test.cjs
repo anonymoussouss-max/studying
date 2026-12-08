@@ -42,3 +42,24 @@ test('in a review block, the lecture being tested sends its own document\'s page
   assert.ok(at('if (named) pick = named;') < at('else if (fidx.length) {') && at('else if (fidx.length) {') < at('else if (ftop >= Math.min(2, fw.length)'), 'named pages, then a topic, then the tested lecture, then the rest');
   assert.match(html, /ipdf\.fnext\[key\] = \(at \+ PDF_SEND\) % fidx\.length;/, '"continue" moves on through that document');
 });
+
+test('doubt review: physics notation and plain English are not page or document references', () => {
+  assert.deepStrictEqual(ref('if p1 = 2 atm, find p2'), { doc: null, lec: null, from: 0, to: 0 });
+  assert.deepStrictEqual(ref('A document says the rate doubles'), { doc: null, lec: null, from: 0, to: 0 });
+  assert.deepStrictEqual(ref('see p. 30'), { doc: null, lec: null, from: 30, to: 30 });
+  assert.deepStrictEqual(ref('pp. 4-6 of Document B'), { doc: 'B', lec: null, from: 4, to: 6 });
+});
+
+test('doubt review: an answer keeps the PDF parts in use; only a topic question or a short "next" moves them', () => {
+  const src = html.slice(html.indexOf('  const asksTopic = q =>'), html.indexOf('  function pdfParts(question, prev) {'));
+  const QUIZ_RE = /\b(quiz|next|another|ask me|test me|drill|more questions?|new question|go on|continue)\b/i;
+  const f = new Function('QUIZ_RE', src + '; return { asksTopic, wantsNext };')(QUIZ_RE);
+  assert.strictEqual(f.asksTopic('I think energy is conserved because friction is zero'), false);
+  assert.strictEqual(f.asksTopic('why is entropy a state function?'), true);
+  assert.strictEqual(f.asksTopic('quiz me on entropy'), true);
+  assert.strictEqual(f.wantsNext('continue pls'), true);
+  assert.strictEqual(f.wantsNext('the next step is to continue integrating by parts until the power of x drops to zero'), false);
+  assert.match(html, /else if \(top >= 2 && asksTopic\(question\)\) pick = scored\.slice\(\)/);
+  assert.match(html, /else if \(Array\.isArray\(image\) && image\.strips\)/, 'scanned pages are not called strips of one picture');
+  assert.match(html, /const pw = words \? "\[page " \+ n \+ "\] " \+ words : "";/, 'a PDF sent in chat marks its pages');
+});
