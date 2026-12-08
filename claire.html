@@ -415,8 +415,11 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
      Uses her own Our Little Universe sign-in on this device (signed in as Claire); without it, none of this runs.
      The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
   const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
-  const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = S.pendPerm || null, permSeq = 0;
-  const keepPend = () => { if ((S.pendPerm || null) !== pendPerm) { S.pendPerm = pendPerm; save(); } };
+  const PEND_MS = 10 * 60000;
+  const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = S.pendPerm && Date.now() - (+S.pendPermAt || 0) < PEND_MS ? S.pendPerm : null, permSeq = 0;
+  const keepPend = () => { if ((S.pendPerm || null) !== pendPerm) { S.pendPerm = pendPerm; S.pendPermAt = pendPerm ? Date.now() : 0; save(); } };
+  const freshPend = () => { if (pendPerm && Date.now() - (+S.pendPermAt || 0) >= PEND_MS) { pendPerm = null; keepPend(); }
+    if (S.pendHide !== undefined && Date.now() - (+S.pendHideAt || 0) >= PEND_MS) { delete S.pendHide; save(); } };
   // the room's chat, in the fireside parlour; a new message shows as a line on the desk
   let chatN = 0;
   window.__cdChat = LINK && window.KDChat ? window.KDChat.make({ server: LINK.server, token: LINK.token, me: 'partner', names: { ayan: 'Ayan', partner: 'Claire' }, btn: 'cd-btn', pri: 'pri', small: 'cd-small',
@@ -438,7 +441,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       // the room holds her sharing and hiding settings, so every device of hers agrees
       const pm = (j.plan && j.plan.perm) || 'none', hd = !!j.hide;
       // while her own change of the setting is still on its way, the room's older value doesn't replace it
-      keepPend(); if (S.pendHide !== undefined && op?.op !== 'hide') { desk({ op: 'hide', on: S.pendHide }); }
+      keepPend(); freshPend(); if (S.pendHide !== undefined && op?.op !== 'hide') { desk({ op: 'hide', on: S.pendHide }); }
       if ((pendPerm === null && pm !== S.routine.companion) || (S.pendHide === undefined && hd !== !!S.routine.hidePresence)) { if (pendPerm === null) S.routine.companion = pm; S.routine.companionSet = true; if (S.pendHide === undefined) S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
       seen(); return j;
     } catch (e) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; keepPend(); } return null; }
@@ -448,6 +451,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   // only titles and time blocks leave this desk, and only while she shares; the setting itself is sent only when she changes it
   function sharePlan(change, loud) {
     // a sharing change that hasn't reached the room yet rides along with every update until it does
+    if (!change) freshPend();
     const want = change || pendPerm, q = change ? ++permSeq : permSeq;
     const perm = want || S.routine.companion || 'none', tp = todayPlan(), set = Object.assign(want ? { perm } : {}, loud ? { loud: true } : {});
     if (perm === 'none') { if (!want) planDirty = false; return want ? desk({ op: 'plan', perm: 'none' }, q) : Promise.resolve(null); }
@@ -667,7 +671,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       else desk({ op: 'seen', n: x.n, ok: !x.order });
     },
     noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
-    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') { S.pendHide = S.routine.hidePresence; save(); desk({ op: 'hide', on: S.routine.hidePresence }); } },
+    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') { S.pendHide = S.routine.hidePresence; S.pendHideAt = Date.now(); save(); desk({ op: 'hide', on: S.routine.hidePresence }); } },
     time: b => { S.time = b.dataset.v; save(); render(); },
     export: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
