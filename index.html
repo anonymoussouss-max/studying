@@ -4492,7 +4492,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     </div>`;
   }
   function dayMap() {
-    const dow=C.date(today()).getDay(),short=!!days()[today()]?.shortDay,focus=window.StudyPlan.focus[dow];
+    const dow=C.date(today()).getDay(),short=!!days()[today()]?.shortDay,wk=window.StudyPlan.focus[dow],focus=wk&&(window.__kgDayFocus?.()||wk); // the day's real focus (the Planner or a manual pick), not only the weekday default (8 Dec 2026)
     const blocks=window.StudySchedule?.(short,dow) || (short?window.StudyPlan.fallback(dow):[]),study=blocks.filter(b=>b.kind==='study');
     const target=study.reduce((n,b)=>n+b.minutes,0),logged=C.minutes(h,days(),today()),pct=target?Math.min(100,Math.round(logged*100/target)):0;
     const time=offset=>{const m=(630+offset)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
@@ -9339,6 +9339,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       ${settingsHTML(v)}${forecastHTML()}</details></section>`;
   };
   // the writing table is daily-only, so the targets and the full forecast also live on the calendar terrace
+  // the habit desk's heading names the same focus subject as the plan (the Planner or a manual pick can change it)
+  window.__kgDayFocus = () => { try { return { maths: 'Mathematics', physics: 'Physics', chem: 'Chemistry' }[view().info.focus] || null; } catch (_) { return null; } };
   M.deskTargetsHTML = () => { if (!SP()?.templateDay) return ''; const v = view(); return lectureProgressHTML() + settingsHTML(v) + forecastHTML(); };
   // ---- actions ----
   const toast = t => M.K?.(t);
@@ -9359,6 +9361,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgdlecundo: b => { const s = b.dataset.v, f = lastFinish(s); if (!f) return toast('nothing to undo for ' + SN[s]);
       if (!confirm('Undo "' + f.r.title + '" finished?\n\nThe lecture count goes back by one, and its revision and homework leave the plan.')) return;
       const t = undoFinish(s); if (t) redo(`${t} is back to not finished.`); },
+    // a revision left for a lecture the counts don't include, removed from the writing table (8 Dec 2026)
+    kgdlecleft: b => { const sy = syl(), g = uncounted(sy).find(x => !x.started && x.subj + '|' + x.title === b.dataset.v); if (!g) return toast('nothing left to remove 🌙');
+      sy.revs = sy.revs.filter(q => !g.items.includes(q)); sy.hw = (sy.hw || []).filter(q => !g.items.includes(q)); audit('lecture counts', 'follow-ups of uncounted ' + g.title + ' removed'); redo(`${g.title} isn't counted, so its revision and homework left the plan 🌙`); },
+    kgdlecprog: () => { M.go('plan'); setTimeout(() => { const d = document.querySelector('[data-kg="lecprog"]'); if (!d) return; for (let x = d; x; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true; d.scrollIntoView({ block: 'start' }); }, 250); },
     kgdlecdone: b => { const s = b.dataset.v; syncLectureTime(); const t = finishLecture(s, timerTake(s)); if (!t) return toast('no lecture to finish for ' + SN[s]); redo(`${t} finished. its whole-lecture revision is next in line 🌙`); },
     kgqsame: b => { const q = SP().qConfirm(syl(), b.dataset.v, b.dataset.y === '1'); if (!q) return; audit('question match', b.dataset.y === '1' ? 'same question' : 'different questions'); redo(); },
     kgqmark: b => { const h = b.dataset.h, q = (syl().qs || []).find(x => x.id === b.dataset.v); if (!q) return; SP().qMark(syl(), q.id, h === 'checked' ? { checked: !SP().qMark(syl(), q.id, {}).checked } : { how: h }, today()); redo(); },
@@ -9540,7 +9546,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const b = (a, v, label, pressed, title) => `<button type="button" data-tq="${a}"${v != null ? ` data-v="${esc(String(v))}"` : ''}${pressed != null ? ` aria-pressed="${!!pressed}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const ap = Date.now() < new Date('2026-12-01T16:00:00').getTime() ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM</span><a href="applied-physics.html" target="_blank" rel="noopener">Applied Physics answer bank</a>${b('apquiz', null, 'Test me with Iroha')}</div>` : '';
     let pl = ''; try { pl = plannerHTML(view(), 'data-tq'); } catch (e) {}
-    let un = ''; try { un = SUB.map(s => { const t = lastFinish(s); return t ? b('kgdlecundo', s, '↩ Undo “' + esc(t.r.title) + '” finished', null, 'Marked finished by mistake? This puts the lecture back and removes its untouched revision and homework.') : ''; }).join(''); } catch (e) {}
+    let un = ''; try { un = SUB.map(s => { const t = lastFinish(s); return t ? b('kgdlecundo', s, '↩ Undo “' + esc(t.r.title) + '” finished', null, 'Marked finished by mistake? This puts the lecture back and removes its untouched revision and homework.') : ''; }).join('');
+      un += uncounted(syl()).filter(g => !g.started).map(g => b('kgdlecleft', g.subj + '|' + g.title, '✕ Remove “' + esc(g.title) + '” revision · not counted', null, 'This lecture is past the chapter\'s lecture count, so its revision and homework leave the plan.')).join('');
+      un += b('kgdlecprog', null, '📚 Lecture counts', null, 'Set how many lectures of each chapter are done'); } catch (e) {}
     return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>${pl}${un ? `<div class="kg-tq-row"><span class="kg-tq-h">FIX</span>${un}</div>` : ''}
       <div class="kg-tq-row" role="group" aria-label="Study hours today"><span class="kg-tq-h">HOURS</span>${[0, ...sp.DAY_HOURS].map(h => b('kgdhrs', h, h ? h + 'h' : 'Plan default', h === cur)).join('')}</div>
       ${ex ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><span>Every study block today is <b>${esc(ex.name)}</b> preparation.</span>${b('kgdexamdel', ex.id, 'Back to the normal plan')}</div>`

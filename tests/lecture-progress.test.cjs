@@ -83,3 +83,14 @@ test('a revision left for an uncounted lecture (lecture 21 while 20 are done) go
   assert.ok(html.includes("if (!r.changed.length && !r.removed) return toast"));
   assert.ok(html.includes('data-kg="uncounted"><b>Follow-ups for lectures that aren\'t counted:</b>'));
 });
+
+test('the writing table offers to remove a leftover revision and opens Lecture counts', () => {
+  assert.ok(html.includes("un += uncounted(syl()).filter(g => !g.started).map(g => b('kgdlecleft', g.subj + '|' + g.title, '✕ Remove “' + esc(g.title) + '” revision · not counted'"));
+  assert.ok(html.includes("un += b('kgdlecprog', null, '📚 Lecture counts'"));
+  assert.ok(html.includes("kgdlecleft: b => { const sy = syl(), g = uncounted(sy).find(x => !x.started && x.subj + '|' + x.title === b.dataset.v);"), 'started follow-ups are never removed from the table');
+});
+
+test('the habit desk heading names the day\'s real focus (the Planner or a manual pick), not only the weekday default', () => {
+  assert.ok(html.includes("focus=wk&&(window.__kgDayFocus?.()||wk);"));
+  assert.ok(html.includes("window.__kgDayFocus = () => { try { return { maths: 'Mathematics', physics: 'Physics', chem: 'Chemistry' }[view().info.focus] || null; } catch (_) { return null; } };"));
+});
