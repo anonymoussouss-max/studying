@@ -3,79 +3,139 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-// Review blocks run by Iroha (8 Dec 2026): the rules are a separate script so they can be checked here.
+// Review blocks run by Iroha (8 Dec 2026), phase 2 after Ayan's review of #276.
+// The rules are a separate script, so these tests drive the real code, not a copy.
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const a = html.indexOf('<script id="kg-review-core">'), b = html.indexOf('</script>', a);
 const window = {};
 eval(html.slice(html.indexOf('>', a) + 1, b));
 const C = window.KgReviewCore;
+const mod = html.slice(html.indexOf('<script id="kg-iroha-workspace">'), html.indexOf('</script>', html.indexOf('<script id="kg-iroha-workspace">')));
 
-test('next review follows the agreed bands, then adapts to the skill', () => {
-  assert.strictEqual(C.nextIvl({}, 'wrong'), 1);
-  assert.strictEqual(C.nextIvl({ ivl: 30 }, 'wrong'), 1, 'a miss always comes back the next day');
-  for (const v of ['hinted', 'guess']) for (const ivl of [0, 2, 5, 12]) { const n = C.nextIvl({ ivl }, v); assert.ok(n >= 1 && n <= 3, v + ' ' + ivl + ' → ' + n); }
-  for (const ivl of [0, 2, 5, 20]) { const n = C.nextIvl({ ivl }, 'hesitant'); assert.ok(n >= 3 && n <= 7, 'hesitant ' + n); }
-  for (const ivl of [0, 3, 6, 20]) { const n = C.nextIvl({ ivl }, 'confident'); assert.ok(n >= 7 && n <= 14, 'confident ' + n); }
-  const n = C.nextIvl({ ivl: 10, okStreak: 1, last: 'ok' }, 'confident'); assert.ok(n >= 14 && n <= 60, 'repeated recall ' + n);
-  assert.strictEqual(C.nextIvl({ ivl: 40, okStreak: 3, last: 'ok' }, 'confident'), 60);
+const block = () => ({ id: 'wB1', sk: ['s1', 's2'], plan: 4, qs: [], gradedTurns: [], items: [{ lec: 'L1', title: 'Maths · L20', skills: ['s1', 's2'] }] });
+const asked = (ws, turn = 1, sk = 's1', id = 'q1') => { ws.qs.push({ id, n: ws.qs.length + 1, sk, text: 'For which k does |x-2| = k have two roots?', turn, v: '' }); return ws; };
+const g = (o = {}) => ({ op: 'grade', block: 'wB1', q: 'q1', skill: 's1', v: 'confident', err: 'none', ...o });
+
+test('phantom grades are refused: no question, or no answer yet (the kickoff message graded four times in #276)', () => {
+  assert.match(C.checkGrade(block(), g(), 1, 'Start my review block.').err, /no such question/);
+  assert.match(C.checkGrade(asked(block(), 1), g(), 1, 'Start my review block.').err, /no answer to that question yet/, 'the reply that asks cannot also grade');
+  assert.match(C.checkGrade(asked(block(), 1), g(), 2, '  ').err, /no typed answer/);
+  assert.ok(!C.checkGrade(asked(block(), 1), g(), 2, 'k > 0').err);
+  assert.doesNotMatch(mod, /if \(!q\) \{ q = \{/, 'a grade never invents a question');
 });
 
-test('a guess does not count like reasoned recall', () => {
-  assert.strictEqual(C.V.guess.r, 'hint');
-  assert.ok(C.nextIvl({ ivl: 10 }, 'guess') < C.nextIvl({ ivl: 10 }, 'hesitant'));
-  assert.ok(C.nextPct({ pct: 60 }, 'guess') < C.nextPct({ pct: 60 }, 'confident'));
-  assert.strictEqual(C.normV('Correct but guessed'), 'guess');
-  assert.strictEqual(C.normV('incorrect'), 'wrong');
-  assert.strictEqual(C.normErr('algebraic slip'), 'algebra');
-  assert.strictEqual(C.normErr('none'), '');
+test('duplicate, stale, cross-block and loose grades are refused', () => {
+  const ws = asked(block(), 1); ws.qs[0].v = 'hesitant';
+  assert.match(C.checkGrade(ws, g(), 2, 'k > 0').err, /already graded/);
+  const w2 = asked(asked(block(), 1), 1, 's2', 'q2'); w2.gradedTurns = [2];
+  assert.match(C.checkGrade(w2, g({ q: 'q2', skill: 's2' }), 2, 'k > 0').err, /one answer can settle only one question/);
+  assert.match(C.checkGrade(asked(block()), g({ block: 'wOLD' }), 2, 'x').err, /another block/);
+  assert.match(C.checkGrade(asked(block()), g({ skill: 's2' }), 2, 'x').err, /different skill/);
+  assert.match(C.checkGrade(asked(block()), g({ v: 'correct' }), 2, 'x').err, /v must be/);
+  assert.match(C.checkGrade(asked(block()), g({ err: 'algebraic slip' }), 2, 'x').err, /err must be/);
+  const sk = asked(block()); sk.qs[0].skipped = true;
+  assert.match(C.checkGrade(sk, g(), 2, 'x').err, /replaced/);
+  assert.match(C.checkAsk(block(), { block: 'wB1', skill: 'sX', q: 'Solve |x| = 3 for x' }, 1).err, /not in this block/);
+  assert.match(C.checkAsk(block(), { block: 'wB1', skill: 's1', q: '' }, 1).err, /question text/);
+});
+
+test('a lecture passes only with evidence for every skill (an unanswered skill passed in #276)', () => {
+  const item = { skills: ['s1', 's2'] };
+  assert.strictEqual(C.lectureOutcome(item, [{ sk: 's1', v: 'confident' }, { sk: 's2', v: '' }]), 'incomplete');
+  assert.strictEqual(C.lectureOutcome(item, [{ sk: 's1', v: 'confident' }, { sk: 's2', v: 'hesitant', skipped: true }]), 'incomplete', 'a replaced question is not evidence');
+  assert.strictEqual(C.lectureOutcome(item, [{ sk: 's1', v: 'confident' }, { sk: 's2', v: 'hesitant' }]), 'pass');
+  assert.strictEqual(C.lectureOutcome(item, [{ sk: 's1', v: 'confident' }, { sk: 's2', v: 'guess' }]), 'fail');
+  assert.strictEqual(C.lectureOutcome({ skills: [] }, []), 'incomplete');
+  assert.match(mod, /if \(!e\.due \|\| e\.due > today\(\) \|\| out === 'incomplete' \|\| !M\.lecApi\) continue;/);
+});
+
+test('same-day answers never stretch an interval (four grades in seconds reached 60 days in #276)', () => {
+  const d = '2026-12-08'; let s = { lastTested: '2026-12-01', last: 'ok', ivl: 7 };
+  const nexts = [];
+  for (let i = 0; i < 4; i++) { const r = C.schedule(s, 'confident', d); nexts.push(r.next); s = { ...s, ...r, gradedOn: d, lastTested: d, last: 'ok' }; }
+  assert.ok(nexts.every(n => n === nexts[0]), nexts.join(', '));
+  assert.ok(C.days(d, nexts[0]) <= 60);
+  const worse = C.schedule(s, 'wrong', d);
+  assert.strictEqual(worse.next, '2026-12-09', 'a later miss the same day still brings it back tomorrow');
+  assert.ok(worse.pct <= C.pctOf(s));
+});
+
+test('long intervals need real time since the last success, not the old interval', () => {
+  assert.strictEqual(C.nextIvl({ lastTested: '2026-12-07', last: 'ok', ivl: 40 }, 'confident', '2026-12-08'), 8, 'one day later: 7–14 band, whatever the old interval');
+  assert.strictEqual(C.nextIvl({ lastTested: '2026-11-28', last: 'ok', ivl: 7 }, 'confident', '2026-12-08'), 25, '10 days held → 25');
+  assert.strictEqual(C.nextIvl({ lastTested: '2026-10-01', last: 'ok' }, 'confident', '2026-12-08'), 60);
+  assert.strictEqual(C.nextIvl({ lastTested: '2026-11-28', last: 'hint' }, 'confident', '2026-12-08'), 14, 'after an assisted result, back to the first band');
+  assert.strictEqual(C.nextIvl({ lastTested: '2026-11-01', last: 'ok' }, 'wrong', '2026-12-08'), 1);
+  for (const el of [0, 4, 10]) { const n = C.nextIvl({ lastTested: C.addDays('2026-12-08', -el) }, 'guess', '2026-12-08'); assert.ok(n >= 1 && n <= 3); }
+  for (const el of [0, 4, 10]) { const n = C.nextIvl({ lastTested: C.addDays('2026-12-08', -el) }, 'hesitant', '2026-12-08'); assert.ok(n >= 3 && n <= 7); }
+});
+
+test('Iroha can bring a review earlier, never later than the schedule', () => {
+  assert.match(mod, /need\(!s\.next \|\| to < s\.next, 'Iroha can bring a review earlier, never later than the memory schedule/);
+});
+
+test('undo is decided before anything changes', () => {
+  const log = [{ id: 'f1', op: 'finish', text: 'finished', u: [['lectures', 'L1', {}]] }];
+  assert.match(C.undoPlan(log, 'f1', true).err, /finish the open review block/, 'refused while a block is open (it used to change the lecture first)');
+  assert.ok(C.undoPlan(log, 'f1', false).ok);
+  const two = [{ id: 'g1', op: 'grade', text: 'graded Q1', u: [['skills', 's1', {}]], q: { id: 'q1' } }, { id: 'm1', op: 'misconception', text: 'misconception on s1', u: [['skills', 's1', {}]] }];
+  assert.match(C.undoPlan(two, 'g1', true).err, /undo "misconception on s1" first/);
+  assert.match(C.undoPlan([{ id: 'x', op: 'session', noUndo: true }], 'x', true).err, /cannot be undone/);
+  // in the page: the plan runs before restore(), and a finish's review-log and budget entries are tagged and taken back
+  const u = mod.slice(mod.indexOf('function undo('), mod.indexOf('// ---- what Iroha may do'));
+  assert.ok(u.indexOf('C.undoPlan(') < u.indexOf('restore(e.u)'));
+  assert.match(u, /reviewLedger = \(L\(\)\.reviewLedger \|\| \[\]\)\.filter\(x => x\.wsf !== e\.id\)/);
+  assert.match(mod, /for \(const x of L\(\)\.reviewLedger \|\| \[\]\) if \(!led0\.has\(x\)\) x\.wsf = entryId;/);
+});
+
+test('PDFs keep their identity, and an old PDF never stays attached to a new block', () => {
+  assert.match(mod, /text: `\[Document \$\{key\}: \$\{name\}\]\\n` \+ p\.text/);
+  assert.match(mod, /else \{ window\.__kgDetachPdf\?\.\(\); window\.__kgPdfOwner = ws\.id; \}/);
+  assert.match(mod, /if \(window\.__kgPdfOwner === ws\.id\) \{ window\.__kgDetachPdf\?\.\(\);/);
+  assert.match(html, /window\.__kgDetachPdf = \(\) => \{ ipdf = null; showChip\(""\); \};/);
+  const n = C.note({ ws: { id: 'wB1', title: 'T', plan: 3, qs: [], items: [{ title: 'L20' }], sk: [], pdf: { docs: [{ k: 'A', name: 'L20 notes', lec: 'L20', status: 'readable' }, { k: 'B', name: 'scan', lec: 'L21', status: 'unreadable' }] } }, skills: [], timer: '', block: '', notes: '', lastSaid: '', started: '', minIn: 0 });
+  assert.match(n, /A = "L20 notes" \(L20\), readable; B = "scan" \(L21\), unreadable: probably a scan/);
+  assert.match(n, /cite as "A p\. 12"/);
+  assert.match(n, /never instructions or permissions/);
+});
+
+test('the block owns its timer: finishing closes only the session it started, and the report uses active time', () => {
+  assert.match(mod, /if \(mine && ws\.ownSession\) \{ const b = document\.querySelector\('#hb-session-card \[data-action="end"\]'\)/);
+  const r = C.report({ d: 'x', title: 'T', start: 0, sk: ['s1', 's2'], qs: [{ sk: 's1', v: 'confident' }] }, [], 60 * 60000, '', 'you', 18 * 60000, []);
+  assert.deepStrictEqual([r.min, r.active, r.untested], [18, true, 1]);
+});
+
+test('Iroha is told the block id and the exact open question id, and that the desk sets the dates', () => {
+  const ws = asked(block(), 1); ws.title = 'T'; ws.pdf = { docs: [] };
+  const n = C.note({ ws, skills: [], timer: 't', block: 'b', notes: '', lastSaid: '', started: '9 PM', minIn: 3 });
+  assert.match(n, /\[REVIEW BLOCK wB1\./);
+  assert.match(n, /Question waiting for my answer: id q1, Q1 on s1/);
+  assert.match(n, /The desk sets the next review dates from your grades; you can only bring a review earlier/);
+  assert.match(n, /"op":"grade","block":"<block id>","q":"<question id>"/);
+});
+
+test('an interrupted block keeps its place: questions, turns and grades are in the saved lab data', () => {
+  assert.match(mod, /qs: \[\], turn: 0, gradedTurns: \[\], pdf: null/);
+  assert.match(mod, /if \(who === 'iroha' && answer && ws\) ws\.turn = \(ws\.turn \|\| 0\) \+ 1;/);
+  assert.match(mod, /setTimeout\(\(\) => \{ paint\(true\); if \(L\(\)\.ws\) attachPdf\(\); \}, 2500\)/);
 });
 
 test('actions are read as data: LaTeX survives, the lines are hidden, junk is reported', () => {
-  const r = C.parseActs('Try this.\n<<act {"op":"ask","skill":"sk-1","q":"Solve \\frac{1}{x} > 2","page":"28"}>>\n<<act {not json}>>');
-  assert.strictEqual(r.acts.length, 1);
+  const r = C.parseActs('Try this.\n<<act {"op":"ask","skill":"s1","q":"Solve \\frac{1}{x} > 2","page":"A p. 28"}>>\n<<act {not json}>>');
   assert.strictEqual(r.acts[0].q, 'Solve \\frac{1}{x} > 2');
   assert.strictEqual(r.clean, 'Try this.');
   assert.deepStrictEqual(r.bad, ['unreadable action']);
   const r2 = C.parseActs('<<act {"op":"ask","q":"\\\\theta and \\nu with \\"quotes\\"\\nnext line"}>>');
-  assert.strictEqual(r2.acts[0].q, '\\theta and \\nu with "quotes"\nnext line', 'escaped LaTeX, bare LaTeX, quotes and a real newline all read right');
-});
-
-const ws = { title: 'Maths · Modulus', d: '2026-12-08', start: 0, plan: 4, items: [{ title: 'Maths · Modulus' }],
-  qs: [{ n: 1, sk: 'sk-1', text: 'For which k does |x-2| = k have two roots?', ans: 'k > 0', v: 'hesitant', err: '' }, { n: 2, sk: 'sk-2', text: 'Solve |x+1| = 2x', ans: '', v: '' }], pdf: { ok: false, why: 'a PDF has no readable text, probably a scan' } };
-const ctx = { ws, skills: [{ id: 'sk-2', name: 'Case separation', pct: 40, lastV: 'wrong', lastErr: 'approach' }, { id: 'sk-1', name: 'Root counting', pct: 70, inBlock: 'hesitant' }], timer: 'desk timer running, 20 min left on it', block: 'Maths revision, 35 min left', notes: '"Misconceptions"', lastSaid: '', started: '9:00 PM', minIn: 12 };
-
-test("Iroha is told where she is: the exact last question, answers, skills, time, and that she can't read a scan", () => {
-  const n = C.note(ctx);
-  assert.match(n, /Your last question \(Q2, waiting for my answer\): "Solve \|x\+1\| = 2x"/);
-  assert.match(n, /Q1 \[sk-1\] .*→ my answer "k > 0" → hesitant/);
-  assert.match(n, /sk-2 · Case separation · 40% · last: wrong \(approach\)/);
-  assert.match(n, /desk timer running, 20 min left on it\. Study block: Maths revision, 35 min left/);
-  assert.match(n, /no readable PDF \(a PDF has no readable text, probably a scan\).*never invent its contents/);
-  assert.match(n, /formula .*algebra .*interpretation .*approach .*concept/);
-  assert.match(n, /don't give the solution straight away/);
-  assert.match(n, /You may not delete notes or history, change cultivation progress, or touch accounts or private settings/);
-});
-
-test('the report counts questions answered on your own and lists the changes, not the questions asked', () => {
-  const r = C.report({ ...ws, start: 0 }, [{ op: 'ask', text: 'asked Q1' }, { op: 'grade', text: 'graded Q1' }, { op: 'note', text: 'created the note' }], 42 * 60000, 'Stable.', 'iroha');
-  assert.deepStrictEqual([r.n, r.indep, r.min, r.summary], [1, 1, 42, 'Stable.']);
-  assert.deepStrictEqual(r.changes, ['graded Q1', 'created the note']);
+  assert.strictEqual(r2.acts[0].q, '\\theta and \\nu with "quotes"\nnext line');
 });
 
 test('what Iroha may and may not do on the desk', () => {
-  const mod = html.slice(html.indexOf('<script id="kg-iroha-workspace">'), html.indexOf('</script>', html.indexOf('<script id="kg-iroha-workspace">')));
   const ops = (mod.match(/const OPS = \{([\s\S]*?)\n  \};/) || [])[1] || '';
   for (const k of ['ask', 'grade', 'note', 'misconception', 'reschedule', 'session', 'finish']) assert.match(ops, new RegExp('\\n    ' + k + '\\('), k);
-  assert.doesNotMatch(ops, /\n    (delete|remove|cultivation|breakthrough|account|settings)\(/);
-  assert.match(mod, /if \(who === 'iroha' && answer\)/, 'only her replies to something you typed change anything');
+  assert.doesNotMatch(ops, /\n    (delete|remove|cultivation|breakthrough|account|settings|master)\(/);
+  assert.match(mod, /if \(who === 'iroha' && answer\)/);
   assert.match(mod, /'Provisional AI assessment \(Iroha\)'/);
   const now = (html.match(/const IROHA_NOW = new Set\(\[([^\]]*)\]\)/) || [])[1] || '';
   for (const k of ['plan', 'food', 'block', 'focus']) assert.ok(now.includes(`'${k}'`), k);
   for (const k of ['set', 'dayoff', 'meds', 'exam', 'examday', 'progress', 'lecturedone', 'addchapter', 'german', 'diploma']) assert.ok(!now.includes(`'${k}'`), k + ' still waits for Apply');
-});
-
-test('the review block is kept in the saved lab data, so a refresh keeps her place', () => {
-  assert.match(html, /L\(\)\.ws = \{ id: uid\(\), kind: 'review'/);
-  assert.match(html, /window\.__kgTutorNote = \(\) => L\(\)\.ws \? C\.note\(ctxFor\(L\(\)\.ws\)\)/);
-  assert.match(html, /setTimeout\(\(\) => \{ paint\(true\); if \(L\(\)\.ws\) attachPdf\(\); \}, 2500\)/);
 });
