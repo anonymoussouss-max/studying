@@ -171,10 +171,15 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   function load() {
     try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return valid(d) ? fill(d) : blank(); } catch (e) { return blank(); }
   }
-  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.routine.companionSet) s.routine.companion = 'none'; if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; (s.todos || []).forEach(t => { if (t.done && t.claimed === undefined) t.claimed = true; }); return s; };
+  const fill = d => { const s = Object.assign(blank(), d); s.routine = Object.assign({}, ROUTINE, d.routine || {}); if (!s.routine.companionSet) s.routine.companion = 'none'; if (!s.gu || typeof s.gu !== 'object' || Array.isArray(s.gu)) s.gu = {}; if (!Array.isArray(s.shelf)) s.shelf = []; const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+    for (const k of ['subjects', 'todos', 'links', 'sessions', 'planHist']) s[k] = (Array.isArray(s[k]) ? s[k] : []).filter(obj);
+    if (!obj(s.plan)) s.plan = {}; if (!obj(s.today) || !Array.isArray(s.today.blocks) || !Array.isArray(s.today.later || [])) s.today = null; else if (!s.today.later) s.today.later = [];
+    s.planHist = s.planHist.filter(p => Array.isArray(p.blocks));
+    s.todos.forEach(t => { if (t.done && t.claimed === undefined) t.claimed = true; }); return s; };
   function valid(d) { return d && typeof d === 'object' && ['subjects', 'todos', 'links', 'sessions'].every(k => d[k] === undefined || Array.isArray(d[k])); }
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { note('Could not save on this device.'); } };
+  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; S = load(); const f = document.activeElement; if (!(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) { try { render(); } catch (x) {} } });
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -226,7 +231,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   const opts = (list, sel) => list.map(([v, n]) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const subjOptions = sel => `<option value="">General</option>` + S.subjects.map(x => `<option value="${esc(x.id)}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   const todayPlan = () => S.today && S.today.d === ymd() ? S.today : null;
-  const cult = () => C.cultivation(S.sessions, S.routine.target);
+  const cult = () => { const c = C.cultivation(S.sessions, S.routine.target, S.rankBest); if (c.rank > (+S.rankBest || 1)) { S.rankBest = c.rank; save(); } return c; };
   const begin = `<button class="cd-btn pri" type="button" data-a="ten">Begin with ten minutes</button>`;
 
   const P = {
@@ -401,7 +406,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     const tp = todayPlan(), m = nowMin();
     if (tp && S.routine.adaptive && !S.lock && !S.timer && Date.now() - tp.at > 15 * 60000 &&
       tp.blocks.some(b => !b.rest && b.to <= m && S.todos.some(t => t.id === b.id && !t.done))) {
-      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), 'moved what slipped to later', true); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
+      C.keep(S, Object.assign({ d: ymd() }, C.planDay(S, m, { order: tp.order })), /^Ayan/.test(tp.why || '') ? tp.why : 'moved what slipped to later', !!tp.auto); save(); sharePlan(); if (place === 'plan' || place === 'quarters') render();
       runPlanner('a block slipped past, so the rest moved later');
     }
   }, 60000);
@@ -410,7 +415,8 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
      Uses her own Our Little Universe sign-in on this device (signed in as Claire); without it, none of this runs.
      The server decides what each person sees (universe/desk.js): about Ayan, only whether they're at their desk or studying. */
   const LINK = (() => { try { const c = JSON.parse(localStorage.getItem('kg-universe-v1') || 'null'); return c && c.server && c.token && c.mid === 'partner' ? { server: c.server, token: c.token } : null; } catch (e) { return null; } })();
-  const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = null, permSeq = 0;
+  const DK = window.KDDesk, auto = new Set(), acked = new Set(); let DV = null, dvKey = '', deskOff = false, planDirty = false, pendPerm = S.pendPerm || null, permSeq = 0;
+  const keepPend = () => { if ((S.pendPerm || null) !== pendPerm) { S.pendPerm = pendPerm; save(); } };
   // the room's chat, in the fireside parlour; a new message shows as a line on the desk
   let chatN = 0;
   window.__cdChat = LINK && window.KDChat ? window.KDChat.make({ server: LINK.server, token: LINK.token, me: 'partner', names: { ayan: 'Ayan', partner: 'Claire' }, btn: 'cd-btn', pri: 'pri', small: 'cd-small',
@@ -427,13 +433,15 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       if (r.status === 404 && !deskOff) { deskOff = true; if (place === 'company') render(); }
       if (!r.ok) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; } if (op && op.op !== 'beat' && (op.op !== 'plan' || op.perm !== undefined || op.loud)) note(op.op === 'plan' ? (op.perm !== undefined ? 'Your sharing setting didn\'t reach the room yet. It tries again in a minute.' : 'Ayan\'s view of your plan didn\'t update yet. It tries again in a minute.') : j.err || 'That didn\'t go through.'); return null; }
       if (op && op.op === 'plan') { planDirty = false; if (op.perm !== undefined && q === permSeq) pendPerm = null; }
+      if (op && op.op === 'hide' && S.pendHide === op.on) { delete S.pendHide; save(); }
       j.skew = j.now ? (t0 + Date.now()) / 2 - j.now : 0; DV = j;
       // the room holds her sharing and hiding settings, so every device of hers agrees
       const pm = (j.plan && j.plan.perm) || 'none', hd = !!j.hide;
       // while her own change of the setting is still on its way, the room's older value doesn't replace it
-      if ((pendPerm === null && pm !== S.routine.companion) || hd !== !!S.routine.hidePresence) { if (pendPerm === null) S.routine.companion = pm; S.routine.companionSet = true; S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
+      keepPend(); if (S.pendHide !== undefined && op?.op !== 'hide') { desk({ op: 'hide', on: S.pendHide }); }
+      if ((pendPerm === null && pm !== S.routine.companion) || (S.pendHide === undefined && hd !== !!S.routine.hidePresence)) { if (pendPerm === null) S.routine.companion = pm; S.routine.companionSet = true; if (S.pendHide === undefined) S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
       seen(); return j;
-    } catch (e) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; } return null; }
+    } catch (e) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; keepPend(); } return null; }
   }
   // a plan update that didn't arrive is sent again with the next check-in
   const beat = () => desk({ op: 'beat', studying: !!(S.timer && S.timer.run) }).then(j => { if (j && planDirty) sharePlan(); return j; });
@@ -627,8 +635,8 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       publishGu();
       save(); msg ? note(msg) : render();
     },
-    untodo: b => { S.todos = S.todos.filter(t => t.id !== b.dataset.id); save(); render(); },
-    cleardone: () => { S.todos = S.todos.filter(t => !t.done); save(); render(); },
+    untodo: b => { S.todos = S.todos.filter(t => t.id !== b.dataset.id); save(); render(); sharePlan(); },
+    cleardone: () => { S.todos = S.todos.filter(t => !t.done); save(); render(); sharePlan(); },
     unsubj: b => { const x = subj(b.dataset.id); if (x && confirm(`Remove ${x.name}? Logged time stays, listed as General.`)) { S.subjects = S.subjects.filter(t => t !== x); save(); render(); } },
     unlink: b => { S.links = S.links.filter(t => t.id !== b.dataset.id); save(); render(); },
     ten: () => { if (!S.timer) { S.timer = { s: S.lastSubj || '', d: ymd(), run: Date.now(), acc: 0, mode: 'gentle', goal: 10 }; save(); } go('practice'); },
@@ -659,14 +667,14 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       else desk({ op: 'seen', n: x.n, ok: !x.order });
     },
     noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
-    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') desk({ op: 'hide', on: S.routine.hidePresence }); },
+    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') { S.pendHide = S.routine.hidePresence; save(); desk({ op: 'hide', on: S.routine.hidePresence }); } },
     time: b => { S.time = b.dataset.v; save(); render(); },
     export: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
       a.download = `claire-desk-${ymd()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     },
     switch: () => { try { localStorage.removeItem('kd-who'); } catch (e) {} location.href = 'index.html'; },
-    wipe: () => { if (confirm('Clear everything on Claire\'s desk on this device? This can\'t be undone unless you saved a backup.')) { S = blank(); save(); note('Cleared.'); } }
+    wipe: () => { if (confirm('Clear everything on Claire\'s desk on this device? This can\'t be undone unless you saved a backup.')) { S = blank(); save(); sharePlan(); note('Cleared.'); } }
   };
   const FORMS = {
     ask: f => { const q = f.q.value; f.q.value = ''; askCompanion(q); return false; },
@@ -699,7 +707,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     if (t.matches('input[type=checkbox][data-a=tick]')) ACT.tick(t);
     if (t.matches('select[data-a=companion]')) { S.routine.companion = t.value; S.routine.companionSet = true; save(); sharePlan(t.value); }
     if (t.matches('input[type=file][data-a=import]') && t.files[0]) {
-      const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (!valid(d) || d.v !== 1) throw 0; if (!confirm('Replace this desk with the backup?')) return; S = fill(d); save(); note('Backup restored.'); } catch (x) { note('That file isn\'t a Claire\'s Desk backup.'); } };
+      const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (!valid(d) || d.v !== 1) throw 0; if (!confirm('Replace this desk with the backup?')) return; S = fill(d); save(); sharePlan(); note('Backup restored.'); } catch (x) { note('That file isn\'t a Claire\'s Desk backup.'); } };
       r.readAsText(t.files[0]);
     }
   });
