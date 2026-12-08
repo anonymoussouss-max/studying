@@ -4542,7 +4542,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   function activeView(a) {
     return `<p class="hb-session-label">${esc(sessionLabel(a))}</p><div class="hb-timer" id="hb-clock" role="timer" aria-label="Session time remaining">${clock(a.open?C.elapsed(a):a.targetMs-C.elapsed(a))}</div><p id="hb-timer-caption" class="hb-caption">${a.running?'Focused minutes accumulate while this timer runs.':'Paused. Your work is saved.'}</p>
       ${a.phase!=='closeout'?`<details class="hb-parking"><summary>Something pulling your attention? Park it here.</summary><form id="hb-distraction"><label>Deal with it after this session<input name="thought" maxlength="240" required placeholder="e.g. Look up headphones later"></label><button type="submit">Park & return</button></form><ul>${(a.distractions || []).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
-      ${a.phase==='closeout'?closeoutForm(a):`<div class="hb-actions">${button(a.running?'Pause':'Resume','pause','class="hb-primary"')}${button(a.noRecall?'End session':'End & recall','end')}${button('5-minute break','break')}</div><p class="hb-caption">End ritual: a win, a mood, and three things remembered without peeking. A timed session never silently saves a full block.</p>`}`;
+      ${a.phase==='closeout'?closeoutForm(a):`<div class="hb-actions">${button(a.running?'Pause':'Resume','pause','class="hb-primary"')}${button(a.noRecall?'End session':'End & recall','end')}${button('5-minute break','break')}</div><p class="hb-caption">End ritual: a win, a mood, and three things remembered without peeking. A timed session never silently saves a full block.</p><div class="hb-actions hb-sess-nav" data-kg="sessnav">${(()=>{let n=0;try{n=+window.__kgSrDue?.()||0;}catch(e){}return `<button type="button" class="hb-ghost" data-srs="1">🔁 Spaced reviews${n?' · '+n+' due':''}</button>`;})()}<button type="button" class="hb-ghost" data-kt="doorway">Places</button></div><p class="hb-caption">The timer keeps running while you look at other sections. Come back with Back to the session.</p>`}`;
   }
   function closeoutForm(a) {
     const suggestion=C.nextTask(h,C.add(today(),1)), draft=a.draft || {};
@@ -19824,7 +19824,7 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
       setTimeout(() => { if (!keep() && (document.activeElement === document.body || !document.activeElement)) { const again = h && h.isConnected ? h : pick(); if (again) { if (again.tabIndex < 0 && !again.hasAttribute('tabindex')) again.tabIndex = -1; again.focus({ preventScroll: true }); } } }, 350);
     });
   }
-  let booted = false;
+  let booted = false, lastAt = null;
   function apply(force) {
     const p = placeOf(), deep = B.classList.contains('kqc-full') ? (document.querySelector('#moon-lab .klib-player') ? 'player' : document.querySelector('#moon-lab .klib-asm') ? 'asm' : document.querySelector('#moon-lab .klib-full') ? 'course' : document.querySelector('#moon-lab .kqc-on') ? 'specimen:' + document.querySelector('#moon-lab .kqc-on').dataset.name : 'near') : '';
     const key = p + '|' + deep;
@@ -19835,10 +19835,14 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     if (main && main.firstElementChild !== band) main.prepend(band);
     const tabs = document.querySelectorAll('#moon-lab>.kl-tabs>button'); tabs.forEach((b, i) => b.style.setProperty('--kt-i', i));
     benchCard();
+    // 8 Dec 2026: the session timer (#session) and the Practice courtyard's tabs are one place, so moving between them never set the
+    // focus view aside and the tabs stayed hidden. The focus view now steps aside on every page except the session itself.
+    const atSession = B.classList.contains('kg-sec-today') && location.hash.slice(1) === 'session';
+    if (atSession !== lastAt) { lastAt = atSession; window.HabitDesk?.away?.(!atSession); }
     if (key === curKey && !force) return;
     const moved = p !== cur, prev = curKey, left = cur; cur = p; curKey = key;
     if (!booted) { booted = true; return; }
-    if (moved) { window.HabitDesk?.away?.(p !== 'practice'); if (p !== 'home') { entered[p] = via || entered[p] || 'object'; } via = ''; travel(p); focusHeading(p); if (p === 'home' && left) land(left); return; }
+    if (moved) { if (p !== 'home') { entered[p] = via || entered[p] || 'object'; } via = ''; travel(p); focusHeading(p); if (p === 'home' && left) land(left); return; }
     // moving in close inside a place
     if (deep && !prev.endsWith('|' + deep)) { inner(p, prev.split('|')[1] || '', deep); focusHeading(p); }
   }

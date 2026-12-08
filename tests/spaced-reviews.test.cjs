@@ -26,3 +26,11 @@ test('the quarters show a Spaced reviews button with the number due', () => {
   assert.match(html, /data-srs="1">🔁 Spaced reviews/);
   assert.match(html, /window\.MoonLab\?\.go\?\.\('study', 'srs'\)/);
 });
+
+test('during a session: the focus view steps aside on every page except the session itself, and the session card links out', () => {
+  assert.match(html, /const atSession = B\.classList\.contains\('kg-sec-today'\) && location\.hash\.slice\(1\) === 'session';\n    if \(atSession !== lastAt\) \{ lastAt = atSession; window\.HabitDesk\?\.away\?\.\(!atSession\); \}/);
+  assert.ok(!/window\.HabitDesk\?\.away\?\.\(p !== 'practice'\)/.test(html), 'the old place-only rule is gone');
+  assert.match(html, /data-kg="sessnav">/);
+  assert.match(html, /class="hb-ghost" data-srs="1">🔁 Spaced reviews/);
+  assert.match(html, /<button type="button" class="hb-ghost" data-kt="doorway">Places<\/button>/);
+});

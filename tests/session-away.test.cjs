@@ -15,8 +15,8 @@ test('stepping away from a session leaves the shh view and keeps the timer as it
   assert.ok(html.includes('h.sessions.push(s);h.active=null;h.shh=false;delete h.shhAway;'));
   assert.ok(html.includes('h.shh=!h.shh;delete h.shhAway;'));
 });
-test('travel steps away whenever you are anywhere but the practice place, and back when you return', () => {
-  assert.ok(travel.includes("if (moved) { window.HabitDesk?.away?.(p !== 'practice');"));
+test('travel steps away on every page but the session itself (8 Dec 2026: the Practice courtyard tabs too), and back when you return', () => {
+  assert.ok(travel.includes("if (atSession !== lastAt) { lastAt = atSession; window.HabitDesk?.away?.(!atSession); }"));
 });
 test('Return to quarters is there during a session; the place band stays out of the quiet view', () => {
   assert.ok(!html.includes('body.habit-shh :is(#kt-return,#kt-band){display:none!important}'));
