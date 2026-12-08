@@ -9,7 +9,7 @@ test('the companions stand in the study, with art that exists, and can be switch
   // clear of the home card (artwork x 492–1428 below y 764 at 1600×900) so neither hides behind it
   const [ix, , iw] = m[2].split(', ').map(Number), [kx] = m[4].split(', ').map(Number);
   assert.ok(ix + iw <= 492 && kx >= 1428);
-  assert.match(claire, /pals: true \};/); assert.match(claire, /data-k="pals"/);
+  assert.match(claire, /pals: true, aiShare: false \};/); assert.match(claire, /data-k="pals"/);
   assert.match(claire, /S\.routine\.pals === false \|\| document\.hidden/, 'quiet when switched off or in the background');
 });
 

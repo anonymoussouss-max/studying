@@ -95,7 +95,7 @@ export class Room {
         if (!d.room.members[mid]) d.room.members[mid] = { role: mid, name: NAMES[mid], cup: mid === 'ayan' ? 'celadon' : 'rose', joined: now };
         const token = rid() + rid(); d.auth.tokens[await sha(token)] = { mid, at: now }; await this.save(); this.push(); return this.json(200, { token, mid });
       }
-      const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '') || u.searchParams.get('t') || '', th = token && await sha(token), t = th && d.auth.tokens[th], mid = t && t.mid;
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '') || (u.pathname === '/api/events' ? u.searchParams.get('t') : '') || '', th = token && await sha(token), t = th && d.auth.tokens[th], mid = t && t.mid;
       if (!mid) return this.json(401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return this.json(200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return this.json(200, d.room.chat.filter(c => c.n < before).slice(-80)); }
@@ -113,7 +113,7 @@ export class Room {
           raw += dec.decode();
           let b = null; try { b = JSON.parse(raw); } catch (e) { b = null; }
           const before = JSON.stringify(d.desk);
-          try { DK.apply(d.desk, mid, b, now); } catch (e) { d.desk = JSON.parse(before); return this.json(e.status || 400, { err: e.message }); }
+          try { DK.apply(d.desk, mid, b, now); } catch (e) { d.desk = JSON.parse(before); return this.json(e.status || 400, { err: e.status ? e.message : 'bad request' }); }
           try { await this.save(); } catch (e) { d.desk = JSON.parse(before); return this.json(500, { err: 'could not save' }); }
         }
         return this.json(200, DK.view(d.desk, mid, now));

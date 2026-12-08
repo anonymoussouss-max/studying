@@ -21,16 +21,16 @@ test('desk: views are an allowlist — no times of change, due dates, minutes or
   const D = DK.blank();
   DK.apply(D, 'partner', { op: 'plan', perm: 'edit', d: '2026-12-07', blocks: [{ id: 'a', t: 'Read ch. 3', from: 600, to: 625, due: '2026-12-08' }, { rest: true, from: 625, to: 630 }], later: [{ id: 'b', t: 'Essay', min: 75 }] }, t);
   const va = DK.view(D, 'ayan', t + 10);
-  assert.deepEqual(va.plan, { perm: 'edit', lock: false, d: '2026-12-07', blocks: [{ id: 'a', t: 'Read ch. 3', from: 600, to: 625 }, { rest: true, from: 625, to: 630 }], later: [{ id: 'b', t: 'Essay' }] });
+  assert.deepEqual(va.plan, { perm: 'edit', lock: false, d: '2026-12-07', ai: false, blocks: [{ id: 'a', t: 'Read ch. 3', from: 600, to: 625 }, { rest: true, from: 625, to: 630 }], later: [{ id: 'b', t: 'Essay' }] });
   assert.ok(!JSON.stringify(D).includes('2026-12-08') && !JSON.stringify(D).includes('75'), 'not even stored');
-  DK.apply(D, 'ayan', { op: 'invite', mode: 'finish', minutes: 60 }, t + 20); DK.apply(D, 'partner', { op: 'join' }, t + 30); DK.apply(D, 'ayan', { op: 'done' }, t + 40);
+  DK.apply(D, 'ayan', { op: 'invite', mode: 'finish', minutes: 60 }, t + 20); DK.apply(D, 'partner', { op: 'join', sid: D.together && D.together.sid }, t + 30); DK.apply(D, 'ayan', { op: 'done', sid: D.together && D.together.sid }, t + 40);
   const T = DK.view(D, 'partner', t + 50).together;
   assert.deepEqual(T.done, { ayan: true }); assert.equal(T.at, undefined); assert.equal(T.ended, false);
   DK.apply(D, 'ayan', { op: 'suggest', text: 'hi' }, t + 60);
   assert.deepEqual(Object.keys(DK.view(D, 'partner', t + 70).notes[0]).sort(), ['d', 'n', 'order', 'text']);
 });
 
-test('desk: the sharing setting changes only when she changes it; "none" keeps nothing, notes included', () => {
+test('desk: the sharing setting changes only when she changes it; "none" keeps only her unread suggestions', () => {
   const D = DK.blank();
   DK.apply(D, 'partner', { op: 'plan', perm: 'edit', blocks: [{ id: 'a', t: 'A', from: 600, to: 625 }, { id: 'b', t: 'B', from: 630, to: 655 }] }, t);
   DK.apply(D, 'partner', { op: 'plan', blocks: [{ id: 'a', t: 'A', from: 600, to: 625 }] }, t + 1);
@@ -40,9 +40,10 @@ test('desk: the sharing setting changes only when she changes it; "none" keeps n
   assert.deepEqual(D.notes[0].order, ['b', 'a'], 'an order names each task once');
   DK.apply(D, 'partner', { op: 'seen', n: 1, ok: true }, t + 4);
   DK.apply(D, 'partner', { op: 'plan', perm: 'none' }, t + 5);
-  assert.deepEqual(D.plan, { perm: 'none' }); assert.deepEqual(D.notes, [], 'answered orders (her task ids) go too');
+  assert.deepEqual(D.plan, { perm: 'none', permAt: t + 5 }); assert.deepEqual(D.notes, [], 'answered orders (her task ids) go too');
   const E = DK.blank(); DK.apply(E, 'partner', { op: 'plan', blocks: [{ id: 'a', t: 'A', from: 600, to: 625 }] }, t);
   assert.deepEqual(E.plan, { perm: 'none' }, 'without her setting, nothing is stored');
+  assert.deepEqual(DK.view(D, 'ayan', t + 6).notes, [], 'Ayan sees nothing while she does not share');
 });
 
 test('desk: a note with an empty order is still a note; a running session can\'t be replaced; hidden text is cleaned', () => {
@@ -50,7 +51,7 @@ test('desk: a note with an empty order is still a note; a running session can\'t
   DK.apply(D, 'partner', { op: 'plan', perm: 'suggest', blocks: [{ id: 'a', t: 'A', from: 600, to: 625 }] }, t);
   DK.apply(D, 'ayan', { op: 'suggest', text: 'tea first‮', order: [] }, t + 1);
   assert.equal(D.notes[0].text, 'tea first'); assert.equal(D.notes[0].order, null);
-  DK.apply(D, 'ayan', { op: 'invite', mode: 'sync', minutes: 60 }, t + 2); DK.apply(D, 'partner', { op: 'join' }, t + 3);
+  DK.apply(D, 'ayan', { op: 'invite', mode: 'sync', minutes: 60 }, t + 2); DK.apply(D, 'partner', { op: 'join', sid: D.together && D.together.sid }, t + 3);
   assert.throws(() => DK.apply(D, 'ayan', { op: 'invite', mode: 'quiet' }, t + 4), /studying together now/);
   const html = DK.ui({ me: 'ayan', other: {}, together: { mode: 'sync', by: 'ayan', joined: ['ayan', 'partner'], minutes: '<img src=x onerror=alert(1)>', work: 25, rest: 5, start: t, done: {} } }, { name: 'C', btn: 'b', pri: 'p', small: 's' }, t);
   assert.ok(!html.includes('<img'), 'numbers are numbers');
@@ -151,6 +152,6 @@ test('one power per turn: after a power, the next needs a move by the other pers
 test('desk: "finish together" begins once both have joined; an invitation shows only what it invites to', () => {
   const D = DK.blank();
   DK.apply(D, 'partner', { op: 'invite', mode: 'finish', minutes: 90 }, t);
-  assert.throws(() => DK.apply(D, 'partner', { op: 'done' }, t + 1), /Nothing to finish/);
+  assert.throws(() => DK.apply(D, 'partner', { op: 'done', sid: D.together && D.together.sid }, t + 1), /Nothing to finish/);
   assert.deepEqual(DK.view(D, 'ayan', t + 2).together.done, {});
 });

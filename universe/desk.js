@@ -28,12 +28,16 @@
     tidy(D, now);
     const T = D.together;
     // join, done and leave name the session they answer, so a late tap can't touch a newer invitation
-    if (T && T.sid != null && b.sid != null && ['join', 'done', 'leave'].includes(b.op) && Number(b.sid) !== T.sid) throw err(409, 'That session has changed. Have another look.');
+    if (T && T.sid != null && ['join', 'done', 'leave'].includes(b.op) && Number(b.sid) !== T.sid) throw err(409, 'That session has changed. Have another look.');
+    // a setting carries the server time it was chosen (at); an older choice arriving late never replaces a newer one.
+    // A desk that sends no time is taken as choosing now.
+    const when = v => v === undefined || v === null ? now : int(v, 0, now + 60000, now);
+    D.hideAt = D.hideAt || {};
     switch (b.op) {
       // hiding is kept here, per person, so a second open device or a late heartbeat can't undo it
       // with two devices open, an idle one must not switch "studying" off: any device saying so keeps it on for a while
       case 'beat': { const q = D.pres[mid] || {}; D.pres[mid] = D.hide[mid] || b.hide ? { at: 0 } : { at: now, sAt: b.studying ? now : (q.sAt || (q.studying ? q.at : 0)) }; break; }
-      case 'hide': D.hide[mid] = !!b.on; if (b.on) D.pres[mid] = { at: 0 }; break;
+      case 'hide': { const at = when(b.at); if (at < (D.hideAt[mid] || 0)) break; D.hide[mid] = !!b.on; D.hideAt[mid] = at; if (b.on) D.pres[mid] = { at: 0 }; break; }
       case 'away': D.pres[mid] = { at: 0 }; break;
       case 'invite': {
         if (!MODES.includes(b.mode)) throw err(400, 'unknown mode');
@@ -55,14 +59,20 @@
       case 'plan': {
         if (mid !== 'partner') throw err(403, 'Only Claire shares this plan.');
         // the setting lives here: a desk changes it only when she changes it (b.perm present); a plain re-share keeps it
-        const perm = b.perm === undefined ? (D.plan.perm || 'none') : PERMS.includes(b.perm) ? b.perm : 'none';
-        if (perm === 'none') { D.plan = { perm: 'none' }; D.notes = []; break; }
+        const old = D.plan, permAt = when(b.permAt), fresh = b.perm !== undefined && permAt >= (old.permAt || 0);
+        const perm = fresh ? (PERMS.includes(b.perm) ? b.perm : 'none') : (old.perm || 'none'), pAt = fresh ? permAt : (old.permAt || 0);
+        // unread suggestions are kept when she stops sharing; Ayan simply can't see them then
+        if (perm === 'none') { D.plan = pAt ? { perm: 'none', permAt: pAt } : { perm: 'none' }; D.notes = D.notes.filter(x => x.status === 'new'); break; }
+        // plans arrive in order: one from an earlier day, or made before the one held here, doesn't replace it (its setting still counts)
+        const d = str(b.d, 10), at = when(b.at);
+        if (old.perm !== 'none' && old.d && (d < old.d || (d === old.d && at < (old.at || 0)))) { D.plan = Object.assign({}, old, { perm, permAt: pAt }, b.ai !== undefined ? { ai: b.ai === true } : {}); break; }
         // only titles and time blocks are kept: no due dates, no minutes, no times of change
-        const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 40).map(x => x && x.rest
-          ? { rest: true, from: int(x.from, 0, 1440, 0), to: int(x.to, 0, 1440, 0) }
-          : { id: str(x && x.id, 24), t: str(x && x.t, 140), from: int(x && x.from, 0, 1440, 0), to: int(x && x.to, 0, 1440, 0) });
-        const later = (Array.isArray(b.later) ? b.later : []).slice(0, 20).map(x => ({ id: str(x && x.id, 24), t: str(x && x.t, 140) }));
-        D.plan = { perm, lock: !!b.lock, d: str(b.d, 10), blocks, later };
+        // a block ends at or after its start; an id names one item only (a repeat loses its id, so an order can't point at two)
+        const seenId = new Set(), one = id => { if (!id || seenId.has(id)) return ''; seenId.add(id); return id; };
+        const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 40).filter(x => x && typeof x === 'object').map(x => { const from = int(x.from, 0, 1440, 0), to = Math.max(from, int(x.to, 0, 1440, 0));
+          return x.rest === true ? { rest: true, from, to } : { id: one(str(x.id, 24)), t: str(x.t, 140), from, to }; });
+        const later = (Array.isArray(b.later) ? b.later : []).slice(0, 20).filter(x => x && typeof x === 'object').map(x => ({ id: one(str(x.id, 24)), t: str(x.t, 140) }));
+        D.plan = { perm, permAt: pAt, lock: !!b.lock, d, at, blocks, later, ai: b.ai === true };
         break;
       }
       case 'suggest': {
@@ -73,8 +83,11 @@
         if (!order.length) order = null;
         if (order && (P.perm !== 'edit' || P.lock)) throw err(403, P.lock ? 'Claire locked today\'s plan.' : 'Claire allows suggestions only.');
         if (!text && !order) throw err(400, 'Write a suggestion.');
+        if (b.d !== undefined && str(b.d, 10) !== (P.d || '')) throw err(409, 'Claire\'s plan changed. Have another look.');
+        if (D.notes.filter(x => x.status === 'new').length >= 20) throw err(429, 'Claire has 20 suggestions to read already.');
         D.notes.push({ n: ++D.n, text, order, d: P.d || '', status: 'new' });
-        D.notes = D.notes.slice(-20);
+        const doneN = D.notes.filter(x => x.status !== 'new').slice(-20).map(x => x.n);
+        D.notes = D.notes.filter(x => x.status === 'new' || doneN.includes(x.n));
         break;
       }
       case 'seen': {
@@ -97,7 +110,7 @@
     const v = { me: mid, hide: !!(D.hide || {})[mid], other: { here, studying }, together, now };
     const P = D.plan || { perm: 'none' };
     if (mid === 'ayan') {
-      v.plan = P.perm === 'none' ? { perm: 'none' } : { perm: P.perm, lock: !!P.lock, d: P.d || '',
+      v.plan = P.perm === 'none' ? { perm: 'none' } : { perm: P.perm, lock: !!P.lock, d: P.d || '', ai: P.ai === true,
         blocks: (P.blocks || []).map(x => x.rest ? { rest: true, from: x.from, to: x.to } : { id: x.id, t: x.t, from: x.from, to: x.to }),
         later: (P.later || []).map(x => ({ id: x.id, t: x.t })) };
       v.notes = P.perm === 'none' ? [] : (D.notes || []).slice(-10).map(x => ({ n: x.n, text: x.text, order: x.order, status: x.status }));

@@ -58,7 +58,7 @@ test('separate briefings: Ayan\'s brief holds Ayan\'s study and only what Claire
   for (const bad of /(mood|journal|chat|health|medic|meds|sleep|checkin|gu\b)/i.exec(brief) || []) assert.fail('Ayan brief mentions ' + bad);
   assert.match(brief, /claire: window\.__kdlShared\?\.\(\) \|\| null/);
   const shared = fn(index, 'window.__kdlShared = () =>', '\n  const');
-  assert.match(shared, /P\.perm && P\.perm !== 'none' && P\.d === today\(\)/, 'Claire\'s plan only when Claire shares it');
+  assert.match(shared, /P\.perm && P\.perm !== 'none' && P\.ai === true && P\.d === today\(\)/, 'Claire\'s plan only when Claire shares it and separately allows the AI Planner');
   assert.doesNotMatch(shared, /progress|gu|notes|sessions/i);
 });
 

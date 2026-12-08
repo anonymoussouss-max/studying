@@ -165,7 +165,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   // her BA (Psychology and English) courses as a starting point; she can rename or remove any of them in the antechamber
   const COURSES = ['Psychopathology', 'Child Psychology', 'Social Psychology', 'Counselling', 'Psychology Practicals', 'Literary Criticism', 'Linguistics', 'Media Writing'];
   // Ayan sees nothing of her plan until she chooses to share it
-  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'none', pals: true };
+  const ROUTINE = { start: 600, end: 1320, mode: 'pomodoro', target: 2, adaptive: true, priority: true, hidePresence: false, companion: 'none', pals: true, aiShare: false };
   const blank = () => ({ v: 1, subjects: COURSES.map((name, i) => ({ id: 'c' + i, name, c: COLORS[i % COLORS.length] })), todos: [], links: [], sessions: [], plan: {}, timer: null, time: 'auto',
     gu: {}, shelf: [], routine: Object.assign({}, ROUTINE), today: null, planHist: [], lock: false });
   function load() {
@@ -348,6 +348,8 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
           <button class="cd-btn" type="button" data-a="flag" data-k="hidePresence" aria-pressed="${!!R.hidePresence}">Hide when I'm at my desk</button>
           <button class="cd-btn" type="button" data-a="flag" data-k="pals" aria-pressed="${R.pals !== false}">Iroha and Kaguya in the study</button></div>
         <p class="cd-small">Ayan's desk shows only whether you're at yours, and whether you're studying. Hiding turns that off.</p>
+        <div class="cd-row"><button class="cd-btn" type="button" data-a="flag" data-k="aiShare" aria-pressed="${R.aiShare === true}">Ayan's Planner (an AI service) may read my shared plan</button></div>
+        <p class="cd-small">Off: when you share your plan, only Ayan sees its task titles; they are never sent to an AI. On: Ayan's Planner may also read today's titles and times.</p>
         <p class="cd-small">Ayan and your plan: <select data-a="companion" aria-label="What Ayan can do with your plan">${opts([['none', 'Can\'t see it'], ['suggest', 'Can suggest changes'], ['edit', 'Can change it (not when locked)']], R.companion)}</select> Ayan sees today's plan only if you allow it, and never your progress or Gu.</p>
         <h3>Subjects</h3><form class="cd-row" data-f="subj"><input type="text" name="n" maxlength="40" placeholder="Subject name" aria-label="Subject name" style="flex:1"><button class="cd-btn pri"${S.subjects.length >= 12 ? ' disabled' : ''}>Add subject</button></form>
         <ul class="cd-list">${S.subjects.map(x => `<li><span class="cd-dot" style="background:${esc(x.c)}"></span><span class="cd-grow">${esc(x.name)}</span><span class="cd-small">${hm(S.sessions.filter(s => s.s === x.id).reduce((a, s) => a + s.min, 0))} total</span><button class="cd-x" type="button" data-a="unsubj" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join('') || '<li class="cd-small">No subjects yet.</li>'}</ul>
@@ -441,7 +443,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       // the room holds her sharing and hiding settings, so every device of hers agrees
       const pm = (j.plan && j.plan.perm) || 'none', hd = !!j.hide;
       // while her own change of the setting is still on its way, the room's older value doesn't replace it
-      keepPend(); freshPend(); if (S.pendHide !== undefined && op?.op !== 'hide') { desk({ op: 'hide', on: S.pendHide }); }
+      keepPend(); freshPend(); if (S.pendHide !== undefined && op?.op !== 'hide') { desk({ op: 'hide', on: S.pendHide, at: Math.round((+S.pendHideAt || Date.now()) - ((DV && DV.skew) || 0)) }); }
       if ((pendPerm === null && pm !== S.routine.companion) || (S.pendHide === undefined && hd !== !!S.routine.hidePresence)) { if (pendPerm === null) S.routine.companion = pm; S.routine.companionSet = true; if (S.pendHide === undefined) S.routine.hidePresence = hd; save(); if (place === 'settings') render(); }
       seen(); return j;
     } catch (e) { if (op && op.op === 'plan') { planDirty = true; if (op.perm !== undefined && q === permSeq) pendPerm = op.perm; keepPend(); } return null; }
@@ -452,10 +454,11 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
   function sharePlan(change, loud) {
     // a sharing change that hasn't reached the room yet rides along with every update until it does
     if (!change) freshPend();
-    const want = change || pendPerm, q = change ? ++permSeq : permSeq;
-    const perm = want || S.routine.companion || 'none', tp = todayPlan(), set = Object.assign(want ? { perm } : {}, loud ? { loud: true } : {});
-    if (perm === 'none') { if (!want) planDirty = false; return want ? desk({ op: 'plan', perm: 'none' }, q) : Promise.resolve(null); }
-    return desk(Object.assign({ op: 'plan', lock: !!S.lock, d: ymd(), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set), q);
+    const want = change || pendPerm, q = change ? ++permSeq : permSeq, sk = (DV && DV.skew) || 0;
+    if (change) { S.permChoiceAt = Date.now(); save(); }
+    const perm = want || S.routine.companion || 'none', tp = todayPlan(), set = Object.assign(want ? { perm, permAt: Math.round((+S.permChoiceAt || Date.now()) - sk) } : {}, loud ? { loud: true } : {});
+    if (perm === 'none') { if (!want) planDirty = false; return want ? desk(Object.assign({ op: 'plan' }, set), q) : Promise.resolve(null); }
+    return desk(Object.assign({ op: 'plan', lock: !!S.lock, ai: S.routine.aiShare === true, d: ymd(), at: Math.round((tp && +tp.at || Date.now()) - sk), blocks: tp ? tp.blocks.map(b => b.rest ? { rest: true, from: b.from, to: b.to } : { id: b.id, t: b.t, from: b.from, to: b.to }) : [], later: tp ? tp.later.map(x => ({ id: x.id, t: x.t })) : [] }, set), q);
   }
   // ---- the Planner (7 Dec 2026, universe/planner.js): an independent AI orders today's open tasks on its own; "Step back" undoes it.
   // It reads only this desk's tasks, routine and goals, plus whether Ayan is at the desk: never chats, Gu or anything of Ayan's.
@@ -671,7 +674,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       else desk({ op: 'seen', n: x.n, ok: !x.order });
     },
     noteno: b => desk({ op: 'seen', n: Number(b.dataset.n), ok: false }),
-    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'hidePresence') { S.pendHide = S.routine.hidePresence; S.pendHideAt = Date.now(); save(); desk({ op: 'hide', on: S.routine.hidePresence }); } },
+    flag: b => { S.routine[b.dataset.k] = b.getAttribute('aria-pressed') !== 'true'; save(); render(); if (b.dataset.k === 'aiShare') sharePlan(); if (b.dataset.k === 'hidePresence') { S.pendHide = S.routine.hidePresence; S.pendHideAt = Date.now(); save(); desk({ op: 'hide', on: S.routine.hidePresence, at: Math.round(Date.now() - ((DV && DV.skew) || 0)) }); } },
     time: b => { S.time = b.dataset.v; save(); render(); },
     export: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
