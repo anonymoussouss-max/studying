@@ -18018,7 +18018,9 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   M.ACTIONS.rpreview = () => { preview = !preview; M.render(); };
   M.ACTIONS.rev = b => { const mark = b.getBoundingClientRect(); ev = b.dataset.g; M.render(); setTimeout(() => { const h = document.getElementById('krk-evh'); if (h) { window.KtMotion?.cancel(); const sec = h.closest('section') || h, bar = document.querySelector('#moon-lab>.kl-tabs'), off = bar && getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0; scrollTo(0, scrollY + sec.getBoundingClientRect().top - off - 12); h.focus({ preventScroll: true }); window.KtMotion?.flip(sec, mark, 200); } }, 60); };
   M.ACTIONS.revback = () => { const id = ev; ev = null; M.render(); setTimeout(() => { const b = document.querySelector(`[data-a="rev"][data-g="${CSS.escape(id || '')}"]`); if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); } }, 60); };
-  M.ACTIONS.rearn = b => { const st = read(), v = K.cultivation(M.L, null, st), g = gates(v, ctxOf(st)).find(x => x.id === b.dataset.g); if (!g || g.status !== 'met') return; if (!confirm(`Record ${g.name}? Earned stages are permanent.`)) return; st.earned = earn(st.earned, g.id, Date.now(), v.ed.id); st.log = (st.log || []).concat({ at: Date.now(), what: 'earned ' + g.id }); localStorage.setItem(K.STORE, JSON.stringify(st)); M.render(); };
+  M.ACTIONS.rearn = b => { const st = read(), v = K.cultivation(M.L, null, st), g = gates(v, ctxOf(st)).find(x => x.id === b.dataset.g); if (!g || g.status !== 'met') return; if (!confirm(`Record ${g.name}? Earned stages are permanent.`)) return; st.earned = earn(st.earned, g.id, Date.now(), v.ed.id); st.log = (st.log || []).concat({ at: Date.now(), what: 'earned ' + g.id }); localStorage.setItem(K.STORE, JSON.stringify(st)); M.render();
+    // the stage is saved first; its breakthrough cinematic (once per breakthrough) only plays afterwards
+    if (window.KgBreak) window.KgBreak.onEarn(g.id); };
   M.ACTIONS.rapprove = b => { const st = read(), g = LADDER.find(x => x.id === b.dataset.g); if (!g || g.def !== 'proposed' || g.pending) return;
     if (!confirm(`Approve the proposed criterion for ${g.name}?\n\n“${g.needs}”\n\nIt will then count toward your rank. Earned stages stay permanent either way.`)) return;
     st.rankApproved = approve(st.rankApproved, g.id, Date.now()); st.log = (st.log || []).concat({ at: Date.now(), what: 'approved criterion ' + g.id }); localStorage.setItem(K.STORE, JSON.stringify(st)); M.render(); };
@@ -18031,6 +18033,403 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
     .krk-recs{list-style:none;padding:0;margin:4px 0 10px;display:grid;gap:4px}.krk-rec{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding:6px 8px;border-left:4px solid #8f8a9e}.krk-rec-have{border-color:#f5d27a}.krk-rec-need{border-color:#e7a07a}
     .krk-tag{font:700 11px/1.4 var(--kt-sans,sans-serif);text-transform:uppercase;letter-spacing:.05em;padding:0 6px;border:1px solid currentColor;border-radius:2px}.krk-links{margin-left:auto;display:flex;gap:4px}.krk-sub{margin:8px 0 2px}
     .krk-warn{padding:10px 12px;border-radius:10px;border:1px solid #e7a07a;background:rgba(231,160,122,.08)}.krk-legend{display:flex;flex-wrap:wrap;gap:6px}`; document.head.appendChild(rcss);
+})();
+</script>
+<style id="kg-breakthrough-style">
+.kbt{position:fixed;inset:0;z-index:2147483000;background:transparent}
+.kbt-cv{position:absolute;inset:0;display:block}
+.kbt-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.kbt-bar{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:8px}
+.kbt-bar button,.kbt-gal button{font:15px Georgia,serif;color:#e2d4ae;background:rgba(20,22,20,.72);border:1px solid #6b5f45;border-radius:4px;padding:10px 16px;min-height:44px;cursor:pointer}
+.kbt-bar button:hover,.kbt-gal button:hover{background:rgba(48,44,34,.88)}
+.kbt :focus-visible,.kbt-gal :focus-visible{outline:2px solid #c9b27c;outline-offset:2px}
+.kbt-gal{position:fixed;inset:0;z-index:2147482000;background:#0a0c0b;overflow:auto;color:#d8cfb9;font:15px Georgia,serif}
+.kbt-gal-in{max-width:1040px;margin:auto;padding:22px 16px 40px}
+.kbt-gal header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.kbt-gal h2{font-weight:normal;margin:0;font-size:26px;outline:none}.kbt-gal header p{margin:0;color:#a9a493;flex:1 1 240px}
+.kbt-gal h3{font-weight:normal;color:#b8a77d;letter-spacing:.12em;font-size:13px;text-transform:uppercase;margin:22px 0 10px}
+.kbt-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+.kbt-grid li{text-align:center;font-size:12px;color:#b9b3a1}.kbt-grid canvas{width:100%;max-width:132px;aspect-ratio:1;display:block;margin:0 auto 4px;border:1px solid #2e2a22}
+.kbt-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
+.kbt-list button{width:100%;text-align:left}
+</style>
+<script id="kg-breakthrough-script">
+/* ---------- Breakthrough cinematics (8 Dec 2026). Purely visual: it plays after a stage is already recorded and never reads or
+   writes cultivation progress, Gu or medals. Original procedural ink-and-gouache art and WebAudio sound; no external assets.
+   Ranks 1–5 (twenty stages, nineteen breakthroughs). Its only storage is which breakthroughs have been shown ('kg-break-seen-v1'). ---------- */
+(function () {
+  'use strict';
+  const STAGES = ['initial', 'middle', 'upper', 'peak'], SN = ['Initial', 'Middle', 'Upper', 'Peak'];
+  // e: essence, l: light, d: deep ground, s: stone
+  const RK = [
+    { n: 'Jade', e: '#6f8f72', l: '#c3d1ad', d: '#16291f', s: '#3d4f42' },
+    { n: 'Vermilion', e: '#a2463a', l: '#e0a07e', d: '#33151a', s: '#5a2f2a' },
+    { n: 'Silver', e: '#7b93a6', l: '#dfe5e8', d: '#1b2532', s: '#4b5864' },
+    { n: 'Amber', e: '#a8854c', l: '#e2c584', d: '#352617', s: '#5e4a2c' },
+    { n: 'Celestial', e: '#7d6a94', l: '#d9c9f0', d: '#18122a', s: '#2a2433' }
+  ];
+  const TITLES = ['', 'THE VERMILION GATE', 'THE SILVER SEA', 'THE GOLDEN REALM', 'THE CELESTIAL ABYSS'];
+  const FX_COL = ['', '#7a2a24', '#c9d3d8', '#c9a35f', '#120e1c'], FX_INK = ['', '#5e1c1a', '#8fa3b3', '#8a6a35', '#040306'];
+  const label = i => `Rank ${Math.floor(i / 4) + 1} · ${SN[i % 4]}`;
+  const idxOf = id => { const m = /^r(\d+)-(\w+)$/.exec(id || ''); if (!m) return -1; const r = +m[1], s = STAGES.indexOf(m[2]); return r >= 1 && r <= 5 && s >= 0 ? (r - 1) * 4 + s : -1; };
+  const SEEN = 'kg-break-seen-v1';
+  const readSeen = () => { try { const o = JSON.parse(localStorage.getItem(SEEN) || 'null'); return o && Array.isArray(o.seen) ? o : { seen: [], last: null }; } catch (e) { return { seen: [], last: null }; } };
+  // the breakthrough a newly recorded stage opens: the step into it from the stage before. Rank 1 · Initial and Ranks 6+ have none.
+  function plan(id) { const i = idxOf(id); return i > 0 ? { from: i - 1, to: i, key: `${i - 1}>${i}`, major: i % 4 === 0 } : null; }
+  // once per breakthrough, ever: claimed before anything plays, so a reload, a double click or a second tab can't repeat it
+  function claim(t) { if (!t) return false; const o = readSeen(); if (o.seen.includes(t.key)) return false; o.seen.push(t.key); o.last = t.key; try { localStorage.setItem(SEEN, JSON.stringify(o)); } catch (e) {} return true; }
+
+  const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, ease = x => (x = clamp(x), x * x * (3 - 2 * x)), seg = (t, a, b) => clamp((t - a) / (b - a)), mix = (a, b, t) => a + (b - a) * t;
+  const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const hex = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+  const mixC = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + x.map((v, k) => Math.round(mix(v, y[k], clamp(t))).toString(16).padStart(2, '0')).join(''); };
+  const rgba = (c, a) => { const [r, g, b] = hex(c); return `rgba(${r},${g},${b},${a})`; };
+  let GA = 1, DPR = 1; // GA: the alpha everything inside the current layer is multiplied by
+  const A = (g, a) => { g.globalAlpha = clamp(a * GA); };
+
+  // a dry-brush stroke: one body and a few broken hairs beside it, so it reads as paint rather than a vector line
+  function brush(g, pts, w, col, a, r) {
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col;
+    const path = (dx, dy) => { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)); };
+    A(g, a); g.lineWidth = w; path(0, 0); g.stroke();
+    for (let h = 0; h < 3; h++) { const o = (r() - .5) * w * 1.6; A(g, a * (.35 + r() * .4)); g.lineWidth = Math.max(.4, w * .2); g.setLineDash([2 + r() * 14, 1 + r() * 6]); path(o, o * .6); g.stroke(); }
+    g.setLineDash([]);
+  }
+  function ridge(r, x0, x1, base, amp, n, jag) { const pts = []; for (let k = 0; k <= n; k++) pts.push([mix(x0, x1, k / n), base - amp * Math.abs(Math.sin(k * 1.7 + r() * 2)) * (.4 + r() * .8) - jag * r()]); return pts; }
+  function fillRidge(g, pts, bottom, col, a) { g.beginPath(); g.moveTo(pts[0][0], bottom); g.lineTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) { const p = pts[k - 1], q = pts[k]; g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); } /* softened, as a brush would leave it */ g.lineTo(pts[pts.length - 1][0], bottom); g.closePath(); A(g, a); g.fillStyle = col; g.fill(); }
+
+  // ---- the world inside an aperture: painted once per stage and size, then reused every frame ----
+  function paintWorld(g, i, R) {
+    const rank = Math.floor(i / 4), s = i % 4, c = RK[rank], r = rng(4049 + i * 977);
+    const gr = g.createRadialGradient(-R * .3, -R * .35, R * .05, 0, 0, R); gr.addColorStop(0, c.e); gr.addColorStop(.5, c.d); gr.addColorStop(1, '#0a0c0b');
+    A(g, 1); g.fillStyle = gr; g.fillRect(-R, -R, 2 * R, 2 * R);
+    for (let k = 0; k < 70; k++) { // gouache mottling
+      const x = (r() - .5) * 2 * R, y = (r() - .5) * 2 * R, rr = R * (.05 + r() * .25), col = [c.e, c.d, c.l, c.s][k % 4], b = g.createRadialGradient(x, y, 0, x, y, rr);
+      b.addColorStop(0, rgba(col, .05 + r() * .09)); b.addColorStop(1, rgba(col, 0)); A(g, 1); g.fillStyle = b; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr);
+    }
+    if (rank === 4) { // obsidian night: stars and faint orbits
+      for (let k = 0; k < 90 + s * 40; k++) { A(g, .2 + r() * .7); g.fillStyle = r() < .2 ? c.l : '#efeaf7'; const z = r() < .1 ? 1.6 : .9; g.fillRect((r() - .5) * 1.8 * R, (r() - .5) * 1.4 * R - R * .2, z, z); }
+      for (let k = 0; k < 2 + s; k++) { A(g, 1); g.beginPath(); g.ellipse(0, -R * .08, R * (.3 + k * .14), R * (.09 + k * .05), -.25 + k * .08, 0, Math.PI * 2); g.strokeStyle = rgba(c.l, .2); g.lineWidth = .8; g.stroke(); }
+    }
+    if (rank === 2) { // a moon behind cold cloud
+      const mx = R * .32, my = -R * .4, mr = R * .12, h = g.createRadialGradient(mx, my, mr * .2, mx, my, mr * 3.2);
+      h.addColorStop(0, rgba(c.l, .5)); h.addColorStop(.3, rgba(c.l, .12)); h.addColorStop(1, rgba(c.l, 0)); A(g, 1); g.fillStyle = h; g.fillRect(mx - mr * 3.2, my - mr * 3.2, mr * 6.4, mr * 6.4);
+      g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fillStyle = rgba('#e8ecee', .82); g.fill();
+    }
+    const layers = 2 + Math.min(2, s);
+    for (let L = 0; L < layers; L++) { // back to front; each rank its own forms, each stage a little more of them
+      const q = L / Math.max(1, layers - 1), tone = mixC(c.e, '#0b0d0c', .35 + q * .55), base = R * (-.02 + L * .15);
+      if (rank === 1) { // crimson minerals: crystal clusters
+        for (let k = 0; k < 5 + s * 2; k++) {
+          const x = (r() - .5) * 1.7 * R, h = R * (.18 + r() * .35) * (1 - q * .3), w = R * (.04 + r() * .05), tl = (r() - .5) * .5, y0 = base + R * .5;
+          g.beginPath(); g.moveTo(x - w, y0); g.lineTo(x - w * .7 + tl * h, y0 - h); g.lineTo(x + tl * h, y0 - h * 1.12); g.lineTo(x + w * .8 + tl * h, y0 - h * .9); g.lineTo(x + w, y0); g.closePath();
+          A(g, .88); g.fillStyle = tone; g.fill(); brush(g, [[x - w * .7 + tl * h, y0 - h], [x + tl * h, y0 - h * 1.12], [x + w * .8 + tl * h, y0 - h * .9]], 1, c.l, .3, r);
+        }
+      } else {
+        const amp = R * [.42, 0, .16, .58, .22][rank] * (1 - q * .25), pts = ridge(r, -R, R, base + R * .35, amp, 10 + s * 3, rank === 2 ? 0 : R * .05);
+        if (rank === 2) pts.forEach(p => { p[1] = Math.round(p[1] / (R * .06)) * R * .06; }); // flat-topped mesas
+        fillRidge(g, pts, R, tone, .9);
+        brush(g, pts, 1.2, rank === 3 ? '#c9a868' : c.l, .22 + q * .2, r); // lit ridge line; worn gold on the Amber peaks
+        if (rank === 3) for (let t = 0; t < 2 + s; t++) { const y = base + R * (.42 + t * .07); brush(g, [[-R * .8, y], [-R * .2, y - R * .02], [R * .4, y + R * .01], [R * .8, y]], .7, '#b8995c', .16, r); }
+      }
+      const my = base + R * .38, mg = g.createLinearGradient(0, my - R * .08, 0, my + R * .08); // mist between the layers
+      mg.addColorStop(0, rgba(c.l, 0)); mg.addColorStop(.5, rgba(c.l, rank === 4 ? .04 : .1)); mg.addColorStop(1, rgba(c.l, 0)); A(g, 1); g.fillStyle = mg; g.fillRect(-R, my - R * .08, 2 * R, R * .16);
+    }
+    for (let k = 0; k < 12 + s * 6; k++) { const y = R * .52 + r() * R * .4, x = (r() - .5) * 1.6 * R, w = R * (.2 + r() * .5); brush(g, [[x - w / 2, y], [x, y - R * .012], [x + w / 2, y]], 1 + r() * 2.5, k % 3 ? c.e : c.l, .12 + r() * .2, r); } // the essence sea
+    for (let k = 0; k < 14 + s * 8; k++) { // still ink currents
+      const a = r() * 6.283, rr = R * (.2 + r() * .7), len = .6 + r() * 1.8, ph = r() * 6.28, pts = [];
+      for (let j = 0; j < 24; j++) { const t = j / 23, an = a + t * len, rad = rr * (1 - .3 * t); pts.push([Math.cos(an) * rad + Math.sin(t * 9 + ph) * 3, Math.sin(an) * rad * .7]); }
+      brush(g, pts, .6 + r() * 2, k % 4 ? c.e : c.l, .07 + r() * .16, r);
+    }
+    const v = g.createRadialGradient(0, 0, R * .55, 0, 0, R * .9); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(5,6,6,.85)'); A(g, 1); g.fillStyle = v; g.fillRect(-R, -R, 2 * R, 2 * R);
+  }
+  const cache = new Map();
+  function world(i, R, dpr) {
+    const px = Math.max(16, Math.round(R * 2 * dpr)), key = i + '|' + px; let cv = cache.get(key); if (cv) return cv;
+    cv = document.createElement('canvas'); cv.width = cv.height = px; const g = cv.getContext('2d'), k = px / (2 * R);
+    g.setTransform(k, 0, 0, k, px / 2, px / 2); g.beginPath(); g.arc(0, 0, R * .9, 0, Math.PI * 2); g.clip();
+    const keep = GA; GA = 1; paintWorld(g, i, R); GA = keep;
+    if (cache.size > 48) cache.delete(cache.keys().next().value); cache.set(key, cv); return cv;
+  }
+  let tex = null, grain = null;
+  const stoneTex = () => tex || (tex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d'), r = rng(57);
+    for (let k = 0; k < 900; k++) { g.globalAlpha = .08 + r() * .3; g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(r() * 96, r() * 96, 1 + r() * 2, 1 + r() * 1.5); } return cv; })());
+  const grainTex = () => grain || (grain = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 160; const g = cv.getContext('2d'), r = rng(8401);
+    for (let k = 0; k < 1400; k++) { g.globalAlpha = r() * .14; g.fillStyle = '#a7ab96'; g.fillRect(r() * 160, r() * 160, r() * 1.5 + .4, r() * 1.5 + .4); } return cv; })());
+
+  // ---- the stone shell: irregular segments (unit radius), cached per stage ----
+  const shells = {};
+  function shellOf(i) {
+    if (shells[i]) return shells[i];
+    const rank = Math.floor(i / 4), s = i % 4, n = 22 + s * 3 + rank * 2, r = rng(9021 + i * 731), out = [];
+    for (let k = 0; k < n; k++) {
+      const a = k * 6.283 / n, b = (k + 1) * 6.283 / n, mid = (a + b) / 2, ro = 1 + (r() - .5) * .05, ri = .87 - r() * .04, bump = ro + r() * .04;
+      const pts = [[Math.cos(a) * ri, Math.sin(a) * ri], [Math.cos(a + .012) * ro, Math.sin(a + .012) * ro], [Math.cos(mid) * bump, Math.sin(mid) * bump], [Math.cos(b - .012) * ro, Math.sin(b - .012) * ro], [Math.cos(b) * ri, Math.sin(b) * ri]];
+      const cx = pts.reduce((x, p) => x + p[0], 0) / 5, cy = pts.reduce((x, p) => x + p[1], 0) / 5;
+      out.push({ pts: pts.map(p => [p[0] - cx, p[1] - cy]), cx, cy, mid, tone: r(), spin: r() - .5, v: .6 + r() * .9, hair: [r(), r(), r(), r()] });
+    }
+    return (shells[i] = out);
+  }
+  // o.frag: 0..1 after the shatter (o.inward: collapse to the centre); o.build: 0..1 while a new shell assembles; o.toCol: the colour fragments turn
+  function drawShell(g, i, R, o) {
+    const rank = Math.floor(i / 4), s = i % 4, c = RK[rank], segs = shellOf(i), n = segs.length, pat = g.__kbtPat || (g.__kbtPat = g.createPattern(stoneTex(), 'repeat'));
+    for (let k = 0; k < n; k++) {
+      const sg = segs[k]; let al = 1, d = 0, rot = 0, sc = 1, tint = 0;
+      if (o.build != null) { const pk = ease((o.build - k / n * .75) / .25); al = pk; d = (1 - pk) * R * .09; }
+      if (o.frag != null) { const f = o.frag;
+        if (o.inward) { d = -R * .95 * Math.pow(f, 1.5) * (.7 + .3 * sg.v); sc = 1 - .75 * f; } else d = R * (.12 + sg.v * .95) * (1 - Math.pow(1 - f, 3));
+        rot = sg.spin * 2.4 * f; al = 1 - seg(f, .35, 1); tint = ease(seg(f, .08, .75)); }
+      if (al <= 0) continue;
+      const lit = .5 + .5 * Math.cos(sg.mid + 2.3), base = mixC(mixC(mixC(c.s, '#0d0f0e', .3), c.e, sg.tone * .4), lit > .5 ? c.l : '#050606', Math.abs(lit - .5) * .32), col = tint && o.toCol ? mixC(base, o.toCol, tint) : base;
+      g.save(); g.translate(sg.cx * R + Math.cos(sg.mid) * d, sg.cy * R + Math.sin(sg.mid) * d); g.rotate(rot); g.scale(sc, sc);
+      g.beginPath(); sg.pts.forEach((p, j) => j ? g.lineTo(p[0] * R, p[1] * R) : g.moveTo(p[0] * R, p[1] * R)); g.closePath();
+      A(g, al * (.8 + sg.tone * .2)); g.fillStyle = col; g.fill();
+      A(g, al * .45); g.fillStyle = pat; g.fill();
+      A(g, al * .4); g.strokeStyle = tint && o.toCol ? o.toCol : c.l; g.lineWidth = .8; g.stroke();
+      if (rank >= 3 || s === 3) { const p0 = sg.pts[4], p1 = sg.pts[0]; A(g, al * .5); g.strokeStyle = '#b29965'; g.lineWidth = .9; g.beginPath(); g.moveTo(p0[0] * R, p0[1] * R); g.lineTo(p1[0] * R, p1[1] * R); g.stroke(); }
+      const h = sg.hair, hx = (h[0] - .5) * .03 * R, hy = (h[1] - .5) * .03 * R; A(g, al * .35); g.strokeStyle = c.l; g.lineWidth = .7; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + h[2] * R * .025, hy + h[3] * R * .02); g.stroke();
+      g.restore();
+    }
+  }
+  const crackSets = {};
+  function cracksOf(i) {
+    if (crackSets[i]) return crackSets[i];
+    const r = rng(311 + i * 17), out = [];
+    for (let k = 0; k < 11; k++) {
+      let an = k * 6.283 / 11 + r() * .4, rad = .22 + r() * .2; const pts = [];
+      for (let j = 0; j < 8; j++) { pts.push([Math.cos(an) * rad, Math.sin(an) * rad]); rad += .09 + r() * .06; an += (r() - .5) * .28; }
+      out.push(pts); if (r() < .6) { const b = pts[3], br = [b]; let ba = Math.atan2(b[1], b[0]) + (r() < .5 ? .5 : -.5), bd = Math.hypot(b[0], b[1]); for (let j = 0; j < 4; j++) { bd += .08; ba += (r() - .5) * .3; br.push([Math.cos(ba) * bd, Math.sin(ba) * bd]); } out.push(br); }
+    }
+    return (crackSets[i] = out);
+  }
+  function drawCracks(g, i, R, p, col) {
+    if (p <= 0) return;
+    for (const pts of cracksOf(i)) { const m = Math.max(2, Math.ceil(pts.length * p)), q = pts.slice(0, m);
+      g.beginPath(); q.forEach(([x, y], j) => j ? g.lineTo(x * R, y * R) : g.moveTo(x * R, y * R));
+      A(g, .7 * p); g.strokeStyle = '#050505'; g.lineWidth = 2.4; g.stroke(); A(g, .85 * p); g.strokeStyle = col; g.lineWidth = .9; g.stroke(); }
+  }
+  function currents(g, i, R, t, speed, pull) {
+    const c = RK[Math.floor(i / 4)], r = rng(77 + i * 13), n = 10 + (i % 4) * 4;
+    for (let k = 0; k < n; k++) {
+      const a0 = r() * 6.283, rr = .25 + r() * .55, len = .5 + r() * 1.2, w = .6 + r() * 1.8, ph = r() * 6.28, al = .1 + .25 * r(), pts = [];
+      for (let j = 0; j < 18; j++) { const q = j / 17, an = a0 + q * len + t * (.12 + .55 * speed) * (k % 2 ? 1 : 1.3), rad = R * rr * (1 - .3 * q) * (1 - pull * (.55 + .4 * q)); pts.push([Math.cos(an) * rad, Math.sin(an) * rad * .72 + Math.sin(q * 6 + ph + t * .3) * R * .015]); }
+      brush(g, pts, w, k % 3 ? c.e : c.l, al + .15 * speed, r);
+    }
+  }
+  function pearl(g, i, R, size, bright) {
+    const c = RK[Math.floor(i / 4)], y = -R * .08, p = R * .07 * Math.max(.05, size), gl = g.createRadialGradient(0, y, 0, 0, y, p * 4);
+    gl.addColorStop(0, rgba(c.l, .9 * bright)); gl.addColorStop(.25, rgba(c.l, .32 * bright)); gl.addColorStop(1, rgba(c.l, 0));
+    A(g, 1); g.fillStyle = gl; g.fillRect(-p * 4, y - p * 4, p * 8, p * 8); A(g, bright); g.beginPath(); g.arc(0, y, p * .45, 0, 6.283); g.fillStyle = '#f3efe4'; g.fill();
+  }
+  function arcs(g, i, R, t, a) {
+    if (a <= 0) return; const s = i % 4, rank = Math.floor(i / 4); g.strokeStyle = '#b29965'; g.lineWidth = 1;
+    for (let k = 0; k <= s; k++) { const an = t * .09 * (k % 2 ? 1 : -1) + k * 6.283 / (s + 1); A(g, .55 * a); g.beginPath(); g.arc(0, 0, R * (1.07 + k * .035), an, an + 1.1); g.stroke(); }
+    if (rank >= 3) { A(g, .3 * a); g.setLineDash([1, 5]); g.beginPath(); g.arc(0, 0, R * (1.1 + s * .035 + .04), 0, 6.283); g.stroke(); g.setLineDash([]); }
+  }
+  function aperture(g, i, R, t, o) {
+    o = o || {}; const s = i % 4, wa = o.world == null ? 1 : o.world, keep = GA;
+    if (wa > 0) { A(g, wa); g.drawImage(world(i, R, o.dpr || DPR), -R, -R, 2 * R, 2 * R); GA = keep * wa; currents(g, i, R, t, o.speed || 0, o.pull || 0);
+      if (s === 3 || o.pearl) pearl(g, i, R, o.pearlSize == null ? 1 : o.pearlSize, o.pearlBright == null ? .8 : o.pearlBright); GA = keep; }
+    drawShell(g, i, R, o); if (o.frag == null) arcs(g, i, R, t, o.arcs == null ? 1 : o.arcs);
+  }
+
+  // ---- the stage around the aperture ----
+  function backdrop(g, w, h, rank, dim, t, glow) {
+    const c = RK[rank], cx = w / 2, cy = h * .45;
+    A(g, dim); g.fillStyle = '#090b0b'; g.fillRect(0, 0, w, h);
+    const gr = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * .6); gr.addColorStop(0, rgba(c.d, .95)); gr.addColorStop(1, 'rgba(8,10,10,0)'); A(g, dim * (.45 + .55 * clamp(glow))); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 5; k++) { // drifting mist
+      const y = h * (.5 + k * .09) + Math.sin(t * .15 + k) * 6, x = ((t * (8 + k * 4) + k * 260) % (w + 700)) - 350;
+      g.save(); g.translate(x, y); g.scale(2.6, .32); const m = g.createRadialGradient(0, 0, 0, 0, 0, 220); m.addColorStop(0, 'rgba(176,184,172,.07)'); m.addColorStop(1, 'rgba(176,184,172,0)');
+      A(g, dim); g.fillStyle = m; g.fillRect(-220, -220, 440, 440); g.restore();
+    }
+    A(g, dim * .8); g.fillStyle = g.__kbtGrain || (g.__kbtGrain = g.createPattern(grainTex(), 'repeat')); g.fillRect(0, 0, w, h);
+    const v = g.createRadialGradient(cx, cy, Math.min(w, h) * .3, cx, cy, Math.max(w, h) * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.7)'); A(g, dim); g.fillStyle = v; g.fillRect(0, 0, w, h);
+  }
+  function shock(g, R, p, col, big) {
+    if (p <= 0 || p >= 1) return; g.strokeStyle = col;
+    for (let k = 0; k < (big ? 3 : 2); k++) { const z = clamp(p * 1.15 - k * .12); if (!z || z >= 1) continue; const e = 1 - Math.pow(1 - z, 3), rad = R * (1.05 + e * (big ? 1.9 : .9));
+      A(g, (1 - z) * (big ? .34 : .26)); g.lineWidth = (1 - z) * 2.4 + .4; g.beginPath(); g.ellipse(0, 0, rad, rad * .86, 0, 0, 6.283); g.stroke(); }
+  }
+  function motes(g, i, R, t, p, spiral, col) {
+    if (p <= 0) return; const r = rng(5 + i); g.fillStyle = col;
+    for (let k = 0; k < 70; k++) { const a0 = r() * 6.283, d0 = 1.2 + r() * 1.1, sp = .3 + r(), q = clamp(p * (.6 + r() * .6)), z = 1 + r() * 1.6, d = R * mix(d0, .08, ease(q)), an = a0 + spiral * q * 4 * sp + t * .05;
+      A(g, Math.sin(Math.PI * q) * .7); g.fillRect(Math.cos(an) * d, Math.sin(an) * d * .8 - R * .04, z, z); }
+  }
+  function plumes(g, R, p, col) {
+    if (p <= 0 || p >= 1) return; const r = rng(99);
+    for (let k = 0; k < 16; k++) { const a = r() * 6.283, d = R * (.6 + p * (1.2 + r())), rr = R * (.2 + p * (.4 + r() * .5)), x = Math.cos(a) * d, y = Math.sin(a) * d * .8, gr = g.createRadialGradient(x, y, 0, x, y, rr);
+      gr.addColorStop(0, rgba(col, .3)); gr.addColorStop(1, rgba(col, 0)); A(g, Math.sin(Math.PI * p)); g.fillStyle = gr; g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); }
+  }
+  // what each major breakthrough turns into, drawn behind the new aperture (centre-relative)
+  function effectBack(g, w, h, R, fx, t) {
+    const r = rng(700 + fx), nw = RK[fx];
+    if (fx === 1) { // the Vermilion Gate: two ink pillars and a lintel of muted crimson, rising from the dissolving jade
+      const e = .7 * ease(seg(t, 7, 9.5)) * (1 - .8 * ease(seg(t, 9.5, 11.5))), px = R * 1.45;
+      for (const sx of [-1, 1]) brush(g, [[sx * px, R * 1.3], [sx * px * 1.01, R * .2], [sx * px * .99, -R * 1.05]], R * .07, '#7a2a24', .4 * e, r);
+      brush(g, [[-px * 1.25, -R * 1.02], [0, -R * 1.12], [px * 1.25, -R * 1.02]], R * .06, '#8f3a30', .42 * e, r);
+      brush(g, [[-px * 1.05, -R * .86], [px * 1.05, -R * .86]], R * .03, '#6b2420', .3 * e, r);
+    } else if (fx === 2) { // the Silver Sea: a pale moonlit tide rising beneath
+      const e = ease(seg(t, 7, 10));
+      for (let k = 0; k < 10; k++) { const y = R * (1.75 - e * .75) + k * R * .1, x0 = -w * .5, x1 = w * .5; brush(g, [[x0, y], [x0 * .3, y - R * .02], [x1 * .3, y + R * .015], [x1, y]], 1 + r() * 2.5, k % 2 ? '#c9d3d8' : '#8fa3b3', .2 * e * (1 - k / 11), r); }
+      for (let k = 0; k < 12; k++) { const y = R * (1.05 + k * .07), x = (r() - .5) * R * .25; brush(g, [[x - R * .08, y], [x + R * .08, y]], 1, '#eef2f3', .35 * e * (1 - k / 12), r); }
+    } else if (fx === 3) { // the Golden Realm: amber light behind a distant mountain range
+      const e = ease(seg(t, 7.2, 10)), gl = g.createRadialGradient(0, R * .7, 0, 0, R * .7, w * .55); gl.addColorStop(0, rgba('#d9b26a', .32)); gl.addColorStop(1, rgba('#d9b26a', 0));
+      A(g, e); g.fillStyle = gl; g.fillRect(-w, -h, 2 * w, 2 * h);
+      for (let L = 0; L < 2; L++) { const pts = ridge(r, -w * .55, w * .55, R * (1.15 + L * .22), R * (.75 - L * .25), 18, R * .06); fillRidge(g, pts, h, L ? '#1d160c' : '#3b2c17', .85 * e); brush(g, pts, 1.1, '#c9a35f', .35 * e * (1 - L * .5), r); }
+    }
+  }
+  function abyss(g, w, h, R, t) { // the Celestial Abyss: near-total darkness, then stars, then orbits, then a vast violet sea
+    const nw = RK[4], dk = ease(seg(t, 6.2, 7.4)), r = rng(4242);
+    A(g, .95 * dk); g.fillStyle = '#030305'; g.fillRect(-w, -h, 2 * w, 2 * h);
+    for (let k = 0; k < 230; k++) { const x = (r() - .5) * w, y = (r() - .5) * h, at = 7.4 + r() * 2.2, z = r() < .08 ? 2 : r() < .4 ? 1.3 : .8, a = ease(seg(t, at, at + .7)) * (.35 + r() * .65) * (.8 + .2 * Math.sin(t * 3 + k));
+      A(g, a); g.fillStyle = r() < .25 ? nw.l : '#ece6f6'; g.fillRect(x, y, z, z); }
+    g.strokeStyle = rgba(nw.l, .32); g.lineWidth = .8;
+    for (let k = 0; k < 4; k++) { const p = ease(seg(t, 8.2 + k * .25, 9.7 + k * .25)); if (!p) continue; A(g, 1); g.beginPath(); g.ellipse(0, -R * .05, R * (1.25 + k * .38), R * (.32 + k * .1), -.2 + k * .09, -Math.PI / 2, -Math.PI / 2 + p * 6.283); g.stroke(); }
+    const sea = ease(seg(t, 8.6, 10.2)); if (sea) { g.save(); g.translate(0, R * .95); g.scale(1, .22); const sg = g.createRadialGradient(0, 0, 0, 0, 0, w * .48); sg.addColorStop(0, rgba(nw.e, .55)); sg.addColorStop(.6, rgba(nw.d, .35)); sg.addColorStop(1, rgba(nw.d, 0)); A(g, sea); g.fillStyle = sg; g.fillRect(-w * .5, -w * .5, w, w); g.restore();
+      for (let k = 0; k < 14; k++) { const y = R * (.82 + k * .035), x = (r() - .5) * w * .5, ww = R * (.3 + r() * .8); brush(g, [[x - ww, y], [x, y - R * .01], [x + ww, y]], 1 + r() * 2, k % 3 ? nw.e : nw.l, .25 * sea, r); } }
+  }
+  const spaced = s => s.split('').join(' ');
+  function caption(g, w, h, cy, R, a, eyebrow, main, ruleP) {
+    if (a <= 0) return; const fs = Math.max(18, Math.min(36, R * .2)), y = Math.min(h - fs * 1.9, cy + R * 1.38 + fs);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    A(g, a * .85); g.fillStyle = '#a99a78'; g.font = `${Math.round(fs * .42)}px Georgia, serif`; g.fillText(spaced(eyebrow), w / 2, y - fs * 1.15);
+    A(g, a); g.fillStyle = '#e2d4ae'; g.font = `${Math.round(fs)}px Georgia, serif`; g.fillText(main, w / 2, y);
+    const rw = fs * 5 * ease(ruleP); A(g, a * .7); g.fillStyle = '#b29965'; g.fillRect(w / 2 - rw / 2, y + fs * .45, rw, 1);
+  }
+
+  // ---- the two kinds of breakthrough ----
+  // Minor, 6 s: the shell is kept and refined, never broken.
+  function minor(g, w, h, cx, cy, R, T, t) {
+    const c = RK[Math.floor(T.to / 4)], refine = ease(seg(t, 4, 5)), trem = seg(t, 2.5, 3.5) * (1 - seg(t, 3.5, 4)), push = 1 + .12 * ease(seg(t, 1, 2.5)) - .08 * ease(seg(t, 4, 5.2));
+    backdrop(g, w, h, Math.floor(T.to / 4), ease(seg(t, 0, 1)), t, .4 + .4 * refine);
+    g.save(); g.translate(cx + trem * R * .006 * Math.sin(t * 61), cy + trem * R * .006 * Math.cos(t * 53)); g.scale(push, push);
+    GA = ease(seg(t, 0, .8)); const gather = seg(t, 1, 3.5);
+    GA *= 1 - refine; aperture(g, T.from, R, t, { speed: gather * .8, pull: .15 * Math.sin(Math.PI * seg(t, 1, 4)) });
+    GA = refine; aperture(g, T.to, R, t, { speed: .3 * (1 - seg(t, 5, 6)), arcs: ease(seg(t, 4.3, 5.2)) });
+    GA = 1; motes(g, T.from, R, t, gather, .4, c.l); shock(g, R, seg(t, 3.5, 4.4), c.l, false);
+    g.restore();
+    caption(g, w, h, cy, R, ease(seg(t, 5, 5.8)), 'APERTURE REFINED', label(T.to), seg(t, 5.2, 6));
+  }
+  // Major, 12 s: the old aperture breaks, its fragments dissolve, and the next rank's aperture forms around a new essence sea.
+  function major(g, w, h, cx, cy, R, T, t) {
+    const fx = Math.floor(T.to / 4), old = RK[fx - 1], nw = RK[fx], deep = fx === 4;
+    const dim = ease(seg(t, 0, 2)), rev = ease(seg(t, .4, 2)), spiral = ease(seg(t, 2, 4)), con = ease(seg(t, 4, 5.5)), crack = ease(seg(t, 4.2, 5.5));
+    const tt = t < 5.5 ? t : t < 6 ? 5.5 : t - .5; // the half second of stillness stops the currents
+    const sh = seg(t, 6, 9), emerge = ease(seg(t, 7, 9)), form = seg(t, 9, 10.5), text = ease(seg(t, 10.5, 11.4));
+    backdrop(g, w, h, t < 7.5 ? fx - 1 : fx, dim, tt, .3 + .5 * spiral * (1 - sh) + .4 * emerge);
+    const push = 1 + (deep ? .2 : .14) * ease(seg(t, .5, 5.5)) - (deep ? .2 : .14) * ease(seg(t, 6, 7));
+    g.save(); g.translate(cx, cy); GA = 1;
+    effectBack(g, w, h, R, fx, t);
+    g.save(); g.scale(push, push);
+    const trem = con * (1 - seg(t, 5.4, 5.5)) * (deep ? 1.6 : 1); if (trem) g.translate(R * .004 * trem * Math.sin(t * 70), R * .004 * trem * Math.cos(t * 57));
+    if (t < 6) { GA = rev; aperture(g, T.from, R, tt, { speed: .3 + 2.2 * spiral, pull: .5 * spiral + .3 * con, pearl: true, pearlSize: 1 - .75 * con, pearlBright: .7 + .3 * con });
+      drawCracks(g, T.from, R, crack, old.l); GA = 1; motes(g, T.from, R, tt, spiral, 1.5, old.l); }
+    else { GA = 1; aperture(g, T.from, R, tt, { world: 1 - ease(seg(t, 6, 6.6)), frag: sh, inward: deep, toCol: FX_COL[fx] }); plumes(g, R, seg(t, 6, 8.5), FX_INK[fx]); }
+    g.restore();
+    if (deep) abyss(g, w, h, R, t);
+    if (emerge > 0) { const gl = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.3); gl.addColorStop(0, rgba(nw.l, .4)); gl.addColorStop(.4, rgba(nw.e, .18)); gl.addColorStop(1, rgba(nw.e, 0)); GA = 1; A(g, emerge * (1 - .5 * form)); g.fillStyle = gl; g.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6); }
+    if (form > 0) { const sc = .9 + .1 * ease(form); g.save(); g.scale(sc, sc); GA = 1; aperture(g, T.to, R, t, { world: ease(seg(t, 9, 10.2)), build: form, arcs: ease(seg(t, 10, 10.8)), speed: .2 }); g.restore(); }
+    GA = 1; shock(g, R, seg(t, 6, 7.4), deep ? nw.l : old.l, true);
+    g.restore();
+    if (t >= 5.5 && t < 6) { A(g, .25); g.fillStyle = '#050606'; g.fillRect(0, 0, w, h); } // the held breath
+    if (t > 5.95 && t < 6.5) { A(g, .4 * Math.sin(Math.PI * seg(t, 5.95, 6.5))); g.fillStyle = '#060707'; g.fillRect(0, 0, w, h); } // an ink curtain, never a white flash
+    caption(g, w, h, cy, R, text, TITLES[fx], label(T.to), seg(t, 10.7, 12));
+  }
+
+  // ---- sound: original WebAudio textures, only when the desk's sound is on, at the desk's volume ----
+  function soundLevel() {
+    try { if (document.hidden || localStorage.getItem('ame-mute-v1') === '1') return 0;
+      const st = window.DeskStore && window.DeskStore.getState ? window.DeskStore.getState() : JSON.parse(localStorage.getItem('desk-needy-v1') || 'null'); if (!st || !st.sound) return 0;
+      const L = window.MoonLab && window.MoonLab.L, v = L && L.cset && L.cset.vol != null ? +L.cset.vol : .2; return clamp(v / .6); } catch (e) { return 0; }
+  }
+  function sound(T, chimeOnly) {
+    const lv = soundLevel(); if (!lv) return null; let ac;
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.resume) ac.resume(); } catch (e) { return null; }
+    const out = ac.createGain(); out.gain.value = .55 * lv; out.connect(ac.destination);
+    const SR = ac.sampleRate, buf = brown => { const b = ac.createBuffer(1, SR * 2, SR), d = b.getChannelData(0); let l = 0; for (let k = 0; k < d.length; k++) { const x = Math.random() * 2 - 1; if (brown) { l = (l + .02 * x) / 1.02; d[k] = l * 3.5; } else d[k] = x; } return b; };
+    const BR = buf(true), WH = buf(false), t0 = ac.currentTime + .06, D = T.major ? 12 : 6, deep = Math.floor(T.to / 4) === 4;
+    const noise = (b, type, f, q, pts, mod) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), gn = ac.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      gn.gain.setValueAtTime(0, t0); for (const [at, v] of pts) gn.gain.linearRampToValueAtTime(v, t0 + at); s.connect(fl); fl.connect(gn); gn.connect(out); s.start(t0); s.stop(t0 + D + .2);
+      if (mod) { const o = ac.createOscillator(), og = ac.createGain(); o.frequency.value = mod[0]; og.gain.value = mod[1]; o.connect(og); og.connect(fl.frequency); o.start(t0); o.stop(t0 + D + .2); } };
+    const tone = (at, f, f2, dur, peak) => { const o = ac.createOscillator(), gn = ac.createGain(); o.frequency.setValueAtTime(f, t0 + at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + at + dur);
+      gn.gain.setValueAtTime(.0001, t0 + at); gn.gain.exponentialRampToValueAtTime(peak, t0 + at + .03); gn.gain.exponentialRampToValueAtTime(.0001, t0 + at + dur); o.connect(gn); gn.connect(out); o.start(t0 + at); o.stop(t0 + at + dur + .05); };
+    const burst = (at, b, type, f, peak, dur) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), gn = ac.createGain(); s.buffer = b; fl.type = type; fl.frequency.value = f;
+      gn.gain.setValueAtTime(peak, t0 + at); gn.gain.exponentialRampToValueAtTime(.0001, t0 + at + dur); s.connect(fl); fl.connect(gn); gn.connect(out); s.start(t0 + at, Math.random()); s.stop(t0 + at + dur + .05); };
+    const crack = (at, peak) => burst(at, WH, 'highpass', 1800 + Math.random() * 1800, peak, .06 + Math.random() * .12);
+    const chime = at => { [[1, .15], [2.76, .055], [5.4, .022]].forEach(([m, p]) => tone(at, 587.3 * m, 0, 4.2, p)); [[1, .07], [2.76, .025]].forEach(([m, p]) => tone(at + .16, 880 * m, 0, 3.6, p)); };
+    if (chimeOnly) chime(.1);
+    else if (!T.major) { noise(BR, 'lowpass', 140, .7, [[1, 0], [2.5, .3], [3.5, .45], [4.2, .12], [6, 0]]); noise(WH, 'bandpass', 520, .6, [[.5, .025], [3, .05], [6, 0]], [.18, 220]); tone(3.5, 92, 58, .9, .2); chime(5); }
+    else {
+      noise(WH, 'bandpass', 480, .6, [[1, .04], [5.4, .07], [5.5, 0], [6.3, .1], [9, .06], [12, 0]], [.12, 260]);
+      noise(BR, 'lowpass', deep ? 90 : 120, .7, [[1.5, .05], [4, .4], [5.4, .65], [5.5, 0], [6.1, .5], [8, .18], [10, 0]]);
+      for (let k = 0; k < 9; k++) crack(4.2 + k * .14 + Math.random() * .08, .1 + k * .02);
+      tone(6, deep ? 52 : 68, deep ? 22 : 32, deep ? 4 : 2.4, .7); burst(6, BR, 'lowpass', deep ? 160 : 260, .9, deep ? 1.6 : .9);
+      for (let k = 0; k < 6; k++) crack(6 + Math.random() * .45, .2);
+      chime(10.5);
+    }
+    const vis = () => { try { if (document.hidden) ac.suspend(); else ac.resume(); } catch (e) {} }; document.addEventListener('visibilitychange', vis);
+    return { stop() { document.removeEventListener('visibilitychange', vis); try { out.gain.setTargetAtTime(0, ac.currentTime, .06); setTimeout(() => { try { ac.close(); } catch (e) {} }, 400); } catch (e) {} } };
+  }
+
+  // ---- the overlay: skip, replay, continue ----
+  let cur = null;
+  function open(T, mode) {
+    if (cur || !T || T.from < 0 || T.to > 19) return false;
+    const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), D = T.major ? 12 : 6;
+    const box = document.createElement('div'); box.className = 'kbt'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', `Breakthrough to ${label(T.to)}`);
+    box.innerHTML = '<canvas class="kbt-cv" aria-hidden="true"></canvas><p class="kbt-live" aria-live="polite"></p><div class="kbt-bar"><button type="button" class="kbt-skip">Skip</button><button type="button" class="kbt-replay" hidden>Replay</button><button type="button" class="kbt-done" hidden>Continue</button></div>';
+    document.body.append(box);
+    const cv = box.querySelector('canvas'), g = cv.getContext('2d'), live = box.querySelector('.kbt-live'), skip = box.querySelector('.kbt-skip'), rep = box.querySelector('.kbt-replay'), done = box.querySelector('.kbt-done');
+    const back = document.activeElement; let w = 0, h = 0, raf = 0, t = 0, last = 0, snd = null, ended = false;
+    const size = () => { w = innerWidth; h = innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 2); if (w * h * DPR * DPR > 2.4e6) DPR = Math.max(1, Math.sqrt(2.4e6 / (w * h))); cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR); cv.style.width = w + 'px'; cv.style.height = h + 'px'; };
+    const draw = x => { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, w, h); GA = 1; (T.major ? major : minor)(g, w, h, w / 2, h * (w < h ? .42 : .45), Math.min(w, h) * (w < h ? .34 : .26), T, x); GA = 1; g.globalAlpha = 1; };
+    const stopSnd = () => { if (snd) snd.stop(); snd = null; };
+    const finish = () => { ended = true; cancelAnimationFrame(raf); draw(D); skip.hidden = true; rep.hidden = reduce; done.hidden = false; done.focus(); live.textContent = `${label(T.to)} reached.`; };
+    const tick = ts => { if (!last) last = ts; t += Math.min(.1, (ts - last) / 1000); last = ts; if (t >= D) return finish(); draw(t); raf = requestAnimationFrame(tick); };
+    const play = () => { cancelAnimationFrame(raf); stopSnd(); ended = false; t = 0; last = 0; skip.hidden = false; rep.hidden = true; done.hidden = true; skip.focus();
+      live.textContent = `Breakthrough: ${label(T.from)} to ${label(T.to)}.`; if (reduce) { snd = sound(T, true); return finish(); } snd = sound(T, false); raf = requestAnimationFrame(tick); };
+    const onResize = () => { size(); if (ended) draw(D); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { const bs = [...box.querySelectorAll('button')].filter(b => !b.hidden); if (!bs.length) return; const k = bs.indexOf(document.activeElement); e.preventDefault(); bs[(k + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus(); } };
+    function close() { cancelAnimationFrame(raf); stopSnd(); removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey, true); box.remove(); cur = null;
+      // a real breakthrough returns to the study quarters once it is over; a preview goes back to where it was opened
+      if (mode === 'real') { if (location.hash !== '#quarters') location.hash = 'quarters'; } else if (back && back.focus) back.focus(); }
+    skip.onclick = close; done.onclick = close; rep.onclick = play;
+    addEventListener('resize', onResize); document.addEventListener('keydown', onKey, true);
+    size(); cur = { close }; play(); return true;
+  }
+  function onEarn(id) { const T = plan(id); if (!T || cur || !claim(T)) return false; return open(T, 'real'); }
+  function replay() { const o = readSeen(); if (!o.last) return false; const [a, b] = o.last.split('>').map(Number); return open({ from: a, to: b, major: b % 4 === 0 }, 'preview'); }
+  function preview(from) { return open({ from, to: from + 1, major: (from + 1) % 4 === 0 }, 'preview'); }
+
+  // ---- the gallery: every aperture and every breakthrough, as a preview that never records or grants anything ----
+  function gallery() {
+    if (document.querySelector('.kbt-gal')) return;
+    const box = document.createElement('div'); box.className = 'kbt-gal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'kbt-gh');
+    box.innerHTML = `<div class="kbt-gal-in"><header><h2 id="kbt-gh" tabindex="-1">Breakthrough gallery</h2><p>A preview only. Nothing here records a stage or grants progress.</p><button type="button" data-kbt="close">Close</button></header>
+      <h3>The twenty apertures</h3><ol class="kbt-grid">${Array.from({ length: 20 }, (_, i) => `<li><canvas data-i="${i}" aria-hidden="true"></canvas><span>${label(i)}</span></li>`).join('')}</ol>
+      <h3>The nineteen breakthroughs</h3><ol class="kbt-list">${Array.from({ length: 19 }, (_, i) => `<li><button type="button" data-kbt-play="${i}">${label(i)} → ${label(i + 1)}${(i + 1) % 4 === 0 ? ` · <b>${TITLES[(i + 1) / 4].toLowerCase().replace(/\b\w/g, m => m.toUpperCase())}</b>` : ''}</button></li>`).join('')}</ol></div>`;
+    document.body.append(box);
+    const back = document.activeElement, cvs = [...box.querySelectorAll('canvas')], d = Math.min(2, window.devicePixelRatio || 1); let k = 0;
+    const paint = () => { // a few per frame, so the gallery opens at once
+      for (let n = 0; n < 3 && k < cvs.length; n++, k++) { const cv = cvs[k], i = +cv.dataset.i, S = 132; cv.width = cv.height = S * d; const g = cv.getContext('2d');
+        g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#0b0d0c'; g.fillRect(0, 0, S, S); g.translate(S / 2, S / 2); GA = 1; aperture(g, i, S * .36, 0, { dpr: d }); GA = 1; g.globalAlpha = 1; }
+      if (k < cvs.length && box.isConnected) requestAnimationFrame(paint); };
+    requestAnimationFrame(paint);
+    const close = () => { box.remove(); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); };
+    const key = e => { if (e.key === 'Escape' && !cur) close(); };
+    box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.kbt === 'close') close(); else if (b.dataset.kbtPlay != null) preview(+b.dataset.kbtPlay); });
+    document.addEventListener('keydown', key); box.querySelector('#kbt-gh').focus();
+  }
+  window.KgBreak = { plan, claim, onEarn, replay, preview, gallery, label, idxOf, SEEN };
+
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.ACTIONS) return;
+  const base = M.PANELS.ranks;
+  if (base) M.PANELS.ranks = () => `<section class="kl-card kl-stack kbt-card"><p class="kl-eyebrow">BREAKTHROUGHS</p><p class="kl-small">When you accept a new stage, its breakthrough plays once, after the stage is already recorded. The gallery is a preview: it never records a stage or grants progress.</p><p><button class="kl-ghost" data-a="kbtgallery">Breakthrough gallery</button> ${readSeen().last ? '<button class="kl-ghost" data-a="kbtreplay">Replay your last breakthrough</button>' : ''}</p></section>` + base();
+  M.ACTIONS.kbtgallery = () => gallery();
+  M.ACTIONS.kbtreplay = () => replay();
 })();
 </script>
 <script id="kg-cult-quarters-script">
