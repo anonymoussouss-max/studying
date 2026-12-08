@@ -1272,8 +1272,10 @@ body.habit-shh #hb-session-card {text-align:center;}
   // a new lecture to watch, sized by the one lookup and labelled with where its length came from
   function lectureTask(syl,s,n){const e=lecEst(syl,s,n);return {type:'lecture',subj:s,cont:false,rem:e.min,est:{src:e.src,min:e.min,secs:e.secs||null},title:`Watch ${n.chapter} · lecture ${n.lec} of ${n.of} · ${estTag(e)}`,ref:n};}
   // a lecture of this subject was finished today (8 Dec 2026): by the finish button, or a lecture count raised by exactly one today.
-  // A count raised by several at once is catching up old lectures, so it doesn't count as today's lecture.
-  function finishedToday(syl,s,day){const r=((syl||{}).revs||[]).filter(x=>x&&x.subj===s&&x.made&&x.made===day);return r.some(x=>!x.owed)||r.length===1;}
+  // A count raised by several in one save is catching up old lectures, so it doesn't count as today's lecture. One save numbers its
+  // revisions and homework one after another, so a revision with no other within 20 of its number was a save of one lecture.
+  function finishedToday(syl,s,day){const r=((syl||{}).revs||[]).filter(x=>x&&x.subj===s&&x.made&&x.made===day);if(r.some(x=>!x.owed))return true;
+    const n=x=>{const m=/^rv([0-9a-z]+)$/.exec(String(x.id||''));return m?parseInt(m[1],36):NaN;};return r.some(x=>!r.some(y=>y!==x&&Math.abs(n(y)-n(x))<=20));}
   function buildTasks(L,day,opts={}){
     const syl=L.syl||{},pos=syl.pos||{},out=[],openHw=new Set((syl.hw||[]).filter(h=>h&&h.status==='open').map(h=>'hw:'+h.id)),openRv=new Set((syl.revs||[]).filter(r=>r&&!r.done).map(r=>'rv:'+r.id));
     for(const s of SUB3){const a=pos[s];if(a&&a.active){const lf=lecLeft(syl,s,a);out.push({type:'lecture',subj:s,cont:true,rem:lf.rem,est:{src:lf.est.src,min:lf.est.min,secs:lf.est.secs||null},title:`Finish ${a.chapter||SNAME[s]} · lecture ${a.lec||''}${a.at?' from '+a.at:''} · ${lf.tag}`,ref:a});}}
