@@ -38,7 +38,8 @@ test('a late "Not now" for an old invitation cannot end a newer one', () => {
   DK.apply(D, 'partner', { op: 'join', sid: b }, t + 4000);
   assert.deepEqual(DK.view(D, 'ayan', t + 4000).together.joined, ['ayan', 'partner']);
   // a request without a session number still works, as from a page loaded before this change
-  DK.apply(D, 'ayan', { op: 'leave' }, t + 5000);
+  assert.throws(() => DK.apply(D, 'ayan', { op: 'leave' }, t + 5000), e => e.status === 409, 'no session id, nothing to leave');
+  DK.apply(D, 'ayan', { op: 'leave', sid: b }, t + 5000);
   assert.equal(DK.view(D, 'partner', t + 5000).together.ended, true);
   // both desks send the session number with join, done and leave
   assert.match(deskScript, /desk\(\{ op, sid: V\.together \? V\.together\.sid : null \}\)/);
@@ -89,7 +90,7 @@ test('Claire\'s desk: an order is used once, only for today and never into a loc
   assert.match(claire, /const ack = n => \{ acked\.add\(n\); desk\(\{ op: 'seen', n, ok: true \}\)\.then\(j => \{ if \(!j\) acked\.delete\(n\); \}\); \};/);
   assert.match(claire, /if \(j && planDirty\) sharePlan\(\)/);
   // only the latest sharing change is kept for a retry, and every plan update carries it until the room has it
-  assert.match(claire, /const want = change \|\| pendPerm, q = change \? \+\+permSeq : permSeq;/);
+  assert.match(claire, /const want = change \|\| pendPerm, q = change \? \+\+permSeq : permSeq, sk = /);
   assert.equal((claire.match(/op\.perm !== undefined && q === permSeq\) pendPerm = /g) || []).length, 3);
   assert.match(claire, /if \(pendPerm === null\) S\.routine\.companion = pm;/);
   assert.match(claire, /lock: \(\) => \{ S\.lock = !S\.lock; save\(\); sharePlan\(undefined, true\);/);

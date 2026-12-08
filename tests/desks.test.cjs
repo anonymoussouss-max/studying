@@ -20,19 +20,19 @@ test('shared study: invite, join, a shared synchronized clock, finish together, 
   const D = DK.blank(), t = 1e12;
   DK.apply(D, 'partner', { op: 'invite', mode: 'sync', minutes: 60, work: 25, rest: 5 }, t);
   assert.throws(() => DK.apply(D, 'ayan', { op: 'invite', mode: 'quiet' }, t), /already an invitation/);
-  DK.apply(D, 'ayan', { op: 'join' }, t + 60000);
+  DK.apply(D, 'ayan', { op: 'join', sid: D.together && D.together.sid }, t + 60000);
   const T = DK.view(D, 'ayan', t + 60000).together;
   assert.equal(T.start, t + 60000);
   assert.deepEqual(DK.phase(T, T.start + 10 * 60000), { work: true, round: 1, left: 15 * 60000 });
   assert.deepEqual(DK.phase(T, T.start + 27 * 60000), { work: false, round: 1, left: 3 * 60000 });
   assert.deepEqual(DK.phase(T, T.start + 61 * 60000), { over: true });
-  DK.apply(D, 'ayan', { op: 'leave' }, t + 2 * 60000);
+  DK.apply(D, 'ayan', { op: 'leave', sid: D.together && D.together.sid }, t + 2 * 60000);
   assert.ok(D.together.ended);
   // finish together ends only when both have finished
   DK.apply(D, 'ayan', { op: 'invite', mode: 'finish', minutes: 90 }, t + 3 * 60000);
-  DK.apply(D, 'partner', { op: 'join' }, t + 4 * 60000);
-  DK.apply(D, 'partner', { op: 'done' }, t + 5 * 60000); assert.ok(!D.together.ended);
-  DK.apply(D, 'ayan', { op: 'done' }, t + 6 * 60000); assert.ok(D.together.ended);
+  DK.apply(D, 'partner', { op: 'join', sid: D.together && D.together.sid }, t + 4 * 60000);
+  DK.apply(D, 'partner', { op: 'done', sid: D.together && D.together.sid }, t + 5 * 60000); assert.ok(!D.together.ended);
+  DK.apply(D, 'ayan', { op: 'done', sid: D.together && D.together.sid }, t + 6 * 60000); assert.ok(D.together.ended);
   // an unanswered invitation clears itself after half an hour
   DK.apply(D, 'partner', { op: 'invite', mode: 'quiet' }, t + 20 * 60000);
   DK.apply(D, 'ayan', { op: 'beat' }, t + 51 * 60000); assert.equal(D.together, null);

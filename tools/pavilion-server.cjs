@@ -44,11 +44,11 @@ function makeServer(opts) {
   const ping = setInterval(() => { for (const s of streams) try { s.res.write('event: ping\ndata: 1\n\n'); } catch (e) {} }, 25000); ping.unref && ping.unref();
   function cors(req, res) { const o = req.headers.origin; if (o && ORIGINS.includes(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); } }
   const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
-  const body = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 256e3) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
+  const body = req => new Promise((ok, no) => { let b = '', size = 0; req.on('data', c => { size += c.length; b += c; if (size > 65536) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
   const server = http.createServer(async (req, res) => {
     cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const u = new URL(req.url, 'http://x'), now = clock();
-    const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('t'), mid = who(d, token), th = token ? sha(token) : '';
+    const token = (req.headers.authorization || '').replace(/^Bearer /, '') || (u.pathname === '/api/events' ? u.searchParams.get('t') : ''), mid = who(d, token), th = token ? sha(token) : '';
     try {
       if (u.pathname === '/api/health') return json(res, 200, { ok: true });
       if (u.pathname === '/api/claim' && req.method === 'POST') { const b = await body(req); const c = claim(d, String(b.code || ''), b.as, now); if (c.err) return json(res, 403, c); persist(); push(); return json(res, 200, c); }

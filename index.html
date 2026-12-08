@@ -22021,7 +22021,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   if (!DK || !L) return;
   let V = null, key = '', ord = null, ordAt = '', msg = '', unread = 0;
   window.__kdlShared = () => { if (!V) return null; const P = V.plan || {}, o = V.other || {};
-    return { claireAtDesk: !!o.here, claireStudying: !!o.studying, studyingTogether: !!V.together, clairePlanToday: P.perm && P.perm !== 'none' && P.d === today() ? (P.blocks || []).filter(b => b && !b.rest).slice(0, 12).map(b => at(b.from) + '–' + at(b.to) + ' ' + String(b.t || '').slice(0, 60)) : null }; };
+    return { claireAtDesk: !!o.here, claireStudying: !!o.studying, studyingTogether: !!V.together, clairePlanToday: P.perm && P.perm !== 'none' && P.ai === true && P.d === today() ? (P.blocks || []).filter(b => b && !b.rest).slice(0, 12).map(b => at(b.from) + '–' + at(b.to) + ' ' + String(b.t || '').slice(0, 60)) : null }; };
   // hiding lives on the server (one setting for every device); an older per-device choice is carried over once
   const hide = () => !!(V && V.hide);
   const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
@@ -22050,7 +22050,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (op && op.op !== 'beat') { msg = j.err || 'That didn\'t go through.'; draw(true); } return; }
       j.skew = j.now ? (t0 + Date.now()) / 2 - j.now : 0; V = j;
-      if (!V.hide && oldHide()) { try { localStorage.removeItem('kd-desk-hide'); } catch (x) {} return desk({ op: 'hide', on: true }); }
+      if (!V.hide && oldHide()) { try { localStorage.removeItem('kd-desk-hide'); } catch (x) {} return desk({ op: 'hide', on: true, at: 0 }); }
       draw();
     } catch (e) {}
   }
@@ -22109,11 +22109,11 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (d) { const op = d.dataset.dk; if (op === 'invite') { const m = box.querySelector('[data-dk-min]'); desk({ op, mode: d.dataset.mode, minutes: m ? Number(m.value) : 60, work: 25, rest: 5 }); } else desk({ op, sid: V.together ? V.together.sid : null }); return; }
     const b = e.target.closest('button[data-kdl]'); if (!b) return;
     if (b.dataset.kdl === 'up') { const i = Number(b.dataset.i); if (i > 0) { [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(true); } }
-    if (b.dataset.kdl === 'hide') desk({ op: 'hide', on: !hide() });
+    if (b.dataset.kdl === 'hide') desk({ op: 'hide', on: !hide(), at: Math.round(Date.now() - ((V && V.skew) || 0)) });
     if (b.dataset.kdl === 'send') {
       const P = V.plan || {}, text = (box.querySelector('#kdl-text') || {}).value || '', moved = ord && ord.join() !== ids(P).join();
       if (!text.trim() && !moved) { msg = 'Write a note, or change the order first.'; return draw(true); }
-      msg = 'Sent.'; desk(Object.assign({ op: 'suggest', text }, moved && P.perm === 'edit' && !P.lock ? { order: ord } : {}));
+      msg = 'Sent.'; desk(Object.assign({ op: 'suggest', text, d: P.d || '' }, moved && P.perm === 'edit' && !P.lock ? { order: ord } : {}));
     }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { box.hidden = true; pill.setAttribute('aria-expanded', 'false'); if (CHAT) CHAT.show(false); } });
