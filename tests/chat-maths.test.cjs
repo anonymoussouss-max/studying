@@ -33,3 +33,9 @@ test('a log base in brackets is shown too (8 Dec 2026: log_(1/2)(2x − 1) > −
   assert.strictEqual(m('log_(2) 8 and a_(n+1)'), 'log₂ 8 and aₙ₊₁');
   assert.strictEqual(m('log_(1/3) x'), 'log base ⅓ of x');
 });
+
+test('a power with spaces inside still shows small (8 Dec 2026: "(½)^(x − 1) ≥ 4" stayed as typed)', () => {
+  assert.strictEqual(m('Solve (½)^(x − 1) ≥ 4.'), 'Solve (½)ˣ⁻¹ ≥ 4.');
+  assert.strictEqual(m('2^{x + 1} = 8^{2x - 3}, so x = 5'), '2ˣ⁺¹ = 8²ˣ⁻³, so x = 5');
+  assert.strictEqual(m('3^(x / 2) > 1'), '3^(x / 2) > 1', 'a power with no small form is left readable');
+});
