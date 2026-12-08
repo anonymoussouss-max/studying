@@ -154,3 +154,17 @@ test('"next question" during a block ends the message with a reminder that the b
   assert.match(C.tail(ws, 'next'), /planned questions are done/);
   assert.match(html, /window\.__kgWsTail\?\.\(text\)/, 'the chat sends it after the PDF parts');
 });
+
+test('a block saved before #277 (PDF as { name, ok, pages }, no turns) is brought up to date, not crashed on', () => {
+  const ws = { id: 'wOld', title: 'Maths · L17', sk: ['s1'], items: [{ lec: 'L1', title: 'L17' }], plan: 5, pdf: { name: 'Notes.pdf', ok: true, pages: 12 },
+    qs: [{ id: 'q1', n: 1, sk: 's1', text: 'Solve it', v: 'confident' }, { id: 'q2', n: 2, sk: 's1', text: 'Next', v: '' }] };
+  C.norm(ws);
+  assert.strictEqual(ws.pdf, null, 'the old PDF record is dropped so the PDFs are read again');
+  assert.deepStrictEqual([ws.turn, ws.gradedTurns, ws.qs.map(q => q.turn)], [0, [], [0, 0]]);
+  assert.ok(!C.checkGrade(ws, { op: 'grade', block: 'wOld', q: 'q2', skill: 's1', v: 'hesitant', err: 'none' }, 1, 'x = 2').err, 'the open question can still be graded');
+  assert.match(C.note({ ws, skills: [], timer: '', block: '', started: '', minIn: 0 }), /Source: still loading/);
+  const cur = { pdf: { docs: [{ k: 'A' }] }, qs: [], sk: [], items: [], gradedTurns: [3], turn: 4, plan: 3 };
+  assert.deepStrictEqual(C.norm(JSON.parse(JSON.stringify(cur))), cur, 'a current block is left as it is');
+  assert.strictEqual(C.norm(null), null);
+  assert.match(mod, /function paint\(force\) \{ try \{ paint0\(force\); \} catch/, 'a broken card never stops the courtyard');
+});

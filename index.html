@@ -14912,7 +14912,21 @@ You may not delete notes or history, change cultivation progress, or touch accou
     if (graded >= ws.plan) return head + ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.]';
     return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me, then offer the next question.]');
   }
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, report, RULES, addDays, days };
+  // A block started before #277 keeps its PDF as { name, ok, pages } and has no turns: bring it up to date in place, so the card,
+  // the review panel and the courtyard never crash on it (that broke Return to quarters and hid the block). The PDF is read again.
+  const norm = ws => {
+    if (!ws || typeof ws !== 'object') return ws;
+    if (ws.pdf && !Array.isArray(ws.pdf.docs)) ws.pdf = null;
+    if (!Array.isArray(ws.qs)) ws.qs = [];
+    if (!Array.isArray(ws.sk)) ws.sk = [];
+    if (!Array.isArray(ws.items)) ws.items = [];
+    if (!Array.isArray(ws.gradedTurns)) ws.gradedTurns = [];
+    if (!(+ws.turn >= 0)) ws.turn = 0;
+    if (!(+ws.plan > 0)) ws.plan = Math.max(3, ws.qs.length);
+    ws.qs.forEach(q => { if (!(+q.turn >= 0)) q.turn = 0; if (typeof q.text !== 'string') q.text = String(q.text || ''); if (q.v && !V[q.v]) q.v = 'hinted'; });
+    return ws;
+  };
+  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, report, RULES, addDays, days };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -14927,6 +14941,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const copy = x => x === undefined || x === null ? null : JSON.parse(JSON.stringify(x));
+  const norm = C.norm;
   const say = t => { try { M.notify ? M.notify(t) : M.I?.(t); } catch (e) {} };
   const need = (c, m) => { if (!c) throw new Error(m); };
   const sk = id => (L().skills || []).find(s => s.id === id);
@@ -15113,8 +15128,8 @@ You may not delete notes or history, change cultivation progress, or touch accou
       started: new Date(ws.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), minIn: Math.round((Date.now() - ws.start) / 60000) };
   }
   const baseTutor = window.__kgTutorNote;
-  window.__kgTutorNote = () => L().ws ? C.note(ctxFor(L().ws)) : (baseTutor ? baseTutor() : '');
-  window.__kgWsTail = text => C.tail(L().ws, text);
+  window.__kgTutorNote = () => L().ws ? C.note(ctxFor(norm(L().ws))) : (baseTutor ? baseTutor() : '');
+  window.__kgWsTail = text => C.tail(norm(L().ws), text);
   // the PDF parts sent with a message lean towards the skill being tested
   window.__kgPdfFocus = () => { const ws = L().ws; if (!ws) return ''; const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
     const s = open ? sk(open.sk) : sk(ws.sk.find(id => !shown.has(id)) || ws.sk[0]); return s ? s.name : ''; };
@@ -15149,7 +15164,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   function card(ws) {
     const done = ws.qs.filter(q => q.v).length, open = ws.qs.find(q => !q.v && !q.skipped), pct = Math.min(100, Math.round(100 * done / ws.plan));
     const a = active(), mins = a && ws.sess === a.id ? Math.round((elapsed(a) - (ws.sess0 || 0)) / 60000) : null;
-    const obj = ws.sk.map(sk).filter(Boolean).map(s => { const g = ws.qs.filter(q => q.sk === s.id && q.v), last = g[g.length - 1], ok = last && C.V[last.v].r === 'ok';
+    const obj = ws.sk.map(sk).filter(Boolean).map(s => { const g = ws.qs.filter(q => q.sk === s.id && q.v), last = g[g.length - 1], ok = last && (C.V[last.v] || {}).r === 'ok';
       return `<li><span>${last ? (ok ? '✓' : '△') : '○'} ${esc(s.name)}</span>${bar(C.pctOf(s))}<small>${C.pctOf(s)}%</small></li>`; }).join('');
     const ch = ilog().filter(x => x.ws === ws.id && x.op !== 'ask').slice(-10).reverse();
     return `<section class="kws" data-kg="ws" aria-label="Review block"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3>
@@ -15167,15 +15182,17 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const activityHTML = () => { const a = ilog().filter(x => x.op !== 'ask').slice(-15).reverse(); return a.length ? `<section class="kws"><details class="kws-d"><summary>Iroha's activity log (${ilog().length})</summary>${a.map(entryHTML).join('')}</details></section>` : ''; };
   const baseSrs = M.PANELS && M.PANELS.srs;
   if (baseSrs) M.PANELS.srs = () => {
-    const ws = L().ws, last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {}
-    const head = ws ? card(ws) : `<section class="kws"><p class="kws-k">REVIEW BLOCK WITH IROHA</p><h3>Let Iroha run your review</h3>
+    const ws = norm(L().ws), last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {}
+    let live = ''; if (ws) try { live = card(ws); } catch (e) { console.error('[review block card]', e); live = `<section class="kws"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3><div class="kws-row"><button type="button" class="kws-p" data-ws="open">Talk to Iroha</button><button type="button" data-ws="finish">Finish and see the report</button></div></section>`; }
+    const head = ws ? live : `<section class="kws"><p class="kws-k">REVIEW BLOCK WITH IROHA</p><h3>Let Iroha run your review</h3>
       <p class="kws-s">${n ? n + ' due today. ' : 'Nothing due right now. '}She quizzes you from your lecture PDFs, weakest skills first, and diagnoses each mistake. The desk records the evidence and sets the next dates. Everything she changes is logged, with Undo.</p>
       <div class="kws-row"><button type="button" class="kws-p" data-ws="start"${n ? '' : ' disabled'}>Start a review block</button></div></section>`;
     return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML();
   };
   let lastHTML = '';
-  function paint(force) {
-    const ws = L().ws, host = document.getElementById('hb-session-card'); let el = document.getElementById('kg-ws-live');
+  function paint(force) { try { paint0(force); } catch (e) { console.error('[review block]', e); } }
+  function paint0(force) {
+    const ws = norm(L().ws), host = document.getElementById('hb-session-card'); let el = document.getElementById('kg-ws-live');
     if (ws) { const a = active(); if (a && ws.sess === a.id) ws.activeMs = elapsed(a) - (ws.sess0 || 0); }
     const lastE = ilog().slice(-1)[0], last = (L().wsHist || []).slice(-1)[0];
     const html = ws ? card(ws) : last && lastE && lastE.op === 'finish' && Date.now() - lastE.at < 30 * 60000 ? reportHTML(last) : '';
