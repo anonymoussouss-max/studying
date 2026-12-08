@@ -21,5 +21,14 @@ test('one check per lecture per day, a missing stage counts as 0, and a block\'s
 });
 
 test('a break moves skill review dates as well as lectures, cards and misses', () => {
-  assert.match(html, /for \(const sk of L\.skills \|\| \[\]\) if \(sk\.next && sk\.next >= today\(\)\) sk\.next = add\(sk\.next, n\);/);
+  assert.match(html, /for \(const sk of L\.skills \|\| \[\]\) if \(sk\.next\) sk\.next = add\(sk\.next, n\);/);
+});
+
+test('round 2: skill Undo restores the review date, Apply rolls back by snapshot id, buttons are not typed turns, finish is whole', () => {
+  assert.match(html, /\['lastTested','last','strength','okStreak','next','ivl','pct'\]/);
+  assert.match(html, /sid = snapshot\(p\.who, p\.text\); const msg = OPS\[k\]\(p\.o\);/);
+  assert.match(html, /if \(sid && top && top\.id === sid\) \{ const s = u\.pop\(\);/);
+  assert.match(html, /const typed = !preset \|\| !!image \|\|/);
+  assert.match(html, /if \(typed\) window\.__kgTypedAt = Date\.now\(\);/);
+  assert.match(html, /L\(\)\.wsHist = hist0; L\(\)\.ws = wsBefore; throw x; \}/);
 });

@@ -21,5 +21,5 @@ test('closing one tab no longer pauses the timer in the others', () => {
 test('a short break or a visit to Claire\'s desk pauses through the desk, not a button that may be off screen; Resume resumes', () => {
   assert.match(html, /if \(window\.HabitDesk\?\.pauseActive\) window\.HabitDesk\.pauseActive\(\); else \$\('hb-session-card'\)/);
   assert.strictEqual((html.match(/window\.HabitDesk\?\.pauseActive \? window\.HabitDesk\.pauseActive\(\) :/g) || []).length, 2);
-  assert.match(html, /if \(act && !act\.running && act\.phase !== 'closeout'\) window\.HabitDesk\?\.resumeActive\?\.\(\);/);
+  assert.match(html, /if \(act && !act\.running && act\.phase !== 'closeout' && mode\(\) !== 'break' && !window\.__kgGentleStopped\?\.\(\)\) window\.HabitDesk\?\.resumeActive\?\.\(\);/);
 });

@@ -53,7 +53,16 @@ test('doubt review: physics notation and plain English are not page or document 
 test('doubt review: an answer keeps the PDF parts in use; only a topic question or a short "next" moves them', () => {
   const src = html.slice(html.indexOf('  const asksTopic = q =>'), html.indexOf('  function pdfParts(question, prev) {'));
   const QUIZ_RE = /\b(quiz|next|another|ask me|test me|drill|more questions?|new question|go on|continue)\b/i;
-  const f = new Function('QUIZ_RE', src + '; return { asksTopic, wantsNext };')(QUIZ_RE);
+  const make = w => new Function('QUIZ_RE', 'window', src + '; return { asksTopic, wantsNext };')(QUIZ_RE, w);
+  const f = make({});
+  // round 2: "next" must lead the message, a "?" answer inside a review block stays put, "state..." is an answer
+  assert.strictEqual(f.wantsNext('ok, next'), true);
+  assert.strictEqual(f.wantsNext('I would continue with Hess'), false);
+  assert.strictEqual(f.asksTopic('State function, since dU is exact'), false);
+  assert.strictEqual(make({ KgIroha: { ws: () => ({}) } }).asksTopic('Is it W = nRT ln(V2/V1)?'), false);
+  assert.strictEqual(f.asksTopic('is entropy a state function?'), true, 'outside a block a question still moves the parts');
+  assert.deepStrictEqual(ref('read pages 12'), { doc: null, lec: null, from: 12, to: 12 });
+  assert.strictEqual(ref('doc b').doc, 'B');
   assert.strictEqual(f.asksTopic('I think energy is conserved because friction is zero'), false);
   assert.strictEqual(f.asksTopic('why is entropy a state function?'), true);
   assert.strictEqual(f.asksTopic('quiz me on entropy'), true);
