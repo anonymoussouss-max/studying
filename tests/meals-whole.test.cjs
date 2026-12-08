@@ -17,3 +17,8 @@ test('a meal an exam displaced finds free time like a food break', () => {
   assert.match(html, /if\(\/\^food-\/\.test\(b\.id\|\|''\)\|\|b\.meal\)\{const len=b\.e-b\.s,fx=seg\.filter\(isFixed\)/);
   assert.ok(src.length > 1000);
 });
+
+test('a German, Diploma or Other miss survives a reload; an exam day never joins a prep-only entry', () => {
+  assert.match(html, /\['Maths','Physics','Chemistry','Mixed','German','Diploma','Other'\]\.includes\(m\.subject\)/);
+  assert.match(html, /S\(\)\.exams\.find\(e => !e\.only && e\.from <= v\.d && v\.d <= e\.end\)/);
+});
