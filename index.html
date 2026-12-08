@@ -6593,6 +6593,10 @@ window.KG_RECALL = {
   }
   // a question still pending from the old generic four is swapped for a bank question
   if (L.ask?.q && GENERIC.includes(L.ask.q.text)) { const nq = bankQuestion(null); if (nq) { L.ask.q = nq; save(); } }
+  // spaced reviews due today: missed questions and deck cards (lecture checks are counted in the lecture log)
+  const srDueN = () => { const d = today(); return (L.cards || []).filter(c => c.due && c.due <= d).length + (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d).length; };
+  // a review session (8 Dec 2026): one due question after another, until none are left or it is ended
+  const srStart = () => { if (window.__kgOnBreak || !srDueN()) return; L.srSession = { d: today(), n: 0 }; L.ask = { q: nextQuestion(), at: Date.now(), rev: false }; save(); window.MoonLab.go('study', 'recall'); };
   function askNow(speak) {
     L.ask = { q: nextQuestion(), at: Date.now(), rev: false }; save();
     if (speak) I(L.ask.q.text + ' (Answer in Study · Recall.)', { face: 'study' });
@@ -6616,6 +6620,7 @@ window.KG_RECALL = {
     } else if (!ok) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.a || q.answer || q.back || '(check your notes for the answer)', mine: answer, st: 0, due: add(d, 1), n: 0 }); // never store your wrong attempt as the card's answer
     L.ask = { q: null, at: Date.now() };
     I(ok ? pick(['Correct.', 'Next.', 'Correct. Next one soon.', 'Fine.']) : g === 'shaky' ? "Shaky is worth knowing. It's in your deck for tomorrow." : "Missed, which is useful data. It comes back tomorrow; read the solution once tonight.", { face: ok ? 'approve' : 'stern' });
+    const ss = L.srSession; if (ss && ss.d === d) { ss.n = (ss.n || 0) + 1; if (srDueN()) L.ask = { q: nextQuestion(), at: Date.now(), rev: false }; else { delete L.srSession; I(`Review session done: ${ss.n} answered. Nothing else is due today.`, { face: 'approve' }); } }
     save(); render(); checkStickers();
   }
 
@@ -6803,8 +6808,8 @@ window.KG_RECALL = {
         <div class="kl-card"><h3>Hall of defeated bosses</h3>${beaten.length ? beaten.map(([id, b]) => `<div class="kl-li"><span>${bossOf(id).emoji} ${esc(bossOf(id).title)}<small>beaten ×${b.wins}${b.flawless ? ' · 💎 flawless' : ''} · last ${esc(b.beaten || '')}</small></span>${b.active ? '' : `<button data-a="summon" data-id="${id}">Rematch</button>`}</div>`).join('') : '<p class="kl-small">Empty for now. It won\'t stay that way.</p>'}</div></div>`;
   }
   function pRecall() {
-    const d = today(), b = block(), rev = isRev(b), night = L.night[d] || 0, due = L.cards.filter(c => c.due <= d).length, q = L.ask.q;
-    return `<div class="kl-banner ${rev ? 'live' : ''}">${rev ? `✦ Revision time (${esc(b.title)}). Iroha is questioning you. <b>${night}/6</b> answered tonight.` : `Iroha questions you during revision blocks and after 21:30. ${night} answered today.`}</div>
+    const d = today(), b = block(), rev = isRev(b), night = L.night[d] || 0, due = L.cards.filter(c => c.due <= d).length, q = L.ask.q, ss = L.srSession && L.srSession.d === d ? L.srSession : null;
+    return (ss ? `<div class="kl-banner live" data-kg="srsession">🔁 Review session · ${ss.n} answered · ${srDueN()} still due <button class="kl-ghost" data-a="srend">End session</button></div>` : '') + `<div class="kl-banner ${rev ? 'live' : ''}">${rev ? `✦ Revision time (${esc(b.title)}). Iroha is questioning you. <b>${night}/6</b> answered tonight.` : `Iroha questions you during revision blocks and after 21:30. ${night} answered today.`}</div>
       <article class="kl-card kl-q">${q ? `<p class="kl-eyebrow">${q.kind === 'card' ? 'FROM YOUR DECK' : 'IROHA ASKS'}${q.ch ? ' · ' + esc(chName(q.ch)) : ''}</p><h3>${esc(q.text)}</h3>
         <textarea id="kl-ans" rows="4" placeholder="Answer from memory. No book."></textarea>
         ${q.kind === 'card' || q.kind === 'miss' ? (L.ask.rev ? `<div class="kl-back"><b>Your saved answer:</b> ${esc(q.back || '(none saved)')}</div>` : '<button data-a="reveal">Reveal the saved answer</button>') : ''}
@@ -6982,6 +6987,7 @@ window.KG_RECALL = {
     if (a === 'summon') return summon(id);
     if (a === 'hit') return hit(id, b.dataset.ok === '1');
     if (a === 'retreat') { L.boss[id].active = false; save(); K('tactical retreat! we come back stronger.'); return render(); }
+    if (a === 'srend') { delete L.srSession; save(); return render(); }
     if (a === 'ask') return askNow(false);
     if (a === 'reveal') { L.ask.rev = true; save(); return render(); }
     if (a === 'grade') return grade(b.dataset.g);
@@ -7044,7 +7050,7 @@ window.KG_RECALL = {
   // Plug-in API for the study, company and layout modules loaded after this one.
   window.MoonLab = {
     L, save, render, softRender, esc, pick, read, uid, today, add, gap, days, mins, K, I, duo, burst, num, mockPct,
-    CHAPS, CH, SUBJ, CONF, ST, PANELS, SECTIONS, TODAY, ACTIONS: {}, FORMS: {}, HOOKS: {},
+    CHAPS, CH, SUBJ, CONF, ST, PANELS, SECTIONS, TODAY, ACTIONS: {}, FORMS: {}, HOOKS: {}, srDueN, srStart,
     chap, chName, chapterOptions, acc, pyqLog, block, isRev, inStudy, isNight, hist, stats, checkStickers, askNow, hit, summon, startExam, moon, toFallback,
     get section() { return section; }, get tab() { return tab; },
     show(sec, t) { if (SECTIONS[sec]) section = sec; if (t) tab = t; render(); },
@@ -10455,6 +10461,20 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   }
   M.srPause = srPause;
   srPause();
+
+  // ---- Spaced reviews in one place (8 Dec 2026): what is due today and where to start it ----
+  const lecDue = () => window.__kgOnBreak ? [] : L.lectures.filter(e => !e.astro && e.due && e.due <= today()).sort((a, b) => a.due.localeCompare(b.due));
+  window.__kgSrDue = () => window.__kgOnBreak ? 0 : (M.srDueN?.() || 0) + lecDue().length;
+  M.PANELS.srs = () => {
+    if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
+    const d = today(), miss = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = (L.cards || []).filter(c => c.due && c.due <= d), lec = lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length, all = n + lec.length;
+    return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
+      <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
+      <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
+      ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
+  };
+  if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }
+  M.ACTIONS.kgsrgo = () => M.srStart?.();
 
   window.__kgLecDue = () => window.__kgOnBreak ? [] : (window.StudyPlan?.pickMix?.(L.skills, null, today(), 6) || []).map(s => s.subj + ' · ' + s.name);
   window.__kgLecPending = () => !window.__kgOnBreak && L.lecPending?.date === today() ? L.lecPending.subj : '';
@@ -18413,7 +18433,10 @@ function serpentSVG(o) {
     const nx = tasks[0], row = ahead[0];
     return { k: 'nobookmark', line: `No bookmark saved yet · next: ${esc(short(nx ? nx.title : row ? row.title : 'a fresh session'))}`, b: go('Begin studying') + plan() };
   }
-  const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
+  const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
+  // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
+  const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-srs]'); if (!b || !b.dataset || !b.dataset.srs) return; e.preventDefault(); window.MoonLab?.go?.('study', 'srs'); });
   function mountSun(on) {
     const scene = document.getElementById('kg-scene'); let el = document.getElementById('kqp-sun');
     if (!on || !scene || !scene.before) { if (el && el.remove) el.remove(); return; }
@@ -19667,7 +19690,7 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     ['cabinet', 'Gu repository', 'The Gu cabinet: niches, specimens and their evidence', 'study:cultivation', 'drawer'],
     ['library', 'Cliffside archive', 'Courses, notes, chapters and methods', '#library', 'volume'],
     ['plan', 'Calendar terrace', 'The planner and its time scroll', '#plan', 'walk'],
-    ['practice', 'Practice courtyard', 'Sessions, timers, recall, papers and exams', 'practice', 'walk'],
+    ['practice', 'Practice courtyard', 'Sessions, timers, recall, spaced reviews, papers and exams', 'practice', 'walk'],
     ['progress', 'Observatory ascent', 'Records, ranks, retention and reports', '#progress', 'walk'],
     ['company', 'Waterside tea pavilion', 'Time with Kaguya and Iroha', '#company', 'walk'],
     ['settings', 'Steward’s station', 'Household settings, sync and backup', '#settings', 'walk']];
