@@ -7,15 +7,15 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').r
 const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes('root.StudyPlan=api'));
 const ctx = { Date, Math, JSON, Number, String, Object, Array, Set, Map, console, localStorage: { getItem: k => (k === 'kg-lab-v1' ? '{}' : null), setItem() {} } };
 ctx.globalThis = ctx; ctx.__noCExam = true; vm.runInNewContext(src, ctx); const SP = ctx.StudyPlan;
-const a = html.indexOf('  function lectureRecount('), b = html.indexOf('  M.lectureRecount = lectureRecount;');
-const recount = new Function('SP', html.slice(a, b) + '; return lectureRecount;')(() => SP);
+const a = html.indexOf('  function lectureRecount('), b = html.indexOf('  // Lecture progress (8 Dec 2026)');
+const recount = new Function('SP', 'const M = {};' + html.slice(a, b) + '; return lectureRecount;')(() => SP);
 const D = '2026-12-08', NOW = Date.parse(D + 'T12:00:00');
 const fixture = () => ({ courses: {
   m11: { subj: 'maths', chapters: [['Basic Mathematics', 23], ['Sets', 4]], done: [5, 0] },
   p11: { subj: 'physics', chapters: [['Vectors', 10]], done: [2] } }, revs: [], hw: [], pos: {}, order: { maths: ['m11'], physics: ['p11'] } });
 
 test('the form is its own section, every chapter is editable, totals stay locked', () => {
-  assert.match(html, /<details class="kg-more" data-kg="lecprog"><summary>Lecture progress: fix a wrong finish or catch up<\/summary>/);
+  assert.ok(html.includes('<details class="kg-more" data-kg="lecprog"${gone.length ? \' open\' : \'\'}><summary>Lecture progress: fix a wrong finish or catch up'));
   assert.match(html, /\$\{changesHTML\(\)\}\$\{lectureProgressHTML\(\)\}/, 'on the study-day card');
   assert.match(html, /return lectureProgressHTML\(\) \+ settingsHTML\(v\) \+ forecastHTML\(\); \};/, 'on the calendar terrace');
   assert.ok(!/countEditable\(id, x\[0\]\) \? `<li/.test(html), 'no chapter is read-only in the form');
@@ -64,9 +64,22 @@ test('counts are clamped to the chapter total and unchanged or blank inputs do n
 test('saving lets go of a lecture in progress the new counts no longer point to, and marks the newest finish', () => {
   assert.match(html, /if \(p && !\(n && n\.course === p\.course && n\.ci === p\.ci && n\.lec === \+p\.lec\)\) delete sy\.pos\[s\];/);
   assert.match(html, /for \(const s of r\.raised\) \(sy\.lastFin = [^;]+\)\[s\] = Date\.now\(\);/);
-  assert.match(html, /audit\('lecture counts', r\.changed\.join\('; '\)/);
+  assert.ok(html.includes("audit('lecture counts', (r.changed.join('; ')"));
 });
 
 test('form fields on day parchment use the light field colour, not dark ink on the dark plaster', () => {
   assert.ok(html.includes('html:not([data-kd-time="night"]):has(>body.kt-on) body #kg-main#kg-main :is(#habit-desk,#moon-lab) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){background:var(--g-field)!important;color:var(--g-ink)!important}'));
+});
+
+test('a revision left for an uncounted lecture (lecture 21 while 20 are done) goes on save; a started one stays', () => {
+  const sy = fixture(); sy.courses.m11.done[0] = 20;
+  sy.revs.push({ id: 'rv1', subj: 'maths', title: 'Basic Mathematics · lecture 21', done: false, stage: 'reattempt', spent: 5 }, { id: 'rv0', subj: 'maths', title: 'Basic Mathematics · lecture 20', done: false, stage: 'reattempt' });
+  SP.cycleAfterLecture(sy, 'maths', 'Basic Mathematics · lecture 21', 'rv1', D);
+  sy.revs.push({ id: 'rv2', subj: 'physics', title: 'Vectors · lecture 5', done: true, stage: 'reattempt' });
+  const r = recount(sy, { d_m11_0: '20' }, { owe: true, today: D, now: NOW });
+  assert.deepStrictEqual(r.changed, [], 'no count changed');
+  assert.deepStrictEqual(sy.revs.map(x => x.id), ['rv0', 'rv2'], 'lecture 21 revision removed, lecture 20 and the done physics one stay');
+  assert.strictEqual(sy.hw.length, 0); assert.strictEqual(r.removed, 1); assert.strictEqual(r.kept, 1);
+  assert.ok(html.includes("if (!r.changed.length && !r.removed) return toast"));
+  assert.ok(html.includes('data-kg="uncounted"><b>Follow-ups for lectures that aren\'t counted:</b>'));
 });
