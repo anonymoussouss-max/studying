@@ -1373,7 +1373,11 @@ body.habit-shh #hb-session-card {text-align:center;}
   function packagesFor(L,S,hrs,budget,tasks,focus,actual14){
     const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=L.syl||{};
     const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
-    const set=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:focus==='maths'?['maths']:['physics','chem'];
+    // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
+    // Physics + Chemistry day); with a started lecture on both sides, or none, the day's focus decides as before
+    const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&t.cont&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
+    const mDay=bm!==bpc?bm:focus==='maths';
+    const set=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     return set.map(s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
