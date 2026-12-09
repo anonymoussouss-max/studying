@@ -10237,6 +10237,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
         if(result.saved){if(!existing)L.lectures.push(e);save();focusSession='';focusNoteNode=null;window.HabitDesk?.refresh?.();if(options.done)options.done(e);}
         const message=result.saved?result.saved+' attachment(s) saved. '+result.errors.join('; '):result.errors.join('; ')||'No attachments saved.';
         if(status?.isConnected)status.textContent=message;else M.I(message,{face:'study'});
+        if(result.saved&&L.ws)window.__kgWsDoc?.(e.id); // uploaded during an open block: Iroha reads it too
       }catch(err){if(status)status.textContent='Could not save: '+err.message;}
     });input.click();
   }
@@ -15171,10 +15172,13 @@ You may not delete notes or history, change cultivation progress, or touch accou
     await attachPdf();
     window.__irohaAsk?.('Start my review block.');
   }
+  // notes uploaded while a block is open become readable documents of that block (they don't change its skills)
+  window.__kgWsDoc = async id => { const ws = L().ws; if (!ws || !id) return false; const d = ws.docLecs || (ws.docLecs = []); if (!d.includes(id)) d.push(id); M.save(); await attachPdf(); return true; };
   async function attachPdf() {
     const ws = L().ws, api = M.lecApi; if (!ws || !api) return;
     const parts = [], docs = []; let k = 0;
-    for (const it of ws.items) {
+    const extra = (ws.docLecs || []).filter(id => !ws.items.some(i => i.lec === id)).map(id => ({ lec: id, title: ((L().lectures || []).find(x => x.id === id) || {}).topic || 'attached notes' }));
+    for (const it of ws.items.concat(extra)) {
       const e = (L().lectures || []).find(x => x.id === it.lec); if (!e || !(e.files || []).length) continue;
       const load = () => Promise.all(e.files.map(id => Promise.resolve().then(() => api.getFile(id)).catch(() => null)));
       let recs = await load();
