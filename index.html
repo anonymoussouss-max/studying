@@ -1452,9 +1452,10 @@ body.habit-shh #hb-session-card {text-align:center;}
         // never earlier than its own planned start: what comes before it stays as it was (free time stays free)
         if(w.s0!=null&&w.s0>t){if(w.s0>=endOf(w))break;free(t,w.s0);t=w.s0;continue;}
         if(w.brk){work.shift();if(t>g0&&work.length&&room>=w.len+15){const p=Object.assign({},w,{s:t,e:t+w.len,id:'brk-sh'+t});delete p.len;delete p.brk;delete p.s0;placed.push(p);t+=w.len;}continue;}
-        if(w.part==='lec'&&w.len>room){ // the lecture waits for a gap that holds it; independent work can use this one
-          const j=work.findIndex((x,k)=>k>0&&!x.brk&&x.part!=='lec'&&!chain(x,w)&&(x.s0==null||x.s0<=t)&&(x.len<=room||room>=15));if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
-        const lec=w.part==='lec',m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
+        const whole=x=>x.part==='lec'||x.len<=45;
+        if(whole(w)&&w.len>room){ // a lecture or a short block waits for a gap that holds it; other work can use this one
+          const j=work.findIndex((x,k)=>k>0&&!x.brk&&x.part!=='lec'&&!chain(x,w)&&(x.s0==null||x.s0<=t)&&(x.len<=room||(!whole(x)&&room>=15)));if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
+        const lec=whole(w),m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
         const p=Object.assign({},w,{s:t,e:t+m,id:'sh'+(n++)});delete p.len;delete p.s0;placed.push(p);t+=m;w.len-=m;w.s0=null;if(w.len<5)work.shift();}
       free(t,g1);}
     return {work,placed};};
