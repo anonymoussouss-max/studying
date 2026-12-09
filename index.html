@@ -1225,7 +1225,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   // any short remainder kept); with only logged study time, the existing continuation estimate
   function lecLeft(syl,s,a){const e=lecEst(syl,s,a),ts=tsSecs(a&&a.at);
     if(e.src==='video'&&ts!=null&&ts<e.secs)return {rem:Math.ceil((e.secs-ts)/60),est:e,tag:hms(e.secs-ts)+' left of '+hms(e.secs)+' '+EST_NAME.video};
-    return {rem:Math.max(15,Math.ceil(e.min-(+(a&&a.spent)||0))),est:e,tag:estTag(e)};}
+    const sp=Math.round(+(a&&a.spent)||0),rem=Math.max(15,Math.ceil(e.min-sp));
+    return {rem,est:e,tag:sp>0?`about ${rem} min left of ${e.src==='video'&&e.secs?hms(e.secs):e.min+' min'} · ${sp} min already logged on it (set a timestamp on the lecture card if that's wrong)`:estTag(e)};}
   // a task still owes time: 5 minutes for most work, any time at all for a lecture (a short remainder is never dropped)
   const owes=t=>!!t&&(t.rem>=5||(t.type==='lecture'&&t.rem>0));
   // the next lecture of a subject's active course, or null when its counts are missing or it is finished

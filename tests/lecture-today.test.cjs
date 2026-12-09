@@ -88,3 +88,10 @@ test('re-plan: each subject\'s work stays in one run, starting with the subject 
   assert.strictEqual(new Set(runs).size, runs.length, 'no subject comes back after another: ' + subj.join(' '));
   assert.strictEqual(subj[0], 'chem', 'the subject in hand continues');
 });
+
+test('a lecture with time already logged on it says how much is left and why (9 Dec 2026: "Finish … lecture 21 · 2:23:20" planned as 100 min)', () => {
+  const sy = syl(); sy.pos = { maths: { active: true, chapter: 'Basic Mathematics', lec: 21, spent: 43 } };
+  const t = SP.buildTasks({ syl: sy }, D).find(x => x.type === 'lecture' && x.subj === 'maths' && x.cont);
+  assert.ok(t, 'the lecture in progress is a task');
+  assert.match(t.title, /left of .* · 43 min already logged on it/);
+});
