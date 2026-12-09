@@ -70,3 +70,11 @@ test('the day\'s focus keeps its next lecture even when one of its lectures was 
   assert.ok(watch(d, /Basic Concepts · lecture 8/).reduce((n, r) => n + r.e - r.s, 0) >= 95);
   assert.strictEqual(watch(d, /Motion in a Straight Line · lecture 10/).length, 0);
 });
+
+test('re-plan: a 30-min revision is never cut in two around evening tea (9 Dec 2026 screenshot: 19:11-19:30 + 19:45-19:56)', () => {
+  const segs = [{ s: 1020, e: 1121, kind: 'study', role: 'K', part: 'lec', subj: 'chem' }, { s: 1121, e: 1151, kind: 'study', role: 'K', part: 'fu', subj: 'chem' },
+    { s: 1151, e: 1181, kind: 'study', role: 'K', part: 'fu', subj: 'physics' }, { s: 1170, e: 1185, kind: 'life', id: 'snacks' }, { s: 1230, e: 1260, kind: 'life', id: 'personal' }, { s: 1400, e: 1430, kind: 'life', id: 'dinner' }];
+  const r = SP.shiftDay(segs, 1020, 0, []), phys = r.filter(x => x.kind === 'study' && x.subj === 'physics');
+  assert.strictEqual(JSON.stringify(phys.map(x => [x.s, x.e])), '[[1185,1215]]', 'one whole block after tea');
+  assert.ok(r.some(x => x.kind === 'rest' && x.s === 1151 && x.e === 1170), 'the 19 minutes before tea stay free');
+});
