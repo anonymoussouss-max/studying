@@ -104,3 +104,14 @@ test('a re-plan made at wake, before any study and with nothing logged, leaves t
   const sig = t => JSON.stringify(t.rows.filter(r => r.kind === 'study' && r.e > r.s).map(r => [r.subj, r.part, r.s, r.e]));
   assert.strictEqual(sig(re), sig(plain));
 });
+
+test('a 6-hour day finishes a lecture already started, whole (9 Dec 2026: Maths lecture 21 got 75 + 34 min on a Physics + Chemistry day)', () => {
+  const syl = SP.seedSyllabus(), mid = syl.order.maths[0]; syl.courses[mid].done[0] = 20;
+  syl.pos = { maths: { active: true, course: mid, ci: 0, chapter: 'Basic Mathematics', lec: 21 } };
+  const t = SP.templateDay({ syl, sched: { wake: { [D]: 810 }, hours: { [D]: 6 }, focus: { [D]: 'chem' } } }, D, 3, 820, { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 });
+  assert.strictEqual(JSON.stringify(t.packages), JSON.stringify(['maths']));
+  const lec = t.rows.filter(r => r.kind === 'study' && r.subj === 'maths' && r.task && r.task.type === 'lecture');
+  const tot = lec.reduce((n, r) => n + r.e - r.s, 0), est = SP.lecLeft(syl, 'maths', syl.pos.maths).rem;
+  assert.strictEqual(tot, est, 'the whole lecture is planned: ' + JSON.stringify(t.rows.filter(r => r.kind === 'study').map(r => [r.subj, r.part, r.s, r.e])));
+  assert.ok(lec.length <= 2, 'split at most once, by a meal');
+});
