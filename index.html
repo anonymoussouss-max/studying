@@ -15249,6 +15249,9 @@ You may not delete notes or history, change cultivation progress, or touch accou
   // ...and which documents (letters) hold that lecture, so its pages go with my messages (8 Dec 2026: Lec 19 was the only
   // untested skill, but its notes, Document E, never reached her because the parts were picked by matching words)
   window.__kgPdfFocusDoc = () => { const ws = L().ws; if (!ws || !ws.pdf || !Array.isArray(ws.pdf.docs)) return [];
+    // notes I uploaded during the block are what I'm asking about (9 Dec 2026): their pages come first; naming a document still picks it
+    const up = (ws.docLecs || []).map(id => ((L().lectures || []).find(x => x.id === id) || {}).topic).filter(Boolean), ex = ws.pdf.docs.filter(d => d.status === 'readable' && up.includes(d.lec)).map(d => d.k);
+    if (ex.length) return ex;
     const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk)), s = sk(open ? open.sk : ws.sk.find(id => !shown.has(id)) || ws.sk[0]);
     if (!s) return []; const titles = new Set(ws.items.filter(it => (s.lectures || []).includes(it.lec) || (it.skills || []).includes(s.id)).map(it => it.title));
     return ws.pdf.docs.filter(d => d.status === 'readable' && titles.has(d.lec)).map(d => d.k); };
