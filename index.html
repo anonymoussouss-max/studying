@@ -13978,6 +13978,17 @@ body.kg-plain #kg-dock{transition:none}`;
   const DK = 'kg-display';
   let disp = { text: 'normal', motion: 'full', scene: true };
   try { disp = Object.assign(disp, JSON.parse(localStorage.getItem(DK) || '{}')); } catch (e) {}
+  // The full scene previously ran dozens of perpetual animations at once, which made the
+  // desk feel sluggish on ordinary devices. Opt existing visitors into the lighter profile
+  // once; choosing Full in Settings explicitly opts that device back into motion.
+  const PERF = 'kg-performance-v1';
+  try {
+    if (!localStorage.getItem(PERF) && disp.motion === 'full') {
+      disp.motion = 'calm';
+      localStorage.setItem(DK, JSON.stringify(disp));
+      localStorage.setItem(PERF, 'calm-default');
+    }
+  } catch (e) {}
   function apply() {
     const b = document.body.classList;
     b.toggle('kg-text-sm', disp.text === 'small'); b.toggle('kg-text-lg', disp.text === 'large');
@@ -13995,6 +14006,7 @@ body.kg-plain #kg-dock{transition:none}`;
   M.ACTIONS.kgtheme = b => setTheme(b.dataset.v);
   M.ACTIONS.kgdisp = b => {
     const k = b.dataset.k; disp[k] = k === 'scene' ? b.dataset.v === 'true' : b.dataset.v;
+    if (k === 'motion') { try { localStorage.setItem(PERF, disp.motion === 'full' ? 'full-opt-out' : 'calm-default'); } catch (e) {} }
     try { localStorage.setItem(DK, JSON.stringify(disp)); } catch (e) {}
     apply(); M.render();
   };
