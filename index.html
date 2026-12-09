@@ -9123,10 +9123,17 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   window.__kgTimerTake = timerTake;
   // a saved lecture session (same subject, after that subject's last finished lecture, and not naming a different lecture number)
   // is credited to the current lecture automatically; the ledger keeps every minute counted once
+  const lecSession = (task, m) => /^\s*(watch|finish)\b/i.test(task) || (!!m && !/revis|re-solve|homework|\btah\b|kcls|\bktk\b|problem|practice|recall|quiz|test/i.test(task));
   function syncLectureTime() {
     let h; try { h = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}'); } catch (_) { return false; }
     const sy = syl(); if (sy.timerSince == null) { sy.timerSince = Date.now(); return true; } // only sessions from now on: older ones are never re-credited
     const fin = sy.lastFin = sy.lastFin && typeof sy.lastFin === 'object' ? sy.lastFin : {}, floor = Date.now() - 14 * 864e5; let changed = false;
+    // one-time repair (9 Dec 2026): a lecture in progress keeps only the minutes of its own lecture sessions; it never gains from this
+    if (!sy.spentFix1) { sy.spentFix1 = 1; changed = true;
+      for (const subj of SUB) { const p = sy.pos[subj]; if (!p || !(+p.spent > 0) || p.at) continue; let own = 0;
+        for (const x of (h.sessions || []).slice(-80)) { if (!x || !(+x.endedAt > Math.max(+fin[subj] || 0, +sy.timerSince || 0)) || !String(x.subject || '').toLowerCase().startsWith(SUBKEY[subj] || subj)) continue;
+          const t = String(x.task || ''), m = t.match(/lecture\s+(\d+)/i); if ((m && p.lec && +m[1] !== +p.lec) || !lecSession(t, m)) continue; own += Math.round(+x.minutes || 0); }
+        if (own < +p.spent) { audit('lecture time corrected', subj + ' lecture ' + (p.lec || '') + ': ' + p.spent + ' → ' + own + ' min'); if (own > 0) p.spent = own; else delete p.spent; } } }
     for (const s of (h.sessions || []).slice(-80)) {
       if (!s || !s.id || !(+s.endedAt > floor)) continue;
       const subj = SUB.find(x => String(s.subject || '').toLowerCase().startsWith(SUBKEY[x] || x)); if (!subj) continue;
@@ -9134,6 +9141,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if ((+(sy.timerSeen || {})[s.id] || 0) >= Math.round(+s.minutes || 0)) continue;
       const n = SP().nextLecture(sy, subj), p = sy.pos[subj], lec = (p && p.lec) || (n && !n.missing && n.lec), m = String(s.task || '').match(/lecture\s+(\d+)/i);
       if (m && lec && +m[1] !== +lec) continue;
+      if (!lecSession(String(s.task || ''), m)) continue;
       const add = timerTake(subj, Object.assign({}, s, { accruedMs: (+s.minutes || 0) * 60000, running: false, targetMs: Infinity }));
       if (add > 0 && saveTimestamp(subj, null, add)) changed = true;
     }
