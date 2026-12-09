@@ -78,3 +78,13 @@ test('re-plan: a 30-min revision is never cut in two around evening tea (9 Dec 2
   assert.strictEqual(JSON.stringify(phys.map(x => [x.s, x.e])), '[[1185,1215]]', 'one whole block after tea');
   assert.ok(r.some(x => x.kind === 'rest' && x.s === 1151 && x.e === 1170), 'the 19 minutes before tea stay free');
 });
+
+test('re-plan: each subject\'s work stays in one run, starting with the subject in hand (Ayan chose "group them", 9 Dec 2026)', () => {
+  const segs = [{ s: 780, e: 860, kind: 'study', role: 'K', part: 'lec', subj: 'maths' }, { s: 860, e: 890, kind: 'study', role: 'K', part: 'fu0', subj: 'chem' },
+    { s: 890, e: 990, kind: 'study', role: 'K', part: 'lec', subj: 'chem' }, { s: 990, e: 1020, kind: 'life', id: 'lunch' }, { s: 1020, e: 1050, kind: 'study', role: 'K', part: 'fu', subj: 'chem' },
+    { s: 1050, e: 1080, kind: 'study', role: 'K', part: 'fu', subj: 'physics' }, { s: 1170, e: 1185, kind: 'life', id: 'snacks' }, { s: 1230, e: 1260, kind: 'life', id: 'personal' }, { s: 1400, e: 1430, kind: 'life', id: 'dinner' }];
+  const subj = SP.shiftDay(segs, 890, 30, []).filter(x => x.kind === 'study' && x.s >= 890).map(x => x.subj);
+  const runs = subj.filter((x, i) => i === 0 || x !== subj[i - 1]);
+  assert.strictEqual(new Set(runs).size, runs.length, 'no subject comes back after another: ' + subj.join(' '));
+  assert.strictEqual(subj[0], 'chem', 'the subject in hand continues');
+});

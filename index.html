@@ -1444,15 +1444,20 @@ body.habit-shh #hb-session-card {text-align:center;}
     fx.sort((a,b)=>a.s-b.s);const gaps=[];{let c=at;for(const f of fx){if(f.s>c)gaps.push([c,f.s]);c=Math.max(c,f.e);}}
     // a missed lecture goes back in first (its revision and homework follow it); other missed work goes after the rest of the day
     const chain=(w,l)=>w.role==='K'&&l.role==='K'&&w.subj===l.subj; // a lecture's own follow-ups stay behind it
-    const order0=carry.filter(w=>w.part==='lec').concat(queue,carry.filter(w=>w.part!=='lec'));
-    const lay=list=>{const work=list.map(w=>Object.assign({},w)),placed=[];let n=0;
+    const orderB=carry.filter(w=>w.part==='lec').concat(queue,carry.filter(w=>w.part!=='lec'));
+    const order1=(()=>{const base=orderB,isK=w=>w.role==='K'&&!w.brk&&w.subj;
+      const ks=base.filter(isK);if(ks.length<2)return base;
+      const done=all.filter(x=>isStudy(x)&&x.role==='K'&&x.s<at).sort((a,b)=>a.s-b.s),cur=done.length?done[done.length-1].subj:null;
+      const subs=[...new Set(ks.map(w=>w.subj))].sort((a,b)=>(b===cur)-(a===cur));
+      const grouped=subs.flatMap(x=>ks.filter(w=>w.subj===x));let i=0;return base.map(w=>isK(w)?grouped[i++]:w);})();
+    const lay=(list,split)=>{const work=list.map(w=>Object.assign({},w)),placed=[];let n=0;
     const free=(s,e)=>{if(e>s)placed.push({s,e,kind:'rest',id:'free-sh'+s,title:'Free time · nothing owed'});};
     for(const [g0,g1] of gaps){let t=g0;const end=Math.min(g1,limit),endOf=x=>Math.min(g1,x.role==='C'?limC:limit);
       while(work.length){let w=work[0],room=endOf(w)-t;if(room<5)break;
         // never earlier than its own planned start: what comes before it stays as it was (free time stays free)
         if(w.s0!=null&&w.s0>t){if(w.s0>=endOf(w))break;free(t,w.s0);t=w.s0;continue;}
         if(w.brk){work.shift();if(t>g0&&work.length&&room>=w.len+15){const p=Object.assign({},w,{s:t,e:t+w.len,id:'brk-sh'+t});delete p.len;delete p.brk;delete p.s0;placed.push(p);t+=w.len;}continue;}
-        const whole=x=>x.part==='lec'||x.len<=45;
+        const whole=x=>x.part==='lec'||(!split&&x.len<=45);
         if(whole(w)&&w.len>room){ // a lecture or a short block waits for a gap that holds it; other work can use this one
           const j=work.findIndex((x,k)=>k>0&&!x.brk&&x.part!=='lec'&&!chain(x,w)&&(x.s0==null||x.s0<=t)&&(x.len<=room||(!whole(x)&&room>=15)));if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
         const lec=whole(w),m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
@@ -1461,7 +1466,11 @@ body.habit-shh #hb-session-card {text-align:center;}
     return {work,placed};};
     // when not everything fits by the end of the day, PCM goes first, then Courses, then German (7 Dec 2026); with room, times stay as planned
     const rank=w=>w.role==='C'?1:w.role==='G'?2:0,short=R=>R.work.some(w=>!w.brk&&w.len>=5&&rank(w)===0);
-    let R=lay(order0);if(short(R))R=lay(order0.map((w,i)=>[w,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]));
+    // the order used: subjects grouped (9 Dec 2026) and short blocks whole, unless that fits less PCM work than the plain order
+    // (a lecture must not lose its only gap) or than cutting a short block around a meal; PCM goes before Courses and German when short
+    const pcmLeft=X=>X.work.filter(w=>!w.brk&&rank(w)===0).reduce((m,w)=>m+w.len,0);
+    const full=(ord,split)=>{let X=lay(ord,split);if(short(X))X=lay(ord.map((w,i)=>[w,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]),split);return X;};
+    let R=null;for(const [ord,split] of [[order1,false],[orderB,false],[order1,true],[orderB,true]]){const X=full(ord,split);if(!R||pcmLeft(X)<pcmLeft(R))R=X;}
     const {work,placed}=R;
     const r=out.concat(fx,placed).filter(x=>x.e>x.s).sort((a,b)=>a.s-b.s);r.cuts=segs.cuts||[];
     r.shift={at,limit,carried:Math.round(carried),left:work.filter(w=>!w.brk&&w.len>=5&&w.role!=='C').map(w=>({role:w.role,subj:w.subj||null,min:Math.round(w.len)}))};
