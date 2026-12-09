@@ -1541,7 +1541,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     // "Re-plan from now · keep my blocks": a moment chosen today lays the rest of the day out again from then
     let shifted=null;{const sh=(S.shift||{})[dayIso],at=sh&&typeof sh==='object'?+sh.at:sh!=null?+sh:NaN;if(isFinite(at)&&at>=W&&!GR){
       const used=sh&&typeof sh==='object'&&isFinite(+sh.used)?+sh.used:ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0;
-      segs=shiftDay(segs,at,used,sh&&typeof sh==='object'&&Array.isArray(sh.fresh)?sh.fresh:null);shifted=segs.shift;}}
+      // a re-plan made before the day's first study block, with nothing logged, has nothing to move: the day keeps its own plan
+      // (9 Dec 2026: a re-plan at wake cut Maths lecture 21 into 75 + 34 min around Chemistry)
+      if(used>0||segs.some(x=>x.kind==='study'&&x.s<at)){segs=shiftDay(segs,at,used,sh&&typeof sh==='object'&&Array.isArray(sh.fresh)?sh.fresh:null);shifted=segs.shift;}}}
     // automatic re-plan (handoff §11): when study ran past its planned time, the day's total stays inside today's allowance.
     // over = study actually done − planned study time already elapsed (minus what Undo kept). The latest future PCM blocks
     // give way to free time (never the block in progress, German, diploma, astrophysics or C exam); assign() then moves what

@@ -95,3 +95,12 @@ test('a lecture with time already logged on it says how much is left and why (9 
   assert.ok(t, 'the lecture in progress is a task');
   assert.match(t.title, /left of .* · 43 min already logged on it/);
 });
+
+test('a re-plan made at wake, before any study and with nothing logged, leaves the day as planned (9 Dec 2026)', () => {
+  const W = 810, L = () => ({ syl: SP.seedSyllabus(), sched: { wake: { [D]: W }, hours: { [D]: 8 } } });
+  const plain = SP.templateDay(L(), D, 1, W + 10, { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 });
+  const l2 = L(); l2.sched.shift = { [D]: { at: W, used: 0, fresh: ['physics', 'chem'] } };
+  const re = SP.templateDay(l2, D, 1, W + 10, { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 });
+  const sig = t => JSON.stringify(t.rows.filter(r => r.kind === 'study' && r.e > r.s).map(r => [r.subj, r.part, r.s, r.e]));
+  assert.strictEqual(sig(re), sig(plain));
+});
