@@ -7138,8 +7138,22 @@ window.KG_RECALL = {
   // a full-screen video inside the page would be detached by a redraw, which ends full screen; wait until it ends
   let fsWait = false;
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsWait) { fsWait = false; render(); } });
+  // The lab is display:none in the quarters, so nothing is built there: it is built once when it first shows.
+  const onScreen = () => root.getClientRects().length > 0;
+  let built = false, showWatch = null;
+  function whenOnScreen() {
+    if (showWatch) return;
+    showWatch = new MutationObserver(() => {
+      if (!onScreen()) return;
+      showWatch.disconnect(); showWatch = null;
+      if (!built) render();
+    });
+    showWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
   function render() {
     const fs = document.fullscreenElement; if (fs && root.contains(fs)) { fsWait = true; return; }
+    if (!onScreen()) { built = false; whenOnScreen(); return; }
+    built = true;
     histCache = null;
     const tabs = TABS();
     if (!tabs.some(t => t[0] === tab)) tab = tabs[0] ? tabs[0][0] : 'chapters';
