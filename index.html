@@ -10559,7 +10559,29 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (pdfs.length) window.__kgAttachPdf({ name: e.topic || 'lecture notes', pages: pdfs.reduce((n, p) => n + (p.pages || p.parts.length), 0), parts: pdfs.flatMap(p => p.parts) });
     const ask = `Revision time: ${label(e)}. Quiz me from my saved notes.`;
     if (!pdfs.length && imgs.length) window.__irohaAskImg?.(ask, imgs[0]); else window.__irohaAsk?.(ask);
+    logCard(e);
     e.lastRev = today(); save();
+  }
+  // Iroha ends the quiz with "press Recalled independently or Needs another review", but there was no button to press,
+  // so a finished check never logged and the lecture stayed due. This card is that button.
+  function logCard(e) {
+    document.getElementById('kg-leclog')?.remove();
+    if (!document.getElementById('kg-leclog-css')) {
+      const s = document.createElement('style'); s.id = 'kg-leclog-css';
+      s.textContent = `#kg-leclog{position:fixed;z-index:10050;left:16px;top:76px;width:min(360px,calc(100vw - 32px));background:#151230;color:#efe6d3;border:1px solid rgba(239,230,211,.25);border-radius:14px;padding:12px 14px;box-shadow:0 14px 40px #0008;font:14px/1.45 "M PLUS Rounded 1c",system-ui,sans-serif}
+#kg-leclog b{display:block;margin-bottom:2px;font-size:14.5px}#kg-leclog p{margin:0 0 8px;color:#c9c0ad;font-size:12.5px}
+#kg-leclog .kg-ll-row{display:flex;gap:6px;flex-wrap:wrap}#kg-leclog button{border:1px solid rgba(239,230,211,.3);background:none;color:inherit;border-radius:999px;padding:7px 12px;font:700 12.5px inherit;cursor:pointer}
+#kg-leclog .kg-ll-ok{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}#kg-leclog .kg-ll-x{margin-left:auto;border-color:transparent;padding:4px 10px}`;
+      document.head.appendChild(s);
+    }
+    const box = document.createElement('div'); box.id = 'kg-leclog'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Log this lecture check');
+    box.innerHTML = `<b>${esc(label(e))}</b><p>How did the check go? This sets the next date.</p><div class="kg-ll-row"><button type="button" class="kg-ll-ok" data-loglec="1">Recalled independently</button><button type="button" data-loglec="0">Needs another review</button><button type="button" class="kg-ll-x" data-loglec="x" aria-label="Close this">×</button></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-loglec]'); if (!b) return;
+      const v = b.dataset.loglec; box.remove();
+      if (v !== 'x') grade(e.id, v === '1');
+    });
   }
   // a picker over every lecture, usable from the chat dock mid-session
   M.lecPicker = () => {
@@ -10683,10 +10705,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   M.lecApi = { getFile, grade, label, readNotes, needsRead, lecDue };
   M.PANELS.srs = () => {
     if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
-    const d = today(), miss = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = (L.cards || []).filter(c => c.due && c.due <= d), lec = lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length, all = n + lec.length;
+    const d = today(), miss = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = (L.cards || []).filter(c => c.due && c.due <= d), lec = lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length;
+    // skills with their own next date count too: the quarters button already counted them, so the two numbers disagreed
+    const skDue = (L.skills || []).filter(s => s.next && s.next <= d && !lec.some(e => (s.lectures || []).includes(e.id)));
+    const all = n + lec.length + skDue.length;
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
-      <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
+      <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
+      ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span></div>`).join('')}<p class="kl-small">Start a review block to be tested on them.</p></section>` : ''}
       ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
   };
   if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }

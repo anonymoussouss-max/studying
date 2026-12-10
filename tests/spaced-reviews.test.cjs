@@ -34,3 +34,20 @@ test('during a session: the focus view steps aside on every page except the sess
   assert.match(html, /class="hb-ghost" data-srs="1">🔁 Spaced reviews/);
   assert.match(html, /<button type="button" class="hb-ghost" data-kt="doorway">Places<\/button>/);
 });
+
+test('a finished lecture check has a button to log it: after the Iroha quiz and on the Spaced reviews tab', () => {
+  assert.match(html, /logCard\(e\);\r?\n\s*e\.lastRev = today\(\);/, 'the quiz opens the log card');
+  assert.match(html, /function logCard\(e\)/);
+  assert.match(html, /data-loglec="1">Recalled independently</);
+  assert.match(html, /data-loglec="0">Needs another review</);
+  assert.match(html, /if \(v !== 'x'\) grade\(e\.id, v === '1'\);/);
+  assert.match(html, /<button data-a="kglecok" data-v="\$\{esc\(e\.id\)\}" title="Record this check as passed">Recalled it<\/button>/);
+  assert.match(html, /<button data-a="kglecshaky" data-v="\$\{esc\(e\.id\)\}" title="Record this check as needing another review">Needed help<\/button>/);
+  assert.match(html, /kglecok: b => grade\(b\.dataset\.v, true\)/);
+  assert.match(html, /kglecshaky: b => grade\(b\.dataset\.v, false\)/);
+});
+
+test('the Spaced reviews count includes skills with their own next date, like the quarters button does', () => {
+  assert.match(html, /const skDue = \(L\.skills \|\| \[\]\)\.filter\(s => s\.next && s\.next <= d && !lec\.some\(e => \(s\.lectures \|\| \[\]\)\.includes\(e\.id\)\)\);/);
+  assert.match(html, /const all = n \+ lec\.length \+ skDue\.length;/);
+});
