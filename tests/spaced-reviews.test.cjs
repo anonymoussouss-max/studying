@@ -48,8 +48,13 @@ test('a finished lecture check has a button to log it: after the Iroha quiz and 
 });
 
 test('the Spaced reviews count includes skills with their own next date, like the quarters button does', () => {
-  assert.match(html, /const skDue = \(L\.skills \|\| \[\]\)\.filter\(s => s\.next && s\.next <= d && !lec\.some\(e => \(s\.lectures \|\| \[\]\)\.includes\(e\.id\)\)\);/);
-  assert.match(html, /const all = n \+ lec\.length \+ skDue\.length;/);
+  assert.match(html, /const all = due \? due\.total : n \+ lec\.length \+ skDue\.length;/);
+  assert.match(html, /window\.__kgDueAll = dueAll;/);
+  assert.match(html, /window\.__kgSrDue = \(\) => dueAll\(\)\.total;/);
+});
+
+test('a skill with a result today is not due again today', () => {
+  assert.match(html, /s\.next && s\.next <= d && s\.lastTested !== d && !\(s\.snooze && s\.snooze > d\)/);
 });
 
 test('a due skill has a one-press result, so it can leave the list', () => {
