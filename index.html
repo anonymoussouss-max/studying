@@ -20738,7 +20738,11 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
   function go(id) {
     const p = NAME[id]; if (!p) return;
     const t = p[3];
-    if (t[0] === '#') { if (location.hash !== t) location.hash = t.slice(1); else apply(true); return; }
+    // Start Ayan's desk welcome from the same trusted click that opens the table.
+    // The old observer waited 700 ms, which put the narrator outside the browser's
+    // user-gesture window and made the mp3 silently fail under autoplay policy.
+    const tableWelcome = id === 'table' ? () => { try { window.KgMotto?.show?.(); } catch (e) {} } : null;
+    if (t[0] === '#') { if (location.hash !== t) location.hash = t.slice(1); else apply(true); tableWelcome?.(); return; }
     if (t === 'practice') { let last = {}; try { last = JSON.parse(localStorage.getItem('kg-last-tabs') || '{}') || {}; } catch (e) {} const tab = last.study && last.study !== 'cultivation' ? last.study : 'session'; return M.go('study', tab); }
     const [a, b] = t.split(':'); M.go(a, b);
   }
