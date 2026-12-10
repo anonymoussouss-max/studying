@@ -4651,12 +4651,30 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     if(a.free)return `<form id="hb-closeout" class="hb-stack"><h3>Session done. Save it?</h3><p class="hb-caption">Independent session: no recall or method steps. Your minutes count like any other session.</p>
       ${field('A note for yourself (optional)','win','maxlength="240"',draft.win || '')}${select('How do you feel? (optional)','mood',[['','Skip'],['calm','Calm'],['proud','Proud'],['tired','Tired'],['stuck','Stuck']], draft.mood || '')}
       <input type="hidden" name="attempts" value="0"><input type="hidden" name="correct" value="0"><button type="submit" class="hb-primary">Save session</button><p id="hb-form-error" role="alert"></p></form>`;
+    const questionFields = `
+      <details class="hb-card"><summary>Log individual questions for spaced repetition (optional)</summary>
+      <p class="hb-caption">Each question you log here will return on a spaced schedule (1, 3, 7, 14, 30 days). Correct answers advance; missed ones restart tomorrow.</p>
+      <div id="hb-questions"></div>
+      <button type="button" class="hb-ghost" id="hb-add-q">+ Add question</button>
+      <template id="hb-q-template">
+        <div data-q-row class="hb-card">
+          <div class="hb-grid">
+            ${field('Question','q','required maxlength="500"','')}
+            ${select('Result','result',[['correct','Correct'],['incorrect','Incorrect']],'correct')}
+            ${select('Cause (if incorrect)','cause',['knowledge gap','careless slip','misread','time pressure'].map(x=>[x,x]),'knowledge gap')}
+          </div>
+          <label>Fix / correct idea<textarea name="fix" maxlength="500" rows="2" placeholder="What should I do differently?"></textarea></label>
+          <button type="button" class="hb-ghost" data-action="remove-q">Remove</button>
+        </div>
+      </template>
+    `;
     return `<form id="hb-closeout" class="hb-stack"><h3>Close the books. What stayed with you?</h3><p class="hb-caption">Your time is safe. Finish this close-out now or when you return.</p>
       ${field('Something that surprised me (optional)','discovery','maxlength="500"',draft.discovery || '')}${field('One-line win','win','required maxlength="240"',draft.win || '')}${select('How do you feel?','mood',[['','Choose a mood'],['calm','Calm'],['proud','Proud'],['tired','Tired'],['stuck','Stuck']], draft.mood || '')}
       ${a.noRecall?'':[1,2,3].map(i=>`<label>Recall ${i} · no peeking<textarea name="recall${i}" required maxlength="1000" rows="2">${esc(draft['recall'+i] || '')}</textarea></label>`).join('')}
+      ${questionFields}
       <div class="hb-grid">${field('Questions attempted (quality evidence)','attempts','type="number" min="0" max="1000" step="1" required',draft.attempts || 0)}${field('Correct answers','correct','type="number" min="0" max="1000" step="1" required',draft.correct || 0)}
       ${a.kind==='mock'?field('Mock score','score','type="number" min="0" step="any" required',draft.score || '')+field('Maximum score','max','type="number" min="1" step="any" required',draft.max || 300):''}</div>
-      ${a.kind==='mock'?'<p>What went wrong? Add misses in the Mistakes tab so they return in 1, 3, 7 and 14 days. Your win and recall will also link to this mock in the original Note field.</p>':''}
+      ${a.kind==='mock'?'<p>What went wrong? Log each miss above so it returns on the spaced schedule. Your win and recall will also link to this mock in the original Note field.</p>':''}
       ${field('Tomorrow’s first task','next','required maxlength="200"',draft.next || suggestion.task)}
       <p class="hb-caption">XP rewards completed recall, error review and hard topics. A session under five minutes earns no XP or streak credit.</p>
       <button type="submit" class="hb-primary">Save win & close session</button><p id="hb-form-error" role="alert"></p></form>`;
@@ -4817,6 +4835,41 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       else if(f.id==='hb-start')begin(v,f.dataset.comeback==='1' && welcome());
       else if(f.id==='hb-closeout') {
         const a=h.active; if(!a)throw new Error('No session to save.');
+        
+        // Process individual questions for spaced repetition
+        const questions = [];
+        const qContainer = f.querySelector('#hb-questions');
+        if (qContainer) {
+          const qRows = qContainer.querySelectorAll('[data-q-row]');
+          qRows.forEach(row => {
+            const q = row.querySelector('[name="q"]')?.value?.trim();
+            const result = row.querySelector('[name="result"]')?.value;
+            const cause = row.querySelector('[name="cause"]')?.value;
+            const fix = row.querySelector('[name="fix"]')?.value?.trim() || '';
+            if (q) {
+              questions.push({ q, result, cause, fix });
+            }
+          });
+        }
+        
+        // Log each question to MoonLab's spaced repetition system
+        if (window.MoonLab?.attempt && questions.length > 0) {
+          const t = String(a.topic || a.task || '').toLowerCase();
+          const ch = (window.MoonLab.CHAPS.find(c => c.subj === a.subject && t && (c.name.toLowerCase().includes(t) || t.includes(c.name.toLowerCase()))) || {}).id || '';
+          questions.forEach(q => {
+            window.MoonLab.attempt({
+              ok: q.result === 'correct',
+              q: q.q,
+              cause: q.result === 'correct' ? '' : q.cause,
+              fix: q.fix,
+              src: 'habit-desk',
+              ch,
+              topic: a.topic,
+              subject: a.subject
+            });
+          });
+        }
+        
         const s=C.complete(h,a,{...v,recall:[v.recall1,v.recall2,v.recall3]});
         h.sessions.push(s);h.active=null;h.shh=false;delete h.shhAway;setTimeout(()=>window.__kgAutoShift?.(),300);
         const nextSuggestion=C.nextTask(h,C.add(today(),1));
@@ -4838,7 +4891,17 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       else if(f.id==='hb-friend') {const start=new Date(v.date+'T'+v.time);download('kaguya-co-study.ics',C.calendarEvent({title:'Co-study with '+v.friend,description:'One task, phone away. Study for 25 minutes, then a screen-free break. Share this invite yourself.',start}),'text/calendar');toast('Invite downloaded. Send it to your friend when you’re ready.');}
     } catch(err) {const error=f.querySelector('[role="alert"]');if(error)error.textContent=err.message;else toast(err.message);}
   });
-  root.addEventListener('click',e=>{const tab=e.target.closest('[data-view]');if(tab){view=tab.dataset.view;render();return;}const b=e.target.closest('[data-action]');if(!b)return;try{actions[b.dataset.action]?.(b);}catch(err){toast(err.message);}});
+  root.addEventListener('click',e=>{
+    const tab=e.target.closest('[data-view]');if(tab){view=tab.dataset.view;render();return;}
+    // Dynamic question rows in the closeout form (no data-action on the add button)
+    if(e.target.id==='hb-add-q'){
+      const container=$('hb-questions'), template=$('hb-q-template');
+      if(container && template)container.appendChild(template.content.cloneNode(true));
+      return;
+    }
+    if(e.target.closest('[data-action="remove-q"]')){e.target.closest('[data-q-row]')?.remove();return;}
+    const b=e.target.closest('[data-action]');if(!b)return;try{actions[b.dataset.action]?.(b);}catch(err){toast(err.message);}
+  });
   root.addEventListener('input',e=>{
     if(e.target.dataset.answer)draftAnswers[e.target.dataset.answer]=e.target.value;
     if(e.target.closest('#hb-closeout') && h.active) { h.active.draft=formObject(e.target.form);save(); }
@@ -7162,7 +7225,8 @@ window.KG_RECALL = {
     chap, chName, chapterOptions, acc, pyqLog, block, isRev, inStudy, isNight, hist, stats, checkStickers, askNow, hit, summon, startExam, moon, toFallback,
     get section() { return section; }, get tab() { return tab; },
     show(sec, t) { if (SECTIONS[sec]) section = sec; if (t) tab = t; render(); },
-    setSubj(s) { if (CH[s]) subj = s; }
+    setSubj(s) { if (CH[s]) subj = s; },
+    attempt
   };
   window.addEventListener('moonlab:go', e => { if (!window.KGShell) window.MoonLab.show(e.detail.section, e.detail.tab); });
   // A pending question is repeated when you come back to the page, not while you're working:
