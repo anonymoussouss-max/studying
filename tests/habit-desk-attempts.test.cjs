@@ -6,8 +6,11 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 
-test('MoonLab exports attempt for the habit desk', () => {
-  assert.match(html, /setSubj\(s\) \{ if \(CH\[s\]\) subj = s; \},\n    attempt\n  \};/);
+test('MoonLab exports attempt from the study script that defines it', () => {
+  // the MoonLab API literal is built in an earlier script block than attempt(), so the
+  // export must happen beside the function, not inside the literal
+  assert.match(html, /save\(\); return x;\n  \}\n  \/\/ the habit desk records finished closeout questions through this same log\n  M\.attempt = attempt;/);
+  assert.ok(!/setSubj\(s\) \{ if \(CH\[s\]\) subj = s; \},\n    attempt/.test(html), 'attempt must not be referenced in the earlier literal');
 });
 
 test('the closeout form offers optional per-question rows with add and remove', () => {

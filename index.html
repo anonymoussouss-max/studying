@@ -2578,7 +2578,7 @@ window.__KG_BUILTIN = {
     if (m < 240) day.setDate(day.getDate() - 1);
     const dow = day.getDay();
     const t = (m < 240 ? m + 1440 : m) - 630;
-    const blocks = planFor(dayKey(now), !!readDesk()?.days?.[dayKey(now)]?.shortDay).blocks;
+    const blocks = planForCached(dayKey(now), !!readDesk()?.days?.[dayKey(now)]?.shortDay).blocks;
 
     let start = 0, hit = blocks[blocks.length - 1], hitStart = 0;
     for (const b of blocks) {
@@ -2736,8 +2736,14 @@ window.__KG_BUILTIN = {
   const titleOf = id => id === "focus" ? "Focus session" : id === "buffer" ? "Extra rest" : (ALL.find(b => b[0] === id) || [0, id])[1];
   const kindOf = id => (ALL.find(b => b[0] === id) || [0, 0, id === "focus" ? "study" : "life"])[2];
   function planFor(iso, short) { const [y,m,d]=iso.split('-').map(Number),dow=new Date(y,m-1,d).getDay(); return {dow,blocks:window.StudyPlan?.fallback ? window.StudyPlan.fallback(dow).map(b=>[b.id,b.title,b.kind,b.minutes]):(dow===0?AME_SUNDAY:AME_WEEK)}; }
+let __pfAt = 0, __pfKey = '', __pfVal = null;
+function planForCached(iso, short) {
+const k = iso + '|' + (short ? 1 : 0);
+if (k === __pfKey && Date.now() - __pfAt < 30000) return __pfVal;
+__pfAt = Date.now(); __pfKey = k; return (__pfVal = planFor(iso, short));
+}
   function dayStats(st, iso) {
-    const day = (st.days || {})[iso] || {}, { dow, blocks } = planFor(iso, !!day.shortDay), done = day.completed || {};
+    const day = (st.days || {})[iso] || {}, { dow, blocks } = planForCached(iso, !!day.shortDay), done = day.completed || {};
     let planned = 0, got = 0; const subj = {}, fin = [], left = [];
     for (const b of blocks) { if (b[2] !== "study") continue; planned += b[3]; const m = Math.min(b[3], done[b[0]] || 0); got += m;
       const s = AME_SUBJECT[b[0]] || (b[0] === "focus" ? AME_FOCUS[dow] : null); if (s && m) subj[s] = (subj[s] || 0) + m;
@@ -2749,7 +2755,7 @@ window.__KG_BUILTIN = {
     st = st || readDesk(); if (!st) return null;
     const s = dayStats(st, dayKey()), p = st.pomo, g = {}; for (const k in (s.day.goals || {})) g[k] = String(s.day.goals[k]).slice(0, 80);
     return { date: dayKey(), studyDoneMin: Math.max(s.got, window.HabitDesk?.minutes(dayKey()) || 0), studyPlannedMin: s.planned, pctOfStudyDone: s.planned ? Math.round(s.got * 100 / s.planned) : 0,
-      finishedBlocks: s.fin.length ? undefined : undefined, studyBlocksCompleted: s.planned ? planFor(dayKey(), !!s.day.shortDay).blocks.filter(b => b[2] === "study" && (s.day.completed || {})[b[0]] >= b[3]).map(b => b[1]) : [],
+      finishedBlocks: s.fin.length ? undefined : undefined, studyBlocksCompleted: s.planned ? planForCached(dayKey(), !!s.day.shortDay).blocks.filter(b => b[2] === "study" && (s.day.completed || {})[b[0]] >= b[3]).map(b => b[1]) : [],
       studyBlocksLeft: s.left, minutesBySubject: s.subj, restedToday: !!s.day.rested, shortDay: !!s.day.shortDay,
       sleepHours: s.day.sleep, sleepQuality: s.day.quality, energy: s.day.energy, mockScore: s.day.mock,
       note: (s.day.note || "").slice(0, 200) || undefined, goals: Object.keys(g).length ? g : undefined,
@@ -3057,7 +3063,9 @@ window.__KG_BUILTIN = {
   const oldAiReact = aiReact;
   aiReact = function(...args) { if (!readDesk()?.focusMode) return oldAiReact(...args); };
   const oldContext = ameContext;
-  ameContext = function() { return { ...oldContext(), patterns: journal.patterns || [], recentRecaps: Object.entries(journal.daily).slice(-3), habit: window.HabitDesk?.context(), unlocked: Object.keys(journal.unlocks), memoryGuidance: 'Only mention dated observations supplied here. Unlogged does not mean skipped. Do not invent memories or infer causation.' }; };
+let __hc = null, __hcAt = 0;
+const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { __hc = window.HabitDesk?.context?.() || null; __hcAt = n; } return __hc; };
+  ameContext = function() { return { ...oldContext(), patterns: journal.patterns || [], recentRecaps: Object.entries(journal.daily).slice(-3), habit: habCtx(), unlocked: Object.keys(journal.unlocks), memoryGuidance: 'Only mention dated observations supplied here. Unlogged does not mean skipped. Do not invent memories or infer causation.' }; };
   let sessionSulkyUntil = 0, lastJournalState = readDesk(), journalBusy = false, journalTimer;
   function renderJournal() {
     entries.replaceChildren();
@@ -7225,8 +7233,7 @@ window.KG_RECALL = {
     chap, chName, chapterOptions, acc, pyqLog, block, isRev, inStudy, isNight, hist, stats, checkStickers, askNow, hit, summon, startExam, moon, toFallback,
     get section() { return section; }, get tab() { return tab; },
     show(sec, t) { if (SECTIONS[sec]) section = sec; if (t) tab = t; render(); },
-    setSubj(s) { if (CH[s]) subj = s; },
-    attempt
+    setSubj(s) { if (CH[s]) subj = s; }
   };
   window.addEventListener('moonlab:go', e => { if (!window.KGShell) window.MoonLab.show(e.detail.section, e.detail.tab); });
   // A pending question is repeated when you come back to the page, not while you're working:
@@ -7268,6 +7275,8 @@ window.KG_RECALL = {
     if (x.ch && !['block', 'import', 'boss'].includes(x.src)) M.pyqLog(x.ch, x.ok);
     save(); return x;
   }
+  // the habit desk records finished closeout questions through this same log
+  M.attempt = attempt;
   // Mistakes logged on the old habit-desk page join the same log once.
   if (!L.imported) {
     for (const m of (M.read('ame-habit-v1', {}) || {}).mistakes || []) {
@@ -14288,7 +14297,7 @@ body.kg-dock-open #fy-pop{display:none}
   setTimeout(addDeletes, 1200); setTimeout(addDeletes, 4000);
   addEventListener('resize', () => setTimeout(tidy, 100));
   addEventListener('pointerup', () => setTimeout(tidy, 400));
-  setTimeout(run, 1500); setInterval(run, 4000);
+  setTimeout(run, 1500); setInterval(run, 60000);
 })();
 </script>
 <style id="learning-desk-style">
@@ -14989,7 +14998,7 @@ window.KgReviewCore = (() => {
     const skill = String(o.skill || ''), q = String(o.q || '').replace(/\s+/g, ' ').trim();
     if (!ws.sk.includes(skill)) return { err: 'the skill is not in this block' };
     if (q.length < 8) return { err: 'the question text is missing' };
-    if (!(turn > 0)) return { err: 'no turn' };
+    if (!(turn >= 0)) return { err: 'no turn' };
     return { skill, q: q.slice(0, 400), page: String(o.page || '').slice(0, 24) };
   }
   // "next question", "okay continue", "skip" and the like move the block on; they can never be graded as an answer
@@ -15080,14 +15089,14 @@ You may not delete notes or history, change cultivation progress, or touch accou
   }
   // A short reminder at the very end of my message: the block note sits among many other notes, and a smaller model can lose it,
   // or take the PDF parts sent again with each message for a new upload.
-  const NEXT_RE = /\b(next|another|skip)\b|\bnew question\b|\b(quiz|test|ask) me\b|\b(go on|continue|carry on|proceed)\b/i;
+  const NEXT_RE = /\b(next|another|skip)\b|\bnew question\b|\b(quiz|test|ask) me\b|\b(go on|continue|carry on|proceed|move on)\b/i;
   function tail(ws, text) {
     if (!ws) return ''; norm(ws);
     const open = ws.qs.find(q => !q.v && !q.skipped), graded = ws.qs.filter(q => q.v).length, wants = NEXT_RE.test(String(text || ''));
     const head = `\n\n[Reminder, not typed by me: review block ${ws.id} is still running and you are running it (${graded} of ${ws.plan} graded). Any document parts with this message are its sources, sent again each time: not a new upload, so don't remark on them.`;
     if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above. If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
     if (graded >= ws.plan) return head + ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.]';
-    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me, then offer the next question.]');
+    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.]');
   }
   // A block started before #277 keeps its PDF as { name, ok, pages } and has no turns: bring it up to date in place, so the card,
   // the review panel and the courtyard never crash on it (that broke Return to quarters and hid the block). The PDF is read again.
@@ -15344,9 +15353,9 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const answer = lastTyped(messages), ws = L().ws;
     const typedAt = window.__kgTypedAt;
     if (who === 'iroha' && answer && ws && typedAt && ws.typedAt !== typedAt) { ws.typedAt = typedAt; ws.turn = (ws.turn || 0) + 1; }
-    if (/<<\s*act\b/i.test(out)) {
-      const p = C.parseActs(out); out = p.clean;
-      if (who === 'iroha' && answer) {
+if (/<<\s*act\b/i.test(out)) {
+const p = C.parseActs(out); out = p.clean;
+if (who === 'iroha') {
         const done = [], failed = p.bad.slice(), turn = ws ? ws.turn : 0;
         for (const o of p.acts) { const k = String(o.op).toLowerCase(); if (!Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown action ' + k.slice(0, 20)); continue; }
           try { const e = OPS[k](o, { reply: out, answer, turn }); if (e && e.text) done.push(e.text); } catch (x) { failed.push(k + ': ' + String(x && x.message || x).slice(0, 90)); } }
@@ -19418,12 +19427,15 @@ function serpentSVG(o) {
       ${p.simplify ? PLACES.map(placeHTML).join('') : ''}`;
   }
   // the session the writing table opens: an unfinished timer, an unfinished guided session, or the session entry
-  function sessionState() {
-    let a = null; try { a = (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}).active || null; } catch (e) {}
-    if (a && a.phase !== 'done') return { kind: 'timer', label: 'Resume session', a };
-    const f = M && M.L && M.L.flow; if (f && f.step && f.step !== 'goal') return { kind: 'flow', label: 'Resume guided session' };
-    return { kind: 'none', label: 'Begin studying' };
-  }
+let sesCache = null, sesAt = 0;
+function sessionState() {
+if (sesCache && Date.now() - sesAt < 4000) return sesCache;
+let a = null; try { a = (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}).active || null; } catch (e) {}
+sesAt = Date.now();
+if (a && a.phase !== 'done') return (sesCache = { kind: 'timer', label: 'Resume session', a });
+const f = M && M.L && M.L.flow; if (f && f.step && f.step !== 'goal') return (sesCache = { kind: 'flow', label: 'Resume guided session' });
+return (sesCache = { kind: 'none', label: 'Begin studying' });
+}
   function toTable() { const s = sessionState(); if (s.kind === 'timer' && M.ACTIONS.go) return M.ACTIONS.go({ dataset: { v: 'resume' } }); M.go('study', 'session'); }
   window.KgQuarters = { PLACES, MENU, plates, nooks, look, prefs, KEY, guSVG, stateOf, REGION, acqText, refineText, nextStep, identity, current, sessionState, cabinet: () => cabinetView(prefs()),
     targets: () => PLACES.flatMap(p => (p.go || []).map(x => x[1])).concat(MENU.map(x => x[1])) };
@@ -19459,7 +19471,7 @@ function serpentSVG(o) {
     if (d.qback) { peek = false; return M.render(); }
     if (d.qpref) { const p = prefs(); p[d.qpref] = !p[d.qpref]; save(p); M.render(); return mountHome(); }
     if (d.qlabels) { const p = prefs(); p.showLabels = !p.showLabels; save(p); return mountHome(); }
-    if (d.qpause) { const b = document.querySelector('#hb-session-card [data-action="pause"]'); if (b) b.click(); else toTable(); for (const ms of [80, 400, 1200]) setTimeout(() => { actAt = 0; sunAt = 0; clockTick(); }, ms); }
+    if (d.qpause) { const b = document.querySelector('#hb-session-card [data-action="pause"]'); if (b) b.click(); else toTable(); for (const ms of [80, 400, 1200]) setTimeout(() => { actAt = 0; sunAt = 0; sesAt = 0; clockTick(); }, ms); }
   });
   for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const t = e.target; if (!t || !t.dataset || !t.dataset.qf) return; filt[t.dataset.qf] = t.value; applyFilter(); });
   document.addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.classList && t.classList.contains('kq-hot')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
@@ -19564,10 +19576,15 @@ function serpentSVG(o) {
   let act = null, actAt = 0, sunAt = 0;
   const mm = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
   const hm = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
-  function planRow() {
-    try { const n = new Date(); let m = n.getHours() * 60 + n.getMinutes(); if (m < 240) m += 1440;
-      const rows = (window.StudyPlan.templateDay().rows || []); return rows.find(r => r.s <= m && r.e > m) || null; } catch (e) { return null; }
-  }
+let prRow = null, prAt = 0;
+function planRow() {
+if (Date.now() - prAt < 30000) return prRow;
+prAt = Date.now();
+try { const n = new Date(); let m = n.getHours() * 60 + n.getMinutes(); if (m < 240) m += 1440;
+const rows = (window.StudyPlan.templateDay().rows || []); prRow = rows.find(r => r.s <= m && r.e > m) || null; } catch (e) { prRow = null; }
+return prRow;
+}
+addEventListener('moonlab:render', () => { prAt = 0; });
   function clockTick() {
     const el = document.querySelector('.kqp-clock'); if (!el) return;
     if (Date.now() - actAt > 4000) { const s = sessionState(); act = s.kind === 'timer' ? s.a : null; actAt = Date.now(); }
