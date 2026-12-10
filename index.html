@@ -15060,8 +15060,21 @@ window.KgReviewCore = (() => {
     const clean = String(reply || '').replace(ACT_RE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     return { acts: acts.slice(0, 8), bad: acts.length > 8 ? bad.concat('only 8 actions per reply') : bad, clean };
   }
+  // A question written only in chat never reaches the desk, so a later answer cannot be graded and the count stays at 0.
+  // This finds the last real problem question in her reply; small talk and offers of more practice are not questions.
+  function proseQuestion(reply) {
+    const lines = String(reply || '').split('\n').map(s => s.trim()).filter(Boolean).slice(-4);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].replace(/^[-*\u2022\d.)\s]+/, '').replace(/\*\*/g, '').trim();
+      if (!/\?$/.test(line) || line.length < 12 || line.length > 400) continue;
+      if (/^(do|does|did|shall|should|would|can|could|are|is|was|were|have|has|okay|ok|ready|want|need|any|more|shall)\b/i.test(line)) continue;
+      if (!/[0-9=<>≤≥√∫^/]|\b(solve|find|show|prove|calculate|compute|evaluate|simplify|differentiate|integrate|derive|determine|what|why|which|how)\b/i.test(line)) continue;
+      return line;
+    }
+    return '';
+  }
   const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
-Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id.
+Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id. Nothing written only in chat counts: a question or a verdict that is not an ask or grade action does not exist for the desk.
 <<act {"op":"ask","block":"<block id>","skill":"<skill id>","q":"<the question>","page":"<A p. 12, or empty>"}>>  (every new question, in the same reply)
 <<act {"op":"grade","block":"<block id>","q":"<question id>","skill":"<skill id>","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>
 <<act {"op":"misconception","skill":"<skill id>","text":"<what I believe that's wrong>"}>>
@@ -15118,7 +15131,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     ws.items.forEach(it => { if (it && !Array.isArray(it.skills)) it.skills = []; }); if (ws.id != null) ws.id = String(ws.id);
     return ws;
   };
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days };
+  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -15364,11 +15377,29 @@ if (who === 'iroha') {
         const done = [], failed = p.bad.slice(), turn = ws ? ws.turn : 0;
         for (const o of p.acts) { const k = String(o.op).toLowerCase(); if (!Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown action ' + k.slice(0, 20)); continue; }
           try { const e = OPS[k](o, { reply: out, answer, turn }); if (e && e.text) done.push(e.text); } catch (x) { failed.push(k + ': ' + String(x && x.message || x).slice(0, 90)); } }
+        // she sometimes asks a good question only in chat: keep it, so my answer can be graded and the count can move
+        if (L().ws && ws && !done.some(t => /^asked Q/.test(t)) && !ws.qs.some(q => !q.v && !q.skipped)) {
+          const pq = C.proseQuestion(out);
+          if (pq) {
+            const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+            const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+            if (next) { try { const e = OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); if (e && e.text) done.push(e.text); } catch (x) { failed.push('chat question: ' + String(x && x.message || x).slice(0, 80)); } }
+          }
+        }
         if (L().ws) L().ws.lastSaid = out.slice(0, 600);
         M.save(); paint(true);
         out += (done.length ? `\n\n[Desk · Iroha ${done.join('; ')}. Undo is on the review card.]` : '') + (failed.length ? `\n\n[Desk refused: ${failed.join('; ')}.]` : '');
       }
-    } else if (who === 'iroha' && ws) { ws.lastSaid = out.slice(0, 600); M.save(); }
+    } else if (who === 'iroha' && ws) {
+      // a reply with no action lines at all: keep a real question from her text, or the next answer has nothing to grade
+      const pq = !ws.qs.some(q => !q.v && !q.skipped) && C.proseQuestion(out);
+      if (pq) {
+        const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+        const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+        if (next) { try { OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); } catch (x) { console.warn('[review block] chat question not kept:', x); } }
+      }
+      ws.lastSaid = out.slice(0, 600); M.save(); paint(true);
+    }
     return baseActs ? baseActs(who, out, messages) : out;
   };
   window.__kgIrohaLog = (text, snap) => { log('desk', text, [], { desk: true, snap: snap || '' }); M.save(); paint(true); };
