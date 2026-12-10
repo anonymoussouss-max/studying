@@ -257,3 +257,20 @@ test('Undo integrity: snapshots have ids, a changed record is not overwritten, t
   assert.match(mod, /\} catch \(x\) \{ restore\(u\); L\(\)\.revLog = /, 'finish is all or nothing');
   assert.match(mod, /\$\{\(r\.changes \|\| \[\]\)\.length \?/);
 });
+
+test('a block is never told to finish while one of its skills has no evidence (the 10 Dec session left a lecture due)', () => {
+  const ws = { id: 'wB1', title: 'Maths · L20', d: '2026-12-10', start: Date.now(), sk: ['s1', 's2'], plan: 2, items: [], gradedTurns: [1, 2], qs: [
+    { id: 'q1', n: 1, sk: 's1', text: 't1', turn: 1, v: 'confident', ans: 'a' },
+    { id: 'q2', n: 2, sk: 's1', text: 't2', turn: 2, v: 'hesitant', ans: 'b' }] };
+  const c = { ws, skills: [{ id: 's1', name: 'Log laws', pct: 60, lastV: 'confident' }, { id: 's2', name: 'Quadratic roots', pct: 40 }], started: '10:00', minIn: 12, timer: 'desk timer running', block: 'Maths, 40 min left', lastSaid: '', notes: '' };
+  const n = C.note(c);
+  assert.match(n, /Quadratic roots/, 'the missing skill is named');
+  assert.match(n, /no evidence yet/);
+  assert.doesNotMatch(n, /The planned questions are done:/, 'she is not told to finish');
+  const t = C.tail(ws, 'ok');
+  assert.match(t, /s2/);
+  assert.match(t, /one question on each/);
+  ws.qs.push({ id: 'q3', n: 3, sk: 's2', text: 't3', turn: 3, v: 'confident', ans: 'c' });
+  assert.match(C.tail(ws, 'ok'), /planned questions are done/);
+  assert.match(C.note({ ...c, ws: { ...ws, qs: [{ id: 'q1', n: 1, sk: 's1', text: 't', turn: 1, v: 'confident', ans: 'a' }, { id: 'q3', n: 2, sk: 's2', text: 't', turn: 2, v: 'confident', ans: 'b' }] } }), /The planned questions are done:/);
+});

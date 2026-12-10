@@ -37,3 +37,7 @@ test('planner: an edited study block never runs past 10 PM, a meal or commitment
   assert.match(html, /\(study\.includes\(x\)&&ed\.e>STUDY_END\)\|\|\(x\.kind==='life'&&len<x\.e-x\.s\)\|\|/);
   assert.match(html, /if\(at==null&&STUDY_END-t>=len\)at=t;\r?\n\s*if\(at==null\|\|at\+len>STUDY_END\)continue;/);
 });
+
+test('a failed lecture check steps the ladder back, so one repaired pass cannot skip the last long check', () => {
+  assert.match(html, /else \{ e\.stage = Math\.max\(0, \(Number\.isFinite\(\+e\.stage\) \? \+e\.stage : 0\) - 1\); e\.due = add\(today\(\), 2\); \}/);
+});

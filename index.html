@@ -10598,7 +10598,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     (L.revLog = L.revLog || []).push({ d: today(), src: 'lecture', ok: !!ok, gap: M.gap(today(), e.lastGraded || e.made || today()) }); if (L.revLog.length > 2000) L.revLog = L.revLog.slice(-2000);
     e.lastGraded = today();
     if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage < GAPS.length ? add(today(), GAPS[e.stage] - GAPS[e.stage - 1]) : ''; }
-    else e.due = add(today(), 2); // needed a hint or missed a step: repair it, and a different problem comes back sooner
+    // needed a hint or missed a step: go back one step as well, so one repaired pass cannot skip the last long check
+    else { e.stage = Math.max(0, (Number.isFinite(+e.stage) ? +e.stage : 0) - 1); e.due = add(today(), 2); }
     save(); M.render();
     M.I(ok ? (e.due ? `Good. ${label(e)} comes back on day ${GAPS[e.stage]}.` : `${label(e)}: all four checks done. It's yours now.`) : "Good to know. Look over just the weak part once tonight; a different problem on it comes back in two days.", { face: ok ? 'approve' : 'stern' });
   }
@@ -15110,7 +15111,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
     out.push('Skills, weakest first (id · name · retention · history):\n' + (c.skills || []).map(s => `- ${s.id} · ${s.name} · ${s.lastV ? (Number.isFinite(+s.pct) && s.pct !== '' && s.pct != null ? s.pct + '%' : 'retention unknown') : 'no retention data'}${s.lastV ? ' · last: ' + s.lastV + (s.lastErr ? ' (' + s.lastErr + ')' : '') : ' · untested'}${s.misc ? ' · misconceptions: ' + s.misc : ''}${s.inBlock ? ' · this block: ' + s.inBlock : ''}`).join('\n'));
     if (done.length) out.push('Answers this block:\n' + done.slice(-6).map(q => `Q${q.n} [${q.sk}] "${String(q.text).slice(0, 140)}" → my answer "${String(q.ans || '').slice(0, 120)}" → ${q.v}${q.err ? ' (' + q.err + ')' : ''}${q.why ? ': ' + String(q.why).slice(0, 100) : ''}`).join('\n'));
     out.push(open ? `Question waiting for my answer: id ${open.id}, Q${open.n} on ${open.sk}${open.page ? ' (' + open.page + ')' : ''}: "${String(open.text).slice(0, 300)}"` : c.lastSaid ? `No question is open. Your last message: "${String(c.lastSaid).slice(0, 300)}"` : 'You have not asked anything yet: in one line, name the objectives, then ask Q1 on the weakest skill.');
-    if (done.length >= ws.plan) out.push('The planned questions are done: give your assessment and finish the block, unless I want more.');
+    // A block that finishes with a skill still untested leaves its lecture due, so the session's work is lost for it:
+    // one question per missing skill first, then the assessment.
+    const untested = ws.sk.filter(id => !done.some(q => q.sk === id));
+    if (done.length >= ws.plan) out.push(untested.length
+      ? `The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet: ${untested.map(id => ((c.skills || []).find(s => s.id === id) || { name: id }).name).join('; ')}. Ask one question on each with an ask action, then finish.`
+      : 'The planned questions are done: give your assessment and finish the block, unless I want more.');
     if (c.notes) out.push('Revision notes you keep: ' + c.notes + '.');
     out.push(RULES);
     return '\n\n' + out.join('\n') + ']';
@@ -15130,7 +15136,8 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const open = ws.qs.find(q => !q.v && !q.skipped), graded = ws.qs.filter(q => q.v).length, wants = NEXT_RE.test(String(text || ''));
     const head = `\n\n[Reminder, not typed by me: review block ${ws.id} is still running and you are running it (${graded} of ${ws.plan} graded). Any document parts with this message are its sources, sent again each time: not a new upload, so don't remark on them.`;
     if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above. If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
-    if (graded >= ws.plan) return head + ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.]';
+    if (graded >= ws.plan) { const untested = ws.sk.filter(id => !ws.qs.some(q => q.v && q.sk === id));
+      return head + (untested.length ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ']'; }
     return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.]');
   }
   // A block started before #277 keeps its PDF as { name, ok, pages } and has no turns: bring it up to date in place, so the card,
