@@ -628,12 +628,16 @@ body.habit-shh #hb-session-card {text-align:center;}
   const limits={'maths-part2':70,'maths-part3':35,'physics-part2':40,'chem-part2':40,maths:210,'maths-rev':150,physics:210,'physics-rev':150,chem:210,errors:60,recall:60,'maths-hw':90,'maths-sp':90,'physics-sp':90,'chem-sp':90,'chem-rev':150,focus:120};
   const full={maths:150,'maths-rev':90,physics:150,'physics-rev':60,chem:150,errors:60,recall:60,'chem-rev':30,focus:180};
   // The chosen plan lives with the Moon Lab data, so sync and backups carry it.
-  const labData=()=>{try{return JSON.parse(root.localStorage.getItem('kg-lab-v1')||'{}');}catch(e){return {};}};
+  // The parsed copy is cached: the planner reads it dozens of times per render, and re-parsing it each time made the desk slow.
+  let labCacheRaw=null,labCacheVal=null;
+  const labData=()=>{try{const raw=root.localStorage.getItem('kg-lab-v1')||'{}';if(raw!==labCacheRaw){labCacheRaw=raw;labCacheVal=JSON.parse(raw);}return labCacheVal;}catch(e){labCacheRaw=null;labCacheVal=null;return {};}};
   const hours=()=>Math.round(realDay(!!labData().lateSchedule).filter(r=>r[2]==='study').reduce((n,r)=>n+r[3],0)/60*100)/100; // 2 decimals at most, e.g. 6.11
   // a short day is any plan under 12 hours; the 12-hour plan's own short fallback is the 8-hour day
   const shortHours=()=>{const h=hours();return h<12?h:8;};
   // 80% of the day's study plan makes it count. A past short day keeps the size it had that day.
-  const needLog=()=>{try{return JSON.parse(root.localStorage.getItem('kg-need-log')||'{}');}catch(e){return {};}};
+  // cached like the lab data: history() reads this once per day, and re-parsing it each time was wasted work
+  let needLogRaw=null,needLogVal=null;
+  const needLog=()=>{try{const raw=root.localStorage.getItem('kg-need-log')||'{}';if(raw!==needLogRaw){needLogRaw=raw;needLogVal=JSON.parse(raw);}return needLogVal;}catch(e){needLogRaw=null;needLogVal=null;return {};}};
   let gCache={t:0,S:null};const gentleDay=d=>{const n=Date.now();if(n-gCache.t>1000)gCache={t:n,S:schedOf(labData())};const g=gCache.S&&gCache.S.gentle;return !!gentleOf(gCache.S,d)||!!(g&&Array.isArray(g.past)&&g.past.some(p=>p&&d>=p[0]&&d<=p[1]));}; // earlier gentle periods stay rest-like for the chain
   const need=(short,iso)=>{const d=iso||studyDate();if(gentleDay(d))return 0;const v=needRaw(short,iso);return d<studyDate()||dayKind(d).t==='rest'?v:Math.max(15,v);}; // past days keep their size (0 planned = a rest day for the chain)
   // one wording for every progress display: header, desk card and companions
@@ -646,7 +650,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     try{const n=new Date(),off=((x=>x<240?x+1440:x)(n.getHours()*60+n.getMinutes()))-630,dow=new Date(day+'T12:00:00').getDay();
       const left=dow===0?0:fallback(dow).filter(r=>r.kind==='study').reduce((s,r)=>s+Math.max(0,r.end-Math.max(r.start,off)),0);
       const v=Math.min(base,Math.max(Math.round(base*0.5),Math.round(left*0.8))),low=Number.isFinite(stored)?Math.min(stored,v):v;
-      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];root.localStorage.setItem('kg-need-log',JSON.stringify(g));}
+      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];const out=JSON.stringify(g);root.localStorage.setItem('kg-need-log',out);needLogRaw=out;}
       return low;}catch(e){return base;}
   };
   const add8=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -1977,9 +1981,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     return Math.max(schedule, Math.round(sessions + lectures));
   }
   // each chapter medal from the Moon Lab adds a banked freeze
-  function medalFreezes() { try { return Object.keys(JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').medals || {}).length; } catch (e) { return 0; } }
+  function medalFreezes() { try { return Object.keys(labData().medals || {}).length; } catch (e) { return 0; } }
   // a doctor's-orders break: those days neither grow nor break the chain
-  function doctorBreaks() { try { return JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').breaks || []; } catch (e) { return []; } }
+  function doctorBreaks() { try { return labData().breaks || []; } catch (e) { return []; } }
   function history(h, days, today) {
     const dates = [...Object.keys(days), ...h.sessions.map(s=>s.date), ...h.rests].filter(d=>validDate(d) && d<=today).sort();
     const sessionMinutes = new Map(); for (const s of h.sessions) sessionMinutes.set(s.date,(sessionMinutes.get(s.date) || 0)+s.minutes);
@@ -5501,8 +5505,9 @@ body.kg-light #kg-mstop{color:#c2337c}
 body:not(.kg-sec-today) #kg-scene,body.habit-shh #kg-scene{display:none}
 .kgs-stars{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:#fff;opacity:.45}
 #kg-scene.night .kgs-stars{opacity:.95}
-.kgs-stars .tw{animation:kgs-tw var(--tw) ease-in-out var(--from) infinite}
-@keyframes kgs-tw{50%{opacity:.2}}
+/* one slow group shimmer instead of 21 separate star animations: the same night sky, a fraction of the work */
+.kgs-stars .kgs-twinkle{animation:kgs-tw 8s ease-in-out infinite alternate}
+@keyframes kgs-tw{from{opacity:.65}to{opacity:1}}
 .kgs-glow{position:absolute;top:-70px;right:296px;width:320px;height:320px;z-index:-1;border-radius:50%;background:radial-gradient(circle,rgba(250,235,190,.3),rgba(250,235,190,0) 68%);pointer-events:none}
 .kgs-moon{display:block;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;transition:transform .25s ease;position:absolute;top:18px;right:410px;width:92px;height:92px;filter:drop-shadow(0 0 16px rgba(250,235,190,.55))}
 .kgs-moon svg{display:block;width:100%;height:100%}
@@ -12536,8 +12541,8 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   }
   function stars() {
     const r = rng(77); let out = '';
-    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"${r() < .4 ? ` class="tw" style="--tw:${(2.5 + r() * 4).toFixed(1)}s;--from:${(-r() * 5).toFixed(1)}s"` : ''}/>`;
-    return `<svg class="kgs-stars" aria-hidden="true">${out}</svg>`;
+    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"/>`;
+    return `<svg class="kgs-stars" aria-hidden="true"><g class="kgs-twinkle">${out}</g></svg>`;
   }
   function flies() {
     const r = rng(19); let out = '';
