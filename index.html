@@ -628,12 +628,16 @@ body.habit-shh #hb-session-card {text-align:center;}
   const limits={'maths-part2':70,'maths-part3':35,'physics-part2':40,'chem-part2':40,maths:210,'maths-rev':150,physics:210,'physics-rev':150,chem:210,errors:60,recall:60,'maths-hw':90,'maths-sp':90,'physics-sp':90,'chem-sp':90,'chem-rev':150,focus:120};
   const full={maths:150,'maths-rev':90,physics:150,'physics-rev':60,chem:150,errors:60,recall:60,'chem-rev':30,focus:180};
   // The chosen plan lives with the Moon Lab data, so sync and backups carry it.
-  const labData=()=>{try{return JSON.parse(root.localStorage.getItem('kg-lab-v1')||'{}');}catch(e){return {};}};
+  // The parsed copy is cached: the planner reads it dozens of times per render, and re-parsing it each time made the desk slow.
+  let labCacheRaw=null,labCacheVal=null;
+  const labData=()=>{try{const raw=root.localStorage.getItem('kg-lab-v1')||'{}';if(raw!==labCacheRaw){labCacheRaw=raw;labCacheVal=JSON.parse(raw);}return labCacheVal;}catch(e){labCacheRaw=null;labCacheVal=null;return {};}};
   const hours=()=>Math.round(realDay(!!labData().lateSchedule).filter(r=>r[2]==='study').reduce((n,r)=>n+r[3],0)/60*100)/100; // 2 decimals at most, e.g. 6.11
   // a short day is any plan under 12 hours; the 12-hour plan's own short fallback is the 8-hour day
   const shortHours=()=>{const h=hours();return h<12?h:8;};
   // 80% of the day's study plan makes it count. A past short day keeps the size it had that day.
-  const needLog=()=>{try{return JSON.parse(root.localStorage.getItem('kg-need-log')||'{}');}catch(e){return {};}};
+  // cached like the lab data: history() reads this once per day, and re-parsing it each time was wasted work
+  let needLogRaw=null,needLogVal=null;
+  const needLog=()=>{try{const raw=root.localStorage.getItem('kg-need-log')||'{}';if(raw!==needLogRaw){needLogRaw=raw;needLogVal=JSON.parse(raw);}return needLogVal;}catch(e){needLogRaw=null;needLogVal=null;return {};}};
   let gCache={t:0,S:null};const gentleDay=d=>{const n=Date.now();if(n-gCache.t>1000)gCache={t:n,S:schedOf(labData())};const g=gCache.S&&gCache.S.gentle;return !!gentleOf(gCache.S,d)||!!(g&&Array.isArray(g.past)&&g.past.some(p=>p&&d>=p[0]&&d<=p[1]));}; // earlier gentle periods stay rest-like for the chain
   const need=(short,iso)=>{const d=iso||studyDate();if(gentleDay(d))return 0;const v=needRaw(short,iso);return d<studyDate()||dayKind(d).t==='rest'?v:Math.max(15,v);}; // past days keep their size (0 planned = a rest day for the chain)
   // one wording for every progress display: header, desk card and companions
@@ -646,7 +650,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     try{const n=new Date(),off=((x=>x<240?x+1440:x)(n.getHours()*60+n.getMinutes()))-630,dow=new Date(day+'T12:00:00').getDay();
       const left=dow===0?0:fallback(dow).filter(r=>r.kind==='study').reduce((s,r)=>s+Math.max(0,r.end-Math.max(r.start,off)),0);
       const v=Math.min(base,Math.max(Math.round(base*0.5),Math.round(left*0.8))),low=Number.isFinite(stored)?Math.min(stored,v):v;
-      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];root.localStorage.setItem('kg-need-log',JSON.stringify(g));}
+      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];const out=JSON.stringify(g);root.localStorage.setItem('kg-need-log',out);needLogRaw=out;}
       return low;}catch(e){return base;}
   };
   const add8=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -683,11 +687,14 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // Exact net-study budgets. Review durations remain those of the original plan.
   const studyDate=()=>{const d=new Date();if(d.getHours()*60+d.getMinutes()<240)d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  // one parsed copy per saved key, re-read only when the stored text changes: the day plan reads these logs many times
+  const savedCache={};
+  const savedJSON=k=>{try{const raw=root.localStorage.getItem(k)||'{}',c=savedCache[k];if(c&&c.raw===raw)return c.v;const v=JSON.parse(raw);savedCache[k]={raw,v};return v;}catch(e){return {};}};
   const eveningPlan=()=>false; // the one-off 11 Nov evening plan has expired; kept as a constant so realDay's branches stay valid
   function recoverySubject(){
     const d=studyDate();
     const yesterday=new Date(d+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);const iso=yesterday.getFullYear()+'-'+String(yesterday.getMonth()+1).padStart(2,'0')+'-'+String(yesterday.getDate()).padStart(2,'0');
-    let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');}catch(_){}
+    const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const sessions=(habit.sessions||[]).filter(x=>x.date===iso).reduce((n,x)=>n+(Number(x.minutes)||0),0);
     const completed=Object.values((desk.state||desk).days?.[iso]?.completed||{}).reduce((n,x)=>n+(Number(x)||0),0);
     if(Math.max(sessions,completed)>=480)return 'Physics';
@@ -912,7 +919,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const moved=q.filter(p=>p.m>=15).map(p=>p.title.split(' · ')[0]+' '+p.m+' min'),fut=out.filter(r=>!r[5]),tag=fut.find(r=>r[0]==='meal-1')||fut.find(r=>r[0]==='wind')||fut[fut.length-1];
     if(moved.length&&tag)tag[1]=tag[1].split(' · ')[0]+' · moves to tomorrow: '+moved.join(', ');
     return out;};
-  const loggedToday=()=>{const d=studyDate(),out={};let desk={},habit={};try{desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');}catch(_){}
+  const loggedToday=()=>{const d=studyDate(),out={};const desk=savedJSON('desk-needy-v1')||{},habit=savedJSON('ame-habit-v1')||{};
     for(const [id,m] of Object.entries((desk.state||desk).days?.[d]?.completed||{}))if(Number.isFinite(+m)){const k=id.split('-')[0];out[k]=(out[k]||0)+ +m;}
     const hk={Maths:'maths',Physics:'physics',Chemistry:'chem'},hs={};for(const s of habit.sessions||[])if(s.date===d){const k=hk[s.subject]||'other';hs[k]=(hs[k]||0)+(+s.minutes||0);}
     // course-library watching is outside the study budget (29 Nov 2026) and no longer counts here
@@ -1591,7 +1598,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const gentleOf=(S,d)=>{const g=S&&S.gentle;if(!g||!g.on||(g.from&&d<g.from)||(g.offAfter&&d>g.offAfter))return null;
     const num=v=>v==null||v===''||!Number.isFinite(+v)?null:Math.max(0,Math.min(720,Math.round(+v))),max=num(g.next&&g.next.from&&d>=g.next.from?g.next.max:g.max),o=((g.day||{})[d])||{},dm=num(o.max);
     return {max,cap:dm==null?max:max==null?dm:Math.min(dm,max),stopped:!!o.stopped,over:!!o.over,picks:Array.isArray(o.picks)?o.picks:[]};};
-  function gentleUsed(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function gentleUsed(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     let ses=0;for(const s of Array.isArray(habit.sessions)?habit.sessions:[])if(s&&s.date===day&&s.subject!=='Other')ses+=+s.minutes||0;
     const a=habit.active;if(a&&a.date===day&&a.subject!=='Other'){const ms=Math.min(+a.targetMs||Infinity,(+a.accruedMs||0)+(a.running?Math.max(0,Date.now()-(+a.lastStart||Date.now())):0));ses+=Math.floor(ms/60000);}
     let blk=0;for(const [id,m] of Object.entries(((desk.state||desk).days||{})[day]?.completed||{}))if(/^(maths|physics|chem|german|astro|diploma|explore|study)/.test(id)&&Number.isFinite(+m))blk+=+m;
@@ -1908,7 +1915,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
 
   // context the templates need from the real logs: 14 days of study by subject, whether anything is logged today, today's diploma share
-  function schedCtx(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function schedCtx(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const ss=Array.isArray(habit.sessions)?habit.sessions:[],from=add8(day,-14),a14={},k={Maths:'maths',Physics:'physics',Chemistry:'chem'};
     // the 14 days before today only: today's own study must not change which subject today is for (7 Dec 2026: 50 min of Maths
     // logged at lunch switched the rest of the day to Chemistry)
@@ -1977,9 +1984,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     return Math.max(schedule, Math.round(sessions + lectures));
   }
   // each chapter medal from the Moon Lab adds a banked freeze
-  function medalFreezes() { try { return Object.keys(JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').medals || {}).length; } catch (e) { return 0; } }
+  function medalFreezes() { try { return Object.keys(labData().medals || {}).length; } catch (e) { return 0; } }
   // a doctor's-orders break: those days neither grow nor break the chain
-  function doctorBreaks() { try { return JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').breaks || []; } catch (e) { return []; } }
+  function doctorBreaks() { try { return labData().breaks || []; } catch (e) { return []; } }
   function history(h, days, today) {
     const dates = [...Object.keys(days), ...h.sessions.map(s=>s.date), ...h.rests].filter(d=>validDate(d) && d<=today).sort();
     const sessionMinutes = new Map(); for (const s of h.sessions) sessionMinutes.set(s.date,(sessionMinutes.get(s.date) || 0)+s.minutes);
@@ -5501,8 +5508,9 @@ body.kg-light #kg-mstop{color:#c2337c}
 body:not(.kg-sec-today) #kg-scene,body.habit-shh #kg-scene{display:none}
 .kgs-stars{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:#fff;opacity:.45}
 #kg-scene.night .kgs-stars{opacity:.95}
-.kgs-stars .tw{animation:kgs-tw var(--tw) ease-in-out var(--from) infinite}
-@keyframes kgs-tw{50%{opacity:.2}}
+/* one slow group shimmer instead of 21 separate star animations: the same night sky, a fraction of the work */
+.kgs-stars .kgs-twinkle{animation:kgs-tw 8s ease-in-out infinite alternate}
+@keyframes kgs-tw{from{opacity:.65}to{opacity:1}}
 .kgs-glow{position:absolute;top:-70px;right:296px;width:320px;height:320px;z-index:-1;border-radius:50%;background:radial-gradient(circle,rgba(250,235,190,.3),rgba(250,235,190,0) 68%);pointer-events:none}
 .kgs-moon{display:block;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;transition:transform .25s ease;position:absolute;top:18px;right:410px;width:92px;height:92px;filter:drop-shadow(0 0 16px rgba(250,235,190,.55))}
 .kgs-moon svg{display:block;width:100%;height:100%}
@@ -12536,8 +12544,8 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   }
   function stars() {
     const r = rng(77); let out = '';
-    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"${r() < .4 ? ` class="tw" style="--tw:${(2.5 + r() * 4).toFixed(1)}s;--from:${(-r() * 5).toFixed(1)}s"` : ''}/>`;
-    return `<svg class="kgs-stars" aria-hidden="true">${out}</svg>`;
+    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"/>`;
+    return `<svg class="kgs-stars" aria-hidden="true"><g class="kgs-twinkle">${out}</g></svg>`;
   }
   function flies() {
     const r = rng(19); let out = '';
@@ -15055,8 +15063,21 @@ window.KgReviewCore = (() => {
     const clean = String(reply || '').replace(ACT_RE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     return { acts: acts.slice(0, 8), bad: acts.length > 8 ? bad.concat('only 8 actions per reply') : bad, clean };
   }
+  // A question written only in chat never reaches the desk, so a later answer cannot be graded and the count stays at 0.
+  // This finds the last real problem question in her reply; small talk and offers of more practice are not questions.
+  function proseQuestion(reply) {
+    const lines = String(reply || '').split('\n').map(s => s.trim()).filter(Boolean).slice(-4);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].replace(/^[-*\u2022\d.)\s]+/, '').replace(/\*\*/g, '').trim();
+      if (!/\?$/.test(line) || line.length < 12 || line.length > 400) continue;
+      if (/^(do|does|did|shall|should|would|can|could|are|is|was|were|have|has|okay|ok|ready|want|need|any|more|shall)\b/i.test(line)) continue;
+      if (!/[0-9=<>≤≥√∫^/]|\b(solve|find|show|prove|calculate|compute|evaluate|simplify|differentiate|integrate|derive|determine|what|why|which|how)\b/i.test(line)) continue;
+      return line;
+    }
+    return '';
+  }
   const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
-Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id.
+Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id. Nothing written only in chat counts: a question or a verdict that is not an ask or grade action does not exist for the desk.
 <<act {"op":"ask","block":"<block id>","skill":"<skill id>","q":"<the question>","page":"<A p. 12, or empty>"}>>  (every new question, in the same reply)
 <<act {"op":"grade","block":"<block id>","q":"<question id>","skill":"<skill id>","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>
 <<act {"op":"misconception","skill":"<skill id>","text":"<what I believe that's wrong>"}>>
@@ -15113,7 +15134,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     ws.items.forEach(it => { if (it && !Array.isArray(it.skills)) it.skills = []; }); if (ws.id != null) ws.id = String(ws.id);
     return ws;
   };
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days };
+  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -15359,11 +15380,29 @@ if (who === 'iroha') {
         const done = [], failed = p.bad.slice(), turn = ws ? ws.turn : 0;
         for (const o of p.acts) { const k = String(o.op).toLowerCase(); if (!Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown action ' + k.slice(0, 20)); continue; }
           try { const e = OPS[k](o, { reply: out, answer, turn }); if (e && e.text) done.push(e.text); } catch (x) { failed.push(k + ': ' + String(x && x.message || x).slice(0, 90)); } }
+        // she sometimes asks a good question only in chat: keep it, so my answer can be graded and the count can move
+        if (L().ws && ws && !done.some(t => /^asked Q/.test(t)) && !ws.qs.some(q => !q.v && !q.skipped)) {
+          const pq = C.proseQuestion(out);
+          if (pq) {
+            const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+            const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+            if (next) { try { const e = OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); if (e && e.text) done.push(e.text); } catch (x) { failed.push('chat question: ' + String(x && x.message || x).slice(0, 80)); } }
+          }
+        }
         if (L().ws) L().ws.lastSaid = out.slice(0, 600);
         M.save(); paint(true);
         out += (done.length ? `\n\n[Desk · Iroha ${done.join('; ')}. Undo is on the review card.]` : '') + (failed.length ? `\n\n[Desk refused: ${failed.join('; ')}.]` : '');
       }
-    } else if (who === 'iroha' && ws) { ws.lastSaid = out.slice(0, 600); M.save(); }
+    } else if (who === 'iroha' && ws) {
+      // a reply with no action lines at all: keep a real question from her text, or the next answer has nothing to grade
+      const pq = !ws.qs.some(q => !q.v && !q.skipped) && C.proseQuestion(out);
+      if (pq) {
+        const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+        const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+        if (next) { try { OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); } catch (x) { console.warn('[review block] chat question not kept:', x); } }
+      }
+      ws.lastSaid = out.slice(0, 600); M.save(); paint(true);
+    }
     return baseActs ? baseActs(who, out, messages) : out;
   };
   window.__kgIrohaLog = (text, snap) => { log('desk', text, [], { desk: true, snap: snap || '' }); M.save(); paint(true); };

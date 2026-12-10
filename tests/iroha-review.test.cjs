@@ -198,6 +198,20 @@ test('a skill never assessed shows as untested, not a made-up retention percenta
   assert.match(C.note({ ws: block(), skills: [{ id: 's1', name: 'Base between 0 and 1', pct: 45 }], timer: '', block: '', started: '', minIn: 0 }), /s1 · Base between 0 and 1 · no retention data · untested/);
 });
 
+
+test('a question left only in chat is caught, so my answer can be graded and the count can move', () => {
+  assert.strictEqual(C.proseQuestion('Good. Solve √(7x − 6) < x?'), 'Good. Solve √(7x − 6) < x?');
+  assert.strictEqual(C.proseQuestion('1) Find k so that |x-2| = k has two roots?'), 'Find k so that |x-2| = k has two roots?');
+  assert.strictEqual(C.proseQuestion('Does that make sense?'), '', 'small talk is not a question');
+  assert.strictEqual(C.proseQuestion('Shall I give you another one?'), '', 'an offer is not a question');
+  assert.strictEqual(C.proseQuestion('Solve |x² − 3| ≤ 1.'), '', 'a statement is not a question');
+  assert.match(html, /if \(pq\) \{/, 'the page uses the catch');
+  assert.match(html, /!done\.some\(t => \/\^asked Q\//, 'an ask of her own always wins');
+  assert.match(html, /!ws\.qs\.some\(q => !q\.v && !q\.skipped\)/, 'never replaces an open question');
+  assert.match(html, /Nothing written only in chat counts/, 'she is told what counts');
+  assert.match(html, /else if \(who === 'iroha' && ws\) \{[\s\S]*?proseQuestion\(out\)/, 'a reply with no actions is caught too');
+});
+
 // ---- doubt-review round 1 (9 Dec 2026): defects found by fresh reviewers, each checked against the code ----
 test('a result already recorded today (a quiz, a Mix In tick) makes a second one same-day: it never stretches the interval', () => {
   const r = C.schedule({ lastTested: '2026-12-09', last: 'miss', ivl: 1, next: '2026-12-10', pct: 30 }, 'confident', '2026-12-09');
