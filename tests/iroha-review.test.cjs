@@ -127,9 +127,52 @@ test('the kickoff reply can ask Q1: actions apply without a typed answer (it sai
   assert.match(C.tail({ id: 'wB1', plan: 5, sk: [], qs: [], gradedTurns: [] }, 'hello'), /ask the next question with an ask action/);
 });
 
+test('a question answered twice with no verdict forces a grade, and a correct reason in my own words counts', () => {
+  // "multiplying by -1 is the reason for the flip" was accepted by the maths but re-asked twice (10 Dec 2026),
+  // because the old rules allowed endless probing for one particular wording
+  const ws = block(); asked(ws, 0, 's1', 'q1'); ws.turn = 2;
+  const t = C.tail(ws, 'multiplying by -1 is the reason for the flip');
+  assert.match(t, /answered 2 times with no verdict/);
+  assert.match(t, /Settle it now/);
+  assert.match(t, /Do not ask another follow-up/);
+  assert.doesNotMatch(C.tail({ ...ws, turn: 1 }, 'my working'), /Settle it now/, 'the first answer still allows one follow-up');
+  assert.match(C.RULES, /a correct reason in my own words counts/i);
+  assert.match(C.RULES, /at most one follow-up per question/i);
+  assert.match(C.RULES, /never leave a question I (?:have )?answered ungraded/i);
+  assert.match(C.note({ ws, skills: [], timer: '', block: '', started: '', minIn: 2 }), /Answered 2 times and still ungraded/);
+  assert.doesNotMatch(C.note({ ws: { ...ws, turn: 1 }, skills: [], timer: '', block: '', started: '', minIn: 2 }), /still ungraded/);
+});
+
+test('the action syntax survives a long desk status: the tail carries the exact lines, and the cap keeps the end', () => {
+  // 10 Dec 2026, live block: the status before the review note was long enough that the old head-only
+  // cut (9500) removed the action syntax from the message; Iroha kept teaching in prose and the block
+  // stayed at "0 of 5 graded" for the whole session
+  const ws = block(); ws.plan = 5; asked(ws, 0, 's1', 'q1'); ws.turn = 1;
+  const t = C.tail(ws, 'x < 2');
+  assert.ok(t.includes('<<act {"op":"grade","block":"wB1","q":"q1","skill":"s1","v":"confident|hesitant|hinted|guess|wrong"'), 'the exact grade line, with the open id');
+  assert.ok(t.includes('<<act {"op":"ask","block":"wB1","skill":"<skill id>","q":"<question>"}>>'), 'the exact ask line');
+  assert.ok(C.tail(block(), 'start').includes('<<act {"op":"ask","block":"wB1"'), 'the kickoff reply is told the exact ask line too');
+  const done = block(); done.plan = 1; done.qs.push({ id: 'q1', n: 1, sk: 's1', text: 'x', turn: 0, v: 'confident' });
+  assert.ok(C.tail(done, 'done').includes('<<act {"op":"finish","block":"wB1"'), 'and the finish line');
+  assert.doesNotMatch(html, /last\.content\.slice\(0, 9500\)/, 'the old head-only cut is gone');
+  assert.match(html, /raw\.length > keep \+ 9000 \? raw\.slice\(0, keep\)[\s\S]{0,200}raw\.slice\(-9000\)/, 'an over-long message keeps its start and its end');
+});
+
+test('a prose-only reply that leaves the desk with nothing gets one small repair call (it stalled at 0 of 5)', () => {
+  assert.match(mod, /const repairing = !!window\.__kgRepairing/);
+  assert.match(mod, /if \(!open \|\| tries >= 2 \|\| cmd\)/, 'the repair only runs when the desk must act');
+  assert.match(mod, /window\.__kgRepairLog = \{ done: done\.slice\(\), failed: failed\.slice\(\) \}/);
+  assert.match(mod, /output only NONE/, 'hints, follow-ups and ordinary chat are left alone');
+  assert.match(mod, /Never invent a grade when my message did not answer the question/);
+  assert.match(mod, /if \(rl && rl\.done\.length\) out \+= `\\n\\n\[Desk · Iroha/, 'the marker lands on the visible reply');
+  assert.match(html, /r\.reply = await window\.__kgDeskActions/, 'the reply waits for the repair, so the marker is attached to it');
+  assert.match(mod, /!repairing && who === 'iroha' && ws && answer/, 'a repair call never repairs itself (no loop)');
+  assert.match(mod, /!repairing && who === 'iroha' && answer && ws && typedAt/, 'a repair call never counts as a turn');
+});
+
 test('an interrupted block keeps its place: questions, turns and grades are in the saved lab data', () => {
   assert.match(mod, /qs: \[\], turn: 0, gradedTurns: \[\], pdf: null/);
-  assert.match(mod, /if \(who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
+  assert.match(mod, /if \(!repairing && who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
   assert.match(html, /window\.__kgTypedAt = Date\.now\(\);\r?\n\s*const long = /);
   assert.match(mod, /setTimeout\(\(\) => \{ paint\(true\); if \(L\(\)\.ws\) attachPdf\(\); \}, 2500\)/);
 });
