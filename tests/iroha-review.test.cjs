@@ -116,6 +116,17 @@ test('Iroha is told the block id and the exact open question id, and that the de
   assert.match(n, /"op":"grade","block":"<block id>","q":"<question id>"/);
 });
 
+test('the kickoff reply can ask Q1: actions apply without a typed answer (it said "0 of 5 graded" forever)', () => {
+  // the opening reply to "Start my review block." is not a typed answer; its ask used to be dropped,
+  // so no question existed, every later grade was refused as "no such question" and the count never moved
+  assert.ok(!C.checkAsk(block(), { block: 'wB1', skill: 's1', q: 'Solve log_4((3x + 2)/x) <= 0.5.' }, 0).err, 'turn 0 can ask');
+  assert.match(mod, /if \(who === 'iroha'\) \{/, 'acts apply to her replies even when the message was not typed');
+  assert.doesNotMatch(mod, /if \(who === 'iroha' && answer\) \{/, 'the typed-answer gate is gone');
+  assert.match(C.checkGrade(asked(block(), 0), g(), 0, '').err, /no answer to that question yet|no typed answer/, 'a kickoff reply still cannot grade');
+  assert.match(C.tail({ id: 'wB1', plan: 5, sk: [], qs: [], gradedTurns: [] }, 'my answer is right, can we move on'), /ask Q1 now[\s\S]*ask action/, '"move on" asks for the next question with an ask action');
+  assert.match(C.tail({ id: 'wB1', plan: 5, sk: [], qs: [], gradedTurns: [] }, 'hello'), /ask the next question with an ask action/);
+});
+
 test('an interrupted block keeps its place: questions, turns and grades are in the saved lab data', () => {
   assert.match(mod, /qs: \[\], turn: 0, gradedTurns: \[\], pdf: null/);
   assert.match(mod, /if \(who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
@@ -136,7 +147,7 @@ test('what Iroha may and may not do on the desk', () => {
   const ops = (mod.match(/const OPS = \{([\s\S]*?)\n  \};/) || [])[1] || '';
   for (const k of ['ask', 'grade', 'note', 'misconception', 'reschedule', 'session', 'finish']) assert.match(ops, new RegExp('\\n    ' + k + '\\('), k);
   assert.doesNotMatch(ops, /\n    (delete|remove|cultivation|breakthrough|account|settings|master)\(/);
-  assert.match(mod, /if \(who === 'iroha' && answer\)/);
+  assert.match(mod, /if \(who === 'iroha'\) \{/, 'her acts apply even on a reply to the kickoff; grading still needs a typed answer');
   assert.match(mod, /'Provisional AI assessment \(Iroha\)'/);
   const now = (html.match(/const IROHA_NOW = new Set\(\[([^\]]*)\]\)/) || [])[1] || '';
   for (const k of ['plan', 'food', 'block', 'focus']) assert.ok(now.includes(`'${k}'`), k);
