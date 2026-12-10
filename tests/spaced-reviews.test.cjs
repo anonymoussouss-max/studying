@@ -51,3 +51,15 @@ test('the Spaced reviews count includes skills with their own next date, like th
   assert.match(html, /const skDue = \(L\.skills \|\| \[\]\)\.filter\(s => s\.next && s\.next <= d && !lec\.some\(e => \(s\.lectures \|\| \[\]\)\.includes\(e\.id\)\)\);/);
   assert.match(html, /const all = n \+ lec\.length \+ skDue\.length;/);
 });
+
+test('a due skill has a one-press result, so it can leave the list', () => {
+  assert.match(html, /<button data-a="skrec" data-k="ok" data-v="\$\{esc\(s\.id\)\}" title="Record this skill as recalled without help">Recalled it<\/button>/);
+  assert.match(html, /<button data-a="skrec" data-k="hint" data-v="\$\{esc\(s\.id\)\}" title="Record this skill as needing another review">Needed help<\/button>/);
+  assert.match(html, /skrec: b => recordSkill\(b\.dataset\.v, b\.dataset\.k\)/);
+});
+
+test('a lecture check moves its own overdue skills to the new check date', () => {
+  assert.match(html, /const d0 = today\(\);\r?\n\s*for \(const s of \(L\.skills \|\| \[\]\)\) \{/);
+  assert.match(html, /if \(!\(s\.lectures \|\| \[\]\)\.includes\(id\) \|\| s\.lastTested === d0 \|\| !\(s\.next && s\.next <= d0\)\) continue;/);
+  assert.match(html, /s\.next = e\.due \|\| add\(d0, GAPS\[GAPS\.length - 1\]\);/);
+});
