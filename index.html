@@ -687,11 +687,14 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // Exact net-study budgets. Review durations remain those of the original plan.
   const studyDate=()=>{const d=new Date();if(d.getHours()*60+d.getMinutes()<240)d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  // one parsed copy per saved key, re-read only when the stored text changes: the day plan reads these logs many times
+  const savedCache={};
+  const savedJSON=k=>{try{const raw=root.localStorage.getItem(k)||'{}',c=savedCache[k];if(c&&c.raw===raw)return c.v;const v=JSON.parse(raw);savedCache[k]={raw,v};return v;}catch(e){return {};}};
   const eveningPlan=()=>false; // the one-off 11 Nov evening plan has expired; kept as a constant so realDay's branches stay valid
   function recoverySubject(){
     const d=studyDate();
     const yesterday=new Date(d+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);const iso=yesterday.getFullYear()+'-'+String(yesterday.getMonth()+1).padStart(2,'0')+'-'+String(yesterday.getDate()).padStart(2,'0');
-    let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');}catch(_){}
+    const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const sessions=(habit.sessions||[]).filter(x=>x.date===iso).reduce((n,x)=>n+(Number(x.minutes)||0),0);
     const completed=Object.values((desk.state||desk).days?.[iso]?.completed||{}).reduce((n,x)=>n+(Number(x)||0),0);
     if(Math.max(sessions,completed)>=480)return 'Physics';
@@ -916,7 +919,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const moved=q.filter(p=>p.m>=15).map(p=>p.title.split(' · ')[0]+' '+p.m+' min'),fut=out.filter(r=>!r[5]),tag=fut.find(r=>r[0]==='meal-1')||fut.find(r=>r[0]==='wind')||fut[fut.length-1];
     if(moved.length&&tag)tag[1]=tag[1].split(' · ')[0]+' · moves to tomorrow: '+moved.join(', ');
     return out;};
-  const loggedToday=()=>{const d=studyDate(),out={};let desk={},habit={};try{desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');}catch(_){}
+  const loggedToday=()=>{const d=studyDate(),out={};const desk=savedJSON('desk-needy-v1')||{},habit=savedJSON('ame-habit-v1')||{};
     for(const [id,m] of Object.entries((desk.state||desk).days?.[d]?.completed||{}))if(Number.isFinite(+m)){const k=id.split('-')[0];out[k]=(out[k]||0)+ +m;}
     const hk={Maths:'maths',Physics:'physics',Chemistry:'chem'},hs={};for(const s of habit.sessions||[])if(s.date===d){const k=hk[s.subject]||'other';hs[k]=(hs[k]||0)+(+s.minutes||0);}
     // course-library watching is outside the study budget (29 Nov 2026) and no longer counts here
@@ -1595,7 +1598,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const gentleOf=(S,d)=>{const g=S&&S.gentle;if(!g||!g.on||(g.from&&d<g.from)||(g.offAfter&&d>g.offAfter))return null;
     const num=v=>v==null||v===''||!Number.isFinite(+v)?null:Math.max(0,Math.min(720,Math.round(+v))),max=num(g.next&&g.next.from&&d>=g.next.from?g.next.max:g.max),o=((g.day||{})[d])||{},dm=num(o.max);
     return {max,cap:dm==null?max:max==null?dm:Math.min(dm,max),stopped:!!o.stopped,over:!!o.over,picks:Array.isArray(o.picks)?o.picks:[]};};
-  function gentleUsed(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function gentleUsed(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     let ses=0;for(const s of Array.isArray(habit.sessions)?habit.sessions:[])if(s&&s.date===day&&s.subject!=='Other')ses+=+s.minutes||0;
     const a=habit.active;if(a&&a.date===day&&a.subject!=='Other'){const ms=Math.min(+a.targetMs||Infinity,(+a.accruedMs||0)+(a.running?Math.max(0,Date.now()-(+a.lastStart||Date.now())):0));ses+=Math.floor(ms/60000);}
     let blk=0;for(const [id,m] of Object.entries(((desk.state||desk).days||{})[day]?.completed||{}))if(/^(maths|physics|chem|german|astro|diploma|explore|study)/.test(id)&&Number.isFinite(+m))blk+=+m;
@@ -1912,7 +1915,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
 
   // context the templates need from the real logs: 14 days of study by subject, whether anything is logged today, today's diploma share
-  function schedCtx(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function schedCtx(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const ss=Array.isArray(habit.sessions)?habit.sessions:[],from=add8(day,-14),a14={},k={Maths:'maths',Physics:'physics',Chemistry:'chem'};
     // the 14 days before today only: today's own study must not change which subject today is for (7 Dec 2026: 50 min of Maths
     // logged at lunch switched the rest of the day to Chemistry)
