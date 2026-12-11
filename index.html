@@ -19,7 +19,7 @@
 // Force reload if SW version mismatch OR classroom missing - ensures users get latest index.html
 (function () {
   'use strict';
-  const EXPECTED_SW_VERSION = 'kaguya-desk-q8';
+  const EXPECTED_SW_VERSION = 'kaguya-desk-q9';
   const CLASSROOM_SELECTOR = '[data-kg="srs-classroom"]';
 
   function forceReload(reason) {
@@ -15266,7 +15266,17 @@ window.KgReviewCore = (() => {
     const v = String(o.v || ''), e = String(o.err == null ? '' : o.err);
     if (!V[v]) return { err: 'v must be confident, hesitant, hinted, guess or wrong' };
     if (e && e !== 'none' && !ERR[e]) return { err: 'err must be formula, algebra, interpretation, approach, concept or none' };
-    const q = ws.qs.find(x => x.id === String(o.q || ''));
+    let q = ws.qs.find(x => x.id === String(o.q || ''));
+    let exact = !!q;
+    if (!q) {
+      // Iroha sometimes writes a wrong question id (a plain Q number, or an invented id). One answer can settle only the one open question, so if exactly one question is open and still waits for this answer, grade that one. All checks below still apply.
+      const qn = /^q?(\d+)$/i.exec(String(o.q || '').trim());
+      if (qn) q = ws.qs.find(x => +x.n === +qn[1] && !x.v && !x.skipped);
+      if (!q) {
+        const openQs = (ws.qs || []).filter(x => !x.v && !x.skipped && x.turn < turn);
+        if (openQs.length === 1) q = openQs[0];
+      }
+    }
     if (!q) return { err: 'no such question in this block' };
     if (q.v) return { err: 'that question is already graded' };
     if (q.skipped) return { err: 'that question was replaced' };
@@ -15274,6 +15284,8 @@ window.KgReviewCore = (() => {
     if (!String(answer || '').trim()) return { err: 'no typed answer' };
     if (CMD_RE.test(String(answer))) return { err: 'that message was a command ("next", "continue"), not an answer' };
     if ((ws.gradedTurns || []).includes(turn)) return { err: 'one answer can settle only one question' };
+    // A loose id (a plain Q number, or no id) is accepted only for the one open question, and only when the grade names that question's skill. An emptied id that does not match the open skill is refused.
+    if (!exact && !String(o.skill || '').trim()) return { err: 'no such question in this block' };
     const skill = String(o.skill || q.sk);
     if (skill !== q.sk) return { err: 'that question is on a different skill' };
     return { q, v, e: ERR[e] ? e : '', skill };
@@ -15324,7 +15336,7 @@ window.KgReviewCore = (() => {
     }
     return '';
   }
-  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
+  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. At most one follow-up per question: if I answered and your follow-up was answered too, settle it now with a grade - never leave a question I answered ungraded, and do not ask another follow-up. A correct reason in my own words counts as sound reasoning; do not require my exact wording. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
 Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id. Nothing written only in chat counts: a question or a verdict that is not an ask or grade action does not exist for the desk.
 
 <<act {"op":"ask","block":"<block id>","skill":"<skill id>","q":"<the question>","page":"<A p. 12, or empty>"}>>  (every new question, in the same reply)
@@ -15345,7 +15357,9 @@ You may not delete notes or history, change cultivation progress, or touch accou
     out.push('Skills, weakest first (id · name · retention · history):\n' + (c.skills || []).map(s => `- ${s.id} · ${s.name} · ${s.lastV ? (Number.isFinite(+s.pct) && s.pct !== '' && s.pct != null ? s.pct + '%' : 'retention unknown') : 'no retention data'}${s.lastV ? ' · last: ' + s.lastV + (s.lastErr ? ' (' + s.lastErr + ')' : '') : ' · untested'}${s.misc ? ' · misconceptions: ' + s.misc : ''}${s.inBlock ? ' · this block: ' + s.inBlock : ''}`).join('\n'));
     if (done.length) out.push('Answers this block:\n' + done.slice(-6).map(q => `Q${q.n} [${q.sk}] "${String(q.text).slice(0, 140)}" → my answer "${String(q.ans || '').slice(0, 120)}" → ${q.v}${q.err ? ' (' + q.err + ')' : ''}${q.why ? ': ' + String(q.why).slice(0, 100) : ''}`).join('\n'));
 
-    out.push(open ? `Question waiting for my answer: id ${open.id}, Q${open.n} on ${open.sk}${open.page ? ' (' + open.page + ')' : ''}: "${String(open.text).slice(0, 300)}"` : c.lastSaid ? `No question is open. Your last message: "${String(c.lastSaid).slice(0, 300)}"` : 'You have not asked anything yet: in one line, name the objectives, then ask Q1 on the weakest skill.');
+    const otries = open ? Math.max(0, (+ws.turn || 0) - (+open.turn || 0)) : 0;
+    out.push(open ? `Question waiting for my answer: id ${open.id}, Q${open.n} on ${open.sk}${open.page ? ' (' + open.page + ')' : ''}: "${String(open.text).slice(0, 300)}"${otries >= 2 ? ` Answered ${otries} times and still ungraded: settle it now, do not ask another follow-up.` : ''}` : c.lastSaid ? `No question is open. Your last message: "${String(c.lastSaid).slice(0, 300)}"` : 'You have not asked anything yet: in one line, name the objectives, then ask Q1 on the weakest skill.');
+    out.push(`Exact lines for this block: ${`<<act {"op":"ask","block":"${ws.id}","skill":"<skill id>","q":"<question>"}>>`}${open ? ` ${`<<act {"op":"grade","block":"${ws.id}","q":"${open.id}","skill":"${open.sk}","v":"confident|hesitant|hinted|guess|wrong"`}` : ''}${done.length >= ws.plan ? ` ${`<<act {"op":"finish","block":"${ws.id}"`}` : ''}`);
     // A block that finishes with a skill still untested leaves its lecture due, so the session's work is lost for it:
     // one question per missing skill first, then the assessment.
     const untested = ws.sk.filter(id => !done.some(q => q.sk === id));
@@ -15370,15 +15384,19 @@ You may not delete notes or history, change cultivation progress, or touch accou
   function tail(ws, text) {
     if (!ws) return ''; norm(ws);
     const open = ws.qs.find(q => !q.v && !q.skipped), graded = ws.qs.filter(q => q.v).length, wants = NEXT_RE.test(String(text || ''));
+    // tries = how many of my typed messages have already answered this open question without a verdict
+    const tries = open ? Math.max(0, (+ws.turn || 0) - (+open.turn || 0)) : 0;
     // The exact action lines, repeated here because this tail is added after any trim of the page's notes:
     // a long desk status once pushed the action syntax out of the message and the block counted nothing.
     const askT = `<<act {"op":"ask","block":"${ws.id}","skill":"<skill id>","q":"<question>"}>>`;
+    const finishT = `<<act {"op":"finish","block":"${ws.id}","summary":"<your assessment>"}>>`;
+    const openT = open ? ` Grade line for the open question: <<act {"op":"grade","block":"${ws.id}","q":"${open.id}","skill":"${open.sk}","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>` : '';
     const head = `\n\n[Reminder, not typed by me: review block ${ws.id} is still running and you are running it (${graded} of ${ws.plan} graded). Any document parts with this message are its sources, sent again each time: not a new upload, so don't remark on them.`;
 
-    if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above. If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
+    if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open.${openT}${askT}${tries >= 2 ? ` It was answered ${tries} times with no verdict. Settle it now with the exact grade line above. Do not ask another follow-up.` : tries === 1 ? ' If my message answers it again, settle it now with the grade line: do not ask a second follow-up.' : ' If my message answers it, judge it by the rules above and use that exact grade line.'} If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
     if (graded >= ws.plan) { const untested = ws.sk.filter(id => !ws.qs.some(q => q.v && q.sk === id));
-      return head + (untested.length ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ']'; }
-    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.]');
+      return head + (untested.length ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ` ${askT} ${finishT}`; }
+    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply. ${askT}` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.') + ` ${askT}`;
 
   }
   // A block started before #277 keeps its PDF as { name, ok, pages } and has no turns: bring it up to date in place, so the card,
