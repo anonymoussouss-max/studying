@@ -15,6 +15,39 @@
   }
   if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
 })();
+</script><script>
+// Force reload if SW version mismatch - ensures users get latest index.html
+(function () {
+  'use strict';
+  const EXPECTED_SW_VERSION = 'kaguya-desk-q5';
+  if ('serviceWorker' in navigator) {
+    // Check SW version on load
+    navigator.serviceWorker.ready.then(reg => {
+      if (reg.active && reg.active.scriptURL) {
+        const swUrl = new URL(reg.active.scriptURL);
+        const cachedVersion = swUrl.searchParams.get('_sw') || swUrl.pathname.match(/sw\.js\?_sw=([^&]+)/)?.[1] || '';
+        if (cachedVersion && cachedVersion !== EXPECTED_SW_VERSION) {
+          console.log('[SW] Version mismatch:', cachedVersion, '->', EXPECTED_SW_VERSION, '- forcing reload');
+          caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+          localStorage.clear();
+          sessionStorage.clear();
+          location.reload();
+        }
+      }
+    }).catch(() => {});
+
+    // Listen for SW update messages
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data?.type === 'SW_UPDATED' && e.data.version !== EXPECTED_SW_VERSION) {
+        console.log('[SW] Update message received:', e.data.version, '- forcing reload');
+        caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+        localStorage.clear();
+        sessionStorage.clear();
+        location.reload();
+      }
+    });
+  }
+})();
 </script><style id="kd-who-style">html.kd-choose body>*:not(#kd-who){visibility:hidden!important}html.kd-choose body{overflow:hidden}#kd-who{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#0f0d18;color:#efe6d6;font-family:Georgia,'Times New Roman',serif}#kd-who .kd-who-card{text-align:center;padding:32px 28px;max-width:420px}#kd-who h1{font-weight:400;font-size:34px;margin:0 0 8px}#kd-who p{margin:0 0 24px;opacity:.75;font-size:15px}#kd-who .kd-who-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}#kd-who button{font:inherit;font-size:20px;min-width:150px;padding:14px 22px;border-radius:12px;border:1px solid #6d5a44;background:#1d1828;color:#efe6d6;cursor:pointer}#kd-who button:hover{background:#2a2236}#kd-who button:focus-visible{outline:3px solid #c9a76a;outline-offset:3px}</style><title>Kaguya Desk</title>
 <meta name="description" content="Kaguya Desk — a late study day under the moon. Wake 10:30, sleep 1:00. Kaguya notices if you leave; Iroha notices if you slack."><meta name="theme-color" content="#0f0d24">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%2315122e%22%2F%3E%3Cpath%20d%3D%22M20%206a10%2010%200%201%200%206%2017A8%208%200%200%201%2020%206z%22%20fill%3D%22%23f5d27a%22%2F%3E%3Ccircle%20cx%3D%2224.5%22%20cy%3D%229%22%20r%3D%221.6%22%20fill%3D%22%23ff6fae%22%2F%3E%3C%2Fsvg%3E">
