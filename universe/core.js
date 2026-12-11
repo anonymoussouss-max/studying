@@ -158,7 +158,7 @@
     earlier(r, rnd, S) { r.data.age = fresh(S, rnd, 'earlierAges'); r.data.asked = []; },
     tuesday(r, rnd, S) { r.data.details = []; r.step = 'add'; },
     bykm(r, rnd, S) { r.data.cards = pickN(rnd, C.bykmOpen, 3); r.data.card = null; r.data.tone = null; r.data.inv = null; r.step = 'choose'; },
-    chess(r, rnd, S) { r.data.board = chessStart(); r.data.turnColor = 'w'; r.data.helpers = {}; r.data.plies = []; r.data.log = []; r.data.moveNo = 1; r.data.stalemateCalls = {}; r.step = 'choose'; r.turn = r.A; }
+    chess(r, rnd, S) { r.data.board = chessStart(); r.data.turnColor = 'w'; r.data.helpers = {}; r.data.plies = []; r.data.log = []; r.data.moveNo = 1; r.data.stalemateCalls = {}; r.data.rights = chessRights(); r.data.ep = null; r.data.halfmoves = 0; r.data.positions = [chessKey(chessStart(), 'w', { rights: chessRights(), ep: null })]; r.step = 'choose'; r.turn = r.A; }
   };
 
   // each handler validates who may act; returns true when the round reached its natural end
@@ -288,12 +288,12 @@
       if (a.do === 'end') return true; E('not now'); },
     chess(r, m, a, S) {
       if (a.do === 'helper' && r.step === 'choose') { if (a.who !== 'kaguya' && a.who !== 'iroha') E('pick Kaguya or Iroha'); r.data.helpers[m] = a.who; if (Object.keys(r.data.helpers).length >= Object.keys(S.members).length) { r.step = 'play'; r.data.log.push({ n: 1, text: 'White to move. Helpers: ' + nameOf(S, r.A) + ' with ' + (r.data.helpers[r.A] === 'iroha' ? 'Iroha' : 'Kaguya') + ', ' + nameOf(S, r.B) + ' with ' + (r.data.helpers[r.B] === 'iroha' ? 'Iroha' : 'Kaguya') + '.' }); } return; }
-      if (a.do === 'move' && r.step === 'play') { T_(r, m); const from = a.from, to = a.to; if (typeof from !== 'string' || typeof to !== 'string' || from.length !== 2 || to.length !== 2) E('bad square'); const res = chessMove(r.data.board, from, to, a.promo); if (res === null) E('that move does not work'); r.data.board = res.board; const plyNo = r.data.moveNo; const san = chessSan(from, to, res); r.data.plies.push({ ply: r.data.plies.length + 1, by: m, color: r.data.turnColor, from: from, to: to, san: san, promo: a.promo || null }); if (r.data.turnColor === 'w') r.data.moveNo++; const opp = r.data.turnColor === 'w' ? 'b' : 'w'; r.data.turnColor = opp; r.turn = (m === r.A ? r.B : r.A); const st = chessStatus(r.data.board, opp); if (st === 'checkmate') { r.data.result = (opp === 'w' ? 'Black wins by checkmate' : 'White wins by checkmate'); r.data.winner = (opp === 'w' ? r.B : r.A); r.data.log.push({ n: plyNo, text: san + ' - checkmate. ' + r.data.result + '.' }); r.step = 'done'; return true; } if (st === 'stalemate') { r.data.result = 'Draw by stalemate'; r.data.log.push({ n: plyNo, text: san + ' - stalemate. Draw.' }); r.step = 'done'; return true; } r.data.log.push({ n: plyNo, text: san + (res.captured ? ' (captured)' : '') + (st === 'check' ? ' - check' : '') }); return; }
+      if (a.do === 'move' && r.step === 'play') { T_(r, m); const from = String(a.from || '').toLowerCase(), to = String(a.to || '').toLowerCase(); if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) E('bad square'); const opts = { rights: r.data.rights, ep: r.data.ep }; const res = chessMove(r.data.board, from, to, a.promo, opts); if (res === null) E('that move does not work'); const plyNo = r.data.moveNo; r.data.board = res.board; r.data.rights = res.rights; r.data.ep = res.epNext; r.data.halfmoves = res.piece === 'p' || res.captured ? 0 : (r.data.halfmoves || 0) + 1; if (r.data.turnColor === 'w') r.data.moveNo++; const opp = r.data.turnColor === 'w' ? 'b' : 'w'; r.data.turnColor = opp; r.turn = (m === r.A ? r.B : r.A); const nOpts = { rights: r.data.rights, ep: r.data.ep }; const st = chessStatus(r.data.board, opp, nOpts); const key = chessKey(r.data.board, opp, nOpts); r.data.positions = (r.data.positions || []).concat(key).slice(-120); const rep = r.data.positions.filter(k => k === key).length; const san = chessSan(from, to, res, st === 'checkmate' ? '#' : st === 'check' ? '+' : ''); r.data.plies.push({ ply: r.data.plies.length + 1, by: m, color: res.color, from: from, to: to, san: san, promo: a.promo || null, castle: res.castle || null, ep: res.ep, captured: res.captured || null }); r.data.log.push({ n: plyNo, text: san + (res.captured ? ' (captured)' : '') + (st === 'check' ? ' - check' : '') }); if (st === 'checkmate') { r.data.result = (opp === 'w' ? 'Black wins by checkmate' : 'White wins by checkmate'); r.data.winner = (opp === 'w' ? r.B : r.A); r.data.log[r.data.log.length - 1].text = san + ' - checkmate. ' + r.data.result + '.'; r.step = 'done'; return true; } const draw = st === 'stalemate' ? 'Draw by stalemate' : r.data.halfmoves >= 100 ? 'Draw by the fifty-move rule' : rep >= 3 ? 'Draw by repetition' : chessBare(r.data.board) ? 'Draw: not enough pieces to mate' : null; if (draw) { r.data.result = draw; r.data.log.push({ n: plyNo, text: draw + '.' }); r.step = 'done'; return true; } return; }
       if (a.do === 'resign' && r.step === 'play') { r.data.result = nameOf(S, m) + ' resigns'; r.data.winner = (m === r.A ? r.B : r.A); r.data.log.push({ n: r.data.moveNo, text: nameOf(S, m) + ' resigns. ' + nameOf(S, r.data.winner) + ' wins.' }); r.step = 'done'; return true; }
       if (a.do === 'offerdraw' && r.step === 'play') { r.data.drawOffer = m; return; }
       if (a.do === 'acceptdraw' && r.step === 'play' && r.data.drawOffer && r.data.drawOffer !== m) { r.data.result = 'Draw by agreement'; r.data.log.push({ n: r.data.moveNo, text: nameOf(S, m) + ' accepts the draw.' }); r.step = 'done'; return true; }
       if (a.do === 'declinedraw' && r.step === 'play') { delete r.data.drawOffer; return; }
-      if (a.do === 'callstalemate' && r.step === 'play') { const opp = r.data.turnColor === 'w' ? 'b' : 'w'; if (chessStatus(r.data.board, opp) === 'stalemate') { r.data.result = 'Draw by stalemate'; r.data.log.push({ n: r.data.moveNo, text: nameOf(S, m) + ' calls stalemate. Draw.' }); r.step = 'done'; return true; } E('not stalemate - the game goes on'); }
+      if (a.do === 'callstalemate' && r.step === 'play') { const opp = r.data.turnColor === 'w' ? 'b' : 'w'; if (chessStatus(r.data.board, opp, { rights: r.data.rights, ep: r.data.ep }) === 'stalemate') { r.data.result = 'Draw by stalemate'; r.data.log.push({ n: r.data.moveNo, text: nameOf(S, m) + ' calls stalemate. Draw.' }); r.step = 'done'; return true; } E('not stalemate - the game goes on'); }
       if (a.do === 'end' && r.step === 'done') return true; E('not now'); },
     bykm(r, m, a, S, now) {
       if (a.do === 'card' && r.step === 'choose') { r.teller = m; r.data.card = a.own ? txt(a.own, 300) : r.data.cards[int(a.i, 0, r.data.cards.length - 1)]; r.data.tone = C.bykmTone.includes(a.tone) ? a.tone : null; r.data.inv = C.bykmInvite.includes(a.inv) ? a.inv : null; r.step = 'story'; return; }
@@ -311,8 +311,13 @@
   function addStroke(r, a) { const pts = (Array.isArray(a.pts) ? a.pts : []).slice(0, 400).map(p => [clamp(p[0]), clamp(p[1])]); if (pts.length < 1) return; r.data.strokes.push({ c: /^#[0-9a-f]{6}$/i.test(a.c || '') ? a.c : '#3b2a20', w: Math.max(1, Math.min(8, +a.w || 2)), pts }); if (r.data.strokes.length > 400) r.data.strokes.shift(); }
 
   // ===== Chess =====
+  // Full rules: castling, en passant, promotion, and the draw rules (stalemate, fifty moves, repetition, bare kings).
+  const CHESS_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const CHESS_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
   function chessStart() { const b = Array.from({ length: 8 }, () => Array(8).fill(null)); const back = ['r','n','b','q','k','b','n','r']; for (let i = 0; i < 8; i++) { b[0][i] = { t: back[i], c: 'b' }; b[1][i] = { t: 'p', c: 'b' }; b[6][i] = { t: 'p', c: 'w' }; b[7][i] = { t: back[i], c: 'w' }; } return b; }
   function chessSq(s) { return [8 - parseInt(s[1], 10), s.charCodeAt(0) - 97]; }
+  function chessName(x) { return String.fromCharCode(97 + x[1]) + (8 - x[0]); }
+  function chessRights() { return { w: { k: true, q: true }, b: { k: true, q: true } }; }
   function chessMovesFrom(board, r, c, forAttack) {
     const p = board[r][c]; if (!p) return []; const out = [];
     const add = (rr, cc) => { if (rr < 0 || rr > 7 || cc < 0 || cc > 7) return false; const q = board[rr][cc]; if (!q) { if (!forAttack || p.t !== 'p') out.push([rr, cc]); return true; } out.push([rr, cc]); return false; };
@@ -328,10 +333,110 @@
   function chessFindKing(board, color) { for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const p = board[r][c]; if (p && p.t === 'k' && p.c === color) return [r, c]; } return null; }
   function chessAttacked(board, r, c, byColor) { for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) { const p = board[rr][cc]; if (p && p.c === byColor && chessMovesFrom(board, rr, cc, true).some(x => x[0] === r && x[1] === c)) return true; } return false; }
   function chessInCheck(board, color) { const k = chessFindKing(board, color); return k ? chessAttacked(board, k[0], k[1], color === 'w' ? 'b' : 'w') : false; }
-  function chessLegal(board, color) { const moves = []; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const p = board[r][c]; if (!p || p.c !== color) continue; for (const t of chessMovesFrom(board, r, c, false)) { const nb = board.map(row => row.slice()); const cap = nb[t[0]][t[1]]; if (cap && cap.t === 'k') continue; nb[t[0]][t[1]] = p; nb[r][c] = null; if (!chessInCheck(nb, color)) moves.push(t); } } return moves; }
-  function chessMove(board, from, to, promo) { const fr = chessSq(from), fc2 = chessSq(to); const piece = board[fr[0]][fr[1]]; if (!piece) return null; if (!chessMovesFrom(board, fr[0], fr[1], false).some(x => x[0] === fc2[0] && x[1] === fc2[1])) return null; const nb = board.map(row => row.slice()); const captured = nb[fc2[0]][fc2[1]]; nb[fc2[0]][fc2[1]] = piece; nb[fr[0]][fr[1]] = null; let pUsed = null; if (piece.t === 'p' && (fc2[0] === 0 || fc2[0] === 7)) { pUsed = ['q','r','b','n'].includes(promo) ? promo : 'q'; nb[fc2[0]][fc2[1]] = { t: pUsed, c: piece.c }; } if (chessInCheck(nb, piece.c)) return null; return { board: nb, piece: piece.t, color: piece.c, captured: captured ? captured.t : null, promo: pUsed }; }
-  function chessStatus(board, color) { const n = chessLegal(board, color).length; const chk = chessInCheck(board, color); if (!n) return chk ? 'checkmate' : 'stalemate'; return chk ? 'check' : 'normal'; }
-  function chessSan(from, to, res) { if (res.piece === 'p') return from[0] !== to[0] && res.captured ? from[0] + 'x' + to : to + (res.promo ? '=' + res.promo.toUpperCase() : ''); const names = { n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' }; return (names[res.piece] || 'P') + (res.captured ? 'x' : '') + to; }
+  function chessSame(m, r, c) { return m.from[0] === r[0] && m.from[1] === r[1] && m.to[0] === c[0] && m.to[1] === c[1]; }
+  // Every legal move as { from: [r,c], to: [r,c], castle: 'k'|'q'|null, ep: bool }. Takes the rights and en passant square from the round.
+  function chessLegal(board, color, opts) {
+    opts = opts || {}; const rights = opts.rights || { w: {}, b: {} };
+    const ep = opts.ep ? (typeof opts.ep === 'string' ? chessSq(opts.ep) : opts.ep) : null;
+    const other = color === 'w' ? 'b' : 'w', moves = [];
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = board[r][c]; if (!p || p.c !== color) continue;
+      for (const t of chessMovesFrom(board, r, c, false)) {
+        const cap = board[t[0]][t[1]]; if (cap && cap.t === 'k') continue;
+        const nb = board.map(row => row.slice()); nb[t[0]][t[1]] = p; nb[r][c] = null;
+        if (chessInCheck(nb, color)) continue;
+        moves.push({ from: [r, c], to: t, castle: null, ep: false });
+      }
+    }
+    const home = color === 'w' ? 7 : 0, rk = rights[color] || {};
+    if (board[home][4] && board[home][4].t === 'k' && board[home][4].c === color && !chessInCheck(board, color)) {
+      const rookAt = cc => { const q = board[home][cc]; return !!(q && q.t === 'r' && q.c === color); };
+      if (rk.k && rookAt(7) && !board[home][5] && !board[home][6] && !chessAttacked(board, home, 5, other) && !chessAttacked(board, home, 6, other)) moves.push({ from: [home, 4], to: [home, 6], castle: 'k', ep: false });
+      if (rk.q && rookAt(0) && !board[home][1] && !board[home][2] && !board[home][3] && !chessAttacked(board, home, 3, other) && !chessAttacked(board, home, 2, other)) moves.push({ from: [home, 4], to: [home, 2], castle: 'q', ep: false });
+    }
+    if (ep) { const pr = ep[0] + (color === 'w' ? 1 : -1);
+      for (const dc of [-1, 1]) { const cc = ep[1] + dc; if (cc < 0 || cc > 7 || pr < 0 || pr > 7) continue;
+        const q = board[pr][cc]; if (!q || q.t !== 'p' || q.c !== color) continue;
+        const victim = board[pr][ep[1]]; if (!victim || victim.t !== 'p' || victim.c === color) continue;
+        const nb = board.map(row => row.slice()); nb[pr][cc] = null; nb[pr][ep[1]] = null; nb[ep[0]][ep[1]] = q;
+        if (!chessInCheck(nb, color)) moves.push({ from: [pr, cc], to: ep, castle: null, ep: true });
+      } }
+    return moves;
+  }
+  function chessApply(board, move, promo) {
+    const nb = board.map(row => row.slice()); const [fr, fc] = move.from, [tr, tc] = move.to;
+    const piece = nb[fr][fc]; let captured = nb[tr][tc];
+    nb[tr][tc] = piece; nb[fr][fc] = null;
+    if (move.castle) { const home = fr, from = move.castle === 'k' ? 7 : 0, to = move.castle === 'k' ? 5 : 3; nb[home][to] = nb[home][from]; nb[home][from] = null; captured = null; }
+    if (move.ep) { captured = nb[fr][tc]; nb[fr][tc] = null; }
+    let pUsed = null;
+    if (piece.t === 'p' && (tr === 0 || tr === 7)) { pUsed = ['q','r','b','n'].includes(promo) ? promo : 'q'; nb[tr][tc] = { t: pUsed, c: piece.c }; }
+    return { board: nb, piece: piece.t, color: piece.c, captured: captured ? captured.t : null, promo: pUsed, castle: move.castle || null, ep: !!move.ep };
+  }
+  // The castling rights after a move: a king or rook that moves loses its side; a rook taken on its home square loses the other side.
+  function chessNextRights(board, move, rights) {
+    const out = { w: { k: !!(rights.w || {}).k, q: !!(rights.w || {}).q }, b: { k: !!(rights.b || {}).k, q: !!(rights.b || {}).q } };
+    const [fr, fc] = move.from, [tr, tc] = move.to, p = board[fr][fc]; if (!p) return out;
+    if (p.t === 'k') { out[p.c] = { k: false, q: false }; }
+    if (p.t === 'r') { const home = p.c === 'w' ? 7 : 0; if (fr === home && fc === 0) out[p.c].q = false; if (fr === home && fc === 7) out[p.c].k = false; }
+    const cap = board[tr][tc];
+    if (cap && cap.t === 'r') { const home = cap.c === 'w' ? 7 : 0; if (tr === home && tc === 0) out[cap.c].q = false; if (tr === home && tc === 7) out[cap.c].k = false; }
+    return out;
+  }
+  function chessMove(board, from, to, promo, opts) {
+    const fr = chessSq(from), tc2 = chessSq(to); const piece = board[fr[0]][fr[1]];
+    if (!piece) return null;
+    const move = chessLegal(board, piece.c, opts).find(m => chessSame(m, fr, tc2));
+    if (!move) return null;
+    const res = chessApply(board, move, promo);
+    res.move = move;
+    res.rights = chessNextRights(board, move, (opts || {}).rights || chessRights());
+    res.epNext = piece.t === 'p' && Math.abs(move.from[0] - move.to[0]) === 2 ? chessName([(move.from[0] + move.to[0]) / 2, move.from[1]]) : null;
+    return res;
+  }
+  function chessStatus(board, color, opts) { const n = chessLegal(board, color, opts).length; const chk = chessInCheck(board, color); if (!n) return chk ? 'checkmate' : 'stalemate'; return chk ? 'check' : 'normal'; }
+  // Bare kings, one minor piece, or two bishops on the same colour: nobody can mate.
+  function chessBare(board) {
+    const rest = []; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const p = board[r][c]; if (p && p.t !== 'k') rest.push({ p, r, c }); }
+    if (!rest.length) return true;
+    if (rest.length === 1 && (rest[0].p.t === 'b' || rest[0].p.t === 'n')) return true;
+    if (rest.length === 2 && rest[0].p.t === 'b' && rest[1].p.t === 'b' && rest[0].p.c !== rest[1].p.c) return (rest[0].r + rest[0].c) % 2 === (rest[1].r + rest[1].c) % 2;
+    return false;
+  }
+  // A position key for threefold repetition: pieces, side to move, castling rights, en passant square.
+  function chessKey(board, turn, opts) {
+    opts = opts || {}; const rights = opts.rights || { w: {}, b: {} };
+    const rows = board.map(row => row.map(p => p ? (p.c === 'w' ? p.t.toUpperCase() : p.t) : '.').join('')).join('/');
+    const flags = ['w','b'].map(c => ((rights[c] || {}).k ? 'K' : '') + ((rights[c] || {}).q ? 'Q' : '')).join('');
+    return rows + ' ' + turn + ' ' + flags + ' ' + (opts.ep || '-');
+  }
+  function chessSan(from, to, res, suffix) {
+    let s;
+    if (res.castle) s = res.castle === 'k' ? 'O-O' : 'O-O-O';
+    else if (res.piece === 'p') s = (from[0] !== to[0] ? from[0] + 'x' : '') + to + (res.promo ? '=' + res.promo.toUpperCase() : '');
+    else { const names = { n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' }; s = (names[res.piece] || 'P') + (res.captured ? 'x' : '') + to; }
+    return s + (suffix || '');
+  }
+  // A helper's advice: always a legal move when one exists, in Kaguya's or Iroha's voice.
+  function chessTip(board, color, who, opts) {
+    const helper = who === 'iroha' ? 'iroha' : 'kaguya', name = helper === 'iroha' ? 'Iroha' : 'Kaguya';
+    const legal = chessLegal(board, color, opts), other = color === 'w' ? 'b' : 'w';
+    if (!legal.length) return { who: helper, name, text: name + ': “The board has no legal move left. We are done here.”', from: null, to: null };
+    const after = mv => chessApply(board, mv, 'q').board;
+    const mate = legal.find(mv => { const nb = after(mv); return chessInCheck(nb, other) && !chessLegal(nb, other).length; });
+    const gain = mv => { const t = board[mv.to[0]][mv.to[1]]; if (!t) return mv.ep ? 1 : 0; return t.c === color ? 0 : CHESS_VALUE[t.t]; };
+    const grab = legal.slice().sort((x, y) => gain(y) - gain(x))[0];
+    const chk = legal.find(mv => chessInCheck(after(mv), other));
+    const pick = mate || (gain(grab) >= 3 ? grab : null) || chk || grab;
+    const from = chessName(pick.from), to = chessName(pick.to), took = board[pick.to[0]][pick.to[1]];
+    let text;
+    if (chessInCheck(board, color)) text = helper === 'iroha' ? 'Your king is in check. ' + from + '-' + to + ' is the cleanest way out.' : 'Careful, your king is in check. ' + from + '-' + to + ' gets you out.';
+    else if (mate) text = helper === 'iroha' ? 'There it is: ' + from + '-' + to + ' is checkmate.' : 'Ooh, ' + from + '-' + to + ' finishes it. Checkmate.';
+    else if (gain(grab) >= 3 && took && took.c !== color) text = helper === 'iroha' ? 'That ' + CHESS_NAME[took.t] + ' on ' + to + ' is free. Take it: ' + from + '-' + to + '.' : 'Look, a ' + CHESS_NAME[took.t] + ' sitting on ' + to + '! Grab it: ' + from + '-' + to + '.';
+    else if (chk) text = helper === 'iroha' ? 'Play ' + from + '-' + to + '. It gives check and keeps the lead.' : 'Try ' + from + '-' + to + '. It puts them in check.';
+    else text = helper === 'iroha' ? 'Try ' + from + '-' + to + '. Nothing is lost.' : 'I would poke at ' + from + '-' + to + '. It looks harmless. It is not.';
+    return { who: helper, name, text, from, to };
+  }
   // The Last Ferry: a route is valid when it follows the currents, every passenger rides from their stop to their destination,
   // every passenger's need holds, and the forgotten object is collected (unless Waystation Tern rescued it).
   function ferryCheck(k, route, rescued) {
@@ -637,6 +742,6 @@
     return v;
   }
 
-  const API = { GE, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);

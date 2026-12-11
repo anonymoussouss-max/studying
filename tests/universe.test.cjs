@@ -212,3 +212,34 @@ test('server: invitations, membership, private views, revocation', async () => {
     assert.equal((await req(port, 'GET', '/api/view', p.body.token)).code, 401, 'a revoked device is signed out');
   } finally { srv.closeAll(); }
 });
+test('chess: castling, en passant, and a helper who always offers a legal move', () => {
+  const R = both(); const r = start(R, 'chess');
+  R.play(r.A, { do: 'helper', who: 'kaguya' }); R.play(r.B, { do: 'helper', who: 'iroha' });
+  const empty = () => Array.from({ length: 8 }, () => Array(8).fill(null));
+  let b = empty(); b[7][4] = { t: 'k', c: 'w' }; b[7][7] = { t: 'r', c: 'w' }; b[0][4] = { t: 'k', c: 'b' };
+  Object.assign(R.S.round.data, { board: b, ep: null, turnColor: 'w', rights: { w: { k: true, q: true }, b: { k: true, q: true } } }); R.S.round.turn = r.A;
+  R.play(r.A, { do: 'move', from: 'e1', to: 'g1' });
+  assert.equal(R.S.round.data.board[7][6].t, 'k'); assert.equal(R.S.round.data.board[7][5].t, 'r');
+  assert.equal(R.S.round.data.log.slice(-1)[0].text, 'O-O'); assert.equal(R.S.round.data.rights.w.k, false);
+
+  R.act(r.A, 'round.abandon');
+  const r2 = start(R, 'chess');
+  R.play(r2.A, { do: 'helper', who: 'iroha' }); R.play(r2.B, { do: 'helper', who: 'kaguya' });
+  b = empty(); b[7][4] = { t: 'k', c: 'w' }; b[0][4] = { t: 'k', c: 'b' }; b[3][4] = { t: 'p', c: 'w' }; b[1][3] = { t: 'p', c: 'b' };
+  Object.assign(R.S.round.data, { board: b, ep: null, turnColor: 'b', rights: { w: { k: false, q: false }, b: { k: false, q: false } } }); R.S.round.turn = r2.B;
+  R.play(r2.B, { do: 'move', from: 'd7', to: 'd5' });
+  assert.equal(R.S.round.data.ep, 'd6');
+  R.play(r2.A, { do: 'move', from: 'e5', to: 'd6' });
+  assert.equal(R.S.round.data.board[2][3].t, 'p'); assert.equal(R.S.round.data.board[3][3], null);
+  assert.ok(R.S.round.data.log.slice(-1)[0].text.startsWith('exd6'));
+
+  const fresh = O.chessStart();
+  const tips = ['kaguya', 'iroha'].map(w => O.chessTip(fresh, 'w', w));
+  tips.forEach(t => { assert.ok(t.from && t.to, 'a hint names a move'); assert.ok(O.chessMove(fresh, t.from, t.to, 'q'), 'the hint is a legal move'); });
+  assert.equal(O.chessTip(fresh, 'w', 'kaguya').text, tips[0].text, 'the hint is steady');
+
+  const chk = empty(); chk[7][4] = { t: 'k', c: 'w' }; chk[0][4] = { t: 'r', c: 'b' }; chk[0][0] = { t: 'k', c: 'b' };
+  assert.match(O.chessTip(chk, 'w', 'iroha').text, /check/i);
+  assert.equal(O.chessStatus(chk, 'w'), 'check');
+  assert.ok(O.chessLegal(chk, 'w').length > 0);
+});
