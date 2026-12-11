@@ -10810,11 +10810,37 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     // one due list for every screen, so the header and this card cannot disagree
     const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !lec.some(e => (s.lectures || []).includes(e.id)));
     const all = due ? due.total : n + lec.length + skDue.length;
+    // Spaced Repetition Classroom section
+    const ws = (window.MoonLab?.L?.()?.ws || null);
+    const wsActive = !!ws;
+    const openQ = ws ? ws.qs?.find(q => !q.v && !q.skipped) : null;
+    const graded = ws ? ws.qs?.filter(q => q.v).length || 0 : 0;
+    const plan = ws ? ws.plan || 0 : 0;
+    const pct = ws && plan ? Math.min(100, Math.round(100 * graded / plan)) : 0;
+    const classroomHTML = `<section class="kl-card kl-srs-classroom" data-kg="srs-classroom" style="border-color:rgba(127,227,255,.45)">
+      <p class="kl-eyebrow">🏫 SPACED REPETITION CLASSROOM</p>
+      <h3>${wsActive ? 'Session in progress' : 'Ready when you are'}</h3>
+      <p class="kl-small">${(window.__kgSrDue?.() || 0)} due today${wsActive ? ` · Q${graded + 1} of ${plan} (${pct}%)` : ''}</p>
+      <div class="kl-row" style="margin-bottom:12px">
+        ${wsActive ? `<button type="button" class="kl-primary" data-srs="continue">Continue with Iroha</button><button type="button" class="kl-ghost" data-srs="finish">Finish session</button>` : `<button type="button" class="kl-primary" data-srs="start"${(window.__kgSrDue?.() || 0) ? '' : ' disabled'}>Start session</button>`}
+        <button type="button" class="kl-primary" data-srs="chat" style="background:none;color:#d9bc79;border-color:#d9bc79">Open chatbox</button>
+      </div>
+      ${wsActive && openQ ? `<div class="kl-li" style="background:rgba(127,227,255,.08);border-left:3px solid #7fe3ff;padding:8px 12px;border-radius:6px"><b>Iroha asked:</b> ${esc(openQ.text.slice(0, 300))}</div>` : ''}
+      <div id="kg-srs-chatbox" class="kg-srs-chatbox" style="display:none;margin-top:12px;padding:12px;border:1px solid rgba(127,227,255,.3);border-radius:10px;background:rgba(18,20,26,.9);flex-direction:column;gap:8px">
+        <div class="kg-srs-chat-log" aria-live="polite" style="max-height:300px;overflow:auto;padding:8px;background:rgba(0,0,0,.2);border-radius:8px;flex:1;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.5"></div>
+        <form class="kg-srs-chat-form" style="display:flex;gap:8px">
+          <textarea placeholder="Your answer or question for Iroha…" rows="2" maxlength="3000" style="flex:1;min-height:44px;resize:vertical;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid rgba(214,190,130,.4);background:rgba(0,0,0,.3);color:inherit"></textarea>
+          <button type="submit" class="kl-primary" style="padding:8px 16px">Send</button>
+        </form>
+        <p class="kl-small" style="margin:2px 0 0;font-size:11.5px;color:#a7a08f">Iroha grades your answers. Kaguya chimes in occasionally. All grades are logged with Undo.</p>
+      </div>
+    </section>`;
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
-      ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
+      ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}
+      ${classroomHTML}`;
   };
   if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }
   M.ACTIONS.kgsrgo = () => M.srStart?.();
