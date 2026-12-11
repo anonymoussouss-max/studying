@@ -29,7 +29,8 @@ test('a review session keeps serving due questions and ends when none are left',
 test('the quarters show a Spaced reviews button with the number due', () => {
   assert.match(html, /\$\{u\.b\}\$\{srBtn\(\)\}<button class="kqp-ghost kqp-places"/);
   assert.match(html, /data-srs="1">🔁 Spaced reviews/);
-  assert.match(html, /window\.MoonLab\?\.go\?\.\('study', 'srs'\)/);
+  assert.match(html, /if \(b\.dataset\.srs !== '1'\) return;/);
+  assert.match(html, /window\.MoonLab\?\.go\) window\.MoonLab\.go\(\'study\', \'srs\'\);/);
 });
 
 test('during a session: the focus view steps aside on every page except the session itself, and the session card links out', () => {

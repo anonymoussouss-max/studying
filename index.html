@@ -19,7 +19,7 @@
 // Force reload if SW version mismatch OR classroom missing - ensures users get latest index.html
 (function () {
   'use strict';
-  const EXPECTED_SW_VERSION = 'kaguya-desk-q5';
+  const EXPECTED_SW_VERSION = 'kaguya-desk-q6';
   const CLASSROOM_SELECTOR = '[data-kg="srs-classroom"]';
 
   function forceReload(reason) {
@@ -15516,6 +15516,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
 
   // ---- starting, finishing ----
   async function start(subj) {
+    try {
     if (L().ws) { openChat(); return say('Your review block is already open.'); }
     const api = M.lecApi; if (!api) return say('The lecture notes are still loading. Try again in a moment.');
     const d = today(), items = [];
@@ -15542,6 +15543,10 @@ You may not delete notes or history, change cultivation progress, or touch accou
     M.save();
     await attachPdf();
     window.__irohaAsk?.('Start my review block.');
+    } catch (err) {
+      console.error('[start]', err);
+      try { say('Start failed: ' + (err.message || 'unknown')); } catch (e2) {}
+    }
   }
   // notes uploaded while a block is open become readable documents of that block (they don't change its skills)
   window.__kgWsDoc = async id => { const ws = L().ws; if (!ws || !id) return false; const d = ws.docLecs || (ws.docLecs = []); if (!d.includes(id)) d.push(id); M.save(); await attachPdf(); return true; };
@@ -19988,7 +19993,7 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
   const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
   // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
   const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-srs]'); if (!b || !b.dataset || !b.dataset.srs) return; e.preventDefault(); window.MoonLab?.go?.('study', 'srs'); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-srs]'); if (!b || !b.dataset || !b.dataset.srs) return; if (b.dataset.srs !== '1') return; e.preventDefault(); if (window.MoonLab?.go) window.MoonLab.go('study', 'srs'); });
   function mountSun(on) {
     const scene = document.getElementById('kg-scene'); let el = document.getElementById('kqp-sun');
     if (!on || !scene || !scene.before) { if (el && el.remove) el.remove(); return; }
