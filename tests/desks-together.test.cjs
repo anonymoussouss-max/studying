@@ -125,4 +125,9 @@ test('closed cultivation: Claire sees the door is shut until the time Ayan picke
   assert.match(deskScript, /data-kdl="open"/);
   assert.match(claire, /DV\.closed/);
   assert.match(deskScript, /V\.myClosed/);
+  // the card at the top of Claire's desk: the time left, the time the door opens, and that Ayan is not free
+  assert.match(claire, /<aside id="cd-closed" hidden aria-label="Ayan's closed cultivation"><\/aside>/);
+  assert.match(claire, /Ayan · closed cultivation<\/span><b class="cdc-t" data-cdc-clock>/);
+  assert.match(claire, /not free until \$\{closedAt\(u\)\}/);
+  assert.match(claire, /paintClosed\(\);/);
 });

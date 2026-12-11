@@ -114,6 +114,16 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 #cd-dock img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 10%;background:#1b1b22;border:1px solid var(--line)}
 #cd-dock img+img{margin-left:-14px}
 @media (max-width:700px){#cd-dock{top:62px;bottom:auto;right:10px}}
+/* Ayan's door, shut: a small card at the top, the same shape as the session timer on Ayan's desk */
+#cd-closed{position:fixed;z-index:4;top:64px;left:50%;transform:translateX(-50%);width:min(470px,calc(100vw - 20px));padding:10px 18px 9px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);box-shadow:0 8px 22px rgba(0,0,0,.3);text-align:center;font:15px var(--serif)}
+#cd-closed[hidden]{display:none}
+#cd-closed .cdc-row{display:flex;align-items:baseline;justify-content:center;gap:10px;flex-wrap:nowrap;min-width:0}
+#cd-closed .cdc-k{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--brass)}
+#cd-closed .cdc-t{flex:none;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+#cd-closed .cdc-pill{flex:none;white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12.5px;color:var(--ink2)}
+#cd-closed .cdc-plan{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
+@media (max-width:700px){#cd-closed{top:110px;left:10px;transform:none;width:calc(100vw - 20px);padding:8px 12px}} /* under the chat button */
+@media (max-width:560px){#cd-closed .cdc-t{font-size:19px}#cd-closed .cdc-row{gap:8px}}
 </style></head><body>
 <div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
 <button id="cd-dock" type="button" data-a="talk" data-who="kaguya" aria-label="Chat with Kaguya and Iroha"><img src="kaguya-p-idle.webp" alt=""><img src="iroha-idle.webp" alt="">Chat</button>
@@ -123,6 +133,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 <button class="cd-btn" id="cd-menu" type="button" aria-expanded="false" aria-controls="cd-places">Places ▾</button></header>
 <nav id="cd-places" hidden aria-label="Places"></nav>
 <main id="cd-panel" aria-live="polite"></main>
+<aside id="cd-closed" hidden aria-label="Ayan's closed cultivation"></aside>
 <script src="claire/gu-catalogue.js"></script>
 <script src="claire/core.js"></script>
 <script src="universe/desk.js"></script>
@@ -221,9 +232,21 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       + shelfIds().map((id, i) => `<button type="button" class="cd-shelf" data-go="cabinet" aria-label="${esc(G.byId(id).name)}, on the study shelf" style="${pct(...SHELF[i])}">${guPic(id, S.gu[id].stage)}</button>`).join('')
       + palsHTML()
       + (DV && DV.other.here ? `<div class="cd-glow${DV.other.studying ? '' : ' dim'}" aria-hidden="true" style="${t === 'night' ? pct(1592, 620, 120, 170) : pct(1264, 505, 120, 170)}"></div>` : '') : '';
+    paintClosed();
     $('cd-time').textContent = (S.time === 'auto' ? 'Auto · ' : '') + (t === 'night' ? '☾ Night' : '☀ Day');
     $('cd-where').textContent = NAME[place];
     $('cd-places').innerHTML = PLACES.map(([id, n, w]) => `<button type="button" data-go="${id}"${id === place ? ' aria-current="page"' : ''}>${esc(n)}<small>${esc(w)}</small></button>`).join('');
+  }
+
+  /* ---------- Ayan's door, shut: the card at the top of her desk ---------- */
+  const closedAt = u => { const d = new Date(u); return at(d.getHours() * 60 + d.getMinutes()); };
+  function paintClosed() {
+    const el = $('cd-closed'); if (!el) return;
+    const u = DV && DV.closed;
+    if (!u || u <= Date.now()) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="cdc-row"><span class="cdc-k">Ayan · closed cultivation</span><b class="cdc-t" data-cdc-clock>${clock(u - Date.now())}</b><span class="cdc-pill">Until ${closedAt(u)}</span></div>
+      <span class="cdc-plan">${DV && DV.other && DV.other.studying ? 'Studying' : 'At the desk'} · not free until ${closedAt(u)}</span>`;
   }
 
   /* ---------- the panels ---------- */
@@ -397,6 +420,9 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     S.timer = null; save(); return msg;
   }
   setInterval(() => {
+    // Ayan's closed cultivation: count down, and let the card go at the time set
+    const ce = $('cd-closed'), cu = DV && DV.closed;
+    if (ce && !ce.hidden) { const c = ce.querySelector('[data-cdc-clock]'); if (!cu || cu <= Date.now()) ce.hidden = true; else if (c) c.textContent = clock(cu - Date.now()); }
     const T = S.timer; if (!T) return;
     const c = $('cd-clock'); if (c) c.textContent = clock(elapsed(T));
     // the bell: pauses the clock at the end of a block and asks what's next
@@ -505,15 +531,12 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     const m = $('cd-panel').querySelector('[data-dk-min]'), [work, rest] = C.MODES[S.routine.mode === 'deep' ? 'deep' : 'pomodoro'];
     desk({ op, mode: k.dataset.mode, minutes: m ? Number(m.value) : 60, work, rest });
   }
-  const closedAt = u => { const d = new Date(u); return at(d.getHours() * 60 + d.getMinutes()); };
   const presLine = () => {
     if (!DV) return ''; const T = DV.together, inv = T && !T.ended && T.joined.length < 2 && T.by === 'ayan';
     // on the desktop the lamp on the desk shows it; the phone picture has no lamp, so it's said in words there
     const s = !phone() ? '' : DV.other.studying ? 'Ayan\'s at the desk, studying too.' : DV.other.here ? 'Ayan\'s at the desk.' : '';
-    // the door of Ayan's desk: shut until a time Ayan picked, and said on the phone picture too
-    const cl = DV.closed ? `Ayan is in closed cultivation until ${closedAt(DV.closed)}. Ayan is not free until then.` : '';
     const nu = window.__cdChat ? window.__cdChat.unread() : 0;
-    return cl || s || inv || nu ? `<p class="cd-small">${cl}${cl && (s || inv || nu) ? ' ' : ''}${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}${nu ? ` ${nu} new message${nu > 1 ? 's' : ''} from Ayan in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
+    return s || inv || nu ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}${nu ? ` ${nu} new message${nu > 1 ? 's' : ''} from Ayan in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
   };
   const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
     : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
