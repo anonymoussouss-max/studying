@@ -160,7 +160,7 @@ test('the action syntax survives a long desk status: the tail carries the exact 
 
 test('a prose-only reply that leaves the desk with nothing gets one small repair call (it stalled at 0 of 5)', () => {
   assert.match(mod, /const repairing = !!window\.__kgRepairing/);
-  assert.match(mod, /if \(!open \|\| tries >= 2 \|\| cmd\)/, 'the repair only runs when the desk must act');
+  assert.match(mod, /if \(!open \|\| tries >= 2 \|\| cmd \|\| \(open \&\& tries >= 1 \&\& !hasGradeAct\)\)/, 'the repair also runs when an answered question lacks a grade action');
   assert.match(mod, /window\.__kgRepairLog = \{ done: done\.slice\(\), failed: failed\.slice\(\) \}/);
   assert.match(mod, /output only NONE/, 'hints, follow-ups and ordinary chat are left alone');
   assert.match(mod, /Never invent a grade when my message did not answer the question/);
