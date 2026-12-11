@@ -22287,8 +22287,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const hide = () => !!(V && V.hide);
   const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
   const studying = () => { try { const a = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}').active; return !!(a && a.running); } catch (e) { return false; } };
+  // closed cultivation: the time the door opens, kept on this device and sent with each check-in
+  const CLOSED_KEY = 'kg-closed-cultivation-v1';
+  const closedRaw = () => { try { const v = localStorage.getItem(CLOSED_KEY); if (v === null) return null; const u = Number(v) || 0; if (u && u <= Date.now()) { localStorage.removeItem(CLOSED_KEY); return null; } return u; } catch (e) { return null; } };
+  const setClosed = u => { try { if (u) localStorage.setItem(CLOSED_KEY, String(u)); else localStorage.removeItem(CLOSED_KEY); } catch (e) {} };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const at = m => { const h = Math.floor(m / 60) % 24; return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  const clock = u => at(new Date(u).getHours() * 60 + new Date(u).getMinutes());
   const pill = document.createElement('button'); pill.id = 'kdl-pill'; pill.type = 'button'; pill.setAttribute('aria-expanded', 'false'); pill.setAttribute('aria-controls', 'kdl-box'); pill.hidden = true; // shown once the room answers
   const box = document.createElement('section'); box.id = 'kdl-box'; box.hidden = true; box.setAttribute('aria-label', 'Claire');
   document.body.append(pill, box);
@@ -22315,7 +22320,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       draw();
     } catch (e) {}
   }
-  const beat = () => desk({ op: 'beat', studying: studying() });
+  // a device that never set the door leaves the room's value alone
+  const beat = () => { const c = closedRaw(); return desk(Object.assign({ op: 'beat', studying: studying() }, c === null ? {} : { closed: c })); };
   // the room may be drawn after the first answer, or redrawn later: keep the lantern in step
   const lit = () => { if (!V) return; const lp = lamp(); if (lp) lp.setAttribute('class', 'kdl-lamp' + (V.other.studying ? ' on studying' : V.other.here ? ' on' : '')); };
   setInterval(lit, 3000);
@@ -22327,9 +22333,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     pill.innerHTML = `${ask ? 'Claire invites you' : '💬 Claire'}${unread ? ` <b class="kdl-new">${unread} new</b>` : ''}`;
     lit();
     pill.title = V.other.studying ? 'Claire is studying' : V.other.here ? 'Claire is at the desk' : 'Claire isn’t at the desk';
+    if (V.myClosed) { pill.innerHTML += ` · 🌙 until ${clock(V.myClosed)}`; pill.title = 'Closed cultivation until ' + clock(V.myClosed) + ' · ' + pill.title; }
     const P = V.plan || { perm: 'none' };
     const pk = JSON.stringify([P.d, P.blocks, P.later]); if (pk !== ordAt) { ordAt = pk; ord = null; }
-    const k = JSON.stringify([today(), V.other, V.hide, T, pk, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
+    const k = JSON.stringify([today(), V.other, V.hide, V.myClosed, T, pk, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
     if (!force && k === key) return;
     if (box.hidden) { key = k; return; }
     // while typing, wait: the change is drawn on the next check-in after the field loses focus
@@ -22360,6 +22367,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       const sent = (V.notes || []).slice(-4).reverse();
       if (sent.length) h += `<p class="kdl-small">Sent: ${sent.map(x => `${esc(x.text || 'a new order')} (${x.status === 'new' ? 'not seen yet' : esc(x.status)})`).join(' · ')}</p>`;
     }
+    h += `<h3>Closed cultivation</h3>` + (V.myClosed
+      ? `<p>Closed until ${clock(V.myClosed)}. Claire's desk says you are studying and not free until then.</p><p><button type="button" class="kdl-btn" data-kdl="open">Open the door now</button></p>`
+      : `<p class="kdl-small">Shut the door for a while. Claire's desk says you are in closed cultivation, studying, and not free until the time you pick.</p>
+        <p><label class="kdl-small">Until <input type="time" data-kdl-until aria-label="Closed cultivation until"></label> <button type="button" class="kdl-btn" data-kdl="closed">Close the door</button></p>`);
     h += `<h3>This desk</h3><p><button type="button" class="kdl-btn" data-kdl="hide" aria-pressed="${hide()}">${hide() ? 'Hidden from Claire' : 'Hide when I\'m at my desk'}</button></p>
       <p class="kdl-small">Claire sees only whether you're at your desk and whether you're studying. Never subjects, times or progress.</p>`;
     return h;
@@ -22371,6 +22382,14 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const b = e.target.closest('button[data-kdl]'); if (!b) return;
     if (b.dataset.kdl === 'up') { const i = Number(b.dataset.i); if (i > 0) { [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(true); } }
     if (b.dataset.kdl === 'hide') desk({ op: 'hide', on: !hide(), at: Math.round(Date.now() - ((V && V.skew) || 0)) });
+    if (b.dataset.kdl === 'closed') {
+      const f = box.querySelector('[data-kdl-until]'), val = f ? f.value : '';
+      if (!/^\d\d:\d\d$/.test(val)) { msg = 'Pick a time first.'; return draw(true); }
+      const [hh, mm] = val.split(':').map(Number), d = new Date(Date.now() - ((V && V.skew) || 0));
+      d.setHours(hh, mm, 0, 0); let u = d.getTime(); if (u <= Date.now() + 60000) u += 864e5;
+      setClosed(u); msg = 'Closed until ' + clock(u) + '.'; desk({ op: 'beat', studying: studying(), closed: u });
+    }
+    if (b.dataset.kdl === 'open') { setClosed(0); msg = 'The door is open.'; desk({ op: 'beat', studying: studying(), closed: 0 }); }
     if (b.dataset.kdl === 'send') {
       const P = V.plan || {}, text = (box.querySelector('#kdl-text') || {}).value || '', moved = ord && ord.join() !== ids(P).join();
       if (!text.trim() && !moved) { msg = 'Write a note, or change the order first.'; return draw(true); }

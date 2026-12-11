@@ -495,7 +495,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
       auto.add(x.n); S.dkUsed = (S.dkUsed || []).concat(x.n).slice(-30); applyOrder(x, 'Ayan changed the order'); ack(x.n);
       flash = 'Ayan changed the order of today\'s plan.' + (x.text ? ' "' + x.text + '"' : '') + ' "Step back" in the clock gallery undoes it.';
     }
-    const k = JSON.stringify([DV.other, DV.together, (DV.notes || []).map(x => x.n), !!flash]);
+    const k = JSON.stringify([DV.other, DV.closed, DV.together, (DV.notes || []).map(x => x.n), !!flash]);
     if (k === dvKey) return; dvKey = k;
     const f = document.activeElement; if (f && $('cd-panel').contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) paint(); else render();
   }
@@ -505,12 +505,15 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
     const m = $('cd-panel').querySelector('[data-dk-min]'), [work, rest] = C.MODES[S.routine.mode === 'deep' ? 'deep' : 'pomodoro'];
     desk({ op, mode: k.dataset.mode, minutes: m ? Number(m.value) : 60, work, rest });
   }
+  const closedAt = u => { const d = new Date(u); return at(d.getHours() * 60 + d.getMinutes()); };
   const presLine = () => {
     if (!DV) return ''; const T = DV.together, inv = T && !T.ended && T.joined.length < 2 && T.by === 'ayan';
     // on the desktop the lamp on the desk shows it; the phone picture has no lamp, so it's said in words there
     const s = !phone() ? '' : DV.other.studying ? 'Ayan\'s at the desk, studying too.' : DV.other.here ? 'Ayan\'s at the desk.' : '';
+    // the door of Ayan's desk: shut until a time Ayan picked, and said on the phone picture too
+    const cl = DV.closed ? `Ayan is in closed cultivation until ${closedAt(DV.closed)}. Ayan is not free until then.` : '';
     const nu = window.__cdChat ? window.__cdChat.unread() : 0;
-    return s || inv || nu ? `<p class="cd-small">${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}${nu ? ` ${nu} new message${nu > 1 ? 's' : ''} from Ayan in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
+    return cl || s || inv || nu ? `<p class="cd-small">${cl}${cl && (s || inv || nu) ? ' ' : ''}${s}${inv ? ` Ayan invites you to study together, in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}${nu ? ` ${nu} new message${nu > 1 ? 's' : ''} from Ayan in the <a href="#company" data-go="company" style="color:inherit">fireside parlour</a>.` : ''}</p>` : '';
   };
   const together = () => !LINK ? '<p class="cd-small">To study together with Ayan, open Our Little Universe on this device once and sign in as Claire.</p>'
     : !DV ? (deskOff ? '<p class="cd-small">Studying together isn\'t switched on in the room yet.</p>' : '<p class="cd-small">Connecting…</p>') : DK.ui(DV, { name: 'Ayan', btn: 'cd-btn', pri: 'pri', small: 'cd-small' }, Date.now() - DV.skew);
