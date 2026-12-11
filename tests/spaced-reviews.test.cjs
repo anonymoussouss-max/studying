@@ -14,7 +14,12 @@ test('the Spaced reviews tab sits after Recall and lists all three kinds of revi
 });
 
 test('a review session keeps serving due questions and ends when none are left', () => {
-  assert.match(html, /const srStart = \(\) => \{ if \(window\.__kgOnBreak \|\| !srDueN\(\)\) return; L\.srSession = \{ d: today\(\), n: 0 \};/);
+  assert.match(html, /const srStart = \(\) => \{/);
+  assert.match(html, /const d = today\(\), n = srDueN\(\);/);
+  assert.match(html, /\(L\.lectures \|\| \[\]\)\.filter\(e => !e\.astro && e\.due && e\.due <= d\);/);
+  assert.match(html, /Lecture checks are due below\. Use Revise with Iroha/);
+  assert.match(html, /Skills are due below\. Press Recalled it or Needed help\./);
+  assert.match(html, /Nothing is due right now\./);
   assert.match(html, /if \(ss && ss\.d === d\) \{ ss\.n = \(ss\.n \|\| 0\) \+ 1; if \(srDueN\(\)\) L\.ask = \{ q: nextQuestion\(\)/);
   assert.match(html, /else \{ delete L\.srSession; I\(`Review session done/);
   assert.match(html, /if \(a === 'srend'\) \{ delete L\.srSession;/);

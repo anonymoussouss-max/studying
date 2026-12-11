@@ -3445,6 +3445,13 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   // one line per part (its pages and first heading), so Iroha can pick questions from the whole PDF, not just the parts she has in full
   const pdfMap = () => ipdf.map || (ipdf.map = ipdf.parts.map((p, i) => `part ${i + 1} (pages ${p.from}-${p.to}): ${(p.text.split("\n").map(s => s.replace(/^\[page \d+\]\s*/, "").trim()).find(s => s.length > 3) || "").slice(0, 80)}`).join("\n").slice(0, 1500));
   async function iSend(preset, image, tag) {
+    // If user is answering the pending spaced repetition question in chat, mark for auto-grading
+    if (typeof L !== 'undefined' && L.ask && L.ask.q && !window.__kgPendingSrGrade) {
+      const txt = (preset || document.getElementById('i-input')?.value || '').trim();
+      // Heuristic: if text mentions the question topic or looks like a solution (contains numbers, workings)
+      // For now, be conservative: only auto-grade if user explicitly sends an answer with workings
+      if (txt.length > 20 && (txt.includes('=') || txt.includes('therefore') || txt.includes('so '))) window.__kgPendingSrGrade = 'auto';
+    }
     const usePaste = !image && !!pasted && !iSending;
     const text = (preset || iinput.value).trim() || (usePaste ? "Look at this image and help me with it." : ""); if (!text || iSending) return;
     const typed = !preset || !!image || (!!iinput.value.trim() && preset === iinput.value.trim());
@@ -4002,6 +4009,18 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     const both = wantsTalk(from, userText); window.__kgBothOnce = false;
     if (both) talkTogether(from, userText, reply); else chimeIn(from, userText, reply);
     window.__kgHeard?.(from, userText);
+    // Iroha grades spaced repetition: if she says the answer is right or wrong, update the count
+    if (from === 'iroha' && window.__kgPendingSrGrade) {
+      const replyLower = (reply || '').toLowerCase();
+      let g = null;
+      if (window.__kgPendingSrGrade === 'auto') {
+        if (replyLower.includes('got it') || replyLower.includes('correct') || replyLower.includes('right')) g = 'got';
+        else if (replyLower.includes('shaky') || replyLower.includes('partly')) g = 'shaky';
+        else if (replyLower.includes('missed') || replyLower.includes('wrong') || replyLower.includes('incorrect')) g = 'miss';
+      } else g = window.__kgPendingSrGrade;
+      window.__kgPendingSrGrade = null;
+      if (g) window.__kgSrGrade?.(g);
+    }
   };
   const askBoth = text => { if (isOpen) { input.value = text; sendMessage(); } else iSend(text); };
   const bothChip = el => { const b = document.createElement("button"); b.type = "button"; b.textContent = "ask you both"; b.onclick = () => askBoth("what do you both think about this?"); el?.appendChild(b); };
@@ -6851,13 +6870,36 @@ window.KG_RECALL = {
   // a question still pending from the old generic four is swapped for a bank question
   if (L.ask?.q && GENERIC.includes(L.ask.q.text)) { const nq = bankQuestion(null); if (nq) { L.ask.q = nq; save(); } }
   // spaced reviews due today: missed questions and deck cards (lecture checks are counted in the lecture log)
-  const srDueN = () => { const d = today(); return (L.cards || []).filter(c => c.due && c.due <= d).length + (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d).length; };
+  const srDueN = () => { const d = today(); const cardIds = new Set((L.cards || []).filter(c => c.due && c.due <= d).map(c => c.id)); return (L.cards || []).filter(c => c.due && c.due <= d && !cardIds.has(c.id)).length + (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d && !cardIds.has(x.id)).length; };
   // a review session (8 Dec 2026): one due question after another, until none are left or it is ended
-  const srStart = () => { if (window.__kgOnBreak || !srDueN()) return; L.srSession = { d: today(), n: 0 }; L.ask = { q: nextQuestion(), at: Date.now(), rev: false }; save(); window.MoonLab.go('study', 'recall'); };
+  const srStart = () => {
+    try {
+      if (window.__kgOnBreak) return;
+      const d = today(), n = srDueN();
+      const lec = (L.lectures || []).filter(e => !e.astro && e.due && e.due <= d);
+      const skills = (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
+      if (n > 0) {
+        L.srSession = { d, n: 0 };
+        L.ask = { q: nextQuestion(), at: Date.now(), rev: false };
+        save();
+        window.MoonLab.go('study', window.MoonLab.PANELS?.srs ? 'srs' : 'reviewroom');
+        render();
+      } else if (lec.length || skills.length) {
+        window.MoonLab.go('study', 'srs');
+        render();
+        I(lec.length ? 'Lecture checks are due below. Use Revise with Iroha or press Recalled it.' : 'Skills are due below. Press Recalled it or Needed help.', { face: 'study' });
+      } else {
+        I('Nothing is due right now.', { face: 'study' });
+      }
+    } catch (err) {
+      console.error('[srStart]', err);
+      try { I('Start failed: ' + (err.message || 'unknown'), { face: 'stern' }); } catch (e2) {}
+    }
+  };
   function askNow(speak) {
     L.ask = { q: nextQuestion(), at: Date.now(), rev: false }; save();
-    if (speak) I(L.ask.q.text + ' (Answer in Study · Recall.)', { face: 'study' });
-    pill(); if (tab === 'recall') softRender();
+    if (speak) I(L.ask.q.text + ' (Answer in Study · Recall or Review room.)', { face: 'study' });
+    pill(); softRender();
   }
   function grade(g) {
     const q = L.ask.q; if (!q) return;
@@ -6873,7 +6915,7 @@ window.KG_RECALL = {
     } else if (q.kind === 'miss') {
       // a logged miss on its spaced schedule: 1, 3, 7, 14, 30 days, then retired
       const x = (L.attempts || []).find(a => a.id === q.id), INTM = [1, 3, 7, 14, 30];
-      if (x) { x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? '' : add(d, INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
+      if (x) { x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? add(d, 3650) : add(d, INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
     } else if (!ok) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.a || q.answer || q.back || '(check your notes for the answer)', mine: answer, st: 0, due: add(d, 1), n: 0 }); // never store your wrong attempt as the card's answer
     L.ask = { q: null, at: Date.now() };
     I(ok ? pick(['Correct.', 'Next.', 'Correct. Next one soon.', 'Fine.']) : g === 'shaky' ? "Shaky is worth knowing. It's in your deck for tomorrow." : "Missed, which is useful data. It comes back tomorrow; read the solution once tonight.", { face: ok ? 'approve' : 'stern' });
@@ -7021,7 +7063,7 @@ window.KG_RECALL = {
   // Each page of the site shows its own short row of tabs; panels come from here and from the plug-in modules.
   const SECTIONS = {
     today: [['today', 'Today']],
-    study: [['chapters', '📖 Chapters'], ['practice', '🎯 Practice'], ['exams', '🎓 Exams'], ['recall', '🧠 Recall'], ['doubts', '❓ Doubts'], ['tools', '🔬 Tools']],
+    study: [['chapters', '📖 Chapters'], ['practice', '🎯 Practice'], ['exams', '🎓 Exams'], ['recall', '🧠 Recall'], ['reviewroom', 'Review room'], ['doubts', '❓ Doubts'], ['tools', '🔬 Tools']],
     progress: [['overview', '📈 Overview'], ['sky', '🌌 Syllabus sky'], ['mocks', '📊 Mocks'], ['rank', '🏆 Rank'], ['stickers', '✨ Stickers'], ['bond', '💞 Bond'], ['voyage', () => L.voy.passed ? '🚀 Voyage' : '🔒 Voyage']],
     plan: [['countdown', '⏳ Countdown']],
     company: [['hangout', '🌙 Hang out'], ['comfort', '🫶 Comfort'], ['memories', '💭 Memories'], ['letters', '💌 Letters']],
@@ -7077,7 +7119,37 @@ window.KG_RECALL = {
         <p class="kl-small">Reviews come back after 1, 2, 4, 8, 16, 32 and 60 days. Shaky or missed questions from Iroha join the deck automatically.</p></div>
         <div class="kl-card"><h3>Coming up</h3>${L.cards.slice().sort((a, b) => a.due.localeCompare(b.due)).slice(0, 8).map(c => `<div class="kl-li"><span>${esc(c.q.slice(0, 80))}<small>due ${esc(c.due)} · stage ${c.st}</small></span><button class="kl-ghost" data-a="delcard" data-id="${c.id}" aria-label="Delete card">×</button></div>`).join('') || '<p class="kl-small">No cards yet.</p>'}</div></div>`;
   }
-  function pDoubts() {
+  
+function pReviewRoom() {
+  const d = today(), dueN = srDueN(), q = L.ask.q;
+  const ss = L.srSession && L.srSession.d === d ? L.srSession : null;
+  const iro = q ? '<div class="kl-banner live">➩ Dr Iroha is your teacher today. She asks one question at a time, checks your answer, and moves you on.</div>' : '<div class="kl-banner">➩ Dr Iroha will ask one question at a time. Kaguya sits beside you and cheers you on.</div>';
+  const kag = dueN ? '<p class="kl-small">☃ Kaguya: You have ' + dueN + ' due. We can do them one by one. No rush.</p>' : '<p class="kl-small">☃ Kaguya: Nothing is due right now. You can ask for a fresh question any time.</p>';
+  const cardHtml = q ?
+    '<article class="kl-card kl-q">' +
+    '<p class="kl-eyebrow">DR IROHA ASKS' + (q.ch ? ' · ' + esc(chName(q.ch)) : '') + '</p>' +
+    '<h3>' + esc(q.text) + '</h3>' +
+    '<textarea id="kl-ans" rows="4" placeholder="Answer from memory. No book."></textarea>' +
+    '<div class="kl-row">' +
+    '<button class="kl-primary" data-a="grade" data-g="got">✔ Got it</button>' +
+    '<button data-a="grade" data-g="shaky">~ Shaky</button>' +
+    '<button data-a="grade" data-g="miss">✘ Missed</button>' +
+    '</div>' +
+    '<div class="kl-row">' +
+    '<button class="kl-ghost" data-a="askai">Check with Dr Iroha (AI)</button>' +
+    '<button class="kl-ghost" data-a="ask">New question</button>' +
+    '</div>' + kag +
+    '</article>' :
+    '<article class="kl-card kl-q">' +
+    '<p class="kl-eyebrow">DR IROHA · REVIEW ROOM</p>' +
+    '<h3>No question waiting.</h3>' +
+    '<p class="kl-small">Press the button and Dr Iroha will ask you one question from your due list or your question bank.</p>' +
+    '<button class="kl-primary" data-a="ask">Ask me one now</button>' + kag +
+    '</article>';
+  const session = ss ? '<div class="kl-banner live" data-kg="srsession">⇡ Review session · ' + ss.n + ' answered · ' + dueN + ' still due <button class="kl-ghost" data-a="srend">End session</button></div>' : '';
+  return session + iro + cardHtml;
+}
+function pDoubts() {
     const open = L.doubts.filter(x => !x.done), done = L.doubts.filter(x => x.done);
     return `<form data-f="doubt" class="kl-card kl-stack"><h3>Drop a doubt</h3><select name="ch" aria-label="Chapter">${chapterOptions('', 'Chapter (optional)')}</select><textarea name="t" required rows="2" maxlength="600" placeholder="What doesn't make sense yet? Park it here and keep going."></textarea><button class="kl-primary">Park it</button></form>
       <div class="kl-card"><h3>Open doubts <small>${open.length}</small></h3>${open.map(x => `<div class="kl-doubt"><p>${esc(x.t)}<small>${x.ch ? esc(chName(x.ch)) + ' · ' : ''}${esc(x.d)}</small></p><div class="kl-row"><button data-a="dask" data-id="${x.id}">Ask Iroha</button><form data-f="resolve" data-id="${x.id}" class="kl-row"><input name="n" maxlength="300" placeholder="What cleared it up? (optional)"><button>Resolved</button></form></div></div>`).join('') || '<p class="kl-small">Nothing open. Clear head.</p>'}</div>
@@ -7179,7 +7251,7 @@ window.KG_RECALL = {
       <div class="kl-card"><h3>Trend <small>${ms.length} mock${ms.length === 1 ? '' : 's'}</small></h3>${ms.length > 1 ? `<svg class="kl-map" viewBox="0 0 1000 160" role="img" aria-label="Mock percentage trend"><line x1="30" y1="150" x2="970" y2="150" class="track"/><line x1="30" y1="${150 - 70 * 1.3}" x2="970" y2="${150 - 70 * 1.3}" class="track"/><polyline points="${pts}" fill="none" stroke="#ff6fae" stroke-width="4" stroke-linejoin="round"/>${ms.slice(-12).map((k, i, a) => `<circle cx="${(30 + i * 940 / Math.max(1, a.length - 1)).toFixed(0)}" cy="${(150 - mockPct(k) * 1.3).toFixed(0)}" r="6" fill="#f5d27a"><title>${esc(k.name)} ${esc(k.d)}: ${mockPct(k)}%</title></circle>`).join('')}</svg>` : '<p class="kl-small">Two mocks and the trend line appears. The dashed line marks 70%.</p>'}
         ${ms.slice().reverse().map(k => `<div class="kl-li"><span>${esc(k.name)}<small>${esc(k.d)} · P ${k.p} · C ${k.c} · M ${k.m}${k.note ? ' · ' + esc(k.note) : ''}</small></span><b>${mockPct(k)}%</b><button class="kl-ghost" data-a="mockdel" data-id="${esc(k.id || k.d + '|' + k.name)}" aria-label="Delete ${esc(k.name)}" title="Delete this mock">✕</button></div>`).join('')}</div>`;
   }
-  const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams: pExams, chapters: pChapters, bosses: pBosses, recall: pRecall, doubts: pDoubts, rank: pRank, stickers: pStickers, bond: pBond, voyage: pVoyage };
+const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams: pExams, chapters: pChapters, bosses: pBosses, recall: pRecall, reviewroom: pReviewRoom, doubts: pDoubts, rank: pRank, stickers: pStickers, bond: pBond, voyage: pVoyage };
 
   // How-are-you card (mood, hard day, screen watch, wins), shown on the Today page.
   function kindCard() {
@@ -7262,7 +7334,7 @@ window.KG_RECALL = {
     if (a === 'ask') return askNow(false);
     if (a === 'reveal') { L.ask.rev = true; save(); return render(); }
     if (a === 'grade') return grade(b.dataset.g);
-    if (a === 'askai') { const q = L.ask.q, ans = document.getElementById('kl-ans')?.value.trim(); if (!q) return; window.__irohaAsk?.(`Recall check. Question: ${q.text}\nMy answer from memory: ${ans || '(blank)'}\nTell me exactly what is missing or wrong. Be strict.`); return; }
+    if (a === 'askai') { const q = L.ask.q, ans = document.getElementById('kl-ans')?.value.trim(); if (!q) return; window.__kgPendingSrGrade = 'auto'; window.__irohaAsk?.(`Recall check. Question: ${q.text}\nMy answer from memory: ${ans || '(blank)'}\nTell me exactly what is missing or wrong. Be strict. Grade it as got, shaky, or miss and say that word first.`); return; }
     if (a === 'delcard') { L.cards = L.cards.filter(c => c.id !== id); save(); return render(); }
     if (a === 'dask') { const x = L.doubts.find(x => x.id === id); if (x) window.__irohaAsk?.(`Doubt${x.ch ? ' (' + chName(x.ch) + ')' : ''}: ${x.t}\nExplain it properly, step by step, then give me one question to check I understood.`); return; }
     if (a === 'verdict') return verdict(true);
@@ -7321,7 +7393,7 @@ window.KG_RECALL = {
   // Plug-in API for the study, company and layout modules loaded after this one.
   window.MoonLab = {
     L, save, render, softRender, esc, pick, read, uid, today, add, gap, days, mins, K, I, duo, burst, num, mockPct,
-    CHAPS, CH, SUBJ, CONF, ST, PANELS, SECTIONS, TODAY, ACTIONS: {}, FORMS: {}, HOOKS: {}, srDueN, srStart,
+    CHAPS, CH, SUBJ, CONF, ST, PANELS, SECTIONS, TODAY, ACTIONS: {}, FORMS: {}, HOOKS: {}, srDueN, srStart, grade,
     chap, chName, chapterOptions, acc, pyqLog, block, isRev, inStudy, isNight, hist, stats, checkStickers, askNow, hit, summon, startExam, moon, toFallback,
     get section() { return section; }, get tab() { return tab; },
     show(sec, t) { if (SECTIONS[sec]) section = sec; if (t) tab = t; render(); },
@@ -15698,7 +15770,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     else { if (!el) { el = document.createElement('div'); el.id = 'kg-ws-live'; } if (host.nextElementSibling !== el) host.after(el); if (force || html !== lastHTML || !el.innerHTML) { const openD = el.querySelector('details')?.open; el.innerHTML = html; lastHTML = html; if (openD) el.querySelector('details')?.setAttribute('open', ''); } }
     if (force && document.querySelector('#moon-lab [data-kg="ws"], #moon-lab [data-kg="srs"]')) M.softRender ? M.softRender() : M.render();
   }
-  const openChat = () => { window.__irohaOpen ? window.__irohaOpen() : window.__irohaAsk?.('Where are we in my review block?'); };
+  const openChat = () => { window.__kgDock?.docked() ? window.__kgDock.open('iroha') : window.__irohaOpen ? window.__irohaOpen() : document.getElementById('iroha-gif')?.click(); };
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-ws]'); if (!b) return; e.preventDefault(); const k = b.dataset.ws;
     if (k === 'start') start(b.dataset.v || '');
