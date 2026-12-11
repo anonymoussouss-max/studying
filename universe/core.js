@@ -417,7 +417,8 @@
     else { const names = { n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' }; s = (names[res.piece] || 'P') + (res.captured ? 'x' : '') + to; }
     return s + (suffix || '');
   }
-  // A helper's advice: always a legal move when one exists, in Kaguya's or Iroha's voice.
+  // A helper's advice. It speaks clearly when something matters: check, a free big piece, or mate.
+  // On other turns it only sometimes names a move, and it never promises the move is safe.
   function chessTip(board, color, who, opts) {
     const helper = who === 'iroha' ? 'iroha' : 'kaguya', name = helper === 'iroha' ? 'Iroha' : 'Kaguya';
     const legal = chessLegal(board, color, opts), other = color === 'w' ? 'b' : 'w';
@@ -427,14 +428,37 @@
     const gain = mv => { const t = board[mv.to[0]][mv.to[1]]; if (!t) return mv.ep ? 1 : 0; return t.c === color ? 0 : CHESS_VALUE[t.t]; };
     const grab = legal.slice().sort((x, y) => gain(y) - gain(x))[0];
     const chk = legal.find(mv => chessInCheck(after(mv), other));
-    const pick = mate || (gain(grab) >= 3 ? grab : null) || chk || grab;
+    const inChk = chessInCheck(board, color), big = gain(grab) >= 5;
+    const key = chessKey(board, color, opts);
+    let seed = 0; for (let i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) >>> 0;
+    const speaks = !!(mate || inChk || big) || seed % 3 === 0;
+    if (!speaks) {
+      const quiet = helper === 'iroha'
+        ? ['Iroha studies the pieces. “Make the move you can explain afterwards.”', 'Iroha: “No hurry. Pick a piece you trust and look at where it can go.”', 'Iroha: “I have an opinion. Earn it yourself this time.”']
+        : ['Kaguya sips her tea. “I could tell you. But where is the fun in that?”', 'Kaguya taps a square and says nothing, smiling.', '“Figure this one out,” Kaguya says. “I believe in you. Mostly.”'];
+      return { who: helper, name, text: quiet[seed % quiet.length], from: null, to: null };
+    }
+    // When it does speak, it picks a sensible move: captures, checks, castling, and quiet development.
+    const score = mv => { const t = board[mv.from[0]][mv.from[1]]; let n = gain(mv) * 4;
+      if (chessInCheck(after(mv), other)) n += 3;
+      if (mv.castle) n += 2;
+      if ((t.t === 'n' || t.t === 'b') && mv.from[0] === (t.c === 'w' ? 7 : 0)) n += 2;
+      if (t.t === 'p' && (mv.to[1] === 3 || mv.to[1] === 4)) n += 1.5;
+      if (t.t === 'p' && (mv.from[1] === 0 || mv.from[1] === 7)) n -= 1;
+      if (t.t === 'r' || t.t === 'k') n -= 1;
+      n += (3.5 - Math.abs(mv.to[1] - 3.5)) * 0.3;
+      const pr = mv.to[0] + (t.c === 'w' ? -1 : 1);
+      if (pr >= 0 && pr <= 7) for (const dc of [-1, 1]) { const c2 = mv.to[1] + dc; const q = c2 >= 0 && c2 <= 7 ? board[pr][c2] : null; if (q && q.t === 'p' && q.c === other) n -= 1.2; }
+      return n; };
+    const pick = mate || legal.slice().sort((x, y) => score(y) - score(x))[0];
     const from = chessName(pick.from), to = chessName(pick.to), took = board[pick.to[0]][pick.to[1]];
+    const givesChk = chessInCheck(after(pick), other);
     let text;
-    if (chessInCheck(board, color)) text = helper === 'iroha' ? 'Your king is in check. ' + from + '-' + to + ' is the cleanest way out.' : 'Careful, your king is in check. ' + from + '-' + to + ' gets you out.';
+    if (inChk) text = helper === 'iroha' ? 'Your king is in check. ' + from + '-' + to + ' gets it out.' : 'Careful, your king is in check. ' + from + '-' + to + ' gets you out.';
     else if (mate) text = helper === 'iroha' ? 'There it is: ' + from + '-' + to + ' is checkmate.' : 'Ooh, ' + from + '-' + to + ' finishes it. Checkmate.';
-    else if (gain(grab) >= 3 && took && took.c !== color) text = helper === 'iroha' ? 'That ' + CHESS_NAME[took.t] + ' on ' + to + ' is free. Take it: ' + from + '-' + to + '.' : 'Look, a ' + CHESS_NAME[took.t] + ' sitting on ' + to + '! Grab it: ' + from + '-' + to + '.';
-    else if (chk) text = helper === 'iroha' ? 'Play ' + from + '-' + to + '. It gives check and keeps the lead.' : 'Try ' + from + '-' + to + '. It puts them in check.';
-    else text = helper === 'iroha' ? 'Try ' + from + '-' + to + '. Nothing is lost.' : 'I would poke at ' + from + '-' + to + '. It looks harmless. It is not.';
+    else if (gain(pick) >= 3 && took && took.c !== color) text = helper === 'iroha' ? 'That ' + CHESS_NAME[took.t] + ' on ' + to + ' is free. Take it: ' + from + '-' + to + '.' : 'Look, a ' + CHESS_NAME[took.t] + ' sitting on ' + to + '! Grab it: ' + from + '-' + to + '.';
+    else if (givesChk) text = helper === 'iroha' ? 'One idea: ' + from + '-' + to + '. It gives check.' : 'Try ' + from + '-' + to + '. It puts them in check.';
+    else text = helper === 'iroha' ? 'One idea, if you like it: ' + from + '-' + to + '. Check it before you play.' : 'Maybe ' + from + '-' + to + '? Look before you leap.';
     return { who: helper, name, text, from, to };
   }
   // The Last Ferry: a route is valid when it follows the currents, every passenger rides from their stop to their destination,

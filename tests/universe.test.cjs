@@ -234,10 +234,17 @@ test('chess: castling, en passant, and a helper who always offers a legal move',
   assert.ok(R.S.round.data.log.slice(-1)[0].text.startsWith('exd6'));
 
   const fresh = O.chessStart();
-  const tips = ['kaguya', 'iroha'].map(w => O.chessTip(fresh, 'w', w));
-  tips.forEach(t => { assert.ok(t.from && t.to, 'a hint names a move'); assert.ok(O.chessMove(fresh, t.from, t.to, 'q'), 'the hint is a legal move'); });
-  assert.equal(O.chessTip(fresh, 'w', 'kaguya').text, tips[0].text, 'the hint is steady');
-
+  const first = O.chessTip(fresh, 'w', 'kaguya');
+  assert.equal(O.chessTip(fresh, 'w', 'kaguya').text, first.text, 'the hint is steady');
+  let named = 0, silent = 0;
+  for (const [f, t2] of [['e2', 'e4'], ['d2', 'd4'], ['g1', 'f3'], ['b1', 'c3'], ['e2', 'e3'], ['g2', 'g3'], ['a2', 'a3']]) {
+    const mv = O.chessMove(fresh, f, t2, 'q');
+    const tip = O.chessTip(mv.board, 'b', 'iroha', { rights: mv.rights, ep: mv.epNext });
+    if (tip.from) { named++; assert.ok(O.chessMove(mv.board, tip.from, tip.to, 'q', { rights: mv.rights, ep: mv.epNext }), 'a named move is legal'); }
+    else silent++;
+  }
+  assert.ok(named > 0 && silent > 0, 'the helper names a move only now and then, not every turn');
+  assert.equal(first.from === null || typeof first.from === 'string', true);
   const chk = empty(); chk[7][4] = { t: 'k', c: 'w' }; chk[0][4] = { t: 'r', c: 'b' }; chk[0][0] = { t: 'k', c: 'b' };
   assert.match(O.chessTip(chk, 'w', 'iroha').text, /check/i);
   assert.equal(O.chessStatus(chk, 'w'), 'check');
