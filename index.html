@@ -10808,8 +10808,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
     const due = window.__kgDueAll ? window.__kgDueAll() : null, d = today(), miss = due ? due.misses : (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = due ? due.cards : (L.cards || []).filter(c => c.due && c.due <= d), lec = due ? due.lectures : lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length;
     // one due list for every screen, so the header and this card cannot disagree
-    const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !lec.some(e => (s.lectures || []).includes(e.id)));
+    const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
     const all = due ? due.total : n + lec.length + skDue.length;
+    // Use M.esc which is globally available on MoonLab
+    const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     // Spaced Repetition Classroom section
     const ws = (window.MoonLab?.L?.()?.ws || null);
     const wsActive = !!ws;
@@ -10817,8 +10819,6 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const graded = ws ? ws.qs?.filter(q => q.v).length || 0 : 0;
     const plan = ws ? ws.plan || 0 : 0;
     const pct = ws && plan ? Math.min(100, Math.round(100 * graded / plan)) : 0;
-    // Use M.esc which is globally available on MoonLab
-    const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     const classroomHTML = `<section class="kl-card kl-srs-classroom" data-kg="srs-classroom" style="border-color:rgba(127,227,255,.45)">
       <p class="kl-eyebrow">🏫 SPACED REPETITION CLASSROOM</p>
       <h3>${wsActive ? 'Session in progress' : 'Ready when you are'}</h3>
