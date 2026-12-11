@@ -628,12 +628,16 @@ body.habit-shh #hb-session-card {text-align:center;}
   const limits={'maths-part2':70,'maths-part3':35,'physics-part2':40,'chem-part2':40,maths:210,'maths-rev':150,physics:210,'physics-rev':150,chem:210,errors:60,recall:60,'maths-hw':90,'maths-sp':90,'physics-sp':90,'chem-sp':90,'chem-rev':150,focus:120};
   const full={maths:150,'maths-rev':90,physics:150,'physics-rev':60,chem:150,errors:60,recall:60,'chem-rev':30,focus:180};
   // The chosen plan lives with the Moon Lab data, so sync and backups carry it.
-  const labData=()=>{try{return JSON.parse(root.localStorage.getItem('kg-lab-v1')||'{}');}catch(e){return {};}};
+  // The parsed copy is cached: the planner reads it dozens of times per render, and re-parsing it each time made the desk slow.
+  let labCacheRaw=null,labCacheVal=null;
+  const labData=()=>{try{const raw=root.localStorage.getItem('kg-lab-v1')||'{}';if(raw!==labCacheRaw){labCacheRaw=raw;labCacheVal=JSON.parse(raw);}return labCacheVal;}catch(e){labCacheRaw=null;labCacheVal=null;return {};}};
   const hours=()=>Math.round(realDay(!!labData().lateSchedule).filter(r=>r[2]==='study').reduce((n,r)=>n+r[3],0)/60*100)/100; // 2 decimals at most, e.g. 6.11
   // a short day is any plan under 12 hours; the 12-hour plan's own short fallback is the 8-hour day
   const shortHours=()=>{const h=hours();return h<12?h:8;};
   // 80% of the day's study plan makes it count. A past short day keeps the size it had that day.
-  const needLog=()=>{try{return JSON.parse(root.localStorage.getItem('kg-need-log')||'{}');}catch(e){return {};}};
+  // cached like the lab data: history() reads this once per day, and re-parsing it each time was wasted work
+  let needLogRaw=null,needLogVal=null;
+  const needLog=()=>{try{const raw=root.localStorage.getItem('kg-need-log')||'{}';if(raw!==needLogRaw){needLogRaw=raw;needLogVal=JSON.parse(raw);}return needLogVal;}catch(e){needLogRaw=null;needLogVal=null;return {};}};
   let gCache={t:0,S:null};const gentleDay=d=>{const n=Date.now();if(n-gCache.t>1000)gCache={t:n,S:schedOf(labData())};const g=gCache.S&&gCache.S.gentle;return !!gentleOf(gCache.S,d)||!!(g&&Array.isArray(g.past)&&g.past.some(p=>p&&d>=p[0]&&d<=p[1]));}; // earlier gentle periods stay rest-like for the chain
   const need=(short,iso)=>{const d=iso||studyDate();if(gentleDay(d))return 0;const v=needRaw(short,iso);return d<studyDate()||dayKind(d).t==='rest'?v:Math.max(15,v);}; // past days keep their size (0 planned = a rest day for the chain)
   // one wording for every progress display: header, desk card and companions
@@ -646,7 +650,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     try{const n=new Date(),off=((x=>x<240?x+1440:x)(n.getHours()*60+n.getMinutes()))-630,dow=new Date(day+'T12:00:00').getDay();
       const left=dow===0?0:fallback(dow).filter(r=>r.kind==='study').reduce((s,r)=>s+Math.max(0,r.end-Math.max(r.start,off)),0);
       const v=Math.min(base,Math.max(Math.round(base*0.5),Math.round(left*0.8))),low=Number.isFinite(stored)?Math.min(stored,v):v;
-      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];root.localStorage.setItem('kg-need-log',JSON.stringify(g));}
+      if(low!==stored){const g=needLog();g[day]={base,value:low};for(const k of Object.keys(g))if(k<add8(day,-60))delete g[k];const out=JSON.stringify(g);root.localStorage.setItem('kg-need-log',out);needLogRaw=out;}
       return low;}catch(e){return base;}
   };
   const add8=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -683,11 +687,14 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // Exact net-study budgets. Review durations remain those of the original plan.
   const studyDate=()=>{const d=new Date();if(d.getHours()*60+d.getMinutes()<240)d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  // one parsed copy per saved key, re-read only when the stored text changes: the day plan reads these logs many times
+  const savedCache={};
+  const savedJSON=k=>{try{const raw=root.localStorage.getItem(k)||'{}',c=savedCache[k];if(c&&c.raw===raw)return c.v;const v=JSON.parse(raw);savedCache[k]={raw,v};return v;}catch(e){return {};}};
   const eveningPlan=()=>false; // the one-off 11 Nov evening plan has expired; kept as a constant so realDay's branches stay valid
   function recoverySubject(){
     const d=studyDate();
     const yesterday=new Date(d+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);const iso=yesterday.getFullYear()+'-'+String(yesterday.getMonth()+1).padStart(2,'0')+'-'+String(yesterday.getDate()).padStart(2,'0');
-    let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');}catch(_){}
+    const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const sessions=(habit.sessions||[]).filter(x=>x.date===iso).reduce((n,x)=>n+(Number(x.minutes)||0),0);
     const completed=Object.values((desk.state||desk).days?.[iso]?.completed||{}).reduce((n,x)=>n+(Number(x)||0),0);
     if(Math.max(sessions,completed)>=480)return 'Physics';
@@ -912,7 +919,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const moved=q.filter(p=>p.m>=15).map(p=>p.title.split(' · ')[0]+' '+p.m+' min'),fut=out.filter(r=>!r[5]),tag=fut.find(r=>r[0]==='meal-1')||fut.find(r=>r[0]==='wind')||fut[fut.length-1];
     if(moved.length&&tag)tag[1]=tag[1].split(' · ')[0]+' · moves to tomorrow: '+moved.join(', ');
     return out;};
-  const loggedToday=()=>{const d=studyDate(),out={};let desk={},habit={};try{desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}');habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}');}catch(_){}
+  const loggedToday=()=>{const d=studyDate(),out={};const desk=savedJSON('desk-needy-v1')||{},habit=savedJSON('ame-habit-v1')||{};
     for(const [id,m] of Object.entries((desk.state||desk).days?.[d]?.completed||{}))if(Number.isFinite(+m)){const k=id.split('-')[0];out[k]=(out[k]||0)+ +m;}
     const hk={Maths:'maths',Physics:'physics',Chemistry:'chem'},hs={};for(const s of habit.sessions||[])if(s.date===d){const k=hk[s.subject]||'other';hs[k]=(hs[k]||0)+(+s.minutes||0);}
     // course-library watching is outside the study budget (29 Nov 2026) and no longer counts here
@@ -930,12 +937,19 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const e of lectures||[]){if(!e||!e.id||e.noSkill||e.astro||linked.has(e.id))continue;linked.add(e.id);
       out.push({id:'sk-'+e.id,name:String(e.topic||'Lecture').slice(0,120),subj:e.subj||'',ch:e.ch||'',lectures:[e.id],made:e.made||'',lastTested:e.lastGraded||null,last:null,strength:(e.stage||0)>=2?'solid':'shaky'});}
     return out;};
-  // older skills to mix into practice: shaky first, then new, then solid by longest untested; never one shown unaided in the last 7 days or made today
+  // the earlier skill in the same chapter that this one builds on: the nearest one made before it
+  const baseSkill=(skills,id)=>{const all=(skills||[]),me=all.find(s=>s.id===id);if(!me||!me.ch||!me.made)return null;
+    return all.filter(s=>s.id!==id&&s.ch===me.ch&&s.subj===me.subj&&s.made&&s.made<me.made)
+      .sort((a,b)=>String(b.made).localeCompare(String(a.made)))[0]||null;};
+  // older skills to mix into practice: shaky first, then new, then solid by longest untested; never one shown unaided in the last 7 days or made today,
+  // and never one you moved to tomorrow; an earlier skill in the same chapter is tested before the skill that builds on it
   const pickMix=(skills,subj,today,n=3)=>{const rank=s=>s.strength==='shaky'?0:s.strength==='new'?1:2;
-    return (skills||[]).filter(s=>(!subj||s.subj===subj)&&s.made&&s.made<today&&s.lastTested!==today&&!(s.lastTested&&gapD(today,s.lastTested)<restDays(s)))
-      .sort((a,b)=>rank(a)-rank(b)||String(a.lastTested||a.made).localeCompare(String(b.lastTested||b.made))).slice(0,n);};
+    const list=(skills||[]).filter(s=>(!subj||s.subj===subj)&&s.made&&s.made<today&&s.lastTested!==today&&!(s.snooze&&s.snooze>today)&&!(s.lastTested&&gapD(today,s.lastTested)<restDays(s)))
+      .sort((a,b)=>rank(a)-rank(b)||String(a.lastTested||a.made).localeCompare(String(b.lastTested||b.made))).slice(0,n);
+    list.sort((a,b)=>{const ba=baseSkill(skills,a.id),bb=baseSkill(skills,b.id);return bb&&bb.id===a.id?-1:ba&&ba.id===b.id?1:0;});
+    return list;};
   // the day's older-material allowance (Settings: 10, 15 or 20 min), minus what Mix In has already used today
-  const mixLeft=()=>{const L0=labData(),b=[10,15,20].includes(Number(L0.deskSettings?.reviewMinutes))?Number(L0.deskSettings.reviewMinutes):15,t=studyDate();
+  const mixLeft=()=>{const L0=labData(),b=(n=>Number.isFinite(n)?Math.min(60,Math.max(5,Math.round(n/5)*5)):15)(Number(L0.deskSettings?.reviewMinutes)),t=studyDate();
     return Math.max(0,b-[...(L0.log||[]),...(L0.reviewLedger||[])].filter(e=>e.d===t).reduce((n,e)=>n+(Number.isFinite(e.budgetMinutes)&&e.budgetMinutes>0?e.budgetMinutes:0),0));};
   // spread that one allowance over the practice blocks in 5-minute pieces, earliest first; it never adds up to more than the allowance
   const mixAllot=(n,left)=>{const u=Math.floor(Math.max(0,left)/5),out=Array(n).fill(0);for(let i=0;i<u&&n;i++)out[i%n]+=5;return out;};
@@ -948,7 +962,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   // which skill an attempt proves: the lecture's own skill, else the chapter's only skill; never a guess between several
   const creditTarget=(skills,{ch,lec,sk}={})=>{const list=skills||[];if(sk)return list.some(s=>s.id===sk)?sk:null;const c=lec?list.filter(s=>(s.lectures||[]).includes(lec)):ch?list.filter(s=>s.ch===ch):[];return c.length===1?c[0].id:null;};
   // A small daily allocation inside existing practice. These are planning estimates, never elapsed study minutes.
-  const reviewBudget=minutes=>[10,15,20].includes(Number(minutes))?Number(minutes):15;
+  const reviewBudget=minutes=>{const n=Number(minutes);return Number.isFinite(n)?Math.min(60,Math.max(5,Math.round(n/5)*5)):15;};
   const reviewQueue=(skills,attempts,today,minutes=15,subj=null,log=[])=>{
     minutes=reviewBudget(minutes);
     const completedMinutes=(log||[]).filter(e=>e.d===today).reduce((n,e)=>n+(Number.isFinite(e.budgetMinutes)&&e.budgetMinutes>0?e.budgetMinutes:0),0);
@@ -1591,7 +1605,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   const gentleOf=(S,d)=>{const g=S&&S.gentle;if(!g||!g.on||(g.from&&d<g.from)||(g.offAfter&&d>g.offAfter))return null;
     const num=v=>v==null||v===''||!Number.isFinite(+v)?null:Math.max(0,Math.min(720,Math.round(+v))),max=num(g.next&&g.next.from&&d>=g.next.from?g.next.max:g.max),o=((g.day||{})[d])||{},dm=num(o.max);
     return {max,cap:dm==null?max:max==null?dm:Math.min(dm,max),stopped:!!o.stopped,over:!!o.over,picks:Array.isArray(o.picks)?o.picks:[]};};
-  function gentleUsed(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function gentleUsed(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     let ses=0;for(const s of Array.isArray(habit.sessions)?habit.sessions:[])if(s&&s.date===day&&s.subject!=='Other')ses+=+s.minutes||0;
     const a=habit.active;if(a&&a.date===day&&a.subject!=='Other'){const ms=Math.min(+a.targetMs||Infinity,(+a.accruedMs||0)+(a.running?Math.max(0,Date.now()-(+a.lastStart||Date.now())):0));ses+=Math.floor(ms/60000);}
     let blk=0;for(const [id,m] of Object.entries(((desk.state||desk).days||{})[day]?.completed||{}))if(/^(maths|physics|chem|german|astro|diploma|explore|study)/.test(id)&&Number.isFinite(+m))blk+=+m;
@@ -1908,7 +1922,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
 
   // context the templates need from the real logs: 14 days of study by subject, whether anything is logged today, today's diploma share
-  function schedCtx(day){let habit={},desk={};try{habit=JSON.parse(root.localStorage.getItem('ame-habit-v1')||'{}')||{};desk=JSON.parse(root.localStorage.getItem('desk-needy-v1')||'{}')||{};}catch(_){}
+  function schedCtx(day){const habit=savedJSON('ame-habit-v1')||{},desk=savedJSON('desk-needy-v1')||{};
     const ss=Array.isArray(habit.sessions)?habit.sessions:[],from=add8(day,-14),a14={},k={Maths:'maths',Physics:'physics',Chemistry:'chem'};
     // the 14 days before today only: today's own study must not change which subject today is for (7 Dec 2026: 50 min of Maths
     // logged at lunch switched the rest of the day to Chemistry)
@@ -1919,7 +1933,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const dp=diplomaPlan(S,day,ss);
     return {actual14:a14,loggedAny,diplomaToday:dp.today,dipTitle:dp.title,diplomaItems:dp.items,diplomaTarget:target,diplomaDone:dipDone,monday:mon};}
   const nowClock=()=>{const n=new Date();let m=n.getHours()*60+n.getMinutes();if(m<240)m+=1440;return m;};
-  const api={SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
+  const api={SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
   if(typeof module!=='undefined')module.exports=api;else root.StudyPlan=api;
 })(globalThis);
 
@@ -1977,9 +1991,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     return Math.max(schedule, Math.round(sessions + lectures));
   }
   // each chapter medal from the Moon Lab adds a banked freeze
-  function medalFreezes() { try { return Object.keys(JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').medals || {}).length; } catch (e) { return 0; } }
+  function medalFreezes() { try { return Object.keys(labData().medals || {}).length; } catch (e) { return 0; } }
   // a doctor's-orders break: those days neither grow nor break the chain
-  function doctorBreaks() { try { return JSON.parse(root.localStorage.getItem('kg-lab-v1') || '{}').breaks || []; } catch (e) { return []; } }
+  function doctorBreaks() { try { return labData().breaks || []; } catch (e) { return []; } }
   function history(h, days, today) {
     const dates = [...Object.keys(days), ...h.sessions.map(s=>s.date), ...h.rests].filter(d=>validDate(d) && d<=today).sort();
     const sessionMinutes = new Map(); for (const s of h.sessions) sessionMinutes.set(s.date,(sessionMinutes.get(s.date) || 0)+s.minutes);
@@ -5501,8 +5515,9 @@ body.kg-light #kg-mstop{color:#c2337c}
 body:not(.kg-sec-today) #kg-scene,body.habit-shh #kg-scene{display:none}
 .kgs-stars{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:#fff;opacity:.45}
 #kg-scene.night .kgs-stars{opacity:.95}
-.kgs-stars .tw{animation:kgs-tw var(--tw) ease-in-out var(--from) infinite}
-@keyframes kgs-tw{50%{opacity:.2}}
+/* one slow group shimmer instead of 21 separate star animations: the same night sky, a fraction of the work */
+.kgs-stars .kgs-twinkle{animation:kgs-tw 8s ease-in-out infinite alternate}
+@keyframes kgs-tw{from{opacity:.65}to{opacity:1}}
 .kgs-glow{position:absolute;top:-70px;right:296px;width:320px;height:320px;z-index:-1;border-radius:50%;background:radial-gradient(circle,rgba(250,235,190,.3),rgba(250,235,190,0) 68%);pointer-events:none}
 .kgs-moon{display:block;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;transition:transform .25s ease;position:absolute;top:18px;right:410px;width:92px;height:92px;filter:drop-shadow(0 0 16px rgba(250,235,190,.55))}
 .kgs-moon svg{display:block;width:100%;height:100%}
@@ -7130,8 +7145,22 @@ window.KG_RECALL = {
   // a full-screen video inside the page would be detached by a redraw, which ends full screen; wait until it ends
   let fsWait = false;
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsWait) { fsWait = false; render(); } });
+  // The lab is display:none in the quarters, so nothing is built there: it is built once when it first shows.
+  const onScreen = () => root.getClientRects().length > 0;
+  let built = false, showWatch = null;
+  function whenOnScreen() {
+    if (showWatch) return;
+    showWatch = new MutationObserver(() => {
+      if (!onScreen()) return;
+      showWatch.disconnect(); showWatch = null;
+      if (!built) render();
+    });
+    showWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
   function render() {
     const fs = document.fullscreenElement; if (fs && root.contains(fs)) { fsWait = true; return; }
+    if (!onScreen()) { built = false; whenOnScreen(); return; }
+    built = true;
     histCache = null;
     const tabs = TABS();
     if (!tabs.some(t => t[0] === tab)) tab = tabs[0] ? tabs[0][0] : 'chapters';
@@ -7485,7 +7514,7 @@ window.KG_RECALL = {
   M.PANELS.recall = () => {
     const d = today(), due = window.__kgOnBreak ? [] : L.attempts.filter(x => !x.ok && x.due && x.due <= d), open = L.attempts.filter(x => !x.ok && x.due).length;
     return recallBase() + `<div class="kl-grid2"><section class="kl-card"><h3>Log a miss <small>once, and it feeds everything</small></h3><form data-f="miss" class="kl-stack"><select name="ch" aria-label="Chapter">${chapterOptions('', 'Chapter')}</select><input name="q" required maxlength="240" placeholder="The question, or where it's from"><select name="cause" aria-label="Cause">${causeOptions()}</select><input name="fix" maxlength="200" placeholder="The fix, in one line"><button class="kl-primary">Log it</button></form></section>
-      <section class="kl-card"><h3>Misses <small>${due.length} due · ${open} on the schedule</small></h3>${due.slice(0, 6).map(x => `<div class="kl-li"><span>${esc((x.q || '').slice(0, 90))}<small>${esc(chName(x.ch) || 'no chapter')}${x.cause ? ' · ' + esc(x.cause) : ''}</small></span></div>`).join('') || '<p class="kl-small">Nothing due. Misses return after 1, 3, 7, 14 and 30 days.</p>'}${due.length ? '<button data-a="ask">Review the next one</button>' : ''}</section></div>`;
+      <section class="kl-card"><h3>Misses <small>${due.length} due · ${open} on the schedule</small></h3>${due.slice(0, 6).map(x => `<div class="kl-li"><span>${esc((x.q || '').slice(0, 90))}<small>${esc(chName(x.ch) || 'no chapter')}${x.cause ? ' · ' + esc(x.cause) : ''}</small></span><button class="kl-ghost" data-a="missdel" data-v="${esc(x.id)}">Delete</button></div>`).join('') || '<p class="kl-small">Nothing due. Misses return after 1, 3, 7, 14 and 30 days.</p>'}${due.length ? '<button data-a="ask">Review the next one</button>' : ''}</section></div>`;
   };
 
   /* ---------- Tools page: photo-check, Teach Kaguya, formula sheets ---------- */
@@ -7849,8 +7878,10 @@ window.KG_RECALL = {
       <label>Someone you trust<input name="person" maxlength="80" value="${esc(L.support.person || '')}" placeholder="Name"></label><label>How to reach them<input name="contact" maxlength="80" value="${esc(L.support.contact || '')}" placeholder="Phone or app"></label>
       <label>Helpline<input name="helpline" maxlength="120" value="${esc(L.support.helpline || '')}" placeholder="${esc(helpline())}"></label><label>What helps me when it's bad<textarea name="helps" rows="2" maxlength="300">${esc(L.support.helps || '')}</textarea></label><button class="kl-primary">Save</button></form></section>`;
   M.PANELS.backup = () => {
-    const last = ((M.read('ame-habit-v1', {}) || {}).lastBackup) || 0;
-    return `<section class="kl-card kl-stack"><h3>Backup</h3><p>Everything lives in this browser. ${last ? 'Last backup: ' + new Date(last).toLocaleDateString() : 'No backup yet.'}</p><div class="kl-row"><button class="kl-primary" data-a="backupnow">💾 Download a complete backup</button></div>
+    const last = Math.max(+(((M.read('ame-habit-v1', {}) || {}).lastBackup) || 0), +(localStorage.getItem('kg-full-backup') || 0));
+    const age = last ? Math.floor((Date.now() - last) / 86400000) : null;
+    const when = last ? 'Last backup: ' + new Date(last).toLocaleDateString() + (age > 7 ? ` · ${age} days ago, time for a new one` : '') : 'No backup yet.';
+    return `<section class="kl-card kl-stack"><h3>Backup</h3><p>Everything lives in this browser. ${when}</p><div class="kl-row"><button class="kl-primary" data-a="backupnow">💾 Download a complete backup</button></div>
       <label class="kl-check"><input type="checkbox" data-a="cset" data-k="autoBackup" ${L.cset.autoBackup ? 'checked' : ''}> Every Sunday, save a backup automatically the first time you click on the page</label><p class="kl-small">Restore a backup and change themes in the desk settings below.</p></section>`;
   };
 
@@ -10202,14 +10233,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     // one result per skill per day: a just-explained problem can't later count as solved on my own
     if (s.lastTested === d) { if (src === 'mix') M.K?.('that skill already has a result today. a fresh problem on it comes another day 🌙'); return false; }
     if (meta.sourceEvent && (L.log || []).some(e=>e.sourceEvent===meta.sourceEvent&&e.sk===id)) return false;
-    const att = M.uid(), before = { lastTested: s.lastTested, last: s.last, strength: s.strength, okStreak: s.okStreak, next: s.next, ivl: s.ivl, pct: s.pct };
+    const att = M.uid(), before = { lastTested: s.lastTested, last: s.last, strength: s.strength, okStreak: s.okStreak, next: s.next, ivl: s.ivl, pct: s.pct, why: s.why };
     const RC = window.KgReviewCore, when = x => { if (src === 'iroha' || !RC) return {}; const sc = RC.schedule(x, { ok: 'confident', hint: 'hinted', miss: 'wrong' }[result], d); return { ivl: sc.ivl, next: sc.next, pct: sc.pct }; };
     const previousDate = SP().previousSkillDate([...(L.log||[]),...(L.flowLog||[])],id,d);
-    const event = { d, t: src === 'mix' ? 'recall' : 'skill', ok: result === 'ok', result, ch: s.ch || '', mix: 1, sk: id, skillId:id, att, src,
+    const event = { d, t: src === 'mix' ? 'recall' : 'skill', ok: result === 'ok', result, why: String(meta.why || '').slice(0, 24), ch: s.ch || '', mix: 1, sk: id, skillId:id, att, src,
       sourceEvent:meta.sourceEvent||'', verified:meta.verified===true, verificationSource:String(meta.verificationSource||'').slice(0,300),
       delayed:result==='ok'&&!!previousDate, previousDate, transfer:result==='ok'&&meta.transfer===true,
       budgetMinutes:src!=='flow'&&s.made&&s.made<d?5:0 }; // any older skill costs its 5 min, queued or not; guided sessions charge once through the ledger
-    L.skills = L.skills.map(x => x.id === id ? { ...SP().recordAttempt(x, result, d), ...when(x), att: { id: att, t: Date.now(), src, before, previousAtt:s.att||null, wildWeek:L.wildWeek||null } } : x);
+    L.skills = L.skills.map(x => x.id === id ? { ...SP().recordAttempt(x, result, d), ...when(x), why: meta.why || x.why || '', att: { id: att, t: Date.now(), src, before, previousAtt:s.att||null, wildWeek:L.wildWeek||null } } : x);
     (L.log=L.log||[]).push(event);
     (L.revLog = L.revLog || []).push({ d, src: 'skill', ok: result === 'ok', gap: M.gap(d, s.lastTested || s.made || d), att });
     if (L.wildPick?.sk === id) L.wildWeek = weekOf(d);
@@ -10220,7 +10251,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function undoSkill(id) {
     const s = skill(id); if (!s?.att || Date.now() - s.att.t > 120000) return M.K?.('too late to undo that one 🌙');
     const { id: att, before, previousAtt, wildWeek } = s.att;
-    L.skills = L.skills.map(x => { if(x.id!==id)return x;const restored={...x,att:previousAtt||null};for(const key of ['lastTested','last','strength','okStreak','next','ivl','pct']){if(Object.prototype.hasOwnProperty.call(before,key))restored[key]=before[key];else delete restored[key];}return restored; });
+    L.skills = L.skills.map(x => { if(x.id!==id)return x;const restored={...x,att:previousAtt||null};for(const key of ['lastTested','last','strength','okStreak','next','ivl','pct','why']){if(Object.prototype.hasOwnProperty.call(before,key))restored[key]=before[key];else delete restored[key];}return restored; });
     L.log = L.log.filter(e => e.att !== att); L.revLog = (L.revLog || []).filter(e => e.att !== att);
     if (L.wildPick?.sk === id) { if(wildWeek)L.wildWeek=wildWeek;else delete L.wildWeek; }
     save(); M.render();
@@ -10240,15 +10271,19 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const rec = plan.items.filter(x => x.type === 'recall').map(x => x.item), sample = [];
     const just = (L.skills || []).filter(s => s.att && s.lastTested === d && Date.now() - s.att.t < 120000);
     if (!subs.length && !rec.length && !just.length && !plan.candidateCount && !plan.completedMinutes) return '';
-    const btns = id => `<div class="kl-row"><button class="kl-primary" data-a="skprob" data-v="${esc(id)}">Get a problem</button><button data-a="skrec" data-k="ok" data-v="${esc(id)}" title="You chose the method and solved it without help">✓ Solved on my own</button><button class="kl-ghost" data-a="skrec" data-k="hint" data-v="${esc(id)}" title="It comes back in your next practice block">↺ Needed a hint</button><button class="kl-ghost" data-a="skrec" data-k="miss" data-v="${esc(id)}">✗ Missed</button><button class="kl-ghost" data-a="skprob" data-bad="1" data-v="${esc(id)}" title="Flawed or disputed problem: get another, nothing recorded">⚑ Bad problem</button></div>`;
+    const btns = id => `<div class="kl-row"><button class="kl-primary" data-a="skprob" data-v="${esc(id)}">Get a problem</button><button data-a="skrec" data-k="ok" data-v="${esc(id)}" title="You chose the method and solved it without help">✓ Solved on my own</button><button class="kl-ghost" data-a="skrec" data-k="hint" data-v="${esc(id)}" title="It comes back in your next practice block">↺ Needed a hint</button><button class="kl-ghost" data-a="skrec" data-k="miss" data-v="${esc(id)}">✗ Missed</button><button class="kl-ghost" data-a="skprob" data-bad="1" data-v="${esc(id)}" title="Flawed or disputed problem: get another, nothing recorded">⚑ Bad problem</button><button class="kl-ghost" data-a="skskip" data-v="${esc(id)}" title="Move it to tomorrow without a result">Not today</button></div>`;
     const row = (s, head) => `<div class="kg-lecrow"><div><b>${head}</b><small>${s.strength === 'shaky' ? 'needed help last time' : s.lastTested ? `last tested ${M.gap(d, s.lastTested)} days ago` : 'not tested yet'}</small><details><summary class="kl-small">Show the skill</summary><small>${esc(skLabel(s))}</small></details></div>${btns(s.id)}</div>`;
     return `<section class="kl-card kg-lecdue"><p class="kl-eyebrow">✦ MIX IN</p><h3>Older skills for today's practice</h3>
+      <div class="kl-row" role="group" aria-label="Time for older material today">${[10, 15, 30, 60].map(m => `<button class="kl-ghost" data-a="kgrevmin" data-v="${m}" aria-pressed="${plan.minutes === m}">${m} min</button>`).join('')}</div>
       <p class="kl-small">Up to ${plan.minutes} minutes inside normal practice. ${plan.completedMinutes} estimated minutes recorded today; ${plan.allocatedMinutes} suggested below. Estimates are five minutes per task, not measured timer time. Stop at your budget.</p><p class="kl-small">${plan.waitingCount} other candidates remain saved for later. A result credits only its exact skill; an ambiguous chapter answer does not clear several skills.</p>
       ${just.map(s => `<div class="kg-lecrow"><div><b>Recorded: ${s.last === 'ok' ? 'solved on your own' : s.last === 'hint' ? 'needed a hint' : 'missed'}</b><small>${esc(s.subj)} · wrong button? undo within 2 minutes</small></div><div class="kl-row"><button class="kl-ghost" data-a="skundo" data-v="${esc(s.id)}">↶ Undo</button></div></div>`).join('')}
+      ${(L.skills || []).filter(s => s.snooze === add(d, 1)).map(s => `<p class="kl-small">Moved to tomorrow: ${esc(skLabel(s))} <button class="kl-ghost" data-a="skunskip" data-v="${esc(s.id)}">Undo</button></p>`).join('')}
+      ${just.filter(s => s.last !== 'ok' && !s.why).map(s => `<div class="kg-lecrow"><div><b>What went wrong?</b><small>Optional, one press. The next problem will aim at it.</small></div><div class="kl-row">${[['forgot', 'Forgot it'], ['method', 'Wrong method'], ['slip', 'Careless slip'], ['unfamiliar', 'New wording']].map(([k, t]) => `<button class="kl-ghost" data-a="skwhy" data-v="${esc(s.id)}" data-k="${k}">${t}</button>`).join('')}</div></div>`).join('')}
+      ${just.filter(s => s.why).map(s => `<p class="kl-small">Saved reason: ${esc(({ forgot: 'forgot the idea', method: 'chose the wrong method', slip: 'careless slip', unfamiliar: 'new wording' })[s.why] || s.why)}. The next problem will aim at it.</p>`).join('')}
       ${subs.map(([sub, list]) => list.map(s => row(s, `${esc(sub)} · older skill`)).join('')).join('')}
       ${ws ? row(ws, `🃏 Weekly wildcard · ${esc(ws.subj)}, untested for ${wild.days} days`) : ''}
       ${sample.length ? `<details><summary class="kl-small"><b>Mock / backlog / test block:</b> one problem each on ${sample.length} older skills</summary><small>${sample.map(s => esc(skLabel(s))).join('<br>')}</small></details>` : ''}
-      ${rec.length ? `<p class="kl-eyebrow">RECALL · ${rec.length} small gap${rec.length === 1 ? '' : 's'}, about 5–10 min</p>` + rec.map(x => `<div class="kg-lecrow"><div><b>${esc(String(x.q || 'A logged miss').slice(0, 160))}</b><small>${esc(x.cause || '')}${x.fix ? ' · fix: ' + esc(x.fix) : ''}</small></div><div class="kl-row"><button data-a="rcmark" data-k="1" data-v="${esc(x.id)}">✓ Recalled it</button><button class="kl-ghost" data-a="rcmark" data-k="0" data-v="${esc(x.id)}">✗ Not yet</button></div></div>`).join('') : ''}</section>`;
+      ${rec.length ? `<p class="kl-eyebrow">RECALL · ${rec.length} small gap${rec.length === 1 ? '' : 's'}, about 5–10 min</p>` + rec.map(x => `<div class="kg-lecrow"><div><b>${esc(String(x.q || 'A logged miss').slice(0, 160))}</b><small>${esc(x.cause || '')}${x.fix ? ' · fix: ' + esc(x.fix) : ''}</small></div><div class="kl-row"><button data-a="rcmark" data-k="1" data-v="${esc(x.id)}">✓ Recalled it</button><button class="kl-ghost" data-a="rcmark" data-k="0" data-v="${esc(x.id)}">✗ Not yet</button><button class="kl-ghost" data-a="missno" data-v="${esc(x.id)}">Not today</button></div></div>`).join('') : ''}</section>`;
   }
   // Progress → Retention trial: three numbers over 4 weeks
   if (M.SECTIONS?.progress) M.SECTIONS.progress.push(['trial', '◇ Retention trial']);
@@ -10537,7 +10572,29 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (pdfs.length) window.__kgAttachPdf({ name: e.topic || 'lecture notes', pages: pdfs.reduce((n, p) => n + (p.pages || p.parts.length), 0), parts: pdfs.flatMap(p => p.parts) });
     const ask = `Revision time: ${label(e)}. Quiz me from my saved notes.`;
     if (!pdfs.length && imgs.length) window.__irohaAskImg?.(ask, imgs[0]); else window.__irohaAsk?.(ask);
+    logCard(e);
     e.lastRev = today(); save();
+  }
+  // Iroha ends the quiz with "press Recalled independently or Needs another review", but there was no button to press,
+  // so a finished check never logged and the lecture stayed due. This card is that button.
+  function logCard(e) {
+    document.getElementById('kg-leclog')?.remove();
+    if (!document.getElementById('kg-leclog-css')) {
+      const s = document.createElement('style'); s.id = 'kg-leclog-css';
+      s.textContent = `#kg-leclog{position:fixed;z-index:10050;left:16px;top:76px;width:min(360px,calc(100vw - 32px));background:#151230;color:#efe6d3;border:1px solid rgba(239,230,211,.25);border-radius:14px;padding:12px 14px;box-shadow:0 14px 40px #0008;font:14px/1.45 "M PLUS Rounded 1c",system-ui,sans-serif}
+#kg-leclog b{display:block;margin-bottom:2px;font-size:14.5px}#kg-leclog p{margin:0 0 8px;color:#c9c0ad;font-size:12.5px}
+#kg-leclog .kg-ll-row{display:flex;gap:6px;flex-wrap:wrap}#kg-leclog button{border:1px solid rgba(239,230,211,.3);background:none;color:inherit;border-radius:999px;padding:7px 12px;font:700 12.5px inherit;cursor:pointer}
+#kg-leclog .kg-ll-ok{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}#kg-leclog .kg-ll-x{margin-left:auto;border-color:transparent;padding:4px 10px}`;
+      document.head.appendChild(s);
+    }
+    const box = document.createElement('div'); box.id = 'kg-leclog'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Log this lecture check');
+    box.innerHTML = `<b>${esc(label(e))}</b><p>How did the check go? This sets the next date.</p><div class="kg-ll-row"><button type="button" class="kg-ll-ok" data-loglec="1">Recalled independently</button><button type="button" data-loglec="0">Needs another review</button><button type="button" class="kg-ll-x" data-loglec="x" aria-label="Close this">×</button></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-loglec]'); if (!b) return;
+      const v = b.dataset.loglec; box.remove();
+      if (v !== 'x') grade(e.id, v === '1');
+    });
   }
   // a picker over every lecture, usable from the chat dock mid-session
   M.lecPicker = () => {
@@ -10576,7 +10633,15 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     (L.revLog = L.revLog || []).push({ d: today(), src: 'lecture', ok: !!ok, gap: M.gap(today(), e.lastGraded || e.made || today()) }); if (L.revLog.length > 2000) L.revLog = L.revLog.slice(-2000);
     e.lastGraded = today();
     if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage < GAPS.length ? add(today(), GAPS[e.stage] - GAPS[e.stage - 1]) : ''; }
-    else e.due = add(today(), 2); // needed a hint or missed a step: repair it, and a different problem comes back sooner
+    // needed a hint or missed a step: go back one step as well, so one repaired pass cannot skip the last long check
+    else { e.stage = Math.max(0, (Number.isFinite(+e.stage) ? +e.stage : 0) - 1); e.due = add(today(), 2); }
+    // the check covered this lecture's skills too: an overdue skill of it must not come back as due the moment the lecture leaves the list
+    const d0 = today();
+    for (const s of (L.skills || [])) {
+      if (!(s.lectures || []).includes(id) || s.lastTested === d0 || !(s.next && s.next <= d0)) continue;
+      s.next = e.due || add(d0, GAPS[GAPS.length - 1]);
+      s.ivl = Math.max(+s.ivl || 0, Math.max(0, M.gap(s.next, d0)));
+    }
     save(); M.render();
     M.I(ok ? (e.due ? `Good. ${label(e)} comes back on day ${GAPS[e.stage]}.` : `${label(e)}: all four checks done. It's yours now.`) : "Good to know. Look over just the weak part once tonight; a different problem on it comes back in two days.", { face: ok ? 'approve' : 'stern' });
   }
@@ -10585,6 +10650,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     skprob: b => skProblem(b.dataset.v, !!b.dataset.bad),
     skrec: b => recordSkill(b.dataset.v, b.dataset.k),
     skundo: b => undoSkill(b.dataset.v),
+    skskip: b => { const s = skill(b.dataset.v); if (!s) return; s.snooze = add(today(), 1); save(); M.render(); M.K?.('moved to tomorrow. no result was recorded 🌙'); },
+    skunskip: b => { const s = skill(b.dataset.v); if (!s) return; delete s.snooze; save(); M.render(); },
+    skwhy: b => { const s = skill(b.dataset.v); if (!s) return; s.why = b.dataset.k; const e = (L.log || []).filter(x => x.sk === s.id && x.d === today()).slice(-1)[0]; if (e) e.why = b.dataset.k; save(); M.render(); },
+    kgrevmin: b => { L.deskSettings = L.deskSettings || {}; L.deskSettings.reviewMinutes = +b.dataset.v; save(); M.render(); },
+    missno: b => { const x = (L.attempts || []).find(a => a.id === b.dataset.v); if (!x) return; x.due = add(today(), 1); save(); M.render(); },
+    missdel: b => { const x = (L.attempts || []).find(a => a.id === b.dataset.v); if (!x) return; if (!confirm('Delete this miss? It leaves the review schedule.')) return; L.attempts = L.attempts.filter(a => a.id !== b.dataset.v); save(); M.render(); },
+    flowshelf: b => { const i = +b.dataset.v, s = (L.flowShelf || [])[i]; if (!s) return; const had = !!(L.flow && L.flow.step !== 'goal'); if (had) (L.flowShelf = L.flowShelf || []).unshift(L.flow); L.flowShelf = (L.flowShelf || []).filter((_, k) => k !== i + (had ? 1 : 0)); L.flow = s; save(); M.render(); },
+    flowshelfdrop: b => { const i = +b.dataset.v; L.flowShelf = (L.flowShelf || []).filter((_, k) => k !== i); save(); M.render(); },
     sksuggest: async () => {
       const f = document.querySelector('form[data-f="kglec"]'); if (!f) return;
       const topic = f.topic?.value || '', details = f.details?.value || '';
@@ -10656,14 +10729,28 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
 
   // ---- Spaced reviews in one place (8 Dec 2026): what is due today and where to start it ----
   const lecDue = () => window.__kgOnBreak ? [] : L.lectures.filter(e => !e.astro && e.due && e.due <= today()).sort((a, b) => a.due.localeCompare(b.due));
-  window.__kgSrDue = () => { if (window.__kgOnBreak) return 0; const lec = lecDue(), d = today(); return (M.srDueN?.() || 0) + lec.length + (L.skills || []).filter(s => s.next && s.next <= d && !lec.some(e => (s.lectures || []).includes(e.id))).length; };
+  // every screen asks this one function, so the header, Today and the Spaced reviews tab cannot disagree
+  function dueAll() {
+    if (window.__kgOnBreak) return { d: today(), skills: [], lectures: [], misses: [], cards: [], total: 0 };
+    const d = today(), lec = lecDue();
+    const misses = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d);
+    const cards = (L.cards || []).filter(c => c.due && c.due <= d);
+    const skills = (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
+    return { d, skills, lectures: lec, misses, cards, total: skills.length + lec.length + misses.length + cards.length };
+  }
+  window.__kgDueAll = dueAll;
+  window.__kgSrDue = () => dueAll().total;
   M.lecApi = { getFile, grade, label, readNotes, needsRead, lecDue };
   M.PANELS.srs = () => {
     if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
-    const d = today(), miss = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = (L.cards || []).filter(c => c.due && c.due <= d), lec = lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length, all = n + lec.length;
+    const due = window.__kgDueAll ? window.__kgDueAll() : null, d = today(), miss = due ? due.misses : (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = due ? due.cards : (L.cards || []).filter(c => c.due && c.due <= d), lec = due ? due.lectures : lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length;
+    // one due list for every screen, so the header and this card cannot disagree
+    const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !lec.some(e => (s.lectures || []).includes(e.id)));
+    const all = due ? due.total : n + lec.length + skDue.length;
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
-      <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
+      <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
+      ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
       ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
   };
   if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }
@@ -11565,12 +11652,14 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
     const cur = f || blank(), A = ACTS[cur.act];
     const body = cur.step === 'goal' || !A ? goalStep(cur) : cur.step === 'warmup' ? warmupStep(cur, A) : cur.step === 'example' ? exampleStep(cur) : cur.step === 'recap' ? recapStep(cur) : cur.step === 'attempt' ? attemptStep(cur, A) : cur.step === 'feedback' ? feedbackStep(cur, A) : cur.step === 'repair' ? repairStep(cur) : saveStep(cur, A);
     const pcmLog = L.flowLog.filter(x => x.subj !== 'Astrophysics'), recent = pcmLog.slice(-8).reverse(), sureWrong = window.FlowKit.confWrong(pcmLog, today());
+    const shelf = (L.flowShelf || []).filter(x => x && x.step && x.step !== 'goal');
+    const shelfCard = shelf.length ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">PUT ASIDE</p><p class="kl-small">These sessions are kept, not lost. Resume one or drop it.</p>${shelf.map((x, i) => `<div class="kl-li"><span>${esc(ACTS[x.act]?.name || 'Session')}: ${esc(x.topic || '')}<small>${esc(x.subj || '')} · step ${stepsOf(x).indexOf(x.step) + 1} of ${stepsOf(x).length}</small></span><button data-a="flowshelf" data-v="${i}">Resume</button><button class="kl-ghost" data-a="flowshelfdrop" data-v="${i}">Drop</button></div>`).join('')}</section>` : '';
     // independent session: just the desk timer, no method and no recall (only offered before a guided session starts)
     const free = cur.step === 'goal' ? `<section class="kl-card kg-freesess"><p class="kl-eyebrow">INDEPENDENT SESSION</p><h3>Just study, with the timer running</h3><p class="kl-small">No method, no recall steps. Your minutes count like any session.</p>
       <form data-f="freesess" class="kl-stack"><div class="kl-row" style="flex-wrap:wrap"><select name="subject" aria-label="Subject">${['Maths', 'Physics', 'Chemistry', 'Diploma', 'Mixed', 'German'].map(s => `<option value="${s}">${s === 'Diploma' ? 'Diploma (C exam)' : s}</option>`).join('')}</select>
       <input name="topic" maxlength="80" placeholder="Topic (optional)" aria-label="Topic"><input name="minutes" type="number" min="5" max="600" placeholder="Minutes (empty = until I stop)" aria-label="Minutes"></div>
       <div class="kl-row"><button type="submit" class="kl-primary">Start independent session</button></div></form></section>` : '';
-    return `<section class="kl-card kg-flow">${head(cur)}${parkForm(cur)}${body}</section>` + (free ? free.replace('<section class="kl-card kg-freesess">', '<section class="kl-card kg-freesess kl-mini">') : '')
+    return shelfCard + `<section class="kl-card kg-flow">${head(cur)}${parkForm(cur)}${body}</section>` + (free ? free.replace('<section class="kl-card kg-freesess">', '<section class="kl-card kg-freesess kl-mini">') : '')
       + (cur.step === 'goal' && recent.length ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">RECENT SESSIONS</p><p class="kl-small">The newest 30 sessions keep their full working; older ones keep a summary unless pinned. <button type="button" class="kl-ghost" data-a="flowexport">Download full history</button></p>${sureWrong.length ? `<p class="kl-small">Sure, but there was a gap (last 14 days): ${sureWrong.slice(-4).map(r => esc(r.topic)).join('; ')}. Worth another look.</p>` : ''}${recent.map(x => `<div class="kl-li"><span>${esc(ACTS[x.act]?.name || '')}: ${esc(x.topic)}${x.conf === 'sure' && x.gap ? ' <b class="kl-small">· sure, but a gap</b>' : ''}<small>${esc(x.d)} · ${x.gap ? (x.fixed ? 'gap repaired' : 'gap: ' + esc(x.gap.slice(0, 90))) : 'no gaps'}</small></span>${recDetail(x)}</div>`).join('')}</section>` : '');
   };
 
@@ -12105,7 +12194,7 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
 
   /* ---------- a full backup: study records plus the PDFs and photos attached to lectures ---------- */
   const toData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-  const fromData = async u => (await fetch(u)).blob();
+  const fromData = async u => { if (!/^data:/.test(String(u || ''))) throw new Error('A backup file may only contain local data.'); return (await fetch(u)).blob(); };
   // one complete backup (v2): every user-data key plus every attached file, each file with a SHA-256 in a manifest.
   // It also reads the older formats: the v1 full backup and the habit desk's records-only backup.
   const BK_KEYS = [...new Set([...KEYS, 'ame-mute-v1', 'kg-bond-v1', 'kg-need-log', 'kg-chat-meta', 'kg-drafts', 'kg-plain', 'kg-cult-v1', 'kg-tomb-v1'])];
@@ -12130,7 +12219,8 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
       for (const m of b.manifest || []) {
         if (tombs[m.id] || own[m.id]) continue;
         const v = have.get(m.id), u = v && v.blob && v.blob.dataUrl;
-        if (!v) bad.push({ id: m.id, name: m.name, why: 'missing' });
+        if (u && !/^data:/.test(String(u))) bad.push({ id: m.id, name: m.name, why: 'not a local file' });
+        else if (!v) bad.push({ id: m.id, name: m.name, why: 'missing' });
         else if (m.sha && !u) bad.push({ id: m.id, name: m.name, why: 'missing bytes' });
         else if (u && m.sha && (await sha(u)) !== m.sha) bad.push({ id: m.id, name: m.name, why: 'damaged' });
       }
@@ -12158,6 +12248,8 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
     let tombNow = {}; try { tombNow = JSON.parse(localStorage.getItem('kg-tomb-v1') || '{}') || {}; } catch (e) {}
     const r = await bkCheck(b, tombNow);
     if (!r.ok) { alert(r.why + ' Nothing was changed.'); return; }
+    let counts = '';
+    try { const lab = JSON.parse(r.data['kg-lab-v1'] || '{}'); counts = ` It holds ${(lab.lectures || []).length} lectures, ${(lab.skills || []).length} skills and ${(lab.attempts || []).length} misses.`; } catch (e) {}
     let partial = false;
     if (r.bad.length) {
       const list = r.bad.map(x => `• ${x.name || x.id} (${x.why})`).join('\n');
@@ -12165,7 +12257,7 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
       partial = true;
     }
     const scope = (r.format === 'habit-v1' ? 'It holds study records only, no attached notes; the attached notes on this device are kept.' : r.format === 'full-v1' ? 'It is an older backup: records it does not contain are kept as they are on this device.' : 'It replaces your study records and attached notes on this device.') + (r.lnotes ? ` It also replaces your lecture study notes (${r.lnotes.length} in the backup).` : ' Your lecture study notes on this device are kept.');
-    if (!confirm(`Restore the ${partial ? 'readable parts of the ' : ''}backup from ${b.at || b.exportedAt ? new Date(b.at || b.exportedAt).toLocaleString() : 'an unknown date'}? ${scope} What's here now is saved as a recovery copy first.`)) return;
+    if (!confirm(`Restore the ${partial ? 'readable parts of the ' : ''}backup from ${b.at || b.exportedAt ? new Date(b.at || b.exportedAt).toLocaleString() : 'an unknown date'}?${counts} ${scope} What's here now is saved as a recovery copy first.`)) return;
     const back = await recoveryCopy(); if (!back) { alert("The recovery copy couldn't be made (the browser's storage may be full), so nothing was changed."); return; }
     try {
       // only a v2 backup lists every key, so only a v2 restore removes keys it doesn't contain
@@ -12536,8 +12628,8 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   }
   function stars() {
     const r = rng(77); let out = '';
-    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"${r() < .4 ? ` class="tw" style="--tw:${(2.5 + r() * 4).toFixed(1)}s;--from:${(-r() * 5).toFixed(1)}s"` : ''}/>`;
-    return `<svg class="kgs-stars" aria-hidden="true">${out}</svg>`;
+    for (let i = 0; i < 54; i++) out += `<circle cx="${(r() * 100).toFixed(1)}%" cy="${(r() * 72).toFixed(1)}%" r="${(.5 + r() * 1.1).toFixed(2)}"/>`;
+    return `<svg class="kgs-stars" aria-hidden="true"><g class="kgs-twinkle">${out}</g></svg>`;
   }
   function flies() {
     const r = rng(19); let out = '';
@@ -15055,8 +15147,23 @@ window.KgReviewCore = (() => {
     const clean = String(reply || '').replace(ACT_RE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     return { acts: acts.slice(0, 8), bad: acts.length > 8 ? bad.concat('only 8 actions per reply') : bad, clean };
   }
-  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. Judge the substance of what I wrote, not the wording you expected: a correct reason in my own words counts (for example, "multiplying the exponent by -1 flips the sign" is sound). Ask at most one follow-up per question, then settle it. Grade a question once, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess (right without sound reasoning), wrong. Never leave a question I have answered ungraded. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
-Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id.
+
+  // A question written only in chat never reaches the desk, so a later answer cannot be graded and the count stays at 0.
+  // This finds the last real problem question in her reply; small talk and offers of more practice are not questions.
+  function proseQuestion(reply) {
+    const lines = String(reply || '').split('\n').map(s => s.trim()).filter(Boolean).slice(-4);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].replace(/^[-*\u2022\d.)\s]+/, '').replace(/\*\*/g, '').trim();
+      if (!/\?$/.test(line) || line.length < 12 || line.length > 400) continue;
+      if (/^(do|does|did|shall|should|would|can|could|are|is|was|were|have|has|okay|ok|ready|want|need|any|more|shall)\b/i.test(line)) continue;
+      if (!/[0-9=<>≤≥√∫^/]|\b(solve|find|show|prove|calculate|compute|evaluate|simplify|differentiate|integrate|derive|determine|what|why|which|how)\b/i.test(line)) continue;
+      return line;
+    }
+    return '';
+  }
+  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
+Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id. Nothing written only in chat counts: a question or a verdict that is not an ask or grade action does not exist for the desk.
+
 <<act {"op":"ask","block":"<block id>","skill":"<skill id>","q":"<the question>","page":"<A p. 12, or empty>"}>>  (every new question, in the same reply)
 <<act {"op":"grade","block":"<block id>","q":"<question id>","skill":"<skill id>","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>
 <<act {"op":"misconception","skill":"<skill id>","text":"<what I believe that's wrong>"}>>
@@ -15074,8 +15181,15 @@ You may not delete notes or history, change cultivation progress, or touch accou
     out.push('Lectures in this block: ' + ws.items.map(i => i.title).join('; ') + '.');
     out.push('Skills, weakest first (id · name · retention · history):\n' + (c.skills || []).map(s => `- ${s.id} · ${s.name} · ${s.lastV ? (Number.isFinite(+s.pct) && s.pct !== '' && s.pct != null ? s.pct + '%' : 'retention unknown') : 'no retention data'}${s.lastV ? ' · last: ' + s.lastV + (s.lastErr ? ' (' + s.lastErr + ')' : '') : ' · untested'}${s.misc ? ' · misconceptions: ' + s.misc : ''}${s.inBlock ? ' · this block: ' + s.inBlock : ''}`).join('\n'));
     if (done.length) out.push('Answers this block:\n' + done.slice(-6).map(q => `Q${q.n} [${q.sk}] "${String(q.text).slice(0, 140)}" → my answer "${String(q.ans || '').slice(0, 120)}" → ${q.v}${q.err ? ' (' + q.err + ')' : ''}${q.why ? ': ' + String(q.why).slice(0, 100) : ''}`).join('\n'));
-    out.push(open ? `Question waiting for my answer: id ${open.id}, Q${open.n} on ${open.sk}${open.page ? ' (' + open.page + ')' : ''}: "${String(open.text).slice(0, 300)}"${(+ws.turn || 0) - (+open.turn || 0) >= 2 ? ' Answered ' + ((+ws.turn || 0) - (+open.turn || 0)) + ' times and still ungraded: settle it this turn.' : ''}` : c.lastSaid ? `No question is open. Your last message: "${String(c.lastSaid).slice(0, 300)}"` : 'You have not asked anything yet: in one line, name the objectives, then ask Q1 on the weakest skill.');
-    if (done.length >= ws.plan) out.push('The planned questions are done: give your assessment and finish the block, unless I want more.');
+
+    out.push(open ? `Question waiting for my answer: id ${open.id}, Q${open.n} on ${open.sk}${open.page ? ' (' + open.page + ')' : ''}: "${String(open.text).slice(0, 300)}"` : c.lastSaid ? `No question is open. Your last message: "${String(c.lastSaid).slice(0, 300)}"` : 'You have not asked anything yet: in one line, name the objectives, then ask Q1 on the weakest skill.');
+    // A block that finishes with a skill still untested leaves its lecture due, so the session's work is lost for it:
+    // one question per missing skill first, then the assessment.
+    const untested = ws.sk.filter(id => !done.some(q => q.sk === id));
+    if (done.length >= ws.plan) out.push(untested.length
+      ? `The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet: ${untested.map(id => ((c.skills || []).find(s => s.id === id) || { name: id }).name).join('; ')}. Ask one question on each with an ask action, then finish.`
+      : 'The planned questions are done: give your assessment and finish the block, unless I want more.');
+
     if (c.notes) out.push('Revision notes you keep: ' + c.notes + '.');
     out.push(RULES);
     return '\n\n' + out.join('\n') + ']';
@@ -15097,11 +15211,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
     // a long desk status once pushed the action syntax out of the message and the block counted nothing.
     const askT = `<<act {"op":"ask","block":"${ws.id}","skill":"<skill id>","q":"<question>"}>>`;
     const head = `\n\n[Reminder, not typed by me: review block ${ws.id} is still running and you are running it (${graded} of ${ws.plan} graded). Any document parts with this message are its sources, sent again each time: not a new upload, so don't remark on them.`;
-    if (open) { const tries = Math.max(0, (+ws.turn || 0) - (+open.turn || 0)), gradeT = `<<act {"op":"grade","block":"${ws.id}","q":"${open.id}","skill":"${open.sk}","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>`;
-      if (tries >= 2) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) has been answered ${tries} times with no verdict. Settle it now in this reply by grading it with exactly ${gradeT}, or replace it with an ask action: ${askT}. Do not ask another follow-up.]`;
-      return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above and grade it with exactly ${gradeT}. If I asked for the next one instead, ask a new question with an ask action: ${askT}; the open one is skipped, not graded.]`; }
-    if (graded >= ws.plan) return head + ` The planned questions are done: if I want more, ask one with an ask action: ${askT}; otherwise give your assessment and finish the block with exactly <<act {"op":"finish","block":"${ws.id}","summary":"<your assessment>"}>>.]`;
-    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, as an ask action in this reply, exactly ${askT}.]` : ` No question is open: answer me first, then ask the next question with an ask action in this reply, exactly ${askT}, so the desk can record and grade it.]`);
+
+    if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open. If my message answers it, judge it by the rules above. If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
+    if (graded >= ws.plan) { const untested = ws.sk.filter(id => !ws.qs.some(q => q.v && q.sk === id));
+      return head + (untested.length ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ']'; }
+    return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply.]` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.]');
+
   }
   // A block started before #277 keeps its PDF as { name, ok, pages } and has no turns: bring it up to date in place, so the card,
   // the review panel and the courtyard never crash on it (that broke Return to quarters and hid the block). The PDF is read again.
@@ -15118,7 +15233,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     ws.items.forEach(it => { if (it && !Array.isArray(it.skills)) it.skills = []; }); if (ws.id != null) ws.id = String(ws.id);
     return ws;
   };
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days };
+  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -15358,26 +15473,37 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const repairing = !!window.__kgRepairing;
     const answer = repairing ? String(window.__kgRepairAnswer || '') : lastTyped(messages), ws = L().ws;
     const typedAt = window.__kgTypedAt;
-    if (!repairing && who === 'iroha' && answer && ws && typedAt && ws.typedAt !== typedAt) { ws.typedAt = typedAt; ws.turn = (ws.turn || 0) + 1; }
-    let applied = 0;
+
+    if (who === 'iroha' && answer && ws && typedAt && ws.typedAt !== typedAt) { ws.typedAt = typedAt; ws.turn = (ws.turn || 0) + 1; }
+    const repairing = !!window.__kgRepairing;
+
     if (/<<\s*act\b/i.test(out)) {
       const p = C.parseActs(out); out = p.clean;
       if (who === 'iroha') {
         const done = [], failed = p.bad.slice(), turn = ws ? ws.turn : 0;
         for (const o of p.acts) { const k = String(o.op).toLowerCase(); if (!Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown action ' + k.slice(0, 20)); continue; }
           try { const e = OPS[k](o, { reply: out, answer, turn }); if (e && e.text) done.push(e.text); } catch (x) { failed.push(k + ': ' + String(x && x.message || x).slice(0, 90)); } }
-        applied = done.length;
-        if (repairing) window.__kgRepairLog = { done: done.slice(), failed: failed.slice() };
+
+        // she sometimes asks a good question only in chat: keep it, so my answer can be graded and the count can move
+        if (L().ws && ws && !done.some(t => /^asked Q/.test(t)) && !ws.qs.some(q => !q.v && !q.skipped)) {
+          const pq = C.proseQuestion(out);
+          if (pq) {
+            const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+            const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+            if (next) { try { const e = OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); if (e && e.text) done.push(e.text); } catch (x) { failed.push('chat question: ' + String(x && x.message || x).slice(0, 80)); } }
+          }
+        }
+
         if (L().ws && !repairing) L().ws.lastSaid = out.slice(0, 600);
         M.save(); paint(true);
         out += (done.length ? `\n\n[Desk · Iroha ${done.join('; ')}. Undo is on the review card.]` : '') + (failed.length ? `\n\n[Desk refused: ${failed.join('; ')}.]` : '');
       }
     } else if (who === 'iroha' && ws && !repairing) { ws.lastSaid = out.slice(0, 600); M.save(); }
-    // She can close a question in prose ("quite right", "go on") without writing her action line, and then the
-    // desk records nothing while the block stalls at 0 of 5 (10 Dec 2026). When the desk must act and got nothing,
-    // ask her once more in a small separate call for just that line, then attach what she records.
-    // Also repair when there's an open question answered once and Iroha's reply lacks a grade action (the "0 of N graded" bug).
-    if (!repairing && who === 'iroha' && ws && answer && !applied && !/<<\s*act\b/i.test(out) && !window.__kgRepairBusy) {
+
+    // Repair: Iroha sometimes replies in prose ("Correct!", "Good job") without the grade action line.
+    // This caused the "0 of N graded" bug. Also repair when an answered question lacks a grade action.
+    if (!repairing && who === 'iroha' && ws && answer && !/<<\s*act\b/i.test(out) && !window.__kgRepairBusy) {
+
       const open = ws.qs.find(q => !q.v && !q.skipped), tries = open ? Math.max(0, (+ws.turn || 0) - (+open.turn || 0)) : 0, cmd = C.CMD_RE.test(String(answer));
       const hasGradeAct = open && /<<\s*act\s+\{\s*"op"\s*:\s*"grade"/i.test(out);
       if (!open || tries >= 2 || cmd || (open && tries >= 1 && !hasGradeAct)) {
@@ -15393,6 +15519,17 @@ You may not delete notes or history, change cultivation progress, or touch accou
         if (rl && rl.done.length) out += `\n\n[Desk · Iroha ${rl.done.join('; ')}. Undo is on the review card.]`;
         if (rl && rl.failed.length) out += `\n\n[Desk refused: ${rl.failed.join('; ')}.]`;
       }
+
+    } else if (who === 'iroha' && ws) {
+      // a reply with no action lines at all: keep a real question from her text, or the next answer has nothing to grade
+      const pq = !ws.qs.some(q => !q.v && !q.skipped) && C.proseQuestion(out);
+      if (pq) {
+        const taken = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
+        const next = ws.sk.slice().sort((a, b) => C.pctOf(sk(a)) - C.pctOf(sk(b))).find(id => !taken.has(id));
+        if (next) { try { OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); } catch (x) { console.warn('[review block] chat question not kept:', x); } }
+      }
+      ws.lastSaid = out.slice(0, 600); M.save(); paint(true);
+
     }
     return baseActs ? baseActs(who, out, messages) : out;
   };
@@ -15489,7 +15626,8 @@ You may not delete notes or history, change cultivation progress, or touch accou
       box.style.display = 'block';
       const ws = norm(L().ws);
       if (ws && !srsChatLog.length) {
-        // Initialize with context
+
+
         const openQ = ws.qs.find(q => !q.v && !q.skipped);
         if (openQ) {
           srsChatLog.push({ who: 'iroha', text: `Welcome to the Spaced Repetition Classroom! 📚\n\nToday's question (Q${openQ.n} of ${ws.plan}):\n${openQ.text}${openQ.page ? ` (from ${openQ.page})` : ''}\n\nYour turn — show me your working!` });
@@ -15510,13 +15648,15 @@ You may not delete notes or history, change cultivation progress, or touch accou
     if (!ws) return;
     srsChatLog.push({ who: 'you', text });
     srsChatRender();
-    // Send to Iroha with classroom context
+
+
     const classroomNote = `\n\n[not typed by me: SPACED REPETITION CLASSROOM. You are Dr. Iroha, the teacher. Grade the student's answer to the current question. Kaguya (🌙) may chime in occasionally with encouragement or a light comment. If the student's message answers the open question, output the grade action line. If they ask a follow-up, respond as a teacher. Keep the classroom atmosphere warm but rigorous.]`;
     try {
       const r = await window.__kgAsk?.('iroha', text + classroomNote, undefined, true);
       if (r?.reply) {
         srsChatLog.push({ who: 'iroha', text: r.reply });
-        // Occasionally add Kaguya
+
+
         if (Math.random() < 0.3 && !r.reply.includes('[Kaguya]')) {
           const kaguyaLines = [
             "You've got this! 🌙",
@@ -22262,6 +22402,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   addEventListener('resize', render);
 })();
 </script>
+<script src="electron-integration.js"></script>
 <script src="universe/desk.js"></script>
 <script src="universe/desk-chat.js"></script>
 <script src="universe/planner.js"></script>
@@ -22300,8 +22441,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const hide = () => !!(V && V.hide);
   const oldHide = () => { try { return localStorage.getItem('kd-desk-hide') === '1'; } catch (e) { return false; } };
   const studying = () => { try { const a = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}').active; return !!(a && a.running); } catch (e) { return false; } };
+  // closed cultivation: the time the door opens, kept on this device and sent with each check-in
+  const CLOSED_KEY = 'kg-closed-cultivation-v1';
+  const closedRaw = () => { try { const v = localStorage.getItem(CLOSED_KEY); if (v === null) return null; const u = Number(v) || 0; if (u && u <= Date.now()) { localStorage.removeItem(CLOSED_KEY); return null; } return u; } catch (e) { return null; } };
+  const setClosed = u => { try { if (u) localStorage.setItem(CLOSED_KEY, String(u)); else localStorage.removeItem(CLOSED_KEY); } catch (e) {} };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const at = m => { const h = Math.floor(m / 60) % 24; return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  const clock = u => at(new Date(u).getHours() * 60 + new Date(u).getMinutes());
   const pill = document.createElement('button'); pill.id = 'kdl-pill'; pill.type = 'button'; pill.setAttribute('aria-expanded', 'false'); pill.setAttribute('aria-controls', 'kdl-box'); pill.hidden = true; // shown once the room answers
   const box = document.createElement('section'); box.id = 'kdl-box'; box.hidden = true; box.setAttribute('aria-label', 'Claire');
   document.body.append(pill, box);
@@ -22328,7 +22474,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       draw();
     } catch (e) {}
   }
-  const beat = () => desk({ op: 'beat', studying: studying() });
+  // a device that never set the door leaves the room's value alone
+  const beat = () => { const c = closedRaw(); return desk(Object.assign({ op: 'beat', studying: studying() }, c === null ? {} : { closed: c })); };
   // the room may be drawn after the first answer, or redrawn later: keep the lantern in step
   const lit = () => { if (!V) return; const lp = lamp(); if (lp) lp.setAttribute('class', 'kdl-lamp' + (V.other.studying ? ' on studying' : V.other.here ? ' on' : '')); };
   setInterval(lit, 3000);
@@ -22340,9 +22487,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     pill.innerHTML = `${ask ? 'Claire invites you' : '💬 Claire'}${unread ? ` <b class="kdl-new">${unread} new</b>` : ''}`;
     lit();
     pill.title = V.other.studying ? 'Claire is studying' : V.other.here ? 'Claire is at the desk' : 'Claire isn’t at the desk';
+    if (V.myClosed) { pill.innerHTML += ` · 🌙 until ${clock(V.myClosed)}`; pill.title = 'Closed cultivation until ' + clock(V.myClosed) + ' · ' + pill.title; }
     const P = V.plan || { perm: 'none' };
     const pk = JSON.stringify([P.d, P.blocks, P.later]); if (pk !== ordAt) { ordAt = pk; ord = null; }
-    const k = JSON.stringify([today(), V.other, V.hide, T, pk, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
+    const k = JSON.stringify([today(), V.other, V.hide, V.myClosed, T, pk, P.perm, P.lock, (V.notes || []).map(x => x.n + x.status)]);
     if (!force && k === key) return;
     if (box.hidden) { key = k; return; }
     // while typing, wait: the change is drawn on the next check-in after the field loses focus
@@ -22373,6 +22521,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       const sent = (V.notes || []).slice(-4).reverse();
       if (sent.length) h += `<p class="kdl-small">Sent: ${sent.map(x => `${esc(x.text || 'a new order')} (${x.status === 'new' ? 'not seen yet' : esc(x.status)})`).join(' · ')}</p>`;
     }
+    h += `<h3>Closed cultivation</h3>` + (V.myClosed
+      ? `<p>Closed until ${clock(V.myClosed)}. Claire's desk says you are studying and not free until then.</p><p><button type="button" class="kdl-btn" data-kdl="open">Open the door now</button></p>`
+      : `<p class="kdl-small">Shut the door for a while. Claire's desk says you are in closed cultivation, studying, and not free until the time you pick.</p>
+        <p><label class="kdl-small">Until <input type="time" data-kdl-until aria-label="Closed cultivation until"></label> <button type="button" class="kdl-btn" data-kdl="closed">Close the door</button></p>`);
     h += `<h3>This desk</h3><p><button type="button" class="kdl-btn" data-kdl="hide" aria-pressed="${hide()}">${hide() ? 'Hidden from Claire' : 'Hide when I\'m at my desk'}</button></p>
       <p class="kdl-small">Claire sees only whether you're at your desk and whether you're studying. Never subjects, times or progress.</p>`;
     return h;
@@ -22384,6 +22536,14 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const b = e.target.closest('button[data-kdl]'); if (!b) return;
     if (b.dataset.kdl === 'up') { const i = Number(b.dataset.i); if (i > 0) { [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(true); } }
     if (b.dataset.kdl === 'hide') desk({ op: 'hide', on: !hide(), at: Math.round(Date.now() - ((V && V.skew) || 0)) });
+    if (b.dataset.kdl === 'closed') {
+      const f = box.querySelector('[data-kdl-until]'), val = f ? f.value : '';
+      if (!/^\d\d:\d\d$/.test(val)) { msg = 'Pick a time first.'; return draw(true); }
+      const [hh, mm] = val.split(':').map(Number), d = new Date(Date.now() - ((V && V.skew) || 0));
+      d.setHours(hh, mm, 0, 0); let u = d.getTime(); if (u <= Date.now() + 60000) u += 864e5;
+      setClosed(u); msg = 'Closed until ' + clock(u) + '.'; desk({ op: 'beat', studying: studying(), closed: u });
+    }
+    if (b.dataset.kdl === 'open') { setClosed(0); msg = 'The door is open.'; desk({ op: 'beat', studying: studying(), closed: 0 }); }
     if (b.dataset.kdl === 'send') {
       const P = V.plan || {}, text = (box.querySelector('#kdl-text') || {}).value || '', moved = ord && ord.join() !== ids(P).join();
       if (!text.trim() && !moved) { msg = 'Write a note, or change the order first.'; return draw(true); }

@@ -34,3 +34,37 @@ test('during a session: the focus view steps aside on every page except the sess
   assert.match(html, /class="hb-ghost" data-srs="1">🔁 Spaced reviews/);
   assert.match(html, /<button type="button" class="hb-ghost" data-kt="doorway">Places<\/button>/);
 });
+
+test('a finished lecture check has a button to log it: after the Iroha quiz and on the Spaced reviews tab', () => {
+  assert.match(html, /logCard\(e\);\r?\n\s*e\.lastRev = today\(\);/, 'the quiz opens the log card');
+  assert.match(html, /function logCard\(e\)/);
+  assert.match(html, /data-loglec="1">Recalled independently</);
+  assert.match(html, /data-loglec="0">Needs another review</);
+  assert.match(html, /if \(v !== 'x'\) grade\(e\.id, v === '1'\);/);
+  assert.match(html, /<button data-a="kglecok" data-v="\$\{esc\(e\.id\)\}" title="Record this check as passed">Recalled it<\/button>/);
+  assert.match(html, /<button data-a="kglecshaky" data-v="\$\{esc\(e\.id\)\}" title="Record this check as needing another review">Needed help<\/button>/);
+  assert.match(html, /kglecok: b => grade\(b\.dataset\.v, true\)/);
+  assert.match(html, /kglecshaky: b => grade\(b\.dataset\.v, false\)/);
+});
+
+test('the Spaced reviews count includes skills with their own next date, like the quarters button does', () => {
+  assert.match(html, /const all = due \? due\.total : n \+ lec\.length \+ skDue\.length;/);
+  assert.match(html, /window\.__kgDueAll = dueAll;/);
+  assert.match(html, /window\.__kgSrDue = \(\) => dueAll\(\)\.total;/);
+});
+
+test('a skill with a result today is not due again today', () => {
+  assert.match(html, /s\.next && s\.next <= d && s\.lastTested !== d && !\(s\.snooze && s\.snooze > d\)/);
+});
+
+test('a due skill has a one-press result, so it can leave the list', () => {
+  assert.match(html, /<button data-a="skrec" data-k="ok" data-v="\$\{esc\(s\.id\)\}" title="Record this skill as recalled without help">Recalled it<\/button>/);
+  assert.match(html, /<button data-a="skrec" data-k="hint" data-v="\$\{esc\(s\.id\)\}" title="Record this skill as needing another review">Needed help<\/button>/);
+  assert.match(html, /skrec: b => recordSkill\(b\.dataset\.v, b\.dataset\.k\)/);
+});
+
+test('a lecture check moves its own overdue skills to the new check date', () => {
+  assert.match(html, /const d0 = today\(\);\r?\n\s*for \(const s of \(L\.skills \|\| \[\]\)\) \{/);
+  assert.match(html, /if \(!\(s\.lectures \|\| \[\]\)\.includes\(id\) \|\| s\.lastTested === d0 \|\| !\(s\.next && s\.next <= d0\)\) continue;/);
+  assert.match(html, /s\.next = e\.due \|\| add\(d0, GAPS\[GAPS\.length - 1\]\);/);
+});

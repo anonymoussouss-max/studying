@@ -15,6 +15,11 @@ test('a sound v2 backup passes; a damaged or missing file is named', async () =>
   const gone = JSON.parse(JSON.stringify(good)); gone.files = [];
   assert.deepStrictEqual((await bkCheck(gone)).bad.map(x => x.why), ['missing']);
 });
+test('a file that points at an outside address is refused, never fetched', async () => {
+  const away = await v2([['n1', { name: 'n.txt', blob: { dataUrl: 'https://example.com/n.txt', name: 'n.txt' } }]], [{ id: 'n1', name: 'n.txt', sha: await sha('x') }]);
+  assert.deepStrictEqual((await bkCheck(away)).bad.map(x => x.why), ['not a local file']);
+});
+
 test('older formats are read; junk and a broken study record are refused', async () => {
   assert.strictEqual((await bkCheck({ app: 'ame-desk', version: 1, storage: { 'kg-lab-v1': lab } })).format, 'habit-v1');
   assert.strictEqual((await bkCheck({ format: 'kaguya-desk-full-v1', data: { 'kg-lab-v1': lab }, files: [] })).format, 'full-v1');

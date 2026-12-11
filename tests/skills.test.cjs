@@ -89,3 +89,22 @@ test('rest after unaided successes grows: 7, 14, 28 days, capped at 56', () => {
   assert.deepStrictEqual(J(rests), [7, 14, 28, 56, 56]);
   assert.strictEqual(P.restDays(P.recordAttempt(s, 'hint', TODAY)), 0);
 });
+
+test('a skill moved to tomorrow leaves the list and comes back after tomorrow', () => {
+  const skills = [sk({ id: 'later', snooze: '2026-11-21' })];
+  assert.strictEqual(P.pickMix(skills, 'Maths', TODAY).length, 0);
+  assert.deepStrictEqual(J(P.pickMix(skills, 'Maths', '2026-11-22')).map(s => s.id), ['later']);
+});
+
+test('an earlier skill in the same chapter is tested before the skill that builds on it', () => {
+  const skills = [sk({ id: 'base', ch: 'int', made: '2026-10-01', lastTested: '2026-11-01' }), sk({ id: 'next', ch: 'int', made: '2026-11-10', lastTested: '2026-11-01' })];
+  assert.strictEqual(P.baseSkill(skills, 'next').id, 'base');
+  assert.deepStrictEqual(J(P.pickMix(skills, 'Maths', TODAY)).map(s => s.id), ['base', 'next']);
+});
+
+test('review time is 5 to 60 minutes in 5-minute steps, with 15 as the default', () => {
+  for (const m of [5, 10, 30, 60]) assert.strictEqual(P.reviewBudget(m), m);
+  assert.strictEqual(P.reviewBudget(12), 10);
+  assert.strictEqual(P.reviewBudget(0), 5);
+  assert.strictEqual(P.reviewBudget('x'), 15);
+});

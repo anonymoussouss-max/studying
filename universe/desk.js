@@ -11,7 +11,7 @@
   const STUDY_MS = 100000;                      // "studying" holds until two check-ins pass without any device saying so
   const MODES = ['quiet', 'sync', 'finish'];    // Quiet Company, Synchronized, Finish Together
   const PERMS = ['none', 'suggest', 'edit'];
-  const blank = () => ({ pres: {}, hide: {}, together: null, plan: { perm: 'none' }, notes: [], n: 0 });
+  const blank = () => ({ pres: {}, hide: {}, together: null, closed: {}, plan: { perm: 'none' }, notes: [], n: 0 });
   const err = (status, msg) => Object.assign(new Error(msg), { status });
   // control, direction-override and zero-width characters out; cut by characters, never mid-surrogate
   const str = (s, n) => Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f​-‏‪-‮⁠-⁩﻿]/g, ' ').trim()).slice(0, n).join('');
@@ -24,7 +24,7 @@
   function apply(D, mid, b, now) {
     if (!PEOPLE.includes(mid)) throw err(403, 'not a member');
     b = b && typeof b === 'object' ? b : {};
-    D.pres = D.pres || {}; D.hide = D.hide || {}; D.notes = D.notes || []; D.plan = D.plan || { perm: 'none' };
+    D.pres = D.pres || {}; D.hide = D.hide || {}; D.closed = D.closed || {}; D.notes = D.notes || []; D.plan = D.plan || { perm: 'none' };
     tidy(D, now);
     const T = D.together;
     // join, done and leave name the session they answer, so a late tap can't touch a newer invitation
@@ -36,7 +36,10 @@
     switch (b.op) {
       // hiding is kept here, per person, so a second open device or a late heartbeat can't undo it
       // with two devices open, an idle one must not switch "studying" off: any device saying so keeps it on for a while
-      case 'beat': { const q = D.pres[mid] || {}; D.pres[mid] = D.hide[mid] || b.hide ? { at: 0 } : { at: now, sAt: b.studying ? now : (q.sAt || (q.studying ? q.at : 0)) }; break; }
+      // closed cultivation: the time the door opens. Sent with the check-in, so a device that never set it leaves it alone.
+      case 'beat': { const q = D.pres[mid] || {}; D.pres[mid] = D.hide[mid] || b.hide ? { at: 0 } : { at: now, sAt: b.studying ? now : (q.sAt || (q.studying ? q.at : 0)) };
+        if (b.closed !== undefined) { const u = int(b.closed, 0, now + 86400000, 0); if (u > now) D.closed[mid] = u; else delete D.closed[mid]; }
+        break; }
       case 'hide': { const at = when(b.at); if (at < (D.hideAt[mid] || 0)) break; D.hide[mid] = !!b.on; D.hideAt[mid] = at; if (b.on) D.pres[mid] = { at: 0 }; break; }
       case 'away': D.pres[mid] = { at: 0 }; break;
       case 'invite': {
@@ -107,7 +110,10 @@
     // an allowlist: only these fields leave the server (no invitation, finishing or writing times)
     const together = T ? { sid: T.sid == null ? null : T.sid, mode: T.mode, by: T.by, minutes: T.minutes, work: T.work, rest: T.rest, joined: T.joined.slice(), start: T.start, ended: !!T.ended, left: T.left || null,
       done: T.joined.length > 1 ? Object.fromEntries(PEOPLE.filter(x => T.done && T.done[x]).map(x => [x, true])) : {} } : null;
-    const v = { me: mid, hide: !!(D.hide || {})[mid], other: { here, studying }, together, now };
+    const c = (D.closed || {})[o] || 0, hidden = !!(D.hide || {})[o];
+    const v = { me: mid, hide: !!(D.hide || {})[mid], other: { here, studying }, together, now,
+      // the door of the other desk, only while it is shut and only if that desk is not hidden
+      closed: !hidden && c > now ? c : 0, myClosed: ((D.closed || {})[mid] || 0) > now ? D.closed[mid] : 0 };
     const P = D.plan || { perm: 'none' };
     if (mid === 'ayan') {
       v.plan = P.perm === 'none' ? { perm: 'none' } : { perm: P.perm, lock: !!P.lock, d: P.d || '', ai: P.ai === true,
@@ -138,7 +144,9 @@
   function ui(v, o, now) {
     const e = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const N = e(o.name), b = (dk, label, extra, pri) => `<button type="button" class="${o.btn}${pri ? ' ' + o.pri : ''}" data-dk="${dk}"${extra || ''}>${label}</button>`;
-    const T = v.together, me = v.me, st = v.other.studying ? `${N} is studying at their desk.` : v.other.here ? `${N} is at their desk.` : `${N} isn't at their desk right now.`;
+    const T = v.together, me = v.me, hm = u => { const d = new Date(u), h = d.getHours(); return (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+    const st = v.closed ? `${N} is in closed cultivation until ${hm(v.closed)}.${v.other.studying ? ' ' + N + ' is studying.' : ''} ${N} is not free until then.`
+      : v.other.studying ? `${N} is studying at their desk.` : v.other.here ? `${N} is at their desk.` : `${N} isn't at their desk right now.`;
     let h = `<p>${st}</p>`;
     if (!T || T.ended) {
       if (T && T.ended) h += `<p class="${o.small}">${T.mode === 'finish' && !T.left ? 'You both finished. That was the session.' : 'The shared session has ended.'}</p>`;

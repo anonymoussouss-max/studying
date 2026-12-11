@@ -95,3 +95,39 @@ test('Claire\'s desk: an order is used once, only for today and never into a loc
   assert.match(claire, /if \(pendPerm === null\) S\.routine\.companion = pm;/);
   assert.match(claire, /lock: \(\) => \{ S\.lock = !S\.lock; save\(\); sharePlan\(undefined, true\);/);
 });
+
+test('closed cultivation: Claire sees the door is shut until the time Ayan picked, and hiding still hides it', () => {
+  const D = DK.blank(), t = 1e12, until = t + 3 * 3600000;
+  DK.apply(D, 'ayan', { op: 'beat', studying: true, closed: until }, t);
+  const v = DK.view(D, 'partner', t + 1000);
+  assert.equal(v.closed, until, 'Claire sees the time the door opens');
+  assert.equal(v.myClosed, 0, 'and it is not shown back to her as her own');
+  assert.equal(DK.view(D, 'ayan', t + 1000).myClosed, until);
+  const card = DK.ui(v, { name: 'Ayan', btn: 'b', pri: 'p', small: 's' }, t);
+  assert.match(card, /Ayan is in closed cultivation until /);
+  assert.match(card, /Ayan is studying\. Ayan is not free until then\./);
+  // a check-in from a device that never set the door leaves it alone
+  DK.apply(D, 'ayan', { op: 'beat', studying: false }, t + 20000);
+  assert.equal(DK.view(D, 'partner', t + 21000).closed, until);
+  // it ends by itself at the time
+  assert.equal(DK.view(D, 'partner', until + 1).closed, 0);
+  // hiding the desk hides the door too
+  DK.apply(D, 'ayan', { op: 'hide', on: true }, t + 30000);
+  assert.equal(DK.view(D, 'partner', t + 31000).closed, 0);
+  // opening the door early clears it
+  DK.apply(D, 'ayan', { op: 'hide', on: false, at: t + 32000 }, t + 32000);
+  DK.apply(D, 'ayan', { op: 'beat', studying: false, closed: 0 }, t + 40000);
+  assert.equal(DK.view(D, 'partner', t + 41000).closed, 0);
+  // the pages: the time is kept on Ayan's device, sent with the check-in, and shown on Claire's desk
+  assert.match(deskScript, /kg-closed-cultivation-v1/);
+  assert.match(deskScript, /closed: c/);
+  assert.match(deskScript, /data-kdl="closed"/);
+  assert.match(deskScript, /data-kdl="open"/);
+  assert.match(claire, /DV\.closed/);
+  assert.match(deskScript, /V\.myClosed/);
+  // the card at the top of Claire's desk: the time left, the time the door opens, and that Ayan is not free
+  assert.match(claire, /<aside id="cd-closed" hidden aria-label="Ayan's closed cultivation"><\/aside>/);
+  assert.match(claire, /Ayan · closed cultivation<\/span><b class="cdc-t" data-cdc-clock>/);
+  assert.match(claire, /not free until \$\{closedAt\(u\)\}/);
+  assert.match(claire, /paintClosed\(\);/);
+});

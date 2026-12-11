@@ -161,18 +161,17 @@ test('the action syntax survives a long desk status: the tail carries the exact 
 test('a prose-only reply that leaves the desk with nothing gets one small repair call (it stalled at 0 of 5)', () => {
   assert.match(mod, /const repairing = !!window\.__kgRepairing/);
   assert.match(mod, /if \(!open \|\| tries >= 2 \|\| cmd \|\| \(open \&\& tries >= 1 \&\& !hasGradeAct\)\)/, 'the repair also runs when an answered question lacks a grade action');
-  assert.match(mod, /window\.__kgRepairLog = \{ done: done\.slice\(\), failed: failed\.slice\(\) \}/);
+  assert.match(mod, /window\.__kgRepairing = true; window\.__kgRepairBusy = true; window\.__kgRepairAnswer = answer; window\.__kgRepairLog = null/);
   assert.match(mod, /output only NONE/, 'hints, follow-ups and ordinary chat are left alone');
   assert.match(mod, /Never invent a grade when my message did not answer the question/);
   assert.match(mod, /if \(rl && rl\.done\.length\) out \+= `\\n\\n\[Desk · Iroha/, 'the marker lands on the visible reply');
   assert.match(html, /r\.reply = await window\.__kgDeskActions/, 'the reply waits for the repair, so the marker is attached to it');
   assert.match(mod, /!repairing && who === 'iroha' && ws && answer/, 'a repair call never repairs itself (no loop)');
-  assert.match(mod, /!repairing && who === 'iroha' && answer && ws && typedAt/, 'a repair call never counts as a turn');
 });
 
 test('an interrupted block keeps its place: questions, turns and grades are in the saved lab data', () => {
   assert.match(mod, /qs: \[\], turn: 0, gradedTurns: \[\], pdf: null/);
-  assert.match(mod, /if \(!repairing && who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
+  assert.match(mod, /if \(who === 'iroha' && answer && ws && typedAt && ws\.typedAt !== typedAt\) \{ ws\.typedAt = typedAt; ws\.turn = \(ws\.turn \|\| 0\) \+ 1; \}/, 'a turn is one typed message, not one reply');
   assert.match(html, /window\.__kgTypedAt = Date\.now\(\);\r?\n\s*const long = /);
   assert.match(mod, /setTimeout\(\(\) => \{ paint\(true\); if \(L\(\)\.ws\) attachPdf\(\); \}, 2500\)/);
 });
@@ -241,6 +240,20 @@ test('a skill never assessed shows as untested, not a made-up retention percenta
   assert.match(C.note({ ws: block(), skills: [{ id: 's1', name: 'Base between 0 and 1', pct: 45 }], timer: '', block: '', started: '', minIn: 0 }), /s1 · Base between 0 and 1 · no retention data · untested/);
 });
 
+
+test('a question left only in chat is caught, so my answer can be graded and the count can move', () => {
+  assert.strictEqual(C.proseQuestion('Good. Solve √(7x − 6) < x?'), 'Good. Solve √(7x − 6) < x?');
+  assert.strictEqual(C.proseQuestion('1) Find k so that |x-2| = k has two roots?'), 'Find k so that |x-2| = k has two roots?');
+  assert.strictEqual(C.proseQuestion('Does that make sense?'), '', 'small talk is not a question');
+  assert.strictEqual(C.proseQuestion('Shall I give you another one?'), '', 'an offer is not a question');
+  assert.strictEqual(C.proseQuestion('Solve |x² − 3| ≤ 1.'), '', 'a statement is not a question');
+  assert.match(html, /if \(pq\) \{/, 'the page uses the catch');
+  assert.match(html, /!done\.some\(t => \/\^asked Q\//, 'an ask of her own always wins');
+  assert.match(html, /!ws\.qs\.some\(q => !q\.v && !q\.skipped\)/, 'never replaces an open question');
+  assert.match(html, /Nothing written only in chat counts/, 'she is told what counts');
+  assert.match(html, /else if \(who === 'iroha' && ws\) \{[\s\S]*?proseQuestion\(out\)/, 'a reply with no actions is caught too');
+});
+
 // ---- doubt-review round 1 (9 Dec 2026): defects found by fresh reviewers, each checked against the code ----
 test('a result already recorded today (a quiz, a Mix In tick) makes a second one same-day: it never stretches the interval', () => {
   const r = C.schedule({ lastTested: '2026-12-09', last: 'miss', ivl: 1, next: '2026-12-10', pct: 30 }, 'confident', '2026-12-09');
@@ -285,4 +298,21 @@ test('Undo integrity: snapshots have ids, a changed record is not overwritten, t
   assert.match(mod, /const mine = probe\.snap \? top && top\.id === probe\.snap/);
   assert.match(mod, /\} catch \(x\) \{ restore\(u\); L\(\)\.revLog = /, 'finish is all or nothing');
   assert.match(mod, /\$\{\(r\.changes \|\| \[\]\)\.length \?/);
+});
+
+test('a block is never told to finish while one of its skills has no evidence (the 10 Dec session left a lecture due)', () => {
+  const ws = { id: 'wB1', title: 'Maths · L20', d: '2026-12-10', start: Date.now(), sk: ['s1', 's2'], plan: 2, items: [], gradedTurns: [1, 2], qs: [
+    { id: 'q1', n: 1, sk: 's1', text: 't1', turn: 1, v: 'confident', ans: 'a' },
+    { id: 'q2', n: 2, sk: 's1', text: 't2', turn: 2, v: 'hesitant', ans: 'b' }] };
+  const c = { ws, skills: [{ id: 's1', name: 'Log laws', pct: 60, lastV: 'confident' }, { id: 's2', name: 'Quadratic roots', pct: 40 }], started: '10:00', minIn: 12, timer: 'desk timer running', block: 'Maths, 40 min left', lastSaid: '', notes: '' };
+  const n = C.note(c);
+  assert.match(n, /Quadratic roots/, 'the missing skill is named');
+  assert.match(n, /no evidence yet/);
+  assert.doesNotMatch(n, /The planned questions are done:/, 'she is not told to finish');
+  const t = C.tail(ws, 'ok');
+  assert.match(t, /s2/);
+  assert.match(t, /one question on each/);
+  ws.qs.push({ id: 'q3', n: 3, sk: 's2', text: 't3', turn: 3, v: 'confident', ans: 'c' });
+  assert.match(C.tail(ws, 'ok'), /planned questions are done/);
+  assert.match(C.note({ ...c, ws: { ...ws, qs: [{ id: 'q1', n: 1, sk: 's1', text: 't', turn: 1, v: 'confident', ans: 'a' }, { id: 'q3', n: 2, sk: 's2', text: 't', turn: 2, v: 'confident', ans: 'b' }] } }), /The planned questions are done:/);
 });
