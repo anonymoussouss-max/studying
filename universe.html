@@ -299,6 +299,11 @@ dialog .tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;c
   #chat .msg{background:#fffaf5;color:#4a2433}#chat .msg.me{background:#f1d3d6}
   #chat textarea{background:#fffaf5;color:#4a2433}
   #music{background:rgb(255 244 234 / .97);color:#4a2433;left:10px;right:10px;bottom:10px;width:auto;border-radius:24px}
+  /* chess on a phone: the board fits the card, and the typing hint steps aside */
+  #table .card:has(.chessboard){padding:.8rem .65rem}
+  #table .card .chsq{padding:0;min-height:0;font-size:clamp(1.1rem,5vw,1.4rem);border-radius:5px}
+  #table .card .chessboard{gap:2px;max-width:100%}
+  #table .card .chesshelp{display:none}
 }
 @media (min-width:381px) and (max-width:600px){.bar h1 .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}}
 /* lively: reactions, arrival sparkle, the warm glow of two lit cups */
@@ -829,7 +834,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       if (r.step === 'done') { const logHtml = (d.log || []).map(x => '<li>' + esc(x.text) + '</li>').join(''); return boardHTML(false) + '<p><b>' + esc(d.result || 'Game over') + '</b></p>' + '<details><summary>Round log (' + (d.log || []).length + ' entries)</summary><ol class="list">' + logHtml + '</ol></details>' + btn('end', 'Finish', '', 1); }
       const myTurn = r.turn === I; const colName = d.turnColor === 'w' ? 'White' : 'Black'; const helperOf = m => d.helpers && d.helpers[m] ? (d.helpers[m] === 'iroha' ? 'Iroha' : 'Kaguya') : 'helper'; let h = '<p class="small">' + colName + ' to move - ' + esc(nm(r.A)) + ' (White) with ' + helperOf(r.A) + ' - ' + esc(nm(r.B)) + ' (Black) with ' + helperOf(r.B) + ' - Move ' + d.moveNo + '</p>'; h += boardHTML(true); if (myTurn) { const tip = O.chessTip(d.board, d.turnColor, d.helpers && d.helpers[I], { rights: d.rights, ep: d.ep }); h += '<p class="guest">' + esc(tip.text) + '</p>' + (tip.from ? ' <button data-chesstip="' + tip.from + '-' + tip.to + '">Use ' + tip.from + ' → ' + tip.to + '</button>' : ''); }
       if (d.drawOffer && d.drawOffer !== I) h += '<p>' + esc(nm(d.drawOffer)) + ' offers a draw.</p><div class="row">' + btn('acceptdraw', 'Accept draw', '', 1) + btn('declinedraw', 'Keep playing') + '</div>';
-      if (myTurn) { h += '<p class="small">Tap a square, then tap where it goes. Or type squares.</p><div class="row">' + box('from', 'From (e2)') + box('to', 'To (e4)') + box('promo', 'Promote to (q)') + '<button data-chessmove="1" class="pri">Move</button></div>'; h += '<div class="row">' + btn('offerdraw', 'Offer draw') + btn('resign', 'Resign') + btn('callstalemate', 'Call stalemate') + '</div>'; } else h += waitFor(r.turn);
+      if (myTurn) { h += '<p class="small chesshelp">Tap a square, then tap where it goes. Or type squares, like e2 then e4.</p><div class="row">' + box('from', 'From') + box('to', 'To') + box('promo', 'Promo') + '<button data-chessmove="1" class="pri">Move</button></div>'; h += '<div class="row">' + btn('offerdraw', 'Offer draw') + btn('resign', 'Resign') + btn('callstalemate', 'Call stalemate') + '</div>'; } else h += waitFor(r.turn);
       const logHtml = (d.log || []).map(x => '<li>' + esc(x.text) + '</li>').join(''); h += '<details><summary>Round log (' + (d.log || []).length + ' entries)</summary><ol class="list">' + logHtml + '</ol></details>'; return h; },
     bykm(r, I) { const d = r.data, T = CT.C.bykmTone, IV = CT.C.bykmInvite, RP = CT.C.bykmReply;
       const exits = (pass) => `<div class="row">${pass ? btn('pass', 'Pass this one') : ''}${btn('end', 'Finish')}</div>`;
