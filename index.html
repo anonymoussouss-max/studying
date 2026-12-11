@@ -15464,9 +15464,10 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const answer = lastTyped(messages), ws = L().ws;
     const typedAt = window.__kgTypedAt;
     if (who === 'iroha' && answer && ws && typedAt && ws.typedAt !== typedAt) { ws.typedAt = typedAt; ws.turn = (ws.turn || 0) + 1; }
-if (/<<\s*act\b/i.test(out)) {
-const p = C.parseActs(out); out = p.clean;
-if (who === 'iroha') {
+    const repairing = !!window.__kgRepairing;
+    if (/<<\s*act\b/i.test(out)) {
+      const p = C.parseActs(out); out = p.clean;
+      if (who === 'iroha') {
         const done = [], failed = p.bad.slice(), turn = ws ? ws.turn : 0;
         for (const o of p.acts) { const k = String(o.op).toLowerCase(); if (!Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown action ' + k.slice(0, 20)); continue; }
           try { const e = OPS[k](o, { reply: out, answer, turn }); if (e && e.text) done.push(e.text); } catch (x) { failed.push(k + ': ' + String(x && x.message || x).slice(0, 90)); } }
@@ -15479,9 +15480,28 @@ if (who === 'iroha') {
             if (next) { try { const e = OPS.ask({ op: 'ask', block: ws.id, skill: next, q: pq, page: '' }, { turn: ws.turn || 0 }); if (e && e.text) done.push(e.text); } catch (x) { failed.push('chat question: ' + String(x && x.message || x).slice(0, 80)); } }
           }
         }
-        if (L().ws) L().ws.lastSaid = out.slice(0, 600);
+        if (L().ws && !repairing) L().ws.lastSaid = out.slice(0, 600);
         M.save(); paint(true);
         out += (done.length ? `\n\n[Desk · Iroha ${done.join('; ')}. Undo is on the review card.]` : '') + (failed.length ? `\n\n[Desk refused: ${failed.join('; ')}.]` : '');
+      }
+    } else if (who === 'iroha' && ws && !repairing) { ws.lastSaid = out.slice(0, 600); M.save(); }
+    // Repair: Iroha sometimes replies in prose ("Correct!", "Good job") without the grade action line.
+    // This caused the "0 of N graded" bug. Also repair when an answered question lacks a grade action.
+    if (!repairing && who === 'iroha' && ws && answer && !/<<\s*act\b/i.test(out) && !window.__kgRepairBusy) {
+      const open = ws.qs.find(q => !q.v && !q.skipped), tries = open ? Math.max(0, (+ws.turn || 0) - (+open.turn || 0)) : 0, cmd = C.CMD_RE.test(String(answer));
+      const hasGradeAct = open && /<<\s*act\s+\{\s*"op"\s*:\s*"grade"/i.test(out);
+      if (!open || tries >= 2 || cmd || (open && tries >= 1 && !hasGradeAct)) {
+        const ids = (ws.sk || []).filter(Boolean).join(', ');
+        const askT = `<<act {"op":"ask","block":"${ws.id}","skill":"<one of: ${ids}>","q":"<the question>"}>>`;
+        const gradeT = open && !cmd ? `<<act {"op":"grade","block":"${ws.id}","q":"${open.id}","skill":"${open.sk}","v":"confident|hesitant|hinted|guess|wrong","err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>>` : '';
+        const state = open ? ` The open question is id ${open.id} (Q${open.n}, skill ${open.sk}): "${String(open.text).slice(0, 200)}". My last typed message: "${String(answer).slice(0, 300)}". Her reply: "${String(out).slice(0, 500)}".${cmd ? ' My message was a command to move on, not an answer: never grade it.' : ` If that message answered the open question, output ONLY the grade line, with the verdict and error you judged: ${gradeT}.`}` : ` No question is open. My last typed message: "${String(answer).slice(0, 300)}". Her reply: "${String(out).slice(0, 500)}".`;
+        const prompt = `[desk check, not shown in my chat and not a new study message. Her reply was sent while review block ${ws.id} was open (${ws.qs.filter(q => q.v).length} of ${ws.plan} graded), but it contained no action line, so the desk recorded nothing.${state} If her reply asked a new question for the block, output ONLY this line, on the weakest skill not yet shown: ${askT}. If her reply was only a hint, a follow-up on the same problem, or ordinary chat, output only NONE. Never invent a grade when my message did not answer the question. Output nothing except the line (or NONE).]`;
+        window.__kgRepairing = true; window.__kgRepairBusy = true; window.__kgRepairAnswer = answer; window.__kgRepairLog = null;
+        try { await window.__kgAsk?.('iroha', prompt, undefined, true); } catch (_) {}
+        window.__kgRepairing = false; window.__kgRepairBusy = false; window.__kgRepairAnswer = '';
+        const rl = window.__kgRepairLog; window.__kgRepairLog = null;
+        if (rl && rl.done.length) out += `\n\n[Desk · Iroha ${rl.done.join('; ')}. Undo is on the review card.]`;
+        if (rl && rl.failed.length) out += `\n\n[Desk refused: ${rl.failed.join('; ')}.]`;
       }
     } else if (who === 'iroha' && ws) {
       // a reply with no action lines at all: keep a real question from her text, or the next answer has nothing to grade
@@ -15527,7 +15547,36 @@ if (who === 'iroha') {
     const head = ws ? live : `<section class="kws"><p class="kws-k">REVIEW BLOCK WITH IROHA</p><h3>Let Iroha run your review</h3>
       <p class="kws-s">${n ? n + ' due today. ' : 'Nothing due right now. '}She quizzes you from your lecture PDFs, weakest skills first, and diagnoses each mistake. The desk records the evidence and sets the next dates. Everything she changes is logged, with Undo.</p>
       <div class="kws-row"><button type="button" class="kws-p" data-ws="start"${n ? '' : ' disabled'}>Start a review block</button></div></section>`;
-    return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML();
+
+    // ---- Dedicated Spaced Repetition Classroom: Iroha (teacher) + Kaguya (classmate) ----
+    const classroomHTML = () => {
+      const due = window.__kgSrDue?.() || 0;
+      const wsActive = !!ws;
+      const openQ = ws ? ws.qs.find(q => !q.v && !q.skipped) : null;
+      const graded = ws ? ws.qs.filter(q => q.v).length : 0;
+      const plan = ws ? ws.plan : 0;
+      const pct = ws && plan ? Math.min(100, Math.round(100 * graded / plan)) : 0;
+      return `<section class="kws kg-srs-classroom" data-kg="srs-classroom">
+        <p class="kws-k">🏫 SPACED REPETITION CLASSROOM</p>
+        <h3>${wsActive ? 'Session in progress' : 'Ready when you are'}</h3>
+        <p class="kws-s">${due} due today${wsActive ? ` · Q${graded + 1} of ${plan} (${pct}%)` : ''}</p>
+        <div class="kws-row" style="margin-bottom:12px">
+          ${wsActive ? `<button type="button" class="kws-p" data-srs="continue">Continue with Iroha</button><button type="button" data-srs="finish">Finish session</button>` : `<button type="button" class="kws-p" data-srs="start"${due ? '' : ' disabled'}>Start session</button>`}
+          <button type="button" class="kws-p" data-srs="chat" style="background:none;color:#d9bc79;border-color:#d9bc79">Open chatbox</button>
+        </div>
+        ${wsActive && openQ ? `<div class="kws-q"><b>Iroha asked:</b> ${esc(window.kgMathText ? window.kgMathText(openQ.text.slice(0, 300)) : openQ.text.slice(0, 300))}</div>` : ''}
+        <div id="kg-srs-chatbox" class="kg-srs-chatbox" style="display:none">
+          <div class="kg-srs-chat-log" aria-live="polite"></div>
+          <form class="kg-srs-chat-form">
+            <textarea placeholder="Your answer or question for Iroha…" rows="2" maxlength="3000"></textarea>
+            <button type="submit" class="kws-p">Send</button>
+          </form>
+          <p class="kws-f">Iroha grades your answers. Kaguya chimes in occasionally. All grades are logged with Undo.</p>
+        </div>
+      </section>`;
+    };
+
+    return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML() + classroomHTML();
   };
   let lastHTML = '';
   function paint(force) { try { paint0(force); } catch (e) { console.error('[review block]', e); } }
@@ -15548,6 +15597,75 @@ if (who === 'iroha') {
     else if (k === 'finish') { try { finish('', 'you'); say('Review block finished. The report is on the card.'); } catch (x) { say(String(x.message || x)); } }
     else if (k === 'undo') undo(b.dataset.v);
   });
+
+  // ---- Spaced Repetition Classroom chatbox handlers ----
+  let srsChatOpen = false, srsChatLog = [];
+  function srsChatRender() {
+    const box = document.getElementById('kg-srs-chatbox');
+    const log = document.querySelector('.kg-srs-chat-log');
+    if (!box || !log) return;
+    if (srsChatOpen) {
+      box.style.display = 'block';
+      const ws = norm(L().ws);
+      if (ws && !srsChatLog.length) {
+        const openQ = ws.qs.find(q => !q.v && !q.skipped);
+        if (openQ) {
+          srsChatLog.push({ who: 'iroha', text: `Welcome to the Spaced Repetition Classroom! 📚\n\nToday's question (Q${openQ.n} of ${ws.plan}):\n${openQ.text}${openQ.page ? ` (from ${openQ.page})` : ''}\n\nYour turn — show me your working!` });
+        } else if (ws.qs.filter(q => q.v).length >= ws.plan) {
+          srsChatLog.push({ who: 'iroha', text: `All ${ws.plan} questions done! Ready for your assessment and the finish line.` });
+        } else {
+          srsChatLog.push({ who: 'iroha', text: `Welcome back! Your review block "${ws.title}" is in progress. ${ws.qs.filter(q => q.v).length} of ${ws.plan} graded.` });
+        }
+      }
+      log.innerHTML = srsChatLog.map(m => `<div class="kg-srs-msg ${m.who}">${m.who === 'you' ? 'You' : m.who === 'iroha' ? '🧪 Dr. Iroha' : '🌙 Kaguya'}: ${esc(window.kgMathText ? window.kgMathText(m.text) : m.text)}</div>`).join('');
+      log.scrollTop = log.scrollHeight;
+    } else {
+      box.style.display = 'none';
+    }
+  }
+  async function srsChatSend(text) {
+    const ws = norm(L().ws);
+    if (!ws) return;
+    srsChatLog.push({ who: 'you', text });
+    srsChatRender();
+    const classroomNote = `\n\n[not typed by me: SPACED REPETITION CLASSROOM. You are Dr. Iroha, the teacher. Grade the student's answer to the current question. Kaguya (🌙) may chime in occasionally with encouragement or a light comment. If the student's message answers the open question, output the grade action line. If they ask a follow-up, respond as a teacher. Keep the classroom atmosphere warm but rigorous.]`;
+    try {
+      const r = await window.__kgAsk?.('iroha', text + classroomNote, undefined, true);
+      if (r?.reply) {
+        srsChatLog.push({ who: 'iroha', text: r.reply });
+        if (Math.random() < 0.3 && !r.reply.includes('[Kaguya]')) {
+          const kaguyaLines = [
+            "You've got this! 🌙",
+            "Iroha's tough but fair. Keep going!",
+            "*takes notes* This is good stuff.",
+            "Wait, I want to know the answer too!",
+            "Dr. Iroha, can I have a gold star too? 🌙"
+          ];
+          setTimeout(() => {
+            srsChatLog.push({ who: 'kaguya', text: kaguyaLines[Math.floor(Math.random() * kaguyaLines.length)] });
+            srsChatRender();
+          }, 1500 + Math.random() * 2000);
+        }
+      }
+    } catch (e) {
+      srsChatLog.push({ who: 'iroha', text: "Something went wrong. Let me try again — what's your answer?" });
+    }
+    srsChatRender();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-srs]'); if (!b) return; e.preventDefault(); const k = b.dataset.srs;
+    const ws = norm(L().ws);
+    if (k === 'start') { start(); }
+    else if (k === 'continue') { srsChatOpen = true; srsChatLog = []; srsChatRender(); }
+    else if (k === 'chat') { srsChatOpen = !srsChatOpen; srsChatLog = []; srsChatRender(); }
+    else if (k === 'finish') { try { finish('', 'you'); say('Review block finished. The report is on the card.'); } catch (x) { say(String(x.message || x)); } }
+  });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest && e.target.closest('.kg-srs-chat-form'); if (!f) return; e.preventDefault();
+    const ta = f.querySelector('textarea'); const text = ta.value.trim(); if (!text) return;
+    ta.value = ''; srsChatSend(text);
+  });
+
   addEventListener('habit:change', () => setTimeout(paint, 60)); addEventListener('moonlab:render', () => setTimeout(paint, 60));
   setInterval(paint, 3000); setTimeout(() => { paint(true); if (L().ws) attachPdf(); }, 2500);
   window.KgIroha = { start, finish: s => finish(s, 'you'), undo, ops: Object.freeze(Object.keys(OPS)), ws: () => L().ws };
@@ -15562,7 +15680,18 @@ if (who === 'iroha') {
   .kws-d{margin-top:10px}.kws-d summary{cursor:pointer;font-weight:700}.kws-e{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px}
   .kws-e.undone span{text-decoration:line-through;opacity:.6}.kws-e button{padding:3px 10px;font-size:12px}.kws-n{white-space:pre-wrap;font-size:13px;margin:6px 0}.kws-c{margin:0;padding-left:18px}
   body.habit-shh #hb-content>.hb-stack>#kg-ws-live:not(.hb-break){display:block!important;text-align:left}
-  @media (max-width:520px){.kws{padding:14px}.kws-o li{grid-template-columns:minmax(0,1fr) 60px 34px}}`;
+  @media (max-width:520px){.kws{padding:14px}.kws-o li{grid-template-columns:minmax(0,1fr) 60px 34px}}
+  /* Spaced Repetition Classroom chatbox */
+  .kg-srs-classroom{border-color:rgba(127,227,255,.45)!important}
+  .kg-srs-chatbox{margin-top:12px;padding:12px;border:1px solid rgba(127,227,255,.3);border-radius:10px;background:rgba(18,20,26,.9);display:flex;flex-direction:column;gap:8px}
+  .kg-srs-chat-log{flex:1;max-height:300px;overflow:auto;padding:8px;background:rgba(0,0,0,.2);border-radius:8px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.5}
+  .kg-srs-msg{padding:6px 10px;border-radius:10px;max-width:85%;white-space:pre-wrap;word-wrap:break-word}
+  .kg-srs-msg.you{align-self:flex-end;background:rgba(217,188,121,.25)}
+  .kg-srs-msg.iroha{align-self:flex-start;background:rgba(127,227,255,.15);border-left:3px solid #7fe3ff}
+  .kg-srs-msg.kaguya{align-self:flex-start;background:rgba(255,180,220,.15);border-left:3px solid #ffb4dc}
+  .kg-srs-chat-form{display:flex;gap:8px}
+  .kg-srs-chat-form textarea{flex:1;min-height:44px;resize:vertical;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid rgba(214,190,130,.4);background:rgba(0,0,0,.3);color:inherit}
+  .kg-srs-chat-form button{padding:8px 16px}`;
   document.head.appendChild(css);
 })();
 </script>
