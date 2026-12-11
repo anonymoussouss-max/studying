@@ -54,7 +54,7 @@ test('Draw in the Dark: the guesser sees an obscured canvas until a Photon Lynx 
   assert.throws(() => R.act(B, 'gu.use', { key: 'analyze' }), /already used/);
 });
 
-test('all 22 games play from a beginning to an ending each partner controls', () => {
+test('all 23 games play from a beginning to an ending each partner controls', () => {
   const R = both(); earnAll(R); R.act('ayan', 'guests', { who: 'both' }); R.act('partner', 'guests.ok');
   R.act('ayan', 'night.begin', { target: 30 });
   const P = { // a scripted night: each game reaches its own natural end
@@ -86,13 +86,16 @@ test('all 22 games play from a beginning to an ending each partner controls', ()
       assert.equal(R.view(r.B).round.open.q[r.A].q, undefined, 'only the topic shows first'); R.play(r.B, { do: 'choose', c: 'open' }); assert.ok(R.view(r.B).round.open.q[r.A].q); R.play(r.A, { do: 'end' }); },
     earlier: r => { R.play(r.A, { do: 'age', age: 10 }); R.play(r.B, { do: 'ask', text: 'Where would we go?' }); R.play(r.B, { do: 'end' }); },
     tuesday: r => { R.play(r.turn, { do: 'detail', text: 'toast' }); R.play(R.S.round.turn, { do: 'detail', text: 'rain' }); R.play(r.A, { do: 'finish' }); R.play(r.A, { do: 'guess', i: 0 }); R.play(r.B, { do: 'guess', i: 1 }); R.play(r.A, { do: 'end' }); },
-    bykm: r => { R.play(r.B, { do: 'card', i: 0, tone: 'sad', inv: 'Just listen for a bit' }); assert.equal(R.S.round.teller, r.B); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.A, { do: 'sit' }); R.play(r.A, { do: 'away' }); }
+    bykm: r => { R.play(r.B, { do: 'card', i: 0, tone: 'sad', inv: 'Just listen for a bit' }); assert.equal(R.S.round.teller, r.B); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.A, { do: 'sit' }); R.play(r.A, { do: 'away' }); },
+    chess: r => { R.play(r.A, { do: 'helper', who: 'iroha' }); R.play(r.B, { do: 'helper', who: 'kaguya' }); assert.equal(R.S.round.step, 'play'); assert.equal(R.S.round.data.helpers[r.A], 'iroha');
+      assert.throws(() => R.play(r.B, { do: 'move', from: 'e7', to: 'e5' }), /turn/); R.play(r.A, { do: 'move', from: 'e2', to: 'e4' }); R.play(r.B, { do: 'move', from: 'e7', to: 'e5' });
+      assert.equal(R.S.round.data.log.length, 3); assert.equal(R.S.round.data.log[1].text, 'e4'); R.play(r.A, { do: 'resign' }); }
   };
-  assert.equal(Object.keys(P).length, 22); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
+  assert.equal(Object.keys(P).length, 23); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
   let done = 0;
   for (const g of O.GAMES) { const r = start(R, g.id, done % 2 ? 'partner' : 'ayan'); assert.ok(r, g.id + ' starts'); P[g.id](r); if (g.id === 'twowin') R.play(r.A, { do: 'end' });
     assert.equal(R.S.round, null, g.id + ' ends'); done++; assert.equal(R.S.night.done, done, g.id + ' counts once'); }
-  assert.equal(R.S.lastRound.game, 'bykm'); assert.equal(R.S.lastRound.keep, null, 'a vulnerable round offers nothing to keep');
+  assert.equal(R.S.lastRound.game, 'chess'); assert.equal(R.S.lastRound.keep, null, 'the last game offers nothing to keep');
 });
 
 test('night count: completed rounds count once; skips, abandons, parks and reconnects never do; midnight keeps the night', () => {

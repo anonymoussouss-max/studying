@@ -282,7 +282,8 @@
     qtoo: { about: 'Each of you writes a question you’d answer yourself. Choose whether to open or trade.', A: 'Write your question.', B: 'Write yours.' },
     earlier: { about: 'Ask about your partner at an earlier age.', A: 'Ask the first question.', B: 'Answer as much or as little as you like.' },
     tuesday: { about: 'Build an ordinary Tuesday together, one small detail at a time.', A: 'Add the first detail.', B: 'Add the next one.' },
-    bykm: { about: 'One of you shares a memory from before you knew each other, and the other gets to hear it.', A: 'Choose who tells, what kind of memory, and what you’d like from your listener.', B: 'Choose too, or let your partner tell this one. Either of you can pass.' }
+    bykm: { about: 'One of you shares a memory from before you knew each other, and the other gets to hear it.', A: 'Choose who tells, what kind of memory, and what you’d like from your listener.', B: 'Choose too, or let your partner tell this one. Either of you can pass.' },
+    chess: { about: 'You play chess together on one board. Each of you picks Kaguya or Iroha as a helper, then you take turns moving a piece. Every move goes in the log.', A: 'Pick your helper, then move White.', B: 'Pick your helper, then move Black.' }
   };
   // Midnight Radio station formats: each changes how the caller rings in and how the host answers
   C.radioFormats = [
@@ -331,7 +332,8 @@
     qtoo: 'A Question I’d Answer Too. Each of you writes a question you would answer yourself. When both are in, you choose whether to open them and answer your own, or trade and answer each other’s.',
     earlier: 'The Earlier You. One of you asks about the other at an earlier age, and the other answers as much or as little as they like. Passing is always fine.',
     tuesday: 'An Ordinary Tuesday. You build an ordinary Tuesday together, adding one small detail at a time, taking turns, until the day feels real.',
-    bykm: 'Before You Knew Me. One of you shares a memory from before you knew each other. First you both choose who tells, what kind of memory, and what the teller would like from the listener. Either of you can pass at any point, and nothing is shared until you choose to.'
+    bykm: 'Before You Knew Me. One of you shares a memory from before you knew each other. First you both choose who tells, what kind of memory, and what the teller would like from the listener. Either of you can pass at any point, and nothing is shared until you choose to.',
+    chess: 'Chess on one shared board. First each of you picks a helper, Kaguya or Iroha, from the buttons above the board. Then White moves first. Tap a square to fill From, tap the target square to fill To, then press Move. You can also type the squares. A pawn that reaches the far rank becomes a queen unless you pick another piece. The log under the board writes every move, check, capture and the result. Resign, offer a draw or call stalemate when you want to stop. Finish ends the round.'
   };
   const API = { MOODS, CONCRETE, C, FERRY_RULES, GUEST, ROOM_PROPS, INTRO, HOW };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_CONTENT = API;
