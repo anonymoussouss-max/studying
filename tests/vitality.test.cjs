@@ -199,3 +199,13 @@ test('one at a time: lecture checks then skills, one per screen; the buttons cal
   O.act('srgo'); assert.strictEqual(calls.slice(-1)[0], 'kgsrgo:', 'the end hands over to the question session');
   O.open(); O.act('iroha'); assert.strictEqual(calls.slice(-1)[0], 'kglecrev:e1/');
 });
+
+test("what's new: shown once after an update, never on a fresh profile or during study, and Got it keeps it away", () => {
+  let r = load(lec('2026-12-12')), N = r.win.KgNews;
+  assert.strictEqual(N.show(), false, 'no desk data yet'); assert.strictEqual(r.store['kg-news-seen'], N.NEWS[0].v, 'a fresh profile skips this card');
+  r = load(lec('2026-12-12'), { store: { 'kg-lab-v1': '{}' } }); N = r.win.KgNews;
+  r.M.inStudy = () => true; assert.strictEqual(N.show(), false, 'not during a study block'); r.M.inStudy = () => false;
+  assert.strictEqual(N.show(), true); assert.match(r.shown.slice(-1)[0].innerHTML, /✨ WHAT'S NEW · 13 Dec[\s\S]*Waiting for your tap[\s\S]*data-kgnews="ok">Got it/);
+  N.ok(); assert.strictEqual(r.store['kg-news-seen'], '2026-12-13'); assert.strictEqual(N.show(), false, 'once');
+  assert.ok(N.NEWS.every((n, i) => !i || n.v < N.NEWS[i - 1].v), 'newest first');
+});
