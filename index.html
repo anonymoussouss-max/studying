@@ -4856,6 +4856,8 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       if(mixed||['Maths','Physics','Chemistry'].includes(plannedSub)){const a2=prompt('Which subject did you study in this block? Maths, Physics or Chemistry'+(mixed?' (or Other)':''),mixed?'':plannedSub);if(a2==null)return;
         sub=/^\s*m/i.test(a2)?'Maths':/^\s*p/i.test(a2)?'Physics':/^\s*c/i.test(a2)?'Chemistry':mixed&&/^\s*o/i.test(a2)?'Mixed':null;if(!sub){toast(mixed?'Type Maths, Physics, Chemistry or Other.':'Type Maths, Physics or Chemistry.');return;}}
       const swapped=sub!==plannedSub;
+      // a revision block: its minutes reach the revision, and one question can mark it done (after this block is logged)
+      if(!swapped&&/^Revise .*· lecture /.test(b.title||'')&&window.__kgRevSession)setTimeout(()=>window.__kgRevSession(b.title,m),0);
       const s={id:'done-'+Date.now().toString(36),date:today(),task:swapped?sub+(mixed?' · '+b.title:' (instead of the planned block)'):b.title,topic:swapped?sub:b.title,subject:sub,kind:'recall',noRecall:true,hard:false,comeback:false,minutes:m,endedAt:Date.now(),attempts:0,correct:0,win:'Marked done from the schedule',discovery:'',distractions:[],mood:'calm',recall:[],score:null,max:300,block:b.id,manual:true};
       s.xp=C.xp?C.xp(s):0;h.sessions.push(s);save();render();toast(`Logged ${m} min. It counts like a timed session.`);
       // a lecture block: finishing the lecture is what creates its revision and homework (7 Dec 2026)
@@ -4934,6 +4936,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
         const surprise=s.minutes>=5?drop():null;
         if(!save()){h.sessions.pop();h.active=a;throw new Error('Could not save. Download a backup to free storage.');}
         if(a.kind==='mock')try{patchDay(s.date,{mock:s.score,note:`Mock ${s.score}/${s.max}: ${s.win}\nRecall: ${s.recall.join('; ')}`});}catch(_){toast('Session saved; original score field could not sync yet.');}
+        if(/^\s*Revise .*· lecture /i.test(String(a.task||''))&&window.__kgRevSession)setTimeout(()=>window.__kgRevSession(a.task,s.minutes),400);
         stopAudio();focus(false);render();say(`Saved your win: ${s.win}${s.xp?' · +'+s.xp+' XP':''}${surprise?' · Surprise: '+surprise:''}`);celebrate();
       } else if(f.id==='hb-mistake') {
         if(h.mistakes.length>=5000)throw new Error('Queue is full. Download a backup and retire old questions.');
@@ -9875,6 +9878,16 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   const plannerMorning = () => { try { if (!document.hidden && !(S().planner || {})[today()]) runPlanner('the first look at today'); } catch (e) {} };
   setTimeout(plannerMorning, 4000);
   document.addEventListener('visibilitychange', plannerMorning);
+  // a "Revise <chapter> · lecture N · …" block that ended (timer or ✓ Done): its minutes go to that revision, and one question marks it done
+  window.__kgRevSession = (task, minutes) => {
+    const m = /^\s*Revise\s+(.+?\s·\slecture\s+\S+)/i.exec(String(task || '')); if (!m) return false;
+    const want = m[1].trim().toLowerCase(), r = syl().revs.find(x => x && !x.done && String(x.title || '').trim().toLowerCase() === want); if (!r) return false;
+    const add = Math.max(0, Math.round(+minutes || 0)); if (add) r.spent = Math.min(600, (+r.spent || 0) + add);
+    if (!confirm('Did you finish revising ' + r.title + '?\n(every class example re-attempted on your own)\n\nOK marks the revision done and takes it off the plan. Cancel keeps it on the plan' + (add ? ' with these ' + add + ' min counted.' : '.'))) { save(); return true; }
+    r.done = true; r.doneD = today();
+    if (+r.spent >= 10) { const t = syl().took = syl().took || {}; ((t.re = t.re || {})[r.subj] = t.re[r.subj] || []).push(Math.round(+r.spent)); t.re[r.subj] = t.re[r.subj].slice(-30); }
+    audit('revision done', SN[r.subj] + ' · ' + r.title + ' (from the schedule)'); redo('revision marked done 🌙'); return true;
+  };
   window.__kgFinishLecture = subj => { syncLectureTime(); const t = finishLecture(subj, timerTake(subj)); if (t) redo(`${t} finished. Its revision and homework are on the plan now.`); return t; };
   window.__kgAutoShift = autoShift;
   setInterval(() => { if (!document.hidden) autoShift(); }, 30000);
@@ -22247,7 +22260,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { return !!(JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}).active; } catch (e) { return false; } };
   // a dialog in front (the evening check-in, a confirm) would hide the quote: wait for it to close, for up to three minutes
   const covered = () => [...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(d => d.getClientRects().length && getComputedStyle(d).visibility !== 'hidden');
-  let el = null, timer = 0, lastShow = 0, showing = false, waits = 0, voice = null;
+  let el = null, timer = 0, lastShow = 0, showing = false, waits = 0, voice = null, tapWait = false;
   const VOICE = id => 'motto-voice/' + String(id).padStart(3, '0') + '.mp3';
   // the desk's sound switch (ame-mute-v1) silences the narrator too; a missing file or a blocked play leaves the words alone
   // a hall around the voice, like the edits (7 Dec 2026): the dry voice plus a soft 2.6 s echo tail made here, so no extra files.
@@ -22292,6 +22305,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (busy() || showing) return;
     if (covered()) { if (waits++ < 72) setTimeout(show, 2500); return; }
     waits = 0;
+    // the desk can open straight onto the writing table: before the first tap the browser blocks sound, so the quote would come silently
+    // and use up the day. Wait for the first tap or key on the page, then show it with the narrator and the beat (12 Dec 2026).
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) { if (!tapWait) { tapWait = true; const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); tapWait = false; setTimeout(() => { if (B.classList.contains('kt-p-table')) show(); }, 400); }; addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); } return; }
     if (document.visibilityState !== 'visible') { document.addEventListener('visibilitychange', function w() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', w); setTimeout(show, 600); } }); return; }
     showing = true; lastShow = Date.now();
     let r; try { r = await take(); } catch (e) { showing = false; return; }
