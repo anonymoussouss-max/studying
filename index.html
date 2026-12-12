@@ -22247,7 +22247,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { return !!(JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}).active; } catch (e) { return false; } };
   // a dialog in front (the evening check-in, a confirm) would hide the quote: wait for it to close, for up to three minutes
   const covered = () => [...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(d => d.getClientRects().length && getComputedStyle(d).visibility !== 'hidden');
-  let el = null, timer = 0, lastShow = 0, showing = false, waits = 0, voice = null;
+  let el = null, timer = 0, lastShow = 0, showing = false, waits = 0, voice = null, tapWait = false;
   const VOICE = id => 'motto-voice/' + String(id).padStart(3, '0') + '.mp3';
   // the desk's sound switch (ame-mute-v1) silences the narrator too; a missing file or a blocked play leaves the words alone
   // a hall around the voice, like the edits (7 Dec 2026): the dry voice plus a soft 2.6 s echo tail made here, so no extra files.
@@ -22292,6 +22292,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (busy() || showing) return;
     if (covered()) { if (waits++ < 72) setTimeout(show, 2500); return; }
     waits = 0;
+    // the desk can open straight onto the writing table: before the first tap the browser blocks sound, so the quote would come silently
+    // and use up the day. Wait for the first tap or key on the page, then show it with the narrator and the beat (12 Dec 2026).
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) { if (!tapWait) { tapWait = true; const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); tapWait = false; setTimeout(() => { if (B.classList.contains('kt-p-table')) show(); }, 400); }; addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); } return; }
     if (document.visibilityState !== 'visible') { document.addEventListener('visibilitychange', function w() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', w); setTimeout(show, 600); } }); return; }
     showing = true; lastShow = Date.now();
     let r; try { r = await take(); } catch (e) { showing = false; return; }
