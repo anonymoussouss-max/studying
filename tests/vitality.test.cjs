@@ -154,3 +154,15 @@ test('10 PM shutdown: after 10 PM starting study asks once a night and is noted;
   for (const w of ["if(!comeback&&kind==='study'&&window.__kgLateGate&&!window.__kgLateGate('a study session'))throw new Error('Study is closed after 10 PM. The evening is yours.');",
     "if (window.__kgLateGate && !window.__kgLateGate('an Iroha review block')) return say('Study is closed after 10 PM. The evening is yours.');"]) assert.ok(html.includes(w), w);
 });
+
+test('study tab groups: Learn, Practice, Review, Grow; each group goes to its remembered tab; unknown tabs join Learn', () => {
+  const T = load(lec('2026-12-12')).win.KgTabGroups;
+  const ids = ['session', 'practice', 'exams', 'paper', 'recall', 'srs', 'reviewroom', 'rocket', 'project', 'revision', 'cultivation', 'records', 'astro', 'newthing'];
+  assert.strictEqual(ids.map(T.groupOf).join(), 'learn,practice,practice,practice,review,review,review,learn,learn,review,grow,grow,learn,learn');
+  const row = T.groupRow(ids, 'srs', { practice: 'paper', grow: 'gone' });
+  assert.match(row, /data-v="session" data-kg-group="learn">📖 Learn<small> · 5<\/small>/);
+  assert.match(row, /data-v="paper" data-kg-group="practice">🎯 Practice<small> · 3/, 'remembered tab');
+  assert.match(row, /data-v="srs" data-kg-group="review" aria-current="true">🔁 Review<small> · 4/);
+  assert.match(row, /data-v="cultivation" data-kg-group="grow">⛰ Grow<small> · 2/, 'a remembered tab that is gone falls back to the first');
+  assert.strictEqual(T.groupRow(['session', 'cultivation'], 'session', {}).includes('Practice'), false, 'empty groups are left out');
+});
