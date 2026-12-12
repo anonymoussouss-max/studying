@@ -79,3 +79,19 @@ function withPlan(planLog) {
   vm.runInNewContext(scripts.find(x => x.includes("root.HabitCore=api")), c2);
   return c2.HabitCore;
 }
+
+test("kind chain: from 13 Dec 2026 one missed day a week is a grace day; a second miss still breaks the chain; earlier weeks are unchanged", () => {
+  // Mon 14 Dec to Sat 19 Dec: studied Mon and Tue, missed Wed (grace), studied Thu, missed Fri (no freezes left), studied Sat
+  const h = studied(["2026-12-14", "2026-12-15", "2026-12-17", "2026-12-19"]);
+  let r = C.history(h, {}, "2026-12-17");
+  assert.strictEqual(r.statuses["2026-12-16"], "grace"); assert.strictEqual(r.chain, 3, "a grace day keeps the chain without adding a day"); assert.strictEqual(r.graceLeft, 0);
+  r = C.history(h, {}, "2026-12-19");
+  assert.strictEqual(r.statuses["2026-12-18"], "miss"); assert.strictEqual(r.chain, 1, "only one grace day a week");
+  // the next week gets a fresh one
+  const h2 = studied(["2026-12-21", "2026-12-23"]); r = C.history(h2, {}, "2026-12-23");
+  assert.strictEqual(r.statuses["2026-12-22"], "grace"); assert.strictEqual(r.chain, 2);
+  assert.strictEqual(C.history(studied(["2026-12-21"]), {}, "2026-12-21").graceLeft, 1);
+  // before 13 Dec nothing changes: a missed Wednesday still breaks the chain
+  const old = studied(["2026-12-07", "2026-12-08", "2026-12-10"]); r = C.history(old, {}, "2026-12-10");
+  assert.strictEqual(r.statuses["2026-12-09"], "miss"); assert.strictEqual(r.chain, 1);
+});

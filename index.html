@@ -2123,8 +2123,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     const total = iso => Math.max(minutes({sessions:[]},days,iso),sessionMinutes.get(iso) || 0);
     const restSet = new Set(h.rests);
     const first = dates.find(d=>total(d)>=P.need(!!days[d]?.shortDay,d) || restSet.has(d) || days[d]?.rested);
-    const statuses = {}, freezes = {}, rests = {}; let chain = 0, run = 0, bank = Math.min(3, medalFreezes()); const breaks = doctorBreaks();
-    if (!first) return { chain:0, statuses, freezes, weekDays:0, freezeLeft:bank };
+    const statuses = {}, freezes = {}, rests = {}, graces = {}; let chain = 0, run = 0, bank = Math.min(3, medalFreezes()); const breaks = doctorBreaks();
+    if (!first) return { chain:0, statuses, freezes, weekDays:0, freezeLeft:bank, graceLeft:1 };
     let cursor = gap(today,first)>3660 ? add(today,-3660) : first;
     for (; cursor<=today; cursor=add(cursor,1)) {
       const wk = monday(cursor), min = total(cursor);
@@ -2138,14 +2138,16 @@ body.habit-shh #hb-session-card {text-align:center;}
       else if (date(cursor).getDay()===0 && cursor!==today) statuses[cursor]='rest'; // Sunday is the plan's rest day: it never breaks the chain
       else if (rested && !rests[wk]) { rests[wk]=1; statuses[cursor]='rest'; } // a rest day keeps the chain but doesn't add a day
       else if (cursor === today) statuses[cursor]='open';
+      else if (cursor >= GRACE_FROM && !graces[wk]) { graces[wk]=1; statuses[cursor]='grace'; } // (13 Dec 2026) one grace day a week keeps the chain without adding a day; from this date on, so past chains don't change
       else if (chain>0 && bank>0) { bank--; freezes[wk]=(freezes[wk]||0)+1; statuses[cursor]='freeze'; } // a freeze protects the chain; it doesn't add a day
       else { chain=0; run=0; statuses[cursor]='miss'; }
       if (run > before && run % 7 === 0) bank = Math.min(3, bank + 1);
       if (cursor === '2026-11-21') { chain = 3; run = 3; } // one-time reset Ayan asked for: rest days had been counted as +1
     }
     const wk = monday(today), weekDays = Object.keys(statuses).filter(d=>d>=wk && statuses[d]==='study').length;
-    return { chain, statuses, freezes, weekDays, freezeLeft:bank };
+    return { chain, statuses, freezes, weekDays, freezeLeft:bank, graceLeft: today >= GRACE_FROM && !graces[wk] ? 1 : 0 };
   }
+  const GRACE_FROM = '2026-12-13';
   function elapsed(a, now = Date.now()) { return Math.max(0, Math.min(a.targetMs, a.accruedMs + (a.running ? Math.max(0,now-a.lastStart) : 0))); }
   function late(now = new Date(), short = false) { const m=now.getHours()*60+now.getMinutes(); return m >= 80 && m<300; }
   function recommendation(energy, isLate) { if (isLate || energy==='low') return { minutes:15, kind:'review', hard:false }; if (energy==='high') return { minutes:60, kind:'mock', hard:true }; return { minutes:25, kind:'recall', hard:false }; }
@@ -4736,7 +4738,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   function render() {
     const t=totals(), nextUp=next();
     root.dataset.theme=settings().theme;
-    root.innerHTML=`<header class="hb-header"><div><p class="hb-eyebrow">TONIGHT’S BROADCAST FROM THE MOON</p><h1>The moon keeps your seat <span>🌙</span></h1><p>One question. One derivation. A little closer to orbit.</p></div><div class="hb-score"><strong>${t.chain} day chain</strong><span>${t.xp} XP · ${t.freezeLeft} freeze${t.freezeLeft===1?'':'s'} banked</span><span>${t.weekDays}/5 study days this week</span></div></header>
+    root.innerHTML=`<header class="hb-header"><div><p class="hb-eyebrow">TONIGHT’S BROADCAST FROM THE MOON</p><h1>The moon keeps your seat <span>🌙</span></h1><p>One question. One derivation. A little closer to orbit.</p></div><div class="hb-score"><strong>${t.chain} day chain</strong><span>${t.xp} XP · ${t.freezeLeft} freeze${t.freezeLeft===1?'':'s'} banked${t.graceLeft?' · ✿ grace day ready':''}</span><span>${t.weekDays}/5 study days this week</span></div></header>
       <nav class="hb-tabs" aria-label="Habit desk">${[['start','Today'],['review','Mistakes'],['progress','Progress'],['plan','Plan'],['settings','Cozy & backup']].map(([id,label])=>`<button type="button" data-view="${id}" aria-current="${view===id?'page':'false'}">${label}${id==='review' && due().length ? ` <span>${due().length}</span>`:''}</button>`).join('')}</nav>
       <div id="hb-content">${view==='start'?startView(nextUp):view==='review'?reviewView():view==='progress'?progressView():view==='plan'?planView():settingsView()}</div>
       <footer class="hb-footer">Your progress stays in this browser. <button type="button" data-action="backup">Download a complete backup</button></footer>`;
@@ -4836,7 +4838,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   function causeFix(cause) { return {'knowledge gap':'Recall the underlying idea before another full paper.','careless slip':'Use one final sign, unit and arithmetic check.','misread':'Underline what the question asks before solving.','time pressure':'Practise a small timed set and choose a skip point.'}[cause]; }
   function progressView() {
     const cmp=C.compare(h,days(),today()), heat=[],hist=C.history(h,days(),today());
-    for(let i=83;i>=0;i--) { const iso=C.add(today(),-i),n=C.minutes(h,days(),iso),status=hist.statuses[iso]; const level=n>=60?4:n>=25?3:n>=5?2:n>0?1:0; heat.push(`<div class="hb-cell hb-level-${level} ${status==='rest'?'hb-rest':''}" tabindex="0" aria-label="${esc(iso)}: ${n.toFixed(1)} minutes${status==='rest'?', rest day':status==='freeze'?', freeze used':''}" title="${esc(iso)} · ${n.toFixed(1)}m · ${esc(status || 'no log')}">${status==='rest'?'♡':status==='freeze'?'❄':''}</div>`); }
+    for(let i=83;i>=0;i--) { const iso=C.add(today(),-i),n=C.minutes(h,days(),iso),status=hist.statuses[iso]; const level=n>=60?4:n>=25?3:n>=5?2:n>0?1:0; heat.push(`<div class="hb-cell hb-level-${level} ${status==='rest'?'hb-rest':''}" tabindex="0" aria-label="${esc(iso)}: ${n.toFixed(1)} minutes${status==='rest'?', rest day':status==='freeze'?', freeze used':status==='grace'?', grace day (keeps the chain)':''}" title="${esc(iso)} · ${n.toFixed(1)}m · ${esc(status==='grace' ? 'grace day: keeps the chain' : status || 'no log')}">${status==='rest'?'♡':status==='freeze'?'❄':status==='grace'?'✿':''}</div>`); }
     const mastery=C.mastery(h), mocks=mockHistory(), exam=settings().exam, remaining=C.validDate(exam)?C.gap(exam,C.calendar(new Date())):null;
     const wk=C.monday(today()), sessions=h.sessions.filter(s=>s.date>=wk && s.date<=today() && s.minutes>=5), questions=sessions.reduce((n,s)=>n+s.attempts,0);
     return `<div class="hb-stack"><article class="hb-card"><p class="hb-eyebrow">SHOWING UP, IN COLOUR</p><h2>Your last 12 weeks</h2><div class="hb-heatmap" role="group" aria-label="Study activity over 84 days">${heat.join('')}</div><p class="hb-caption">Each square is a study day (10:30 to 10:30). Darker = more study · ♡ rest · ❄ freeze. Focus a square for its date and minutes.</p><div class="hb-grid hb-metrics"><p><strong>${cmp.current.toFixed(0)}m</strong>This week so far</p><p><strong>${cmp.previous.toFixed(0)}m</strong>Same days last week</p><p><strong>${cmp.delta>=0?'+':''}${cmp.delta.toFixed(0)}m</strong>Change</p></div><p class="hb-caption">Schedule logs and session time may describe the same work; the larger daily total is used.</p></article>
@@ -23910,7 +23912,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Settings › Appearance & app: text size, small, normal or large, and Simple mode, which hides Records, ranks and the Rocket tabs.',
     'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.',
     'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.',
-    'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.'] }];
+    'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.',
+    'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
