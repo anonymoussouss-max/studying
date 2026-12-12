@@ -16,8 +16,10 @@ test('an exam session saves without recall', () => {
   assert.strictEqual(s.minutes, 50);
 });
 
-test('a normal session still needs three recalls', () => {
-  assert.throws(() => C.complete({ sessions: [] }, active({ accruedMs: 50 * 60000 }), { ...done, recall: ['', '', ''] }), /recall/);
+test('a normal session needs only a title: no recall step (12 Dec 2026)', () => {
+  const s = C.complete({ sessions: [] }, active({ accruedMs: 50 * 60000 }), { ...done, mood: '', recall: ['', '', ''] });
+  assert.strictEqual(s.mood, 'calm'); assert.deepStrictEqual(s.recall, []);
+  assert.throws(() => C.complete({ sessions: [] }, active({ accruedMs: 50 * 60000 }), { ...done, win: ' ' }), /title/);
 });
 
 test('only the minutes actually spent count, however long the session was meant to be', () => {
