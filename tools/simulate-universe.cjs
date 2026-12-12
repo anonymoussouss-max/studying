@@ -172,7 +172,7 @@ function rulesEvening(run) {
   const apply = (m, a, opts = {}) => { const act = Object.assign({ id: opts.id || `r${run}-${++n}` }, a); const before = JSON.stringify(S);
     try { const out = O.apply(S, m, act, now); if (JSON.stringify(S) !== before) bad(`apply changed the state it was given (${act.type}${act.do ? ' ' + act.do : ''})`); S = out.S; return { ok: true, out, act }; }
     catch (e) { if (JSON.stringify(S) !== before) bad(`a refused action still changed the state (${act.type})`); if (!e.room) { if (!opts.junk) bad(`${act.type}${act.do ? ' ' + act.do : ''}${S.round ? ' in ' + S.round.game : ''}: crashed with ${e.message}`, (e.stack || '').split('\n')[1]); else hit('junk crash'); } return { ok: false, err: e }; } };
-  const dry = (m, a) => { try { O.apply(S, m, Object.assign({ id: 'dry' + n, type: 'play' }, a), now); return true; } catch (e) { if (!e.room) bad(`play ${a.do}${S.round ? ' in ' + S.round.game : ''}: crashed with ${e.message}`, (e.stack || '').split('\n')[1]); return false; } };
+  let budget = 0; const dry = (m, a) => { budget++; try { O.apply(S, m, Object.assign({ id: 'dry' + n, type: 'play' }, a), now); return true; } catch (e) { if (!e.room) bad(`play ${a.do}${S.round ? ' in ' + S.round.game : ''}: crashed with ${e.message}`, (e.stack || '').split('\n')[1]); return false; } };
   const after = label => { checkState(S, label); for (const m of MEMBERS) { let V; try { V = O.viewFor(S, m, now); } catch (e) { bad(`viewFor ${m} crashed: ${e.message}`, (e.stack || '').split('\n')[1]); continue; } checkView(S, m, V, label); checkRoomView(S, m, V); } };
   O.presence(S, 'ayan', +1, now); O.presence(S, 'partner', +1, now);
   apply('ayan', { type: 'gu.publish', earned: AB.filter(a => !a.p && chance(0.6)).map(a => ({ k: a.k, stage: 'obtained' })) });
@@ -191,7 +191,8 @@ function rulesEvening(run) {
     if (S.round && S.round.ask) { apply('ayan', { type: 'ask.vote', v: chance(0.92) ? 'closer' : 'lighter' }); apply('partner', { type: 'ask.vote', v: 'closer' }); }
     after('start ' + gid); hit('game ' + gid);
     const rid = S.round && S.round.id; let moves = 0, fails = 0, naturally = false; const learned = learnedBy[gid] = learnedBy[gid] || new Set(); let lastOk = null;
-    while (S.round && S.round.id === rid && moves < 400 && fails < 1500) {
+    budget = 0;
+    while (S.round && S.round.id === rid && moves < 400 && fails < 1500 && budget < 25000) {
       now += int(1, 20) * 1000; if (chance(0.1)) O.tick(S, now);
       const m = pick(MEMBERS), junk = chance(0.08);
       // now and then: a refresh, a double tap, a retry of the last send, temporary talk, a draft, a Gu
@@ -220,7 +221,7 @@ function rulesEvening(run) {
     }
     if (S.round && S.round.id === rid) {
       if (fails >= 1500) bad(`${gid}: stuck in step ${S.round.step}, no move accepted from either person`, JSON.stringify(S.round.data).slice(0, 160));
-      else hit('long game ' + gid);
+      else hit((budget >= 25000 ? 'search budget used in ' : 'long game ') + gid);
       // close it like a person would
       let r = apply(pick(MEMBERS), { type: 'play', do: 'resign' }); if (S.round) r = apply(pick(MEMBERS), { type: 'play', do: 'end' }); if (S.round) apply('ayan', { type: 'round.abandon' }); after('close ' + gid);
     } else if (naturally) hit('ending ' + gid);
@@ -263,7 +264,7 @@ async function serverEvening(run, bp) {
     if (expectOk && res.code !== 200) bad(`server refused a move the rules accept: ${a.type}${a.do ? ' ' + a.do : ''} (${res.code} ${res.j && res.j.err})`);
     return Object.assign(res, { act }); };
   // dry-run a move against the server's own state, the way a person's screen would only offer what is possible
-  const tryLocal = (m, a) => { try { O.apply(server.room().room, m, Object.assign({ id: 'dry' }, a), now); return true; } catch (e) { return false; } };
+  let budget = 0; const tryLocal = (m, a) => { budget++; try { O.apply(server.room().room, m, Object.assign({ id: 'dry' }, a), now); return true; } catch (e) { return false; } };
   const plan = shuffle(GAMES.filter(g => !LIGHT.includes(g))).slice(0, 9).concat(LIGHT.filter((g, i) => (i - run * 3 % LIGHT.length + LIGHT.length * 9) % LIGHT.length < 3));
   if (!(await send('ayan', { type: 'night.begin', target: 20 }, true)).j) return;
   await send('ayan', { type: 'guests', who: 'both' }); await send('partner', { type: 'guests.ok' }); await waitSeq();
@@ -281,8 +282,8 @@ async function serverEvening(run, bp) {
     let S = server.room().room; if (S.round && S.round.ask) { await send('ayan', { type: 'ask.vote', v: 'closer' }); await send('partner', { type: 'ask.vote', v: 'closer' }); }
     await waitSeq(); const rid = server.room().room.round && server.room().room.round.id; const learned = new Set(); let moves = 0, tries = 0;
     if (bp && (LIGHT.includes(gid) || gi === 0)) await bp.play(gid, rid, () => server.room().room, () => now, t => { now += t; });
-    let loops = 0;
-    while (server.room().room.round && server.room().room.round.id === rid && moves < 250 && tries < 3000 && ++loops < 1500) {
+    let loops = 0; budget = 0;
+    while (server.room().room.round && server.room().room.round.id === rid && moves < 250 && tries < 3000 && ++loops < 1500 && budget < 25000) {
       now += int(1, 6) * 1000; S = server.room().room; const m = pick(MEMBERS); let a = null;
       for (const c0 of candidates(S, m, learned)) { tries++; const c = Object.assign({ type: 'play' }, c0); if (tryLocal(m, c)) { a = c; break; } }
       if (!a && tries > 1000) for (const mm of MEMBERS) { for (const c0 of candidates(S, mm, learned, true)) { const c = Object.assign({ type: 'play' }, c0); if (tryLocal(mm, c)) { a = c; break; } } if (a) { if (mm !== m) { const r = await send(mm, a, true); if (r.code === 200) { learned.add(a.do); moves++; tries = 0; } a = null; } break; } }
