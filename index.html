@@ -23796,6 +23796,56 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const p = pick(); if (p && !p.done) x = `<p class="kl-small">🎯 This week's drill: ${esc(p.cause)} · 20 min <button type="button" class="kl-ghost" data-tq="kgdrillgo">Open</button></p>`; } catch (e) {} return pl() + x; }; }
   window.KgDrill = { pick, card, DRILL };
 })();
+/* ---------- (13 Dec 2026) One at a time: the Due page's lecture checks and skills on a full screen, one item each, with big buttons
+   for phones. The buttons are the same as the list's: your own ticks set the next review date and never count toward a Gu.
+   Questions and cards keep their own one-at-a-time session, offered at the end. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const esc = M.esc;
+  let q = [], i = 0, extra = 0;
+  const label = e => { try { if (M.lecApi && M.lecApi.label) return M.lecApi.label(e); } catch (x) {} return [e.subj, e.topic].filter(Boolean).join(' · ') || 'Lecture'; };
+  function queue() { const due = window.__kgDueAll ? window.__kgDueAll() : null; if (!due) return { items: [], extra: 0 };
+    const by = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''));
+    const lec = (due.lectures || []).slice().sort(by('due')).map(e => ({ k: 'lec', id: e.id, t: label(e), sub: 'Lecture check · due ' + e.due }));
+    const sk = (due.skills || []).slice().sort(by('next')).map(s => ({ k: 'skill', id: s.id, t: (s.subj ? s.subj + ' · ' : '') + s.name, sub: 'Skill · due ' + s.next }));
+    return { items: lec.concat(sk), extra: (due.misses || []).length + (due.cards || []).length }; }
+  const BTN = { lec: [['ok', 'Recalled it', 'kglecok'], ['help', 'Needed help', 'kglecshaky'], ['iroha', 'Revise with Iroha', 'kglecrev']],
+    skill: [['ok', 'Recalled it', 'skrec', 'ok'], ['help', 'Needed help', 'skrec', 'hint'], ['later', 'Not today', 'skskip']] };
+  function screen(it, n, tot, ex) {
+    if (!it) return `<div class="kg-one-in"><p class="kl-eyebrow">ALL DONE FOR NOW</p><h2>✓ Nothing else to tick here</h2>${ex ? `<p>${ex} question${ex === 1 ? '' : 's'} or card${ex === 1 ? '' : 's'} ${ex === 1 ? 'is' : 'are'} due too. They have their own one-at-a-time session.</p><button type="button" class="kg-one-b kg-one-main" data-kgone="srgo">Start the question session (${ex})</button>` : ''}<button type="button" class="kg-one-b" data-kgone="close">Close</button></div>`;
+    return `<div class="kg-one-in"><p class="kl-eyebrow">${n + 1} OF ${tot} · ${it.k === 'lec' ? 'LECTURE CHECK' : 'SKILL'}</p><h2>${esc(it.t)}</h2><p class="kl-small">${esc(it.sub)}</p>
+      <p>From memory first: the main idea, one formula or step, and where it's used. Then answer honestly.</p>
+      ${BTN[it.k].map(([v, l], j) => `<button type="button" class="kg-one-b${j === 0 ? ' kg-one-main' : ''}" data-kgone="${v}">${l}</button>`).join('')}
+      <button type="button" class="kg-one-b kg-one-skip" data-kgone="skip">Skip for now</button>
+      <p class="kl-small">Your own ticks set the next review date. They never count toward a Gu.</p><button type="button" class="kg-one-x" data-kgone="close" aria-label="Close">×</button></div>`; }
+  function draw() { let el = document.getElementById('kg-one');
+    if (!el) { el = document.createElement('div'); el.id = 'kg-one'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Reviews one at a time'); document.body.appendChild(el); }
+    el.innerHTML = screen(q[i], i, q.length, extra); const b = el.querySelector && (el.querySelector('.kg-one-main') || el.querySelector('.kg-one-b')); if (b && b.focus) b.focus(); }
+  function close() { const el = document.getElementById('kg-one'); if (el) el.remove(); q = []; i = 0; try { M.render(); } catch (e) {} }
+  function open() { const r = queue(); q = r.items; i = 0; extra = r.extra; draw(); }
+  function act(v) { const it = q[i];
+    if (v === 'close') return close();
+    if (v === 'srgo') { close(); return M.ACTIONS.kgsrgo && M.ACTIONS.kgsrgo(); }
+    if (!it) return close();
+    if (v !== 'skip') { const b = (BTN[it.k] || []).find(x => x[0] === v), fn = b && M.ACTIONS[b[2]]; if (!fn) return;
+      if (v === 'iroha') { close(); return fn({ dataset: { v: it.id } }); }
+      fn({ dataset: { v: it.id, k: b[3] || '' } }); }
+    i++; draw(); }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#kg-one [data-kgone]'); if (!b) return; e.preventDefault(); act(b.dataset.kgone); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('kg-one')) close(); });
+  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgone = open;
+  const sr = M.PANELS.srs; if (sr) M.PANELS.srs = () => { const h = sr(); let n = 0; try { n = queue().items.length; } catch (e) {}
+    return n ? h.replace('<section class="kl-card" data-kg="srs">', `<section class="kl-card" data-kg="srs"><button type="button" class="kl-primary kg-one-open" data-a="kgone">📱 One at a time · ${n} lecture check${n === 1 ? '' : 's'} and skills</button>`) : h; };
+  try { const s = document.createElement('style'); s.textContent = '#kg-one{position:fixed;inset:0;z-index:10000;background:rgba(10,8,24,.94);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}'
+    + '#kg-one .kg-one-in{position:relative;width:min(100%,480px);background:#1d1933;color:#f4efe6;border-radius:20px;padding:26px 18px 18px;display:flex;flex-direction:column;gap:10px}'
+    + '#kg-one h2{margin:0;font-size:22px;line-height:1.3}#kg-one p{margin:0}'
+    + '#kg-one .kg-one-b{min-height:56px;font-size:18px;border-radius:14px;width:100%;border:1px solid rgba(255,255,255,.2);background:#2a2545;color:#f4efe6;cursor:pointer}'
+    + '#kg-one .kg-one-main{background:#ff6fae;color:#1d1238;font-weight:700;border-color:transparent}#kg-one .kg-one-skip{background:transparent}'
+    + '#kg-one .kg-one-x{position:absolute;top:6px;right:8px;min-width:44px;min-height:44px;font-size:26px;background:transparent;border:0;color:inherit;cursor:pointer}'
+    + '.kg-one-open{width:100%;min-height:48px;margin:0 0 10px}'; document.head.appendChild(s); } catch (e) {}
+  window.KgOne = { queue, screen, act, open };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
