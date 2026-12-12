@@ -66,3 +66,13 @@ test('the warm-up offers cards from the chapter you are in, or a recall prompt f
   M = load({ syl, cards: [], lectures: [{ ch: 'p-motion-in-a-straight-line', topic: 'MISL lecture 10' }], inbox: [] });
   assert.match(M.table(), /From memory: the main idea of MISL lecture 10\?/);
 });
+
+test('the pinboard starts the day with what you planned last night (first choice first) until you pin your own', () => {
+  const L = { tomorrow: { for: '2026-12-12', items: ['Maths lec 21', '', 'Chem DPP'], first: 2, made: '2026-12-11' } };
+  const M = load(L), t = M.table();
+  assert.ok(t.indexOf('value="Chem DPP"') > 0 && t.indexOf('value="Chem DPP"') < t.indexOf('value="Maths lec 21"'), 'first choice first');
+  L.tomorrow.skip = true; assert.ok(!M.table().includes('Maths lec 21'), '"Not today" leaves the board empty');
+  L.tomorrow.skip = false; M.FORMS.kgpins({ p0: 'Physics first', p1: '', p2: '' });
+  assert.ok(M.table().includes('value="Physics first"') && !M.table().includes('Chem DPP'), 'your own pins win');
+  L.tomorrow.for = '2026-12-11'; L.pins = null; assert.ok(!M.table().includes('Maths lec 21'), 'only the day it was planned for');
+});

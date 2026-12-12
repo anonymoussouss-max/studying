@@ -9166,6 +9166,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
      Not valid (lazy, don't feel like it...) → she says so and names the smallest real task for today. */
   L.excuses = L.excuses || {};
   let excuseBusy = false, excuseOpen = false;
+  M.excuseCard = () => excuseCard(); // the writing table shows it too (12 Dec 2026)
   function excuseCard() {
     const d = today(), x = L.excuses[d];
     if (isBday()) return '';
@@ -9967,6 +9968,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   document.addEventListener('visibilitychange', () => { if (!document.hidden) autoShift(); });
   setTimeout(autoShift, 1500);
   // ---- "Change today" on the writing table: hours, exam-only, and the everyday switches, all reusing the desk's own actions ----
+  // folded by default (12 Dec 2026); it stays the way you last left it
+  const tqOpen = () => { try { return localStorage.getItem('kg-tq-open') === '1'; } catch (e) { return false; } };
   window.__kgTableCtl = () => {
     const d = today(), sp = SP(), sc = S(), cur = sp.dayHours(sc, d), ex = (sc.exams || []).find(x => x && x.only && x.from <= d && d <= x.end), rest = sp.dayKind(d).t === 'rest';
     const b = (a, v, label, pressed, title) => `<button type="button" data-tq="${a}"${v != null ? ` data-v="${esc(String(v))}"` : ''}${pressed != null ? ` aria-pressed="${!!pressed}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
@@ -9975,19 +9978,20 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     let un = ''; try { un = SUB.map(s => { const t = lastFinish(s); return t ? b('kgdlecundo', s, '↩ Undo “' + esc(t.r.title) + '” finished', null, 'Marked finished by mistake? This puts the lecture back and removes its untouched revision and homework.') : ''; }).join('');
       un += uncounted(syl()).filter(g => !g.started).map(g => b('kgdlecleft', g.subj + '|' + g.title, '✕ Remove “' + esc(g.title) + '” revision · not counted', null, 'This lecture is past the chapter\'s lecture count, so its revision and homework leave the plan.')).join('');
       un += b('kgdlecprog', null, '📚 Lecture counts', null, 'Set how many lectures of each chapter are done'); } catch (e) {}
-    return `<section class="kg-tq" aria-label="Change today"><p class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</p>${pl}${un ? `<div class="kg-tq-row"><span class="kg-tq-h">FIX</span>${un}</div>` : ''}
+    return `<section class="kg-tq" aria-label="Change today">${pl}<details class="kg-tq-fold"${tqOpen() ? ' open' : ''}><summary class="kg-tq-h">CHANGE TODAY · bedtime stays 1:30 AM</summary><div class="kg-tq-body">${un ? `<div class="kg-tq-row"><span class="kg-tq-h">FIX</span>${un}</div>` : ''}
       <div class="kg-tq-row" role="group" aria-label="Study hours today"><span class="kg-tq-h">HOURS</span>${[0, ...sp.DAY_HOURS].map(h => b('kgdhrs', h, h ? h + 'h' : 'Plan default', h === cur)).join('')}</div>
       ${ex ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><span>Every study block today is <b>${esc(ex.name)}</b> preparation.</span>${b('kgdexamdel', ex.id, 'Back to the normal plan')}</div>`
         : `<form data-tqf="kgdexamonly" class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><input name="name" maxlength="60" required placeholder="Exam name, e.g. Applied Physics" aria-label="Exam name"><button>Only exam prep today</button></form>`}
       ${ap}
-      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplanner', null, '🧭 Ask the Planner', null, 'The Planner picks today\'s focus subject from your forecast, exams and owed work. Undo puts it back.')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div></section>`;
+      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplanner', null, '🧭 Ask the Planner', null, 'The Planner picks today\'s focus subject from your forecast, exams and owed work. Undo puts it back.')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div></div></details></section>`;
   };
   document.addEventListener('click', e => { const t = e.target.closest?.('[data-tq]'); if (!t) return; const a = t.dataset.tq;
     if ((a === 'kgdoff' && !t.matches('[aria-pressed="true"]') || a === 'kgdplan') && !confirm(a === 'kgdoff' ? 'Make today a day off? Nothing is owed and nothing moves to tomorrow.' : 'Stop today\'s plan now?')) return;
     M.ACTIONS[a]?.(t, e); });
   document.addEventListener('submit', e => { const f = e.target.closest?.('form[data-tqf]'); if (!f) return; e.preventDefault(); M.FORMS[f.dataset.tqf]?.(Object.fromEntries(new FormData(f)), f); });
+  document.addEventListener('toggle', e => { if (e.target.matches?.('details.kg-tq-fold')) try { localStorage.setItem('kg-tq-open', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   const tqCss = document.createElement('style');
-  tqCss.textContent = '.kg-tq{display:none}body.kt-p-table .kg-tq{display:grid;gap:10px;margin-top:22px;border-top:1px solid rgba(48,35,31,.2);padding-top:14px}.kg-tq-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.kg-tq-h{font-size:12px;letter-spacing:.08em;opacity:.7;margin:0 4px 0 0;min-width:6.5em}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq :is(button,input){font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid rgba(48,35,31,.4)!important;background:transparent!important;color:#30231f!important;cursor:pointer;box-shadow:none!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq input{cursor:text;border-radius:8px;flex:1 1 200px;min-width:0;background:rgba(255,255,255,.35)!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq button:hover{border-color:#30231f!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq button[aria-pressed="true"]{background:#30231f!important;color:#f6efe3!important}body.kt-p-table .kg-tq a{color:inherit}';
+  tqCss.textContent = '.kg-tq-body{display:grid;gap:10px;margin-top:10px}.kg-tq-fold>summary{cursor:pointer}.kg-tq{display:none}body.kt-p-table .kg-tq{display:grid;gap:10px;margin-top:22px;border-top:1px solid rgba(48,35,31,.2);padding-top:14px}.kg-tq-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.kg-tq-h{font-size:12px;letter-spacing:.08em;opacity:.7;margin:0 4px 0 0;min-width:6.5em}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq :is(button,input){font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid rgba(48,35,31,.4)!important;background:transparent!important;color:#30231f!important;cursor:pointer;box-shadow:none!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq input{cursor:text;border-radius:8px;flex:1 1 200px;min-width:0;background:rgba(255,255,255,.35)!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq button:hover{border-color:#30231f!important}html body.kt-p-table #kg-main #habit-desk #hb-day-map .kg-tq button[aria-pressed="true"]{background:#30231f!important;color:#f6efe3!important}body.kt-p-table .kg-tq a{color:inherit}';
   document.head.appendChild(tqCss);
   const css = document.createElement('style');
   css.textContent = '.kg-now3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:8px 0}.kg-now{padding:10px 12px;border-radius:14px;background:rgba(127,227,255,.07);min-width:0}.kg-now p{margin:0 0 6px}.kg-now .kl-eyebrow{margin-bottom:4px}.kg-now-main{background:rgba(127,227,255,.13)}.kg-now-t{font-size:17px}.kg-more>summary{cursor:pointer;font-weight:700;margin:6px 0}@media (max-width:900px){.kg-now3{grid-template-columns:1fr}}.kg-day-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.kg-day-stats p{margin:0;padding:8px 10px;border-radius:12px;background:rgba(127,227,255,.08);display:flex;flex-direction:column}.kg-day-stats b{font-size:20px}.kg-day-stats small{opacity:.75;font-size:11px}.kg-tl{max-height:320px;overflow:auto}.kg-tl li{padding:2px 0}.kg-tl-t{display:inline-block;min-width:9.5em;opacity:.8;font-variant-numeric:tabular-nums}.kg-day-note{border-left:3px solid #7fe3ff;padding:6px 10px;margin:8px 0;border-radius:0 10px 10px 0;background:rgba(127,227,255,.06)}@media(max-width:480px){.kg-day-stats{grid-template-columns:1fr}.kg-tl-t{min-width:8.5em}}';
@@ -12527,6 +12531,7 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   /* ---------- prepare tomorrow: one minute in the evening; tomorrow's recommendation opens it, but never overrides today ---------- */
   const tomorrow = () => M.add(today(), 1);
   const evening = () => M.isNight?.() || new Date().getHours() >= 19;
+  M.tomorrowCard = () => tomorrowCard(); // the writing table shows it too (12 Dec 2026)
   function tomorrowCard() {
     if (M.onBreak?.()) return '';
     const t = L.tomorrow, planned = t && t.for === tomorrow();
@@ -22730,7 +22735,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // ---- pinboard (the Today table redraws itself only when no form there has focus)
   const redraw = () => { try { document.activeElement?.blur?.(); window.HabitDesk?.refresh?.(); } catch (e) {} };
   function pinboard() {
-    const d = today(), pr = L.pins && L.pins.d === d ? L.pins.p : ['', '', ''], pinned = (L.inbox || []).filter(i => i.pin && !i.done);
+    const d = today(), tm = L.tomorrow, pr = L.pins && L.pins.d === d ? L.pins.p : tm && tm.for === d && !tm.skip && Array.isArray(tm.items) ? [tm.items[tm.first || 0], ...tm.items.filter((x, i) => i !== (tm.first || 0))].concat(['', '', '']).slice(0, 3) : ['', '', ''], pinned = (L.inbox || []).filter(i => i.pin && !i.done);
     const due = (L.cards || []).filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due));
     return `<section class="kl-card kg-pinboard" aria-label="Pinboard"><details ${L.pinsOpen === false ? '' : 'open'} data-kgpin-fold><summary class="kl-eyebrow">📌 PINBOARD</summary>
       <form data-tqf="kgpins" class="kl-row" style="flex-wrap:wrap;gap:.4em">${[0, 1, 2].map(i => `<input name="p${i}" maxlength="80" placeholder="Priority ${i + 1}" value="${esc(pr[i] || '')}" style="flex:1 1 10em">`).join('')}<button>Pin</button></form>
@@ -22823,6 +22828,66 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (op === 'cancel') fixing = ''; else if (op === 'fix' && c) fixing = id; else if (op === 'pause' && c) { c.paused = true; c.due = M.add(today(), 14); }
     M.save(); M.render(); };
   M.FORMS.kgleech = v => { const c = (L.cards || []).find(x => x.id === v.id); if (!c) return; c.q = String(v.q).trim(); c.a = String(v.a).trim(); c.miss = 0; c.st = 0; c.due = M.add(today(), 1); delete c.paused; fixing = ''; M.save(); M.render(); };
+})();
+</script>
+<script id="kg-revsync-script">
+/* ---------- Revision and cultivation, together (plan of 12 Dec 2026).
+   Phase 0: two cards the painted quarters hid come back on the writing table, and lecture skills filed under the wrong chapter
+   are listed for you to fix. Nothing changes until you tap. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.ACTIONS || !M.FORMS) return;
+  const { L, save, esc } = M;
+  const chName = ch => (ch && M.chName ? M.chName(ch) : '') || ch || 'no chapter';
+
+  // ---- the writing table: "Prepare tomorrow" (evenings) and "Can't study today?", working with their own actions ----
+  const conv = h => String(h || '').replace(/ data-a="/g, ' data-tq="').replace(/ data-f="/g, ' data-tqf="');
+  const inner = () => { let h = ''; try { h += conv(M.tomorrowCard && M.tomorrowCard()); } catch (e) {} try { h += conv(M.excuseCard && M.excuseCard()); } catch (e) {} return h; };
+  const ctl = window.__kgTableCtl;
+  const hash = s => { let x = 5381; for (let i = 0; i < s.length; i++) x = (x * 33 ^ s.charCodeAt(i)) >>> 0; return x.toString(36); };
+  if (ctl) window.__kgTableCtl = (...a) => { const h = M.onBreak?.() ? '' : inner(); return (ctl(...a) || '') + (h ? '<div class="kg-drawer" id="kg-drawer" data-h="' + hash(h) + '">' + h + '</div>' : ''); };
+  // the lab doesn't redraw while it is off screen, so the table copy keeps itself current: after its own actions, when Iroha's reply
+  // arrives, when evening starts. Never while you are typing in it, and only when something changed.
+  const sync = () => { const d = document.getElementById('kg-drawer'), a = document.activeElement;
+    if (!d || (a && d.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; const h = inner(), k = hash(h); if (d.dataset.h === k) return; d.innerHTML = h; d.dataset.h = k; };
+  setInterval(() => { if (!document.hidden) sync(); }, 1500);
+  document.addEventListener('submit', e => { if (e.target.closest?.('#kg-drawer')) { document.activeElement?.blur?.(); setTimeout(sync, 60); } }, true);
+  document.addEventListener('click', e => { const t = e.target.closest?.('#kg-drawer [data-tq]'); if (!t) return;
+    setTimeout(() => { sync(); if (t.dataset.tq === 'excuseopen') document.querySelector('#kg-drawer .kl-excuse textarea')?.focus(); }, 60); });
+  const css = document.createElement('style');
+  css.textContent = '.kg-drawer{display:none}body.kt-p-table .kg-drawer{display:grid;gap:10px;margin-top:14px}.kg-drawer:empty{display:none!important}.kg-tq-fold>summary::after{content:" ▸"}.kg-tq-fold[open]>summary::after{content:" ▾"}';
+  document.head.appendChild(css);
+
+  // ---- chapter check: a lecture skill whose lectures all sit in one other chapter; never a guess between several ----
+  const target = (s, lec) => { const chs = [...new Set((s.lectures || []).map(id => lec.get(id)).filter(e => e && e.ch).map(e => e.ch))];
+    return chs.length === 1 && chs[0] !== s.ch ? chs[0] : ''; };
+  const misTagged = (Lx = L) => { const lec = new Map((Lx.lectures || []).map(e => [e.id, e]));
+    return (Lx.skills || []).filter(s => s && !s.chOk).map(s => ({ s, to: target(s, lec) })).filter(x => x.to); };
+  const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const dupes = (Lx = L) => { const seen = new Map(), out = [];
+    for (const s of Lx.skills || []) { if (!s || !(s.lectures || []).length) continue; const k = norm(s.name) + '|' + [...s.lectures].sort().join(',');
+      if (seen.has(k)) out.push({ s, into: seen.get(k) }); else seen.set(k, s); }
+    return out; };
+  function checkCard() {
+    const bad = misTagged(), dup = dupes(); if (!bad.length && !dup.length) return '';
+    return '<section class="kl-card kl-stack kg-chcheck"><p class="kl-eyebrow">🧭 CHAPTER CHECK · ' + (bad.length + dup.length) + '</p>'
+      + '<p class="kl-small">Each skill should sit in its lecture\'s chapter, so its reviews feed the right Gu. Nothing moves until you tap.</p>'
+      + bad.map(({ s, to }) => '<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><span><b>' + esc(s.name) + '</b> <span class="kl-small">filed under ' + esc(chName(s.ch))
+        + '; its lecture is in ' + esc(chName(to)) + '</span></span><button type="button" data-a="kgskch" data-v="' + esc(s.id) + '">Move to ' + esc(chName(to)) + '</button>'
+        + '<button type="button" class="kl-ghost" data-a="kgskchok" data-v="' + esc(s.id) + '">Keep</button></div>').join('')
+      + dup.map(({ s, into }) => '<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><span><b>' + esc(s.name) + '</b> <span class="kl-small">appears twice for the same lecture</span></span>'
+        + '<button type="button" data-a="kgskdup" data-v="' + esc(s.id) + '|' + esc(into.id) + '">Merge the two</button></div>').join('')
+      + '</section>';
+  }
+  Object.assign(M.ACTIONS, {
+    kgskch: b => { const s = (L.skills || []).find(x => x.id === b.dataset.v); if (!s) return; const to = target(s, new Map((L.lectures || []).map(e => [e.id, e])));
+      if (!to) return; s.ch = to; save(); M.render(); M.K?.('moved to ' + chName(to) + ' 🌙'); },
+    kgskchok: b => { const s = (L.skills || []).find(x => x.id === b.dataset.v); if (!s) return; s.chOk = true; save(); M.render(); },
+    kgskdup: b => { const [id, into] = String(b.dataset.v || '').split('|'); if (id && into) M.FORMS.skedit?.({ id, into }); }
+  });
+  const rv = M.PANELS.revision;
+  M.PANELS.revision = () => checkCard() + (rv ? rv() : '');
+  window.KgRevSync = { misTagged, dupes, conv };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
