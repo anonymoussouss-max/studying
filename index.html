@@ -1151,6 +1151,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     // as many lectures as fit; with the same number, the day's focus keeps its lecture (8 Dec 2026), then the most study
     const fk=r=>r.st.some(x=>x.subj===o.pkgFocus&&x.part==='lec')?1:0;
     let best=null;for(const ord of perms(o.pkgs)){const r=lay(ord);if(!best||r.lecs>best.lecs||(r.lecs===best.lecs&&(fk(r)>fk(best)||(fk(r)===fk(best)&&r.mins>best.mins))))best=r;}
+    if(best&&best.lecs===0&&Array.isArray(o.pkgs.alt))for(const ord of perms(o.pkgs.alt)){const r=lay(ord);if(r.lecs>best.lecs||(r.lecs&&r.lecs===best.lecs&&r.mins>best.mins))best=r;}
     best=best||{st:[],brk:[],moved:[]};
     for(const x of best.st)study.push(Object.assign({},x));
     for(const [s,e] of best.brk)seg.push({s,e,kind:'life',id:'brk-'+s,title:'Pause · between subjects',brk:true});
@@ -1415,10 +1416,13 @@ body.habit-shh #hb-session-card {text-align:center;}
     const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&t.cont&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
     const mDay=bm!==bpc?bm:focus==='maths';
     const set=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
-    return set.map(s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
+    const six=!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=six?(set[0]==='maths'?['physics','chem']:['maths']):null;
+    const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
-      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,owed:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu,title:lt?lt.title:''};});}
+      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,owed:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu,title:lt?lt.title:''};};
+    // 12 Dec 2026: when no lecture of the chosen 6- or 8-hour set fits today, Physics + Chemistry (or Maths) is tried before the day becomes all revision
+    return Object.assign(set.map(mk),{alt:alt?alt.map(mk):null});}
   // the whole day: plan choice (with mid-day switches), skeleton, diploma and exams, queue, then rows for the desk
   // ---- one-off timelines Ayan asked for (clock minutes). From 'from' to 'to' these blocks replace the day's own plan; everything before and after
   // (meals, reading, bedtime) stays the template's. Stop / gentle / reduced still win.
