@@ -15,6 +15,9 @@
   }
   if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
 })();
+</script><script id="kg-text-size">
+// (13 Dec 2026) text size: small, normal or large on every page of the desk, applied before anything draws (Settings › Appearance & app)
+(function () { var Z = { s: 0.9, m: 1, l: 1.15 }, v = 'm'; try { v = localStorage.getItem('kg-text') || 'm'; } catch (e) {} if (Z[v] && Z[v] !== 1) document.documentElement.style.zoom = Z[v]; window.__kgTextZoom = Z; })();
 </script><script id="kg-local-day">
 // the local calendar day of a timestamp (toISOString gives the UTC date, which in India is still yesterday until 5:30 AM);
 // study = true counts before 4 AM as the previous study day, like StudyPlan.studyDate()
@@ -23892,7 +23895,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     "This week's drill: your most common kind of miss becomes 20 minutes of practice.",
     'Timed sprints also show JEE Main marking (+4, −1, 0).',
     'Due page › One at a time: lecture checks and skills, one per screen, with big buttons.',
-    'Course library: search what the teacher said and jump to that moment.'] }];
+    'Course library: search what the teacher said and jump to that moment.',
+    'Due page: the next 14 days of reviews as small bars, with exams marked.',
+    'Settings › Appearance & app: text size, small, normal or large.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -23933,6 +23938,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     + '.kg-ls-d{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:84px;font-size:11px;line-height:1.2}.kg-ls-d i{display:block;width:100%;background:#8f7cff;border-radius:4px 4px 0 0}'
     + '.kg-ls-ex i{background:#ff6fae}.kg-ls-ex small{color:#ff6fae;font-weight:700}.kg-ls-d b{font-weight:600;min-height:13px}.kg-ls-d small{opacity:.75;margin-top:2px}'; document.head.appendChild(s); } catch (e) {}
   window.KgLoad = { load, strip };
+})();
+/* ---------- (13 Dec 2026) Text size setting: Small, Normal or Large at the top of Settings › Appearance & app. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const Z = window.__kgTextZoom || { s: 0.9, m: 1, l: 1.15 }, cur = () => { try { return Z[localStorage.getItem('kg-text')] ? localStorage.getItem('kg-text') : 'm'; } catch (e) { return 'm'; } };
+  function set(v) { if (!Z[v]) return; try { localStorage.setItem('kg-text', v); } catch (e) {} try { document.documentElement.style.zoom = Z[v] === 1 ? '' : Z[v]; } catch (e) {} M.render && M.render(); }
+  const card = () => `<section class="kl-card kl-mini" data-kg="textsize"><p class="kl-eyebrow">🔤 TEXT SIZE</p><div class="kl-row" role="group" aria-label="Text size">${[['s', 'Small'], ['m', 'Normal'], ['l', 'Large']].map(([v, l]) => `<button type="button" data-a="kgtext" data-v="${v}" aria-pressed="${cur() === v}" style="font-size:${Math.round(15 * Z[v])}px">${l}</button>`).join('')}</div><p class="kl-small">For every page of the desk on this device.</p></section>`;
+  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgtext = b => set(String(b.dataset.v || 'm'));
+  const app = M.PANELS.app; if (app) M.PANELS.app = () => { let x = ''; try { x = card(); } catch (e) {} return x + app(); };
+  window.KgText = { set, cur, card };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
