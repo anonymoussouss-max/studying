@@ -39,7 +39,7 @@ test('approved placement of the eight former review courses (28 Nov 2026)', () =
 
 test('stale WIP: the index is re-read on revisiting the archive, never from a browser cache; offline keeps each last verified status', () => {
   assert.match(html, /p === 'kaguya-library\.json' \? \{ cache: 'no-store' \}/, 'the index is never served from the HTTP cache');
-  assert.match(html, /async function recheck\(\)/); assert.match(html, /else setTimeout\(recheck, 0\);/, 'every visit to the shelves or a course page rechecks quietly');
+  assert.match(html, /async function recheckLib\(\)/); assert.match(html, /else setTimeout\(recheckLib, 0\);/, 'every visit to the shelves or a course page rechecks quietly');
   assert.match(html, /const st = !c\.status \? \['off', 'Unknown'\] : av === 'available' \? \['ready', 'Ready'\] : \['wip', 'WIP'\];/, 'books show Ready / WIP / Unknown, also when disconnected');
   assert.ok(!/\['off', 'Library disconnected'\]/.test(html), 'Library disconnected is shown once, not on every book');
 });

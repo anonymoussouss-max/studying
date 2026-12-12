@@ -69,7 +69,7 @@ test('server: only indexed files, byte ranges for seeking, nothing outside the f
 });
 
 test('progress: positions, completion at 92%, course states; completion is never mastery', () => {
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
   const ctx = { window: {}, localStorage: { getItem: () => null, setItem() {} } }; ctx.globalThis = ctx; vm.runInNewContext(src, ctx);
   const K = ctx.window.KgCourses, c = { id: 'stars', modules: [{ lectures: [{ id: 'a', ok: true }, { id: 'b', ok: true }] }] }, s = { lec: {}, notes: [] };
   assert.strictEqual(K.courseState(c, s), 'unstarted'); assert.strictEqual(K.resumeOf(c, s).id, 'a');
@@ -84,7 +84,7 @@ test('progress: positions, completion at 92%, course states; completion is never
 });
 
 test('arrangement: 48 courses plus one workshop exactly once in stage order, by id, whatever their download status', () => {
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
   const ctx = { window: {}, localStorage: { getItem: () => null, setItem() {} } }; ctx.globalThis = ctx; vm.runInNewContext(src, ctx);
   const K = ctx.window.KgCourses, ids = K.ARRANGE.flatMap(g => g.c.map(x => x[0])), courseIds = K.ARRANGE.flatMap(g => g.c.filter(x => x[3] !== 'workshop').map(x => x[0]));
   assert.strictEqual(ids.length, 49); assert.strictEqual(new Set(ids).size, 49); assert.strictEqual(courseIds.length, 48);
@@ -100,7 +100,7 @@ test('arrangement: 48 courses plus one workshop exactly once in stage order, by 
 });
 
 function assessK() {
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
   const ctx = { window: {}, localStorage: { getItem: () => null, setItem() {} } }; ctx.globalThis = ctx; vm.runInNewContext(src, ctx); return ctx.window.KgCourses;
 }
 const C2 = (status = 'available') => ({ id: 'stars', status, modules: [{ name: 'The Sun', lectures: [{ id: 'a', ok: true }, { id: 'b', ok: true }] }, { name: 'Later', lectures: [{ id: 'c', ok: true }] }] });
@@ -162,7 +162,7 @@ test('Course Gu: a WIP course cannot be proven; missing evidence is pending; ran
   for (const mi of [0, 1]) { const a = K.asmBlank(); a.cur = { id: 'q' }; K.applyGrade(a, 'q', 'pass'); s.asm[K.mkey(c, mi)] = a; }
   const g = K.courseGu(c, s); assert.strictEqual(g.stage, 'refining'); assert.strictEqual(g.canS, false); assert.match(g.pending.join(' '), /WIP/);
   assert.strictEqual(Object.keys(K.CGU_RANK).length, 49); assert.ok(Object.values(K.CGU_RANK).every(r => Number.isInteger(r) && r >= 1 && r <= 5));
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1]; assert.match(src, /Gu rank \$\{r\} · approved by you/); assert.ok(!/awaiting your approval/.test(src), 'no course Gu rank is shown as a proposal');
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1]; assert.match(src, /Gu rank \$\{r\} · approved by you/); assert.ok(!/awaiting your approval/.test(src), 'no course Gu rank is shown as a proposal');
   const art = {}; vm.runInNewContext(html.match(/<script id="kg-course-gu-art">([\s\S]*?)<\/script>/)[1], { window: art }); const ids = Object.keys(art.KgCourseGuArt);
   assert.strictEqual(ids.length, 49); assert.deepStrictEqual([...ids].sort(), [...K.ARRANGE.flatMap(g => g.c.map(x => x[0]))].sort(), 'one artwork per course, keyed by the stable course id');
   assert.ok(Object.keys(K.CGU_RANK).every(id => ids.includes(id)), 'every approved rank has its artwork; unranked art waits for approval');
@@ -180,10 +180,10 @@ test('approved Course Gu ranks: 29 distinct ids, each rank on the right Gu; the 
   assert.deepStrictEqual(q('quantum-mechanics'), ['Boxwell Cat', 4]);
   assert.deepStrictEqual(q('quantum-physics'), ['Manypath Lacewing', 5]);
   assert.strictEqual(K.CGU_RANK_APPROVED, '27 Nov 2026');
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1], cg = src.slice(src.indexOf('function courseGu'), src.indexOf('const CGU_RANK_APPROVED'));
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1], cg = src.slice(src.indexOf('function courseGu'), src.indexOf('const CGU_RANK_APPROVED'));
   assert.ok(!/CGU_RANK/.test(cg), 'the rank never feeds the earned stage');
 });
 test('retention wait: 14 days, approved, measured from the successful synthesis assessment', () => {
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1]; assert.match(src, /RETAIN_DAYS = 14; \/\/ approved by you on 27 Nov 2026/);
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1]; assert.match(src, /RETAIN_DAYS = 14; \/\/ approved by you on 27 Nov 2026/);
   assert.match(src, /opens = sp \? sp\.at \+ RETAIN_DAYS \* 864e5/);
 });
