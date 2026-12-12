@@ -31,6 +31,6 @@ test('cult merge: evidence is joined by id, and evidence removed on either devic
 });
 
 test('wiring: loading merges the study record and cultivation, replaces the rest, and says so', () => {
-  for (const w of ["if (SM && k === 'kg-lab-v1') v = SM.lab(localStorage.getItem(k), v, since); else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }",
+  for (const w of ["if (SM && k === 'kg-lab-v1') { v = SM.lab(localStorage.getItem(k), v, since, sync().ids); if (SM.idsOf) setSync({ ids: SM.idsOf(v) }); } else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }",
     'Reviews done on this device since the last sync are kept and merged in.']) assert.ok(html.includes(w), w);
 });
