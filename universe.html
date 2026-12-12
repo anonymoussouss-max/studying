@@ -214,6 +214,15 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 .steps{display:flex;flex-wrap:wrap;gap:.25rem;list-style:none;padding:0;margin:.2rem 0 .5rem;counter-reset:st}.steps li{counter-increment:st;font-size:.72rem;padding:.15rem .5rem;border-radius:999px;border:1px solid rgb(190 140 130 / .35);color:#8a6070}.steps li::before{content:counter(st) ". "}.steps li.done{opacity:.55}.steps li.now{background:#7d3b52;border-color:#7d3b52;color:#fff}
 .guest.twist{border-left:3px solid #e48d9b;padding-left:.5rem}.sides{font-size:.95rem}
 .reveal2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+/* light board games (12 Dec 2026) */
+#table .pg{display:grid;gap:4px;margin:.5rem auto;max-width:440px}#table .pg button,#table .pg button:disabled{min-height:0;padding:0;opacity:1;aspect-ratio:1;border-radius:8px}
+#table .pg.d4{grid-template-columns:repeat(7,1fr);background:#3b4f8a;padding:6px;border-radius:12px}#table .pg.d4 button{border:0;background:#26355f;display:flex;align-items:center;justify-content:center}#table .pg.d4 button[data-do]:hover{background:#31437a}
+#table .pg.d4 i{display:block;width:80%;height:80%;border-radius:50%}#table .pg.d4 i.a{background:#f2c14e}#table .pg.d4 i.b{background:#8fb0ff}#table .pg.d4 button.last i{outline:3px solid #fff;outline-offset:1px}
+#table .pg.mem{grid-template-columns:repeat(4,1fr);max-width:360px}#table .pg.mem button{font-size:1.8rem;background:#6b4c8a;color:#fff;border:0}#table .pg.mem button.up{background:#fff6e8;color:inherit}#table .pg.mem button.a{box-shadow:inset 0 0 0 3px #f2c14e}#table .pg.mem button.b{box-shadow:inset 0 0 0 3px #8fb0ff}
+#table .pg.sea{grid-template-columns:repeat(6,1fr);max-width:300px;gap:3px}#table .pg.sea button{background:#cfe6f2;border:1px solid #9fc3d8;font-size:1.1rem}#table .pg.sea button.ship{background:#7f8fa3}#table .pg.sea button.hit{background:#e86a5a;color:#fff}#table .pg.sea button.sunk{background:#3b2f3f;color:#fff}#table .pg.sea button.miss{background:#eef6fa;color:#7aa}
+.pg-two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}@media (max-width:560px){.pg-two{grid-template-columns:1fr}}
+.gl-word{font-family:var(--head);font-size:1.8rem;letter-spacing:.35em;text-align:center;margin:.6rem 0}.gl-keys{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}#table .gl-keys button{min-width:34px;min-height:38px;padding:0}
+.bx-svg [data-do]{cursor:pointer}.bx-svg [data-do]:hover{stroke:#e0a83c55}
 /* growing-closer games (12 Dec 2026) */
 .cl-card{font-family:var(--head);font-size:1.12rem;line-height:1.4;margin:.3rem 0 .6rem}
 .cl-step{font-size:.8rem;opacity:.75;margin:0}
@@ -533,7 +542,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   <div id="replybar" hidden></div>
   <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -941,6 +950,31 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       if (r.step === 'guess') return h + (r.seal.want && r.seal.want[I] ? '<p class="sealed">Your guess is in.</p>' : `<p>Which detail does ${esc(nm(P_))} most want to come true?</p><div class="chips">${d.details.map((x, i) => btn('guess', i + 1, ` data-i="${i}"`)).join('')}</div>`);
       return h + `<p>You guessed #${o[I] + 1}; ${esc(nm(P_))} guessed #${o[P_] + 1}.</p>${btn('end', 'Finish', '', 1)}`; },
     tides: (r, I) => closeView(r, I), mirror: (r, I) => closeView(r, I), goodnews: (r, I) => closeView(r, I), jar: (r, I) => closeView(r, I), rtb: (r, I) => closeView(r, I), wish: (r, I) => closeView(r, I), capsule: (r, I) => closeView(r, I), mixtape: (r, I) => closeView(r, I), values: (r, I) => closeView(r, I), bingo: (r, I) => closeView(r, I), daily: (r, I) => closeView(r, I), dream: (r, I) => closeView(r, I), kind: (r, I) => closeView(r, I), lore: (r, I) => closeView(r, I), adventure: (r, I) => closeView(r, I),
+    // ----- light board games (universe/party.js) -----
+    drop4(r, I) { const d = r.data, mine = r.step === 'play' && r.turn === I; let h = '<div class="pg d4" role="grid" aria-label="Drop Four">';
+      for (let i = 0; i < 42; i++) { const v = d.b[i], c = i % 7, full = !!d.b[c]; h += `<button type="button"${mine && !full ? ` data-do="drop" data-i="${c}"` : ' disabled'}${d.last === i ? ' class="last"' : ''} aria-label="column ${c + 1}${v ? (v === 1 ? ' gold' : ' blue') : ''}"><i class="${v === 1 ? 'a' : v === 2 ? 'b' : ''}"></i></button>`; }
+      return tgTop(r, I, I === r.A ? 'You drop <span class="tg-a">gold</span>' : 'You drop <span class="tg-b">blue</span>') + h + '</div>' + (mine ? '<p class="small">Tap any square in a column to drop there.</p>' : '') + tgFoot(r, I); },
+    boxes(r, I) { const d = r.data, mine = r.step === 'play' && r.turn === I, who = I === r.A ? 1 : 2, col = v => v === 1 ? '#e8a73c' : '#6c8ce0'; let s = '';
+      for (let b = 0; b < 16; b++) if (d.box[b]) s += `<rect x="${b % 4 + .08}" y="${Math.floor(b / 4) + .08}" width=".84" height=".84" rx=".1" fill="${col(d.box[b])}55"/>`;
+      for (let i = 0; i < 40; i++) { const hz = i < 20, rr = hz ? Math.floor(i / 4) : Math.floor((i - 20) / 5), cc = hz ? i % 4 : (i - 20) % 5, x1 = cc, y1 = rr, x2 = hz ? cc + 1 : cc, y2 = hz ? rr : rr + 1, v = d.e[i];
+        s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v ? col(v) : '#0000'}" stroke-width="${v ? .09 : .22}" stroke-linecap="round"${!v && mine ? ` data-do="line" data-i="${i}"` : ''}><title>${v ? '' : 'Draw this line'}</title></line>`;
+        if (!v) s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c9b79a" stroke-width=".025" stroke-dasharray=".06 .08" pointer-events="none"/>`; }
+      for (let rr = 0; rr < 5; rr++) for (let cc = 0; cc < 5; cc++) s += `<circle cx="${cc}" cy="${rr}" r=".07" fill="#4a2433" pointer-events="none"/>`;
+      return tgTop(r, I, `Boxes: you ${d.score[who]}, ${esc(nm(P()))} ${d.score[3 - who]}`) + `<svg class="tg-svg bx-svg" viewBox="-.3 -.3 4.6 4.6" role="img" aria-label="Box Claim">${s}</svg>` + (mine ? '<p class="small">Tap between two dots to draw a line. Close a box and you go again.</p>' : '') + tgFoot(r, I); },
+    gallows(r, I) { const d = r.data, P_ = P();
+      if (r.step === 'set') return tgTop(r, I, I === d.setter ? 'You set the word' : 'You guess') + (r.turn === I ? `<p>Type a secret word for ${esc(nm(P_))} to guess (3 to 14 letters).</p><div class="row">${box('glword', 'Secret word')}${btn('setword', 'Set it', ' data-text="glword"', 1)}</div>` : waitFor(r.turn)) + tgFoot(r, I);
+      const mine = r.step === 'play' && r.turn === I, left = d.max - d.miss;
+      return tgTop(r, I, I === d.setter ? `Your word: <b>${esc((r.priv || {}).word || '')}</b>` : `Misses left: ${left} of ${d.max}`) + `<div class="gl-word" aria-label="The word so far">${d.shown.map(c => c || '_').join('')}</div><p class="small" style="text-align:center">${'●'.repeat(d.miss)}${'○'.repeat(left)} · tried: ${d.tried.join(' ') || 'nothing yet'}</p>`
+        + (mine ? `<div class="gl-keys">${[...'abcdefghijklmnopqrstuvwxyz'].map(c => `<button type="button" ${d.tried.includes(c) ? 'disabled' : `data-do="letter" data-c="${c}"`}>${c}</button>`).join('')}</div>` : '') + tgFoot(r, I); },
+    memory(r, I) { const d = r.data, mine = r.step === 'play' && r.turn === I, who = I === r.A ? 1 : 2; let h = '<div class="pg mem" role="grid" aria-label="Twin Memory">';
+      for (let i = 0; i < 16; i++) { const f = d.face[i], open = !!f, can = mine && !open || mine && d.up.length === 2 && !d.by[i] && !d.up.includes(i) && !open;
+        h += `<button type="button" class="${open ? 'up' : ''}${d.by[i] === 1 ? ' a' : d.by[i] === 2 ? ' b' : ''}"${mine && !open ? ` data-do="flip" data-i="${i}"` : ' disabled'} aria-label="card ${i + 1}${open ? ' ' + f : ' face down'}">${open ? f : '✦'}</button>`; }
+      return tgTop(r, I, `Pairs: you ${d.score[who]}, ${esc(nm(P()))} ${d.score[3 - who]}`) + h + '</div>' + (d.up.length === 2 && !d.by[d.up[0]] ? '<p class="small">No match: they turn back on the next flip.</p>' : '') + tgFoot(r, I); },
+    fleet(r, I) { const d = r.data, P_ = P(), mine = r.step === 'play' && r.turn === I, own = ((r.priv || {}).fleet || []).flat(), theirShots = d.shots[P_] || {}, myShots = d.shots[I] || {};
+      const mark = v => v === 'hit' ? '✸' : v === 'sunk' ? '✖' : v === 'miss' ? '·' : '';
+      let a = '<div class="pg sea" role="grid" aria-label="Their sea">'; for (let i = 0; i < 36; i++) { const v = myShots[i]; a += `<button type="button" class="${v || ''}"${mine && !v ? ` data-do="fire" data-i="${i}"` : ' disabled'} aria-label="${'ABCDEF'[i % 6] + (Math.floor(i / 6) + 1)}${v ? ' ' + v : ''}">${mark(v)}</button>`; } a += '</div>';
+      let b = '<div class="pg sea" role="grid" aria-label="Your sea">'; for (let i = 0; i < 36; i++) { const v = theirShots[i]; b += `<button type="button" class="${v || (own.includes(i) ? 'ship' : '')}" disabled aria-label="${'ABCDEF'[i % 6] + (Math.floor(i / 6) + 1)}${own.includes(i) ? ' your ship' : ''}${v ? ' ' + v : ''}">${mark(v)}</button>`; } b += '</div>';
+      return tgTop(r, I, `Ships sunk: you ${d.sunk[I]}, ${esc(nm(P_))} ${d.sunk[P_]}`) + `<div class="pg-two"><div><p class="small"><b>${esc(nm(P_))}’s sea</b>${mine ? ' · tap to fire' : ''}</p>${a}</div><div><p class="small"><b>Your fleet</b></p>${b}</div></div>` + tgFoot(r, I); },
     // ----- the thinking games: a shared top line, then each board -----
     hex(r, I) { const d = r.data, n = d.n, mine = r.step === 'play' && r.turn === I, W = 1, H = 0.866;
       let svg = '', cx = (rw, c) => 1 + c * W + rw * W / 2, cy = rw => 1 + rw * H;

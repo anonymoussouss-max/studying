@@ -54,7 +54,7 @@ test('Draw in the Dark: the guesser sees an obscured canvas until a Photon Lynx 
   assert.throws(() => R.act(B, 'gu.use', { key: 'analyze' }), /already used/);
 });
 
-test('all 43 games play from a beginning to an ending each partner controls', () => {
+test('all 48 games play from a beginning to an ending each partner controls', () => {
   const R = both(); earnAll(R); R.act('ayan', 'guests', { who: 'both' }); R.act('partner', 'guests.ok');
   R.act('ayan', 'night.begin', { target: 30 });
   const P = { // a scripted night: each game reaches its own natural end
@@ -87,6 +87,11 @@ test('all 43 games play from a beginning to an ending each partner controls', ()
     earlier: r => { R.play(r.A, { do: 'age', age: 10 }); R.play(r.B, { do: 'ask', text: 'Where would we go?' }); R.play(r.B, { do: 'end' }); },
     tuesday: r => { R.play(r.turn, { do: 'detail', text: 'toast' }); R.play(R.S.round.turn, { do: 'detail', text: 'rain' }); R.play(r.A, { do: 'finish' }); R.play(r.A, { do: 'guess', i: 0 }); R.play(r.B, { do: 'guess', i: 1 }); R.play(r.A, { do: 'end' }); },
     bykm: r => { R.play(r.B, { do: 'card', i: 0, tone: 'sad', inv: 'Just listen for a bit' }); assert.equal(R.S.round.teller, r.B); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.A, { do: 'sit' }); R.play(r.A, { do: 'away' }); },
+    drop4: r => { for (let k = 0; k < 3; k++) { R.play(r.A, { do: 'drop', i: 0 }); R.play(r.B, { do: 'drop', i: 1 }); } R.play(r.A, { do: 'drop', i: 0 }); assert.equal(R.S.round.data.winner, r.A); R.play(r.B, { do: 'end' }); },
+    boxes: r => { R.play(r.A, { do: 'line', i: 0 }); R.play(r.B, { do: 'resign' }); R.play(r.A, { do: 'end' }); },
+    gallows: r => { R.play(r.A, { do: 'setword', text: 'moon' }); assert.equal(R.view(r.B).round.secret, undefined); for (const c of 'mon') R.play(r.B, { do: 'letter', c }); assert.equal(R.S.round.data.winner, r.B); R.play(r.A, { do: 'end' }); },
+    memory: r => { R.play(r.A, { do: 'flip', i: 0 }); assert.equal(R.view(r.B).round.secret, undefined); R.play(r.A, { do: 'resign' }); R.play(r.A, { do: 'end' }); },
+    fleet: r => { assert.ok(R.view(r.A).round.priv.fleet.length === 3); assert.equal(R.view(r.A).round.secret, undefined); R.play(r.A, { do: 'fire', i: 0 }); R.play(r.B, { do: 'resign' }); R.play(r.B, { do: 'end' }); },
     tides: r => { R.play(r.A, { do: 'finish' }); R.play(r.B, { do: 'end' }); },
     mirror: r => { R.play(r.A, { do: 'finish' }); R.play(r.B, { do: 'end' }); },
     goodnews: r => { R.play(r.A, { do: 'finish' }); R.play(r.B, { do: 'end' }); },
@@ -112,7 +117,7 @@ test('all 43 games play from a beginning to an ending each partner controls', ()
       assert.throws(() => R.play(r.B, { do: 'move', from: 'e7', to: 'e5' }), /turn/); R.play(r.A, { do: 'move', from: 'e2', to: 'e4' }); R.play(r.B, { do: 'move', from: 'e7', to: 'e5' });
       assert.equal(R.S.round.data.log.length, 3); assert.equal(R.S.round.data.log[1].text, 'e4'); R.play(r.A, { do: 'resign' }); }
   };
-  assert.equal(Object.keys(P).length, 43); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
+  assert.equal(Object.keys(P).length, 48); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
   let done = 0;
   for (const g of O.GAMES) { const r = start(R, g.id, done % 2 ? 'partner' : 'ayan'); assert.ok(r, g.id + ' starts'); P[g.id](r); if (g.id === 'twowin') R.play(r.A, { do: 'end' });
     assert.equal(R.S.round, null, g.id + ' ends'); done++; assert.equal(R.S.night.done, done, g.id + ' counts once'); }
