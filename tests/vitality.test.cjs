@@ -304,3 +304,13 @@ test('hint cost: the review block says a hinted answer comes back sooner but is 
   assert.ok(html.includes("<p class=\"kws-f\">💡 Hints are fine to ask for. A hinted answer brings that question back sooner, but it doesn't count as evidence for your Gu.</p>"));
   assert.ok(html.includes("hinted: { r: 'hint', score: 45, label: 'right after real hints' }"), 'hinted answers are graded hint, never ok');
 });
+
+test('Fang Yuan line of the week: Mondays only, one real line from the popup clip list, Fang Yuan as speaker only', () => {
+  const r = load(lec('2026-12-30')), F = r.win.KgFyWeek;
+  r.win.__fyQuotes = [[1, 'Fang Yuan', [[0, 0, 'A real line from the clip.'], [0, 0, 'no ending punctuation'], [0, 0, 'x'.repeat(150) + '.']]], [2, 'Bai Ning Bing', [[0, 0, 'Not his line.']]]];
+  assert.strictEqual(F.lines().join('|'), 'A real line from the clip.');
+  assert.strictEqual(F.pick('2026-12-14'), 'A real line from the clip.', 'Monday');
+  assert.strictEqual(F.pick('2026-12-15'), '', 'Tuesday: nothing');
+  assert.ok(!r.win.KgDue.pinLine().includes('Fang Yuan'), 'the stub day is a Saturday');
+  r.win.__fyQuotes = []; assert.strictEqual(F.pick('2026-12-14'), '', 'no clips, no line: nothing is made up');
+});
