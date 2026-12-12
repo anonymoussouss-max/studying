@@ -23913,7 +23913,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.',
     'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.',
     'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.',
-    'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.'] }];
+    'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.',
+    'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -24033,6 +24034,31 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const b = pick();
     if (b) x = `<p class="kl-small">🌱 Revive ${esc(name(b.gu))}${b.label ? ' (' + esc(b.label.toLowerCase()) + ')' : ''}: ${b.xs.length} overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="${esc(b.only)}">Revive this Gu</button></p>`; } catch (e) {} return pl() + x; };
   window.KgRevive = { pick };
+})();
+/* ---------- (13 Dec 2026) Easy first day back: after 2 or more missed days, your first visit of the day keeps the 20 most urgent reviews
+   and spreads the rest over the next days with the existing catch-up spread (Gu checks never move: your successes date them).
+   Once a day; the pinboard says so and offers Undo, which puts back only items that still sit on their moved date. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.items || !KD.pinLine) return;
+  const CAP = 20, KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] }, MISSED = new Set(['miss', 'grace', 'freeze']);
+  const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  function missedBefore(d) { const H = window.HabitDesk; if (!H || !H.history) return 0; let st = {};
+    try { const desk = JSON.parse(localStorage.getItem('desk-needy-v1') || 'null'); st = (H.history((desk && desk.days) || {}, d) || {}).statuses || {}; } catch (e) { return 0; }
+    let n = 0; for (let x = add(d, -1); MISSED.has(st[x]) && n < 60; x = add(x, -1)) n++; return n; }
+  function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll || (L.backSpread && L.backSpread.d === d)) return null;
+    const missed = missedBefore(d); if (missed < 2) return null; let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
+    const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day]); o[k[1]] = day; } }
+    L.backSpread = { d, missed, n: undo.length, undo }; if (M.save) M.save(); return L.backSpread; }
+  function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
+    for (const [type, id, was, to] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; n++; } }
+    L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true }; if (M.save) M.save(); return n; }
+  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); if (M.render) M.render(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
+  const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || !b.n) return '';
+    return `<p class="kl-small">👋 Welcome back. After ${b.missed} missed days, today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days. <button type="button" class="kl-ghost" data-tq="kgbackundo">Undo</button></p>`; };
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
+  setTimeout(() => { try { if (check() && M.render) M.render(); } catch (e) {} }, 2500);
+  window.KgBack = { missedBefore, check, undo, line, CAP };
 })();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
