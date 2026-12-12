@@ -23726,6 +23726,39 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = eveLine(); } catch (e) {} return x + pl(); }; }
   window.KgEvening = { gate, evening, tick, eveLine };
 })();
+/* ---------- (13 Dec 2026) Study tabs in 4 groups: Learn, Practice, Review, Grow. A group row sits above the tab bar, and the bar
+   shows only the current group's tabs. Each group remembers its last tab. Tabs not listed here join Learn. The tab bar itself is
+   left as it was (other code reads #moon-lab>.kl-tabs). localStorage 'kg-tabgroups' = '0' shows the flat bar again. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M) return;
+  const GROUPS = [['learn', '📖 Learn', ['session', 'rocket', 'project', 'astro']], ['practice', '🎯 Practice', ['practice', 'exams', 'paper']],
+    ['review', '🔁 Review', ['srs', 'recall', 'reviewroom', 'revision']], ['grow', '⛰ Grow', ['cultivation', 'records']]];
+  const groupOf = id => (GROUPS.find(g => g[2].includes(id)) || GROUPS[0])[0];
+  const LS = 'kg-tabgroup-last', last = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } };
+  function groupRow(ids, cur, lt = last()) { const g0 = groupOf(cur);
+    return GROUPS.map(([g, label]) => { const mine = ids.filter(id => groupOf(id) === g); if (!mine.length) return '';
+      const to = g === g0 && mine.includes(cur) ? cur : mine.includes(lt[g]) ? lt[g] : mine[0];
+      return `<button type="button" data-a="tab" data-v="${to}" data-kg-group="${g}"${g === g0 ? ' aria-current="true"' : ''}>${label}<small> · ${mine.length}</small></button>`; }).join(''); }
+  function apply(section, tab) {
+    if (section !== 'study') return; try { if (localStorage.getItem('kg-tabgroups') === '0') return; } catch (e) {}
+    const lab = document.getElementById('moon-lab'), nav = lab && lab.querySelector(':scope>.kl-tabs'); if (!nav || nav.dataset.kgGrouped) return;
+    const ids = [...nav.querySelectorAll('button[data-v]')].map(b => b.dataset.v), cur = ids.includes(tab) ? tab : ids[0]; if (ids.length < 6) return;
+    const g0 = groupOf(cur); try { const l = last(); l[g0] = cur; localStorage.setItem(LS, JSON.stringify(l)); } catch (e) {}
+    nav.dataset.kgGrouped = '1';
+    for (const b of nav.querySelectorAll('button[data-v]')) if (groupOf(b.dataset.v) !== g0) b.hidden = true;
+    const row = document.createElement('nav'); row.className = 'kg-tabgroups'; row.setAttribute('aria-label', 'Study groups'); row.innerHTML = groupRow(ids, cur);
+    nav.before(row); }
+  window.addEventListener('moonlab:render', e => { try { const d = e.detail || {}; apply(d.section, d.tab); } catch (err) {} });
+  try { const s = document.createElement('style'); s.textContent = '#moon-lab>.kl-tabs>button[hidden]{display:none!important}'
+    + '#moon-lab>.kg-tabgroups{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
+    + '#moon-lab>.kg-tabgroups>button{flex:1 1 0;min-height:44px;border-radius:14px;font-weight:600}'
+    + '#moon-lab>.kg-tabgroups>button small{opacity:.65;font-weight:400}'
+    + '#moon-lab>.kg-tabgroups>button[aria-current="true"]{background:var(--kl-pink,#ff6fae);color:#1d1238;border-color:transparent}'
+    + 'html body.kg-flow-on #moon-lab>.kg-tabgroups{display:none!important}'
+    + '@media (max-width:520px){#moon-lab>.kg-tabgroups>button{flex:1 1 40%;font-size:14px}}'; document.head.appendChild(s); } catch (e) {}
+  window.KgTabGroups = { GROUPS, groupOf, groupRow, apply };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
