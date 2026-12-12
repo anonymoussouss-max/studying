@@ -6,14 +6,14 @@ const src = html.match(/<script id="kg-revsync-script">([\s\S]*?)<\/script>/)[1]
 const GU = 'm11:Basic Mathematics', syl = { courses: { m11: { cls: 11, subj: 'maths', chapters: [['Basic Mathematics', 23]] } } };
 function load(all, o = {}) {
   const store = Object.assign({ 'kg-cult-v1': JSON.stringify(o.cult || { skills: {}, ev: [], log: [] }) }, o.store || {}), shown = [];
-  const M = { L: { syl, skills: [] }, PANELS: { revision: () => '', srs: () => '', cultivation: () => '<gu page>' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
+  const M = { L: Object.assign({ syl, skills: [] }, o.L || {}), PANELS: { revision: () => '', srs: () => '', cultivation: () => '<gu page>' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
     today: () => '2026-12-12', chName: id => ({ 'm-basic-mathematics': 'Basic Mathematics' })[id] || '', onBreak: () => false };
   const el = () => ({ setAttribute() {}, remove() {}, className: '', innerHTML: '', textContent: '' });
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' }, KgReviewCore: { V: {} },
-    KgQuarters: { selected: () => o.sel || '' }, KgProof: { keptOf: () => ({}) }, StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
+    KgQuarters: { selected: () => o.sel || '' }, KgProof: { keptOf: o.keptOf || (() => ({})) }, StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
   const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
-  vm.runInNewContext(src, ctx); return { M, win, shown, store };
+  Object.assign(M, o.M || {}); vm.runInNewContext(src, ctx); return { M, win, shown, store };
 }
 const lec = due => ({ d: '2026-12-12', lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'BMS 17', due, lastRev: '2026-11-20' }], skills: [], misses: [], cards: [] });
 
@@ -47,5 +47,20 @@ test('revival: a Gu that was fading is healthy again after a pass today, with on
 test('wiring: the art fades and cracks at the brink, spines fade, quotes are the real list', () => {
   for (const w of ['function guSVG(g, id) { const s = guSVG0(g, id), v = window.KgVital ? window.KgVital.of(g.key) : null;', '${v.level === 3 ? CRACK : \'\'}</g>` : s; }',
     'title="${esc(x.name)} · ${x.watched}/${x.count}${vt(x)}"', 'style="${vf(x)}width:30px;height:120px;', 'window.__fyQuotes = Q;', '@media (prefers-reduced-motion:reduce){.kq-vit-3{animation:none}}'])
+    assert.ok(html.includes(w), w);
+});
+
+test('the Gu page is the chapter home: watched (not mastery), kept skills, vitality, due, next dates, needs-work signals and everything written on it', () => {
+  const cult = { skills: { [GU]: { status: 'approved', list: [{ id: 'log', name: 'Logarithms' }, { id: 'exp', name: 'Exponentials' }] } }, ev: [{ id: 'e1', gu: GU, skill: 'log', d: '2026-12-01' }], log: [] };
+  const page = '<section class="kl-card kl-stack"><button type="button" class="kl-ghost" data-a="kgbook" data-v="">← Back to the shelf</button><p class="kl-eyebrow">MATHS</p><h2>Basic Mathematics</h2><p>Watched 20 of 23</p><h3>Doubts · 1</h3></section>';
+  const { win } = load(lec('2026-12-03'), { sel: GU, cult, keptOf: () => ({ kept: true, next: '2026-12-20' }), L: { skills: [{ id: 's1', name: 'BMS 17', ess: ['log'] }] },
+    M: { books: () => [{ key: 'm11', name: 'Basic Mathematics', watched: 20, count: 23 }], bookPage: () => page, failingOther: () => [{ k: 'skill', id: 's1', t: 'BMS 17', n: 5 }], failingCards: () => [] } });
+  const h = win.KgGuHome.home(GU);
+  for (const w of ['📖 CHAPTER HOME · Basic Mathematics', 'Watched <b>20 of 23</b> lectures <span class="kl-small">(watching is not mastery)</span>', 'Kept skills <b>1 of 2</b>', 'Withering · 9 days overdue · 1 check to revive',
+    '<b>Due now:</b> BMS 17 · lecture check', '<b>Gu skills:</b> Logarithms · next 2026-12-20 · kept', '<b>Needs work</b> (a signal only, never a grade): Logarithms (BMS 17 · missed 5×)', '<h3>Doubts · 1</h3>'])
+    assert.ok(h.includes(w), w);
+  assert.ok(!h.includes('Back to the shelf') && !h.includes('<h2>'), 'the shelf page is merged in, not repeated');
+  assert.strictEqual(win.KgGuHome.match('basic'), 'Basic Mathematics'); assert.strictEqual(win.KgGuHome.match('optics'), '');
+  for (const w of ["prompt('Which chapter is this doubt about? Leave empty to skip.\\nNow studying: ' + chs.join(' · '), '')", 'd.chName === b.name', '${+x.cls === 11 ? `data-qsel="${esc(x.key + \':\' + x.name)}"` : `data-a="kgbook"'])
     assert.ok(html.includes(w), w);
 });
