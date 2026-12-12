@@ -209,3 +209,16 @@ test("what's new: shown once after an update, never on a fresh profile or during
   N.ok(); assert.strictEqual(r.store['kg-news-seen'], '2026-12-13'); assert.strictEqual(N.show(), false, 'once');
   assert.ok(N.NEWS.every((n, i) => !i || n.v < N.NEWS[i - 1].v), 'newest first');
 });
+
+test('review load strip: 14 days of due reviews, overdue on today, exams marked, a spike called out', () => {
+  const L = { lectures: [{ due: '2026-12-01' }, { due: '2026-12-13' }, { due: '2026-12-13', astro: true }, { due: '2027-01-30' }],
+    skills: [{ next: '2026-12-12' }, { next: '2026-12-13', snooze: '2026-12-15' }], attempts: [{ ok: false, due: '2026-12-20' }, { ok: true, due: '2026-12-20' }],
+    cards: Array.from({ length: 9 }, () => ({ due: '2026-12-18' })), sched: { exams: [{ from: '2026-12-21', name: 'Unit test 3' }, { from: '2027-02-01', name: 'Later' }] } };
+  const K = load(lec('2026-12-12'), { L }).win.KgLoad, xs = K.load('2026-12-12');
+  assert.strictEqual(xs.length, 14); assert.strictEqual(xs.map(x => x.n).join(), '2,1,0,1,0,0,9,0,1,0,0,0,0,0');
+  assert.strictEqual(xs[9].exam.join(), 'Unit test 3');
+  const h = K.strip('2026-12-12');
+  assert.match(h, /📈 REVIEWS DUE · NEXT 14 DAYS · 14/); assert.match(h, /9 reviews land on Friday 18 Dec/); assert.match(h, /🎓 Unit test 3 on Mon 21 Dec/);
+  assert.match(h, /aria-label="Reviews due per day for 14 days: 2, 1, 0, 1, 0, 0, 9, 0, 1, 0, 0, 0, 0, 0"/);
+  assert.strictEqual(load(lec('2026-12-12')).win.KgLoad.strip('2026-12-12'), '', 'nothing due and no exam: no strip');
+});
