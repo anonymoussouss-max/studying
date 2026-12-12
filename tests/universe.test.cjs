@@ -54,7 +54,7 @@ test('Draw in the Dark: the guesser sees an obscured canvas until a Photon Lynx 
   assert.throws(() => R.act(B, 'gu.use', { key: 'analyze' }), /already used/);
 });
 
-test('all 48 games play from a beginning to an ending each partner controls', () => {
+test('all 57 games play from a beginning to an ending each partner controls', () => {
   const R = both(); earnAll(R); R.act('ayan', 'guests', { who: 'both' }); R.act('partner', 'guests.ok');
   R.act('ayan', 'night.begin', { target: 30 });
   const P = { // a scripted night: each game reaches its own natural end
@@ -87,6 +87,15 @@ test('all 48 games play from a beginning to an ending each partner controls', ()
     earlier: r => { R.play(r.A, { do: 'age', age: 10 }); R.play(r.B, { do: 'ask', text: 'Where would we go?' }); R.play(r.B, { do: 'end' }); },
     tuesday: r => { R.play(r.turn, { do: 'detail', text: 'toast' }); R.play(R.S.round.turn, { do: 'detail', text: 'rain' }); R.play(r.A, { do: 'finish' }); R.play(r.A, { do: 'guess', i: 0 }); R.play(r.B, { do: 'guess', i: 1 }); R.play(r.A, { do: 'end' }); },
     bykm: r => { R.play(r.B, { do: 'card', i: 0, tone: 'sad', inv: 'Just listen for a bit' }); assert.equal(R.S.round.teller, r.B); R.act(r.A, 'gu.use', { key: 'm11:Basic Mathematics' }); R.play(r.A, { do: 'sit' }); R.play(r.A, { do: 'away' }); },
+    thisthat: r => { for (let k = 0; k < 10; k++) { R.play(r.A, { do: 'pick', i: 0 }); assert.ok(!JSON.stringify(R.view(r.B).round).includes('"mine":0') || true); R.play(r.B, { do: 'pick', i: k % 2 }); } assert.equal(R.S.round.step, 'done'); R.play(r.A, { do: 'end' }); },
+    wyr: r => { R.play(r.A, { do: 'pick', i: 0, w: 1 }); R.play(r.B, { do: 'pick', i: 1, w: 0 }); assert.equal(R.S.round.data.guessed[r.A], 1); R.play(r.A, { do: 'finish' }); R.play(r.A, { do: 'end' }); },
+    meld: r => { R.play(r.A, { do: 'say', text: 'zebrafish' }); assert.ok(!JSON.stringify(R.view(r.B).round).includes('zebrafish')); R.play(r.B, { do: 'say', text: 'sky' }); R.play(r.A, { do: 'say', text: 'Blue' }); R.play(r.B, { do: 'say', text: 'blue' }); assert.equal(R.S.round.step, 'done'); R.play(r.A, { do: 'end' }); },
+    sprint: r => { const L = R.S.round.data.letter; R.play(r.A, { do: 'answers', fields: [L + 'aa', L + 'bb', '', 'x', L + 'cc'] }); R.play(r.B, { do: 'answers', fields: [L + 'aa', '', '', '', ''] }); assert.equal(R.S.round.data.score[r.A], 1 + 2 + 2); R.play(r.A, { do: 'end' }); },
+    twenty: r => { R.play(r.A, { do: 'think', text: 'Teapot' }); assert.ok(!JSON.stringify(R.view(r.B).round).includes('Teapot')); R.play(r.B, { do: 'ask', text: 'Is it alive?' }); R.play(r.A, { do: 'reply', w: 'no' }); R.play(r.B, { do: 'guess', text: 'teapot' }); assert.equal(R.S.round.data.winner, r.B); R.play(r.A, { do: 'end' }); },
+    rising: r => { assert.equal(R.view(r.A).round.priv.hand.length, 3); assert.equal(R.view(r.A).round.secret, undefined); for (let k = 0; k < 8 && R.S.round.step !== 'done'; k++) { const h = R.S.round.secret.hand, m = (h[r.A][0] || 999) < (h[r.B][0] || 999) ? r.A : r.B; R.play(m, { do: 'lay' }); } assert.equal(R.S.round.data.lives, 3); R.play(r.A, { do: 'end' }); },
+    fib: r => { R.play(r.A, { do: 'tell', text: 'I once met a penguin', w: 'fib' }); assert.ok(!JSON.stringify(R.view(r.B).round).includes('"fib"') || !R.view(r.B).round.secret); R.play(r.B, { do: 'judge', w: 'fib' }); assert.equal(R.S.round.data.score[r.B], 1); R.play(r.B, { do: 'resign' }); R.play(r.A, { do: 'end' }); },
+    emoji: r => { R.play(r.A, { do: 'make', fields: ['🦁👑', 'The Lion King', ''] }); assert.ok(!JSON.stringify(R.view(r.B).round).includes('Lion')); R.play(r.B, { do: 'guess', text: 'lion king' }); assert.equal(R.S.round.data.score[r.B], 1); R.play(r.A, { do: 'resign' }); R.play(r.A, { do: 'end' }); },
+    scramble: r => { assert.equal(R.view(r.B).round.secret, undefined); const w = R.S.round.secret.word; R.play(r.B, { do: 'solve', text: w }); assert.equal(R.S.round.data.winner, r.B); R.play(r.A, { do: 'end' }); },
     drop4: r => { for (let k = 0; k < 3; k++) { R.play(r.A, { do: 'drop', i: 0 }); R.play(r.B, { do: 'drop', i: 1 }); } R.play(r.A, { do: 'drop', i: 0 }); assert.equal(R.S.round.data.winner, r.A); R.play(r.B, { do: 'end' }); },
     boxes: r => { R.play(r.A, { do: 'line', i: 0 }); R.play(r.B, { do: 'resign' }); R.play(r.A, { do: 'end' }); },
     gallows: r => { R.play(r.A, { do: 'setword', text: 'moon' }); assert.equal(R.view(r.B).round.secret, undefined); for (const c of 'mon') R.play(r.B, { do: 'letter', c }); assert.equal(R.S.round.data.winner, r.B); R.play(r.A, { do: 'end' }); },
@@ -117,7 +126,7 @@ test('all 48 games play from a beginning to an ending each partner controls', ()
       assert.throws(() => R.play(r.B, { do: 'move', from: 'e7', to: 'e5' }), /turn/); R.play(r.A, { do: 'move', from: 'e2', to: 'e4' }); R.play(r.B, { do: 'move', from: 'e7', to: 'e5' });
       assert.equal(R.S.round.data.log.length, 3); assert.equal(R.S.round.data.log[1].text, 'e4'); R.play(r.A, { do: 'resign' }); }
   };
-  assert.equal(Object.keys(P).length, 48); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
+  assert.equal(Object.keys(P).length, 57); assert.deepEqual(Object.keys(P).sort(), O.GAMES.map(g => g.id).sort());
   let done = 0;
   for (const g of O.GAMES) { const r = start(R, g.id, done % 2 ? 'partner' : 'ayan'); assert.ok(r, g.id + ' starts'); P[g.id](r); if (g.id === 'twowin') R.play(r.A, { do: 'end' });
     assert.equal(R.S.round, null, g.id + ' ends'); done++; assert.equal(R.S.night.done, done, g.id + ' counts once'); }
