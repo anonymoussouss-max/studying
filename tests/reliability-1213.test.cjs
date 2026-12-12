@@ -14,6 +14,12 @@ test('the check after a save sits in push(), right after a successful save (not 
   assert.ok(a > 0 && a < x && x < b, 'push < check < pull'); assert.ok(html.indexOf("syncMsg = 'Synced at '") < x);
 });
 
+test('the pinboard redraws when Today is shown and its lines have changed since it was drawn', () => {
+  for (const w of ["if (ctl) window.__kgTableCtl = (...a) => { const pb = M.onBreak?.() ? '' : pinboard(); drawnPin = pb; return pb + (ctl(...a) || ''); };",
+    "const pb = M.onBreak?.() ? '' : pinboard(); if (pb === drawnPin) return false; redraw(); return true;",
+    "if (sec === 'today') setTimeout(pinFresh, 60);", "body:has(#kg-news) .kg-nudge,body:has(#kg-one) .kg-nudge{bottom:auto;top:16px}"]) assert.ok(html.includes(w), w);
+});
+
 test('cloud save comes a minute after the desk goes quiet, or after 3 minutes of steady changes, whoever saves', () => {
   const src = html.match(/  let seenFp = '', changedAt = 0, dirtySince = 0;\n  function soonTick\(now = Date\.now\(\)\) \{[\s\S]*?return 'wait'; \}/)[0];
   let fp = 'a', pushes = 0; const st = { code: 'c', auto: true, fp: 'a' };
