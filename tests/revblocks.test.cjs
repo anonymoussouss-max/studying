@@ -59,6 +59,24 @@ test('the table lists today\'s revision blocks item by item: Swap takes one off 
 test('wiring: the planner reads the due list without swapped items, starting a planned block opens Iroha with its items', () => {
   for (const w of ['germanUnit:+S.germanUnit||0,due:dueFor(L,dayIso,ctx)});', "const sk=L&&L.dueSkip&&L.dueSkip.d===day?L.dueSkip.keys||[]:[];try{return window.KgDue.items().filter(x=>!sk.includes(x.type+':'+x.id));}",
     'async function start(subj, only) {', 'if (only && !only.lecs.includes(e.id)) continue;', '(only ? only.sks.includes(s.id) : s.next && s.next <= d)',
-    "if (k === 'start') start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);", "hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);}catch(e){}",
+    "if (k === 'start') start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);", "hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);window.__kgRevStart&&window.__kgRevStart(b.title);}catch(e){}",
     "short: gu.split(':').slice(1).join(':'), sk: via ? via.id : '',", "return /^math/.test(s) ? 'maths' : /^phys/.test(s) ? 'physics' : /^chem/.test(s) ? 'chem' : /^m-/.test(c) ? 'maths'"]) assert.ok(html.includes(w), w);
+});
+
+test('a whole-lecture revision runs blank page, compare with notes, re-solve; at Done a tally turns wrong and slow examples into missed questions (never evidence)', () => {
+  const L = { syl: { revs: [{ title: 'Motion in a Straight Line · lecture 8', subj: 'physics', done: false }] }, lectures: [{ id: 'l8', ch: 'p-misl', topic: 'MISL 8' }], skills: [{ id: 's8', lectures: ['l8'] }], attempts: [] };
+  const { M, win } = loadRS(L, []);
+  M.lecNotes = (subj, n) => subj === 'physics' && n === '8' ? { e: L.lectures[0], exact: true } : null; M.add = (d, k) => '2026-12-' + String(12 + k).padStart(2, '0'); M.uid = () => 'u';
+  assert.strictEqual(win.__kgRevStart('Revise Motion in a Straight Line · lecture 8 · re-solve ALL class examples (once the lecture is finished)'), true);
+  let t = win.__kgTableCtl();
+  for (const w of ['REVISING · Motion in a Straight Line · lecture 8', 'Blank page first', 'data-tq="kgnotesopen" data-v="l8"', 'data-tq="kgrevstep" data-v="1">Done: blank page']) assert.ok(t.includes(w), w);
+  M.ACTIONS.kgrevstep({ dataset: { v: '1' } }); assert.match(win.__kgTableCtl(), /✓ Blank page first[\s\S]*Done: compared/);
+  assert.strictEqual(win.__kgRevStart('Revise Vectors · lecture 2 · re-solve'), false, 'only a revision on the plan');
+  L.revTally = { title: 'Motion in a Straight Line · lecture 8', subj: 'physics', d: '2026-12-12', n: '8' };
+  t = win.__kgTableCtl(); assert.ok(t.includes('RE-SOLVE TALLY · Motion in a Straight Line · lecture 8') && t.includes('data-tqf="kgtally"'));
+  M.FORMS.kgtally({ wrong: '2, 5', slow: '5 7' });
+  assert.strictEqual(L.attempts.map(a => [a.q, a.due, a.sk, a.lec, a.ok, a.src].join('|')).join('\n'), ['Re-solve Motion in a Straight Line · lecture 8 · class example 2|2026-12-13|s8|l8|false|resolve',
+    'Re-solve Motion in a Straight Line · lecture 8 · class example 5|2026-12-13|s8|l8|false|resolve', 'Re-solve Motion in a Straight Line · lecture 8 · class example 7 (slow)|2026-12-14|s8|l8|false|resolve'].join('\n'));
+  assert.ok(!('revTally' in L)); assert.ok(!win.__kgTableCtl().includes('RE-SOLVE TALLY'));
+  assert.ok(html.includes("r.done = true; r.doneD = today(); L.revTally = { title: r.title, subj: r.subj, d: today(), n: (/·\\s*lecture\\s+(\\S+)/i.exec(r.title) || [])[1] || '' }; delete L.revNow;"));
 });

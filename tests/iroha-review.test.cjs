@@ -326,3 +326,14 @@ test('a skill linked to several Gu skills lists them, and its grade line asks fo
   const plain = C.note({ ws, skills: [{ id: 's1', name: 'BMS 17' }], timer: '', block: '', started: '', minIn: 1 });
   assert.ok(!/Gu skill|"ess"/.test(plain), 'unchanged when nothing is linked to several');
 });
+
+test('two wrong answers in a row: the next question steps down on the same skill (prompt change #2, 12 Dec 2026)', () => {
+  const q = (n, v, extra) => Object.assign({ id: 'q' + n, n, sk: 's1', text: 't' + n, turn: n, v, ans: 'a' }, extra);
+  const ws = qs => ({ id: 'wE', title: 'T', plan: 6, items: [{ title: 'L17' }], sk: ['s1'], pdf: null, qs, turn: 5 });
+  const n = qs => C.note({ ws: ws(qs), skills: [{ id: 's1', name: 'BMS 17' }], timer: '', block: '', started: '', minIn: 1 });
+  assert.match(C.RULES, /After two wrong answers in a row, make the next question easier: a smaller step on the same skill and idea/);
+  assert.match(n([q(1, 'wrong'), q(2, '')]), /My previous answer was wrong\. If you grade this one wrong too, make your next question easier/);
+  assert.match(n([q(1, 'wrong'), q(2, 'wrong')]), /My last two answers were wrong\. Make the next question easier/);
+  assert.ok(!/answers? (was|were) wrong/.test(n([q(1, 'wrong'), q(2, 'confident')])), 'not after a right answer');
+  assert.ok(!/answers? (was|were) wrong/.test(n([q(1, 'hinted'), q(2, '')])), 'a hint is not a miss');
+});
