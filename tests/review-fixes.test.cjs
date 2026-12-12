@@ -68,3 +68,10 @@ test('phones: Study pages use the full width (the docked 46 px rail is for wide 
   const css = html.slice(html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}'), html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}') + 2000);
   assert.ok(css.includes('body.kv-on.kg-docked #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px}'), 'the docked rule is overridden on phones');
 });
+
+test('sync Load reads the cloud copy fresh, not a copy remembered from an earlier check', () => {
+  const pull = html.slice(html.indexOf('  async function pull() {'), html.indexOf('  async function checkRemote() {'));
+  assert.ok(!/const rem = remote \|\| await fetchRemote\(\)/.test(pull), 'a remembered copy would hide anything the other device saved since');
+  assert.match(pull, /rem = await fetchRemote\(\)/, 'Load asks the cloud first');
+  assert.match(pull, /catch \(e\) \{ rem = remote;/, 'offline, the remembered copy is still offered');
+});

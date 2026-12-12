@@ -8237,7 +8237,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   async function pull() {
     try {
-      const rem = remote || await fetchRemote(); if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
+      // always ask the cloud: a copy remembered from an earlier check would miss what the other device saved since
+      let rem; try { rem = await fetchRemote(); } catch (e) { rem = remote; if (!rem) throw e; } if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
       if (!confirm(`Load the desk from ${new Date(rem.ts).toLocaleString()}? Reviews done on this device since the last sync are kept and merged in.`)) return;
       // review results merge item by item (window.KgSyncMerge); everything else is replaced as before
       const SM = window.KgSyncMerge, since = SM && sync().ts ? SM.dayOf(sync().ts) : '';
