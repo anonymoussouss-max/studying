@@ -63,3 +63,8 @@ test('chapter accuracy: a first wrong answer shows 0%, not NaN%', () => {
   const L = { ch: { x: { a: 1 } } }; const acc = new Function('L', 'return ' + line.trim().replace(/^const acc = /, '').replace(/;$/, ''))(L);
   assert.strictEqual(acc('x'), 0); L.ch.x = { a: 2, k: 1 }; assert.strictEqual(acc('x'), 50); assert.strictEqual(acc('none'), null);
 });
+
+test('phones: Study pages use the full width (the docked 46 px rail is for wide screens)', () => {
+  const css = html.slice(html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}'), html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}') + 2000);
+  assert.ok(css.includes('body.kv-on.kg-docked #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px}'), 'the docked rule is overridden on phones');
+});
