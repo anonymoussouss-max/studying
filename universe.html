@@ -534,6 +534,75 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 @keyframes jpage{from{transform:perspective(900px) rotateX(24deg) translateY(8%);opacity:.25}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){#scene .jbook{transition:none}}
 .pav.pphoto{object-fit:cover;padding:0;background:#eee}.photopick .row{align-items:center;gap:.6rem}.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 .9rem;border-radius:999px;border:1px solid rgb(170 120 110 / .45);background:#fff8f2;cursor:pointer}.filebtn:focus-within{outline:2px solid #84465c}
+/* ===== phone pass: give the room room to breathe (≤700px) ===== */
+@media (max-width:700px){
+  /* a soft veil under the top bar, so a scrolled card no longer shows through behind it */
+  body:has(#room)::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(120px + env(safe-area-inset-top));z-index:19;pointer-events:none;background:linear-gradient(rgb(242 205 184 / .96) 62%,rgb(242 205 184 / 0))}
+  /* the pavilion's objects become one scrolling dock at the bottom instead of four rows of pills over the painting */
+  .roomnav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;flex-wrap:nowrap;gap:.4rem;margin:0;padding:.6rem 14px calc(.6rem + env(safe-area-inset-bottom));overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding:0 14px;scrollbar-width:none;background:linear-gradient(rgb(74 36 51 / 0),rgb(74 36 51 / .32));-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 28px),transparent)}
+  .roomnav::-webkit-scrollbar{display:none}
+  .roomnav button{flex:none;width:auto;min-height:44px;padding:.35em 1em;font-size:.84rem;white-space:nowrap;scroll-snap-align:start;box-shadow:0 3px 10px #8a4a4a24}
+  .roomnav button:last-child{grid-column:auto}
+  #room{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  body:has(#chat:not([hidden])) .roomnav,body:has(#music:not([hidden]):not(.tucked)) .roomnav,body.playing #room{padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+  body:has(#chat:not([hidden])) .roomnav,body:has(#music:not([hidden]):not(.tucked)) .roomnav{display:none}
+  /* cards stack with an even gap; the wheel's landing card comes first, so a spin's result is on screen at once */
+  #table{display:flex;flex-direction:column;gap:.7rem}
+  #table .card+.card{margin-top:0}
+  #table>.card:has(>.pill:first-child){order:-1}
+  #table .card .row{margin-top:.55rem}
+  #table .card h2{margin:0 0 .15rem}
+  /* the wheel: one swipeable line of moods, a compact tone switch, Spin across the top of the buttons */
+  #table .card .chips:has(>.moodbtn){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:.2rem -1rem 0;padding:.1rem 1rem .2rem;scroll-padding:0 1rem;scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,transparent,#000 1rem,#000 calc(100% - 1.6rem),transparent);mask-image:linear-gradient(90deg,transparent,#000 1rem,#000 calc(100% - 1.6rem),transparent)}
+  #table .card .chips:has(>.moodbtn)::-webkit-scrollbar{display:none}
+  #table .card .moodbtn{flex:none;white-space:nowrap;scroll-snap-align:start;border-left-width:4px}
+  #table .card .row.tone{flex-wrap:nowrap;gap:.35rem}
+  #table .card .row.tone .small{flex:none}
+  #table .card .row.tone button{flex:1 1 0;min-width:0;white-space:nowrap}
+  #table .card p.small:has(>button){display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .4rem}
+  #table .card p.small>button{min-height:34px;padding:.15em .7em;font-size:.8rem}
+  #table .card .row:has(>[data-spin].pri){display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+  #table .card .row:has(>[data-spin].pri)>.pri,#table .card .row:has(>[data-spin].pri)>.pill{grid-column:1/-1}
+  #table .card .row:has(>[data-spin].pri)>button{width:100%;padding-left:.5em;padding-right:.5em}
+  #table .card .row:has(>[data-spin].pri)>button:last-of-type:nth-of-type(even){grid-column:1/-1}
+  /* tonight's number: the presets share one line */
+  #table .card .chips:has(>[data-a="night.begin"]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+  #table .card .chips:has(>[data-a="night.begin"])>button{width:100%;padding-left:.4em;padding-right:.4em}
+  #table .card .chips:has(>[data-a="night.begin"])>.row{grid-column:1/-1;margin:0;flex-wrap:nowrap}
+  #table .card .chips:has(>[data-a="night.begin"])>.row>input{flex:1 1 0;min-width:0;width:auto!important}
+  #table .card .chips:has(>[data-a="night.begin"])>.row{order:1}
+  #table .card .chips:has(>[data-a="night.begin"])>[data-open="sit"]{grid-column:1/-1;order:2}
+  /* in a game: the tools under the story are one tidy line each */
+  #table .card label.small:has(>select[data-gumode]){display:flex;align-items:center;gap:.6rem;white-space:nowrap}
+  #table .card label.small>select[data-gumode]{flex:1 1 auto;min-width:0;min-height:44px;padding:.4em .6em}
+  #table .card .row.timer{flex-wrap:nowrap;gap:.35rem}
+  #table .card .row.timer>button{flex:1 1 0;min-width:0;padding-left:.3em;padding-right:.3em;white-space:nowrap}
+  #table .card .row.timer>.small,#table .card .row.timer>.pill{flex:none}
+  .reacts{flex-wrap:nowrap;justify-content:space-between;gap:.25rem}
+  .reacts button{flex:1 1 0;min-width:0;max-width:56px;padding:0}
+  #table .card .row:has(>[data-a="round.abandon"]){display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+  #table .card .row:has(>[data-a="round.abandon"])>button{width:100%;padding-left:.4em;padding-right:.4em}
+  #table .card .row:has(>[data-a="round.abandon"])>button:first-child:nth-last-child(odd){grid-column:1/-1}
+  /* chat sheet: title and its three buttons on one line */
+  #chat header{flex-wrap:nowrap;gap:.4rem;padding:.15rem .6rem .15rem 1rem}
+  #chat header .row{flex-wrap:nowrap;gap:.1rem;margin:0;justify-content:flex-end;min-width:0}
+  #chat header button{min-height:38px;padding:.2em .55em;font-size:.8rem;white-space:nowrap}
+  #chat header b{flex:none}
+  /* sheets: the close button floats in the corner instead of taking a line of its own */
+  #sheetin>div:first-child:has(>[data-close]){height:0;z-index:2}
+  #sheetin>h2:first-of-type,#sheetin>div:first-child+*>h2:first-child{padding-right:3.2rem}
+  #sheetin>div:first-child+h2{margin-top:.2rem}
+  /* the game list: two even columns instead of a ragged one-per-line stack */
+  #sheetin .chips:has(>[data-pick-game]){display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+  #sheetin .chips>[data-pick-game]{width:100%;min-height:52px;padding:.35em .6em;line-height:1.2;font-size:.9rem}
+  /* room menu: close and Save & leave share the top line */
+  #sheetin>.phleave{margin:0 54px 0 0;justify-content:flex-end}
+}
+@media (max-width:370px){
+  .roomnav button{font-size:.8rem;padding:.35em .85em}
+  #chat header button{padding:.2em .4em;font-size:.76rem}
+  #table .card .row.timer .small{font-size:0}#table .card .row.timer .small:before{content:"⏳";font-size:1rem}
+}
 </style>
 </head>
 <body>
