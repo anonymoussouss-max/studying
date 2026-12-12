@@ -1383,6 +1383,16 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(lec<=n)return {course:id,ci:k,chapter:name,lec,of:n,subj:ref.subj};}started=true;}
     return null;}
   // fill study segments in time order. A lecture finished in an earlier block makes its revision eligible later the same day.
+  // revision blocks take items from the one due list (lecture checks, skills, Gu checks: what Iroha can preload), most urgent first, as many as fit by minutes
+  const RV_NAME={lecture:['lecture check','lecture checks'],skill:['skill','skills'],gu:['Gu check','Gu checks']};let lastRev={d:'',blocks:[]};
+  function reviewFill(o,subj,len){const due=o.due||[];if(!due.length)return null;const used=o.dueUsed||(o.dueUsed=new Set()),pick=[];let m=0;
+    for(const x of due){const key=x.type+':'+x.id,mi=+x.minutes||5;if(!RV_NAME[x.type]||x.subj!==subj||used.has(key)||(x.type==='gu'&&!x.sk))continue;if(m&&m+mi>len)continue;pick.push(x);m+=mi;if(m>=len)break;}
+    if(!pick.length)return null;for(const x of pick)used.add(x.type+':'+x.id);const by={};for(const x of pick)(by[x.type]=by[x.type]||[]).push(x.short||x.title);
+    let title='Revision · '+Object.keys(RV_NAME).filter(k=>by[k]).map(k=>RV_NAME[k][by[k].length===1?0:1]+': '+[...new Set(by[k])].join(', ')).join(' · ');
+    if(title.length>150)title=title.slice(0,149)+'…';if(m<len-5)title+=' · then independent problems';
+    return {title,items:pick.map(x=>({type:x.type,id:x.id,sk:x.sk||'',lec:x.lec||'',gu:x.gu||'',name:x.short||x.title,minutes:+x.minutes||5}))};}
+  // today's due list for the planner (tests pass their own as ctx.due); an item you swapped out stays off today's blocks but stays due
+  const dueFor=(L,day,ctx)=>{if(Array.isArray(ctx.due))return ctx.due;if(day!==studyDate()||typeof window==='undefined'||!window.KgDue)return [];const sk=L&&L.dueSkip&&L.dueSkip.d===day?L.dueSkip.keys||[]:[];try{return window.KgDue.items().filter(x=>!sk.includes(x.type+':'+x.id));}catch(e){return [];}};
   function assign(segs,tasks,focus,o={}){
     const pool=o.pool||tasks.map(t=>Object.assign({},t)),deficitOrder=[focus,...SUB3.filter(s=>s!==focus)],rows=[];let n=0;
     // a stage waits for the one before it; a Maths lecture's homework follows its re-solving the same day (29 Nov 2026)
@@ -1420,7 +1430,10 @@ body.habit-shh #hb-session-card {text-align:center;}
       let t=g.s;
       while(g.e-t>=5||(g.part==='lec'&&g.e-t>0)){const k=pick(g.role,g);if(!k&&g.e-t<5)break;
         if(!k&&g.role==='SUN'){rows.push(Object.assign({},g,{s:t,subj:focus,title:'Sunday · '+SNAME[focus]+(o.provisional?' (provisional pick: not enough recorded PCM time yet to compare shares)':' (needs more attention)')+' · an unfinished example, an assigned question or one specific gap',task:{type:'practice',subj:focus,sunday:true}}));t=g.e;break;}
-        if(!k){const fs=g.role==='K'&&g.subj?g.subj:focus;rows.push(Object.assign({},g,{s:t,subj:fs,title:SNAME[fs]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:fs}}));t=g.e;break;}
+        if(!k){const fs=g.role==='K'&&g.subj?g.subj:focus,rv=reviewFill(o,fs,g.e-t);
+          // (12 Dec 2026) a revision block names its items: this subject's most urgent due items that fit; independent problems only when nothing is due
+          if(rv){rows.push(Object.assign({},g,{s:t,subj:fs,title:rv.title,task:{type:'review',subj:fs,items:rv.items}}));t=g.e;break;}
+          rows.push(Object.assign({},g,{s:t,subj:fs,title:SNAME[fs]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:fs}}));t=g.e;break;}
         const m=Math.min(k.rem,g.e-t),last=g.e-t-m<5?g.e:t+m;
         rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:Object.assign({type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null},k.est?{est:k.est,watch:m}:{})}));
         k.rem-=m;t=last;
@@ -1683,7 +1696,7 @@ body.habit-shh #hb-session-card {text-align:center;}
             else{segs.splice(i+1,0,{s:x.e-cut,e:x.e,kind:'rest',id:'free-rp'+(x.e-cut),title:'Free time · re-planned'});x.e-=cut;}}
           replan={at:nowC,over,freed:trimmed.reduce((n,t)=>n+t.e-t.s,0),trimmed:trimmed.reverse()};}}}
 
-    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,used:ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0,examPrep:prep?(prep.only?String(prep.name||'Exam'):true):false,astroTitle:astroNext(L.astro,dayIso).text,astroOn:astroMinutes(S,dayIso)>0,pool:ctx.pool,week:!!ctx.pool,syl:L.syl||{},dipTitle:ctx.dipTitle||'',germanUnit:+S.germanUnit||0});
+    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,used:ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0,examPrep:prep?(prep.only?String(prep.name||'Exam'):true):false,astroTitle:astroNext(L.astro,dayIso).text,astroOn:astroMinutes(S,dayIso)>0,pool:ctx.pool,week:!!ctx.pool,syl:L.syl||{},dipTitle:ctx.dipTitle||'',germanUnit:+S.germanUnit||0,due:dueFor(L,dayIso,ctx)});
     const cut=(segs.cuts||[]).reduce((a,c)=>a+c.m,0);
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
@@ -1782,7 +1795,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const all=days.flatMap(d=>(Array.isArray((log||{})[d])?log[d]:[]).map(p=>Object.assign({day:d},p)));const by={};for(const p of all)by[p.subj]=(by[p.subj]||0)+1;
     const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return{count:all.length,lectures:new Set(all.map(p=>p.title)).size,by,top:top?top[0]:null};}
   function templateRows(L,dayIso,dow,nowClock,ctx){
-    const d=templateDay(L,dayIso,dow,nowClock,ctx),rows=[];if(dayIso===studyDate()&&Array.isArray(d.packages))logMoved(dayIso,d.moved);const used={};let cursor=d.wake;
+    const d=templateDay(L,dayIso,dow,nowClock,ctx),rows=[];if(dayIso===studyDate())lastRev={d:dayIso,blocks:(d.rows||[]).filter(r=>r.task&&r.task.type==='review').map(r=>({title:r.title,subj:r.subj,items:r.task.items}))};if(dayIso===studyDate()&&Array.isArray(d.packages))logMoved(dayIso,d.moved);const used={};let cursor=d.wake;
     for(const r of d.rows){const len=r.e-r.s;if(len<=0)continue;let id;
       // The desk reads a continuous list of durations. Keep any time released by
       // an adapted study block on that list so later appointments retain their clocks.
@@ -2036,7 +2049,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const dp=diplomaPlan(S,day,ss);
     return {actual14:a14,loggedAny,diplomaToday:dp.today,dipTitle:dp.title,diplomaItems:dp.items,diplomaTarget:target,diplomaDone:dipDone,monday:mon};}
   const nowClock=()=>{const n=new Date();let m=n.getHours()*60+n.getMinutes();if(m<240)m+=1440;return m;};
-  const api={SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
+  const api={reviewBlocks:()=>lastRev.d===studyDate()?lastRev.blocks:[],reviewFill,SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
   if(typeof module!=='undefined')module.exports=api;else root.StudyPlan=api;
 })(globalThis);
 
@@ -4927,7 +4940,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       if(lk&&window.__kgFinishLecture&&confirm(swapped?'Did you finish a whole '+sub+' lecture in this block?\n\nOK marks the current '+sub+' lecture finished and puts its revision and homework on the plan.':'Did you finish the whole lecture?\n'+b.title+'\n\nOK marks it finished and puts its revision and homework on the plan.'))window.__kgFinishLecture(lk);
       setTimeout(()=>window.__kgAutoShift?.(),0);},
     fallback:()=>{const form=$('hb-start'),draft=form?formObject(form):null;patchDay(today(),{shortDay:!days()[today()]?.shortDay});render();if(draft){const fresh=$('hb-start');for(const [name,value] of Object.entries(draft)){const el=fresh.elements[name];if(el)el.type==='checkbox'?el.checked=true:el.value=value;}}toast(days()[today()]?.shortDay?'Eight hours. Today’s focus stays protected; enjoy the breaks.':'Twelve-hour plan restored. Your saved work is intact.');},
-    'block-task':el=>{if(h.active){window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Your current timer is already open. Finish it before starting another block.');return;}const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(b=>b.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}const subject=blockSubject(b);window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();try{begin({phone:true,subject:subject==='Mathematics'?'Maths':subject,task:b.title,topic:b.title,kind:b.id==='errors'?'mistakes':'recall',minutes:Math.min(180,b.minutes),hard:false});$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(err){toast(err.message||'Could not start the timer.');}},
+    'block-task':el=>{if(h.active){window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Your current timer is already open. Finish it before starting another block.');return;}const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(b=>b.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}const subject=blockSubject(b);window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();try{begin({phone:true,subject:subject==='Mathematics'?'Maths':subject,task:b.title,topic:b.title,kind:b.id==='errors'?'mistakes':'recall',minutes:Math.min(180,b.minutes),hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);}catch(e){}$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(err){toast(err.message||'Could not start the timer.');}},
     rescue:()=>{const f=$('hb-start');f.elements.minutes.value=5;f.elements.kind.value='review';f.elements.hard.checked=false;f.elements.task.value='Open my notes, choose one question, and attempt the first step';f.elements.phone.focus();say('you don’t have to feel ready. open the page, try one step for five minutes, then decide. tiny steps still count!');window.__irohaSay?.('Just five minutes. If it\'s awful after that, we\'ll talk.',{face:'stern'});},
     'use-next':()=>{if(h.active){toast('Finish the current session first.');return;}view='start';render();const n=next(),f=$('hb-start');f.elements.task.value=n.task;f.elements.topic.value=n.topic;f.elements.subject.value=n.subject;f.elements.kind.value=sleeping()?'review':n.kind;f.elements.task.focus();},
     minimum:()=>{const f=$('hb-start');f.elements.minutes.value=5;f.elements.kind.value='review';f.elements.hard.checked=false;f.elements.phone.focus();toast('Five minutes is enough. Check the phone ritual and press play.');},
@@ -15630,17 +15643,17 @@ You may not delete notes or history, change cultivation progress, or touch accou
   };
 
   // ---- starting, finishing ----
-  async function start(subj) {
+  async function start(subj, only) {
     try {
     if (L().ws) { openChat(); return say('Your review block is already open.'); }
     const api = M.lecApi; if (!api) return say('The lecture notes are still loading. Try again in a moment.');
     const d = today(), items = [];
-    for (const e of api.lecDue()) {
+    for (const e of api.lecDue()) { if (only && !only.lecs.includes(e.id)) continue; // a planned revision block preloads exactly its items
       // a lecture without skills gets one named after it (the same shape the skill migration uses), so it can be evidenced
       if (!(L().skills || []).some(s => (s.lectures || []).includes(e.id))) (L().skills = L().skills || []).push({ id: 'sk-' + e.id, name: String(e.topic || api.label(e)).slice(0, 120), subj: e.subj, ch: e.ch || '', lectures: [e.id], made: e.made || d, strength: 'new' });
       items.push({ lec: e.id, title: api.label(e), subj: e.subj || '', skills: L().skills.filter(s => (s.lectures || []).includes(e.id)).map(s => s.id) });
     }
-    const taken = new Set(items.flatMap(i => i.skills)), loose = (L().skills || []).filter(s => s.next && s.next <= d && !taken.has(s.id));
+    const taken = new Set(items.flatMap(i => i.skills)), loose = (L().skills || []).filter(s => !taken.has(s.id) && (only ? only.sks.includes(s.id) : s.next && s.next <= d));
     if (loose.length) items.push({ lec: '', title: 'Skills due for review', subj: '', skills: loose.map(s => s.id) });
     const pick = subj ? items.filter(i => !i.subj || i.subj.toLowerCase().startsWith(subj.toLowerCase().slice(0, 4))) : items;
     if (!pick.length) return say('Nothing is due for review today.');
@@ -15863,10 +15876,15 @@ You may not delete notes or history, change cultivation progress, or touch accou
     else { if (!el) { el = document.createElement('div'); el.id = 'kg-ws-live'; } if (host.nextElementSibling !== el) host.after(el); if (force || html !== lastHTML || !el.innerHTML) { const openD = el.querySelector('details')?.open; el.innerHTML = html; lastHTML = html; if (openD) el.querySelector('details')?.setAttribute('open', ''); } }
     if (force && document.querySelector('#moon-lab [data-kg="ws"], #moon-lab [data-kg="srs"]')) M.softRender ? M.softRender() : M.render();
   }
+  // "lec:<id>,sk:<id>" names a planned revision block's items; starting that block on the table opens this review block with exactly them
+  const onlyOf = s => { const o = { lecs: [], sks: [] }; for (const p of String(s || '').split(',')) { const i = p.indexOf(':'), k = p.slice(0, i), v = p.slice(i + 1); if (v && k === 'lec') o.lecs.push(v); else if (v && k === 'sk') o.sks.push(v); } return o; };
+  const onlyStr = b => (b.items || []).map(x => x.type === 'lecture' ? 'lec:' + x.id : x.sk ? 'sk:' + x.sk : '').filter(Boolean).join(',');
+  window.__kgReviewStart = title => { const SPx = window.StudyPlan, bl = SPx && SPx.reviewBlocks ? SPx.reviewBlocks().find(x => x.title === title) : null; if (!bl) return false; start(bl.subj, onlyOf(onlyStr(bl))); return true; };
+  window.__kgReviewOnly = onlyStr;
   const openChat = () => { window.__kgDock?.docked() ? window.__kgDock.open('iroha') : window.__irohaOpen ? window.__irohaOpen() : document.getElementById('iroha-gif')?.click(); };
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-ws]'); if (!b) return; e.preventDefault(); const k = b.dataset.ws;
-    if (k === 'start') start(b.dataset.v || '');
+    if (k === 'start') start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);
     else if (k === 'open') openChat();
     else if (k === 'finish') { try { finish('', 'you'); say('Review block finished. The report is on the card.'); } catch (x) { say(String(x.message || x)); } }
     else if (k === 'undo') undo(b.dataset.v);
@@ -23073,7 +23091,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const { L, esc } = M, RS = () => window.KgRevSync || {};
   const W = { maths: 9, physics: 5.5, chem: 5 }, NAME = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' }, MIN = { lecture: 10, skill: 5, gu: 8, miss: 5, card: 2 };
   const gap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
-  const subjOf = x => { const s = String(x.subj || '').toLowerCase(), c = String(x.ch || ''); return /^math/.test(s) || /^m-/.test(c) ? 'maths' : /^phys/.test(s) || /^p-/.test(c) ? 'physics' : /^chem/.test(s) || /^c-/.test(c) ? 'chem' : ''; };
+  // the subject field wins over the chapter id: a skill filed under the wrong chapter still keeps its subject
+  const subjOf = x => { const s = String(x.subj || '').toLowerCase(), c = String(x.ch || ''); return /^math/.test(s) ? 'maths' : /^phys/.test(s) ? 'physics' : /^chem/.test(s) ? 'chem' : /^m-/.test(c) ? 'maths' : /^p-/.test(c) ? 'physics' : /^c-/.test(c) ? 'chem' : ''; };
   const quiet = d => { const SP = window.StudyPlan; try { return !!SP && (SP.dayKind(d).t === 'rest' || !!(SP.gentleOf && SP.schedOf && SP.gentleOf(SP.schedOf(L), d))); } catch (e) { return false; } };
   // Gu skills with at least one success whose next date has come (your kept rule replays them; overdue days skip rest days)
   function guItems(d) {
@@ -23084,7 +23103,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       for (const x of sk.list) { const evs = (st.ev || []).filter(e => e.gu === gu && (e.skills || [e.skill]).includes(x.id)); if (!evs.length) continue;
         const k = KP.keptOf(evs, d, quiet); if (!k.next || k.next > d) continue;
         const via = (L.skills || []).filter(s => (s.ess || []).includes(x.id) && (s.lectures || []).length).sort((a, b) => String(a.lastTested || '').localeCompare(String(b.lastTested || '')))[0];
-        out.push({ type: 'gu', id: gu + '|' + x.id, gu, subj: c.subj || '', title: 'Gu check · ' + x.name, due: k.next, ivl: Math.max(1, gap(k.last || k.next, k.next)), lec: via ? via.lectures[0] : '', overdue: k.overdue }); } }
+        out.push({ type: 'gu', id: gu + '|' + x.id, gu, subj: c.subj || '', title: 'Gu check · ' + x.name, short: gu.split(':').slice(1).join(':'), sk: via ? via.id : '', due: k.next, ivl: Math.max(1, gap(k.last || k.next, k.next)), lec: via ? via.lectures[0] : '', overdue: k.overdue }); } }
     return out;
   }
   const examNear = (subj, d) => (((L.sched || {}).exams) || []).some(e => e && e.from && gap(d, e.from) >= 0 && gap(d, e.from) <= 14 && new RegExp(NAME[subj] ? NAME[subj].slice(0, 4) : '^$', 'i').test((e.subj || '') + ' ' + (e.name || '')));
@@ -23094,8 +23113,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function items(all) {
     all = all || (window.__kgDueAll ? window.__kgDueAll() : null); if (!all || !all.d) return [];
     const d = all.d, out = [];
-    for (const e of all.lectures || []) out.push({ type: 'lecture', id: e.id, ch: e.ch, subj: e.subj, title: (e.topic || 'Lecture') + ' · lecture check', due: e.due, ivl: Math.max(1, gap(e.lastRev || e.made || e.due, e.due)), lec: e.id, wrong: e.lastGraded === 'miss' || e.lastGraded === 'shaky' });
-    for (const s of all.skills || []) out.push({ type: 'skill', id: s.id, ch: s.ch, subj: s.subj, title: s.name, due: s.next, ivl: Math.max(1, +s.ivl || gap(s.lastTested || s.made || s.next, s.next)), lec: (s.lectures || [])[0] || '', wrong: s.last === 'miss' });
+    for (const e of all.lectures || []) out.push({ type: 'lecture', id: e.id, ch: e.ch, subj: e.subj, title: (e.topic || 'Lecture') + ' · lecture check', short: e.topic || 'Lecture', due: e.due, ivl: Math.max(1, gap(e.lastRev || e.made || e.due, e.due)), lec: e.id, wrong: e.lastGraded === 'miss' || e.lastGraded === 'shaky' });
+    for (const s of all.skills || []) out.push({ type: 'skill', id: s.id, ch: s.ch, subj: s.subj, title: s.name, short: s.name, sk: s.id, due: s.next, ivl: Math.max(1, +s.ivl || gap(s.lastTested || s.made || s.next, s.next)), lec: (s.lectures || [])[0] || '', wrong: s.last === 'miss' });
     for (const x of all.misses || []) out.push({ type: 'miss', id: x.id, ch: x.ch, subj: x.subj, title: 'Missed question' + ((x.q || x.text) ? ': ' + String(x.q || x.text).slice(0, 60) : ''), due: x.due, ivl: Math.max(1, gap(x.lastSeen || x.d || x.due, x.due)), wrong: true });
     for (const c of all.cards || []) out.push({ type: 'card', id: c.id, ch: c.ch, title: 'Card: ' + String(c.q || '').slice(0, 60), due: c.due, ivl: Math.max(1, +c.ivl || 1), wrong: (c.miss || 0) > 0 });
     for (const g of all.gu || guItems(d)) out.push(g);
@@ -23123,6 +23142,22 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   window.KgDue = { items, guItems, card, pinLine, count: () => items().length, score };
   // the header's count and the Spaced reviews button include Gu checks
   const base = window.__kgSrDue; window.__kgSrDue = () => (base ? base() : 0) + (window.__kgOnBreak ? 0 : guItems(M.today()).length);
+})();
+/* ---------- Phase 3: today's revision blocks on the table, item by item. Swap takes an item off today's blocks (it stays due on the Due page)
+   and the next due item takes its place; Start with Iroha opens the review block with exactly these items. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, ctl = window.__kgTableCtl; if (!M || !ctl) return;
+  const { L, esc } = M, KIND = { lecture: 'lecture check', skill: 'skill', gu: 'Gu check' };
+  const blocks = () => { const SP = window.StudyPlan; return SP && SP.reviewBlocks ? SP.reviewBlocks() : []; };
+  function card() { const bs = blocks(); if (!bs.length) return '';
+    return `<details class="kg-tq kg-revblocks" data-kg="revblocks"><summary class="kg-tq-h">REVISION BLOCKS TODAY · ${bs.length}</summary>${bs.map(b => `<div class="kg-tq-row" style="flex-wrap:wrap"><span class="kl-small"><b>${esc(b.title)}</b></span>
+      ${(b.items || []).map(i => `<span class="kl-small">${esc(i.name)} · ${KIND[i.type] || i.type} · ~${+i.minutes || 5} min <button type="button" data-tq="kgswap" data-v="${esc(i.type + ':' + i.id)}" title="Not today: the next due item takes its place. It stays on the Due page.">Swap</button></span>`).join('')}
+      <button type="button" data-ws="start" data-v="${esc(b.subj)}" data-only="${esc(window.__kgReviewOnly ? window.__kgReviewOnly(b) : '')}">Start with Iroha</button></div>`).join('')}</details>`; }
+  window.__kgTableCtl = (...a) => { const h = ctl(...a) || ''; let x = ''; try { x = card(); } catch (e) {} return h + x; };
+  M.ACTIONS.kgswap = b => { const d = M.today(), k = String(b.dataset.v || ''); if (!k) return; if (!L.dueSkip || L.dueSkip.d !== d) L.dueSkip = { d, keys: [] }; if (!L.dueSkip.keys.includes(k)) L.dueSkip.keys.push(k);
+    M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} };
+  window.KgRevBlocks = { card, blocks };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
