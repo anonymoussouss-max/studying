@@ -2,7 +2,7 @@
 // Phase 4 (12 Dec 2026): Gu that fade and revive. Synthetic data only; no real model.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
-const src = html.match(/<script id="kg-revsync-script">([\s\S]*?)<\/script>/)[1];
+const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + '\n' + html.match(/<script id="kg-revsync-script">([\s\S]*?)<\/script>/)[1];
 const GU = 'm11:Basic Mathematics', syl = { courses: { m11: { cls: 11, subj: 'maths', chapters: [['Basic Mathematics', 23]] } } };
 function load(all, o = {}) {
   const store = Object.assign({ 'kg-cult-v1': JSON.stringify(o.cult || { skills: {}, ev: [], log: [] }) }, o.store || {}), shown = [];
@@ -12,7 +12,7 @@ function load(all, o = {}) {
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' }, KgReviewCore: { V: {} },
     KgQuarters: Object.assign({ selected: () => o.sel || '' }, o.Q || {}), KgProof: Object.assign({ keptOf: o.keptOf || (() => ({})) }, o.KP || {}), StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
-  const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
+  const ctx = { setInterval() {}, setTimeout() {}, confirm: o.confirm || (() => true), window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
   Object.assign(M, o.M || {}); vm.runInNewContext(src, ctx); return { M, win, shown, store };
 }
 const lec = due => ({ d: '2026-12-12', lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'BMS 17', due, lastRev: '2026-11-20' }], skills: [], misses: [], cards: [] });
@@ -138,4 +138,19 @@ test('cloud chip: says when the desk was last saved, warns after a day or when t
   assert.match(chip({ on: true, auto: true, ts: 0 }), /Not saved to the cloud yet/);
   for (const w of ["M.save = function () { const r = save0.apply(this, arguments); clearTimeout(soon); soon = setTimeout(autoPush, 60000); return r; };",
     "document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoPush(); });", "if (s.code && s.auto !== false && !busy && fingerprint() !== s.fp) push(false);"]) assert.ok(html.includes(w), w);
+});
+
+test('10 PM shutdown: after 10 PM starting study asks once a night and is noted; before 10 nothing asks; the bedtime card comes once', () => {
+  let asked = 0, say = false; const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  const r = load(lec('2026-12-12'), { confirm: () => { asked++; return say; } }), E = r.win.KgEvening, L = r.M.L;
+  assert.strictEqual(E.gate('x', at(12, 21, 59)), true); assert.strictEqual(asked, 0);
+  assert.strictEqual(E.gate('a study session', at(12, 22, 30)), false); assert.strictEqual(asked, 1); assert.strictEqual(L.lateOk, undefined);
+  say = true; assert.strictEqual(E.gate('a study session', at(12, 22, 31)), true); assert.strictEqual(L.lateOk, '2026-12-12'); assert.strictEqual(L.lateLog.length, 1);
+  assert.strictEqual(E.gate('an Iroha review block', at(13, 1, 0)), true); assert.strictEqual(asked, 2, 'after midnight is still the same night');
+  assert.strictEqual(E.gate('x', at(13, 22, 5)), true); assert.strictEqual(asked, 3, 'the next night asks again');
+  r.store['kg-late-gate'] = '0'; assert.strictEqual(E.gate('x', at(14, 23, 0)), true); assert.strictEqual(asked, 3);
+  assert.strictEqual(E.tick(at(13, 1, 5)), 'bed'); assert.strictEqual(E.tick(at(13, 1, 20)), '', 'once a night'); assert.strictEqual(E.tick(at(13, 15, 0)), '');
+  assert.match(E.eveLine(at(12, 23, 0)), /🌙 Study is done for today\. The evening is yours: <a class="kl-ghost kg-visit" href="universe\.html\?arrive=1"/); assert.strictEqual(E.eveLine(at(12, 20, 0)), '');
+  for (const w of ["if(!comeback&&kind==='study'&&window.__kgLateGate&&!window.__kgLateGate('a study session'))throw new Error('Study is closed after 10 PM. The evening is yours.');",
+    "if (window.__kgLateGate && !window.__kgLateGate('an Iroha review block')) return say('Study is closed after 10 PM. The evening is yours.');"]) assert.ok(html.includes(w), w);
 });
