@@ -23950,6 +23950,22 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const app = M.PANELS.app; if (app) M.PANELS.app = () => { let x = ''; try { x = card(); } catch (e) {} return x + app(); };
   window.KgText = { set, cur, card };
 })();
+/* ---------- (13 Dec 2026) Revive this Gu: the most faded Gu with overdue lecture checks or skills gets one pinboard line. Its button
+   starts an Iroha review block preloaded with exactly those items (the same data-ws="start" data-only hand-off a planned revision
+   block uses). Only Iroha-checked answers there count, as everywhere. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine || !KD.items) return;
+  const esc = M.esc, name = gu => String(gu).split(':').slice(1).join(':') + ' Gu';
+  function pick() { const KV = window.KgVital; if (!KV || !KV.all) return null; let all = {}; try { all = KV.all() || {}; } catch (e) { return null; }
+    let best = null; for (const v of Object.values(all)) { if (!v || !v.gu || !(+v.days >= 1)) continue; const xs = (v.items || []).filter(i => i && (i.type === 'lecture' || i.type === 'skill')); if (!xs.length) continue;
+      if (!best || +v.days > best.days) best = { gu: v.gu, xs, days: +v.days, label: String(v.label || '') }; }
+    if (best) best.only = best.xs.map(i => i.type === 'lecture' ? 'lec:' + i.id : 'sk:' + (i.sk || i.id)).join(',');
+    return best; }
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const b = pick();
+    if (b) x = `<p class="kl-small">🌱 Revive ${esc(name(b.gu))}${b.label ? ' (' + esc(b.label.toLowerCase()) + ')' : ''}: ${b.xs.length} overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="${esc(b.only)}">Revive this Gu</button></p>`; } catch (e) {} return pl() + x; };
+  window.KgRevive = { pick };
+})();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
 (function () {
