@@ -23878,6 +23878,34 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     + '.kg-one-open{width:100%;min-height:48px;margin:0 0 10px}'; document.head.appendChild(s); } catch (e) {}
   window.KgOne = { queue, screen, act, open };
 })();
+/* ---------- (13 Dec 2026) What's new: after an update, one short card, shown once, never during a study block or the night lock.
+   Add the newest notes at the top of NEWS with a later v. A profile with no desk data yet skips the card. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M) return;
+  const NEWS = [{ v: '2026-12-13', t: '13 Dec', items: [
+    'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
+    'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
+    'After 10 PM, starting study asks once: the evening is yours. A bedtime nudge comes at 1 AM.',
+    'The home card names the study block now or next, with its time.',
+    'Study tabs come in four groups: Learn, Practice, Review, Grow.',
+    "This week's drill: your most common kind of miss becomes 20 minutes of practice.",
+    'Timed sprints also show JEE Main marking (+4, −1, 0).',
+    'Due page › One at a time: lecture checks and skills, one per screen, with big buttons.',
+    'Course library: search what the teacher said and jump to that moment.'] }];
+  const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
+  const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
+  function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
+    let fresh = true; try { fresh = !localStorage.getItem('kg-lab-v1'); } catch (e) {} if (fresh) { set(n.v); return false; }
+    try { if ((M.inStudy && M.inStudy()) || (M.isNight && M.isNight()) || document.hidden) return false; } catch (e) {}
+    const el = document.createElement('div'); el.id = 'kg-news'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', "What's new"); el.innerHTML = html(n); document.body.appendChild(el); return true; }
+  function ok() { const n = NEWS[0]; if (n) set(n.v); const el = document.getElementById('kg-news'); if (el) el.remove(); }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#kg-news [data-kgnews]'); if (b) ok(); });
+  setTimeout(show, 5000); setInterval(show, 5 * 60000);
+  try { const s = document.createElement('style'); s.textContent = '#kg-news{position:fixed;right:16px;bottom:16px;z-index:9998;width:min(420px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:#1d1933;color:#f4efe6;border-radius:18px;padding:16px 18px;box-shadow:0 12px 36px rgba(0,0,0,.4)}'
+    + '#kg-news ul{margin:6px 0 12px;padding-left:18px;display:grid;gap:5px;line-height:1.4}#kg-news button{min-height:44px;width:100%;border-radius:12px;border:0;background:#ff6fae;color:#1d1238;font-weight:700;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
+  window.KgNews = { NEWS, show, ok };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
