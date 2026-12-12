@@ -23619,6 +23619,47 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => pl() + (new Date(M.today() + 'T12:00:00').getDay() === 0 ? '<p class="kl-small">📜 Your Sunday cultivation report is ready: Study › Records.</p>' : ''); }
   window.KgRecords = { forget, yieldBy, slots, week, upcoming, panel };
 })();
+/* ---------- (13 Dec 2026) Approvals inbox: everything that waits for your tap, in one list. It only points the way; its one button
+   (the kept rule) is the same button as on the retention slip, under the same four rules. Nothing is ever approved for you. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const { L, esc } = M, R = () => window.KgRevSync || {};
+  const gname = gu => String(gu).split(':').slice(1).join(':') + ' Gu';
+  let cache = { at: 0, xs: [] };
+  function list() {
+    const r = R(), st = r.readSt ? r.readSt() : {}, out = [], d = M.today(), KP = window.KgProof;
+    if (KP && KP.keptApproved && !KP.keptApproved(st)) out.push({ k: 'kept', t: 'The kept-skill rule', why: 'No Gu can become proven until you approve it.' });
+    // essential-skill lists: the chapters you're in now, and chapters whose lecture skills are waiting for one
+    const need = new Set(), syl = L.syl || {};
+    for (const [cid, p] of Object.entries(syl.pos || {})) { const c = (syl.courses || {})[cid]; if (p && p.chapter && c && +c.cls === 11) need.add(cid + ':' + p.chapter); }
+    let links = 0;
+    for (const s of L.skills || []) { if (!s || !s.ch || !r.linksOf) continue; const k = r.linksOf(s, L, st); if (!k.gu) continue;
+      if (!k.list) need.add(k.gu); else if (!k.linked.length && s.essLater !== d) links++; }
+    for (const gu of need) { const x = (st.skills || {})[gu]; if (!x || x.status !== 'approved') out.push({ k: 'list', gu, t: gname(gu) + ': its essential-skill list', why: 'Reviews of this chapter can\'t feed its Gu until you approve the list.' }); }
+    if (links) out.push({ k: 'links', t: `${links} lecture skill${links === 1 ? '' : 's'} to link to Gu skills`, why: 'Iroha-checked answers on them count once they\'re linked.' });
+    const fix = (r.misTagged ? r.misTagged().length : 0) + (r.dupes ? r.dupes().length : 0);
+    if (fix) out.push({ k: 'chapters', t: `${fix} skill${fix === 1 ? '' : 's'} filed under the wrong chapter or duplicated`, why: 'They would feed the wrong Gu.' });
+    try { const Q = window.KgQuarters, rk = Q && Q.rankNow ? (Q.rankNow() || {}).rank || {} : {};
+      if (/ · ready to accept$/.test(rk.t || '')) out.push({ k: 'rank', t: rk.t.replace(/ · ready to accept$/, '') + ': ready to accept', why: 'You met this gate. Accept it in the cabinet when you want to.' }); } catch (e) {}
+    return out; }
+  const listC = () => { if (Date.now() - cache.at > 3000) cache = { at: Date.now(), xs: list() }; return cache.xs; };
+  function card() { const xs = list(); cache = { at: Date.now(), xs }; if (!xs.length) return '';
+    const KP = window.KgProof, rules = KP && Array.isArray(KP.KEPT_RULES) ? KP.KEPT_RULES : [];
+    const btn = x => x.k === 'kept' ? (rules.length ? `<details><summary class="kl-small">Read the four rules</summary><ol class="kl-small">${rules.map(r => `<li><b>${esc(r[0])}:</b> ${esc(r[1])}</li>`).join('')}</ol><button type="button" class="kl-ghost" data-a="retapprove">Approve these four rules</button></details>` : '')
+      : x.k === 'list' ? `<button type="button" class="kl-ghost" data-qsel="${esc(x.gu)}">Open its Gu</button>`
+      : x.k === 'links' ? '<button type="button" class="kl-ghost" data-a="kgapprgo" data-v="srs">Open the Due page</button>'
+      : x.k === 'chapters' ? '<button type="button" class="kl-ghost" data-a="kgapprgo" data-v="revision">Open the chapter check</button>' : '';
+    return `<section class="kl-card kl-stack" data-kg="approvals"><details${xs.length <= 3 ? ' open' : ''}><summary class="kl-eyebrow">✋ WAITING FOR YOUR TAP · ${xs.length}</summary>
+      <p class="kl-small">Nothing here happens on its own. Each item opens the place where you decide.</p>
+      <ul class="kl-list">${xs.map(x => `<li><b>${esc(x.t)}</b> <span class="kl-small">· ${esc(x.why)}</span> ${btn(x)}</li>`).join('')}</ul></details></section>`; }
+  const cv = M.PANELS.cultivation; if (cv) M.PANELS.cultivation = () => { let x = ''; try { x = card(); } catch (e) {} return x + cv(); };
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgappr = () => M.go && M.go('study', 'cultivation');
+  M.ACTIONS.kgapprgo = b => M.go && M.go('study', String(b.dataset.v || 'cultivation'));
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const xs = listC(); if (xs.length) x = `<p class="kl-small">✋ ${xs.length} waiting for your tap: ${xs.slice(0, 2).map(i => esc(i.t)).join(' · ')}${xs.length > 2 ? ' · …' : ''} <button type="button" class="kl-ghost" data-tq="kgappr">Open</button></p>`; } catch (e) {} return pl() + x; }; }
+  window.KgApprovals = { list, card };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
