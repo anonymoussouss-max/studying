@@ -111,3 +111,9 @@ test('a slipped day: a lecture is never cut short by the automatic re-plan', () 
   for (const r of lecs(t)) assert.ok(r.e - r.s >= 100, r.title + ' kept whole');
   assert.ok(study(t).every(r => r.e <= 1400));
 });
+
+test('a day size chosen mid-day lays its packages from that moment, so 10 h never comes out shorter than 6 h (12 Dec 2026)', () => {
+  const fut = h => { const t = SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { [TUE]: 720 }, hours: { [TUE]: h }, hoursAt: { [TUE]: 880 } } }, TUE, dow(TUE), 882, Object.assign({}, C0));
+    assert.ok(pcm(t).filter(r => r.role === 'K').every(r => r.s >= 880), h + 'h: no package lands before the choice'); return sum(study(t).filter(r => r.s >= 880)); };
+  assert.ok(fut(10) >= fut(8) && fut(8) >= fut(6), 'bigger day, no less study from now');
+});
