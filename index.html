@@ -24061,6 +24061,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   setTimeout(() => { try { if (check() && M.render) M.render(); } catch (e) {} }, 2500);
   window.KgBack = { missedBefore, check, undo, line, CAP };
 })();
+/* ---------- (13 Dec 2026) Fang Yuan line of the week: on Mondays the pinboard shows one real Fang Yuan line, taken from the 蝉 popup's own
+   clip list (window.__fyQuotes, speaker Fang Yuan only). Nothing is written or paraphrased here. The same line all Monday. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const lines = () => (window.__fyQuotes || []).filter(q => q && q[1] === 'Fang Yuan').flatMap(q => (q[2] || []).map(c => String((c && c[2]) || '').trim())).filter(t => /[.!?]$/.test(t) && t.length < 140);
+  const hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  function pick(d = M.today()) { if (new Date(d + 'T12:00:00').getDay() !== 1) return ''; const ls = lines(); return ls.length ? ls[hash(d) % ls.length] : ''; }
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const q = pick(); if (q) x = `<p class="kl-small">蝉 <i>“${M.esc(q)}”</i> · Fang Yuan</p>`; } catch (e) {} return pl() + x; };
+  window.KgFyWeek = { pick, lines };
+})();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
 (function () {
