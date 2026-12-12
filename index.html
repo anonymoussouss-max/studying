@@ -1200,19 +1200,24 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(!b.meal&&!/^food-/.test(b.id||''))for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind!=='life'||!/^(lunch|snacks|dinner)/.test(x.id)||x.e<=s||x.s>=e)continue;seg.splice(k,1);queue.push({s:e,e:e+(x.e-x.s),id:x.id,title:x.title,meal:true});}
       // a food break inside a lecture pauses it: the lecture's rest follows the break whole and what comes after it in that window moves
       // along, so the window's last minutes give way instead (12 Dec 2026: a food break at 1:30 PM cut a 151-minute lecture to 131)
-      if(/^food-/.test(b.id||'')){const lec=study.find(x=>x.role==='K'&&x.part==='lec'&&x.s<s&&x.e>s);
+      // a lecture that would start during the break starts after it, whole (12 Dec 2026: a break at 12:45 PM trimmed a 96-minute lecture to 62)
+      if(/^food-/.test(b.id||'')){const lec=study.find(x=>x.role==='K'&&x.part==='lec'&&x.s<e&&x.e>s);
         if(lec){const fx=seg.filter(isFixed).sort((p,q)=>p.s-q.s),nextF=t=>fx.filter(x=>x.s>=t).reduce((m,x)=>Math.min(m,x.s),T_READY),
             after=t=>{for(let ch=true;ch;){ch=false;for(const x of fx)if(x.s<=t&&x.e>t){t=x.e;ch=true;}}return t;};
           // window by window: rows move along by what the lecture still needs; a lecture running into a fixed row goes on after it
           // (as the plan spreads lectures), anything else running into one gives way
-          let from=lec.e,carry=e-s,piece=Object.assign({},lec,{s:e,e:lec.e+carry});lec.e=s;const add=[piece];
-          while(carry>0&&from<T_READY){const F=nextF(from);
+          let from=lec.e,carry=e-Math.max(s,lec.s),piece=Object.assign({},lec,{s:e,e:lec.e+carry});lec.e=Math.max(lec.s,s);const add=[piece];
+          while(carry>0&&from<T_READY){const F=nextF(from);const spill=[];
             for(const L of [study,seg])for(let k=L.length-1;k>=0;k--){const y=L[k];if(L===seg&&!y.brk||y.s<from||y.s>=F||y===lec)continue;y.s+=carry;y.e+=carry;
               if(y.s>=F||y.e>F){const over=y.s>=F?y.e-y.s:y.e-F;if(y.s>=F)L.splice(k,1);else y.e=F;
-                if(L===study&&y.role==='K'&&y.part==='lec'&&y.subj===lec.subj){const w=after(F);add.push(Object.assign({},y,{s:w,e:w+over}));}else if(L===study)cuts.push({role:y.role,m:over});}}
-            let over=0;for(const q of add)if(q.e>F&&q.s<F){over=q.e-F;q.e=F;}
-            if(!over)break;const w=after(F);add.push(Object.assign({},lec,{s:w,e:w+over}));from=w;carry=over;}
-          for(const q of add)if(q.e>q.s){if(q.e>T_READY){cuts.push({role:q.role,m:q.e-T_READY});q.e=T_READY;}study.push(q);}
+                // any lecture spills on past the fixed row and the next window moves along too (12 Dec 2026: a break just
+                // before evening tea dropped 21 minutes of a 96-minute lecture; one before lunch cut the next lecture from 96 to 84 min)
+                if(L===study&&y.role==='K'&&y.part==='lec')spill.push({t:y,m:over,s:y.s});else if(L===study)cuts.push({role:y.role,m:over});}}
+            for(const q of add)if(q.e>F&&q.s<=F){spill.push({t:q,m:q.e-Math.max(q.s,F),s:q.s});q.e=Math.max(q.s,F);}
+            if(!spill.length)break;const w=after(F);let over=0;
+            for(const p of spill.sort((a,b)=>a.s-b.s)){const last=add[add.length-1];if(last&&last.title===p.t.title&&last.e===w+over)last.e+=p.m;else add.push(Object.assign({},p.t,{s:w+over,e:w+over+p.m}));over+=p.m;}
+            from=w;carry=over;}
+          for(const q of add)if(q.e>q.s){if(q.e>T_READY){cuts.push({role:q.role,m:q.e-T_READY});q.e=T_READY;}study.push(q);}if(lec.e<=lec.s)study.splice(study.indexOf(lec),1);
           study.sort((p,q)=>p.s-q.s);}}
       for(let k=study.length-1;k>=0;k--){const x=study[k];if(x.e<=s||x.s>=e)continue;cuts.push({role:x.role,m:Math.min(x.e,e)-Math.max(x.s,s)});
         if(x.s<s&&x.e>e){study.splice(k+1,0,Object.assign({},x,{s:e}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else study.splice(k,1);}
