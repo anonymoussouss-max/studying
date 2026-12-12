@@ -2154,12 +2154,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     // exam-day and "Other stuff" sessions skip the recall step
     // an independent session (just a timer) needs no note, mood or recall
     if (a.free) values={...values,win:String(values.win||'').trim()||'Independent session',mood:values.mood||'calm'};
-    if (!values.win.trim() || !values.mood || (!a.noRecall && (recall.length!==3 || recall.some(r=>!r)))) throw new Error('Add a win, a mood, and three things you recall.');
+    if (!String(values.win||'').trim()) throw new Error('Add a title for this session.'); values={...values,mood:values.mood||'calm'};
     const attempts=Number(values.attempts),correct=Number(values.correct);
     if (!Number.isInteger(attempts)||!Number.isInteger(correct)||attempts<0||attempts>1000||correct<0||correct>attempts) throw new Error('Correct answers must be between zero and questions attempted.');
     const score=values.score===''?null:Number(values.score), max=Number(values.max || 300);
     if (a.kind==='mock' && (!Number.isFinite(score)||score<0||!Number.isFinite(max)||max<=0||score>max)) throw new Error('Enter a mock score between zero and its maximum.');
-    const s={id:a.id,date:a.date,task:a.task,topic:a.topic,subject:a.subject,kind:a.kind,hard:!!a.hard,comeback:!!a.comeback,minutes:Math.floor(elapsed(a,now)/60000*10)/10,endedAt:now,attempts,correct,win:values.win.trim(),discovery:String(values.discovery || '').trim().slice(0,500),distractions:(a.distractions || []).slice(0,20),mood:values.mood,recall:recall.filter(Boolean),score,max};
+    const s={id:a.id,date:a.date,task:a.task,topic:a.topic,subject:a.subject,kind:a.kind,hard:!!a.hard,comeback:!!a.comeback,minutes:Math.floor(elapsed(a,now)/60000*10)/10,endedAt:now,attempts,correct,win:values.win.trim(),discovery:String(values.discovery || '').trim().slice(0,6000),distractions:(a.distractions || []).slice(0,20),mood:values.mood,recall:recall.filter(Boolean),score,max};
     s.xp=xp(s); return s;
   }
   function compare(h,days,today) {
@@ -4784,40 +4784,19 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   function activeView(a) {
     return `<p class="hb-session-label">${esc(sessionLabel(a))}</p><div class="hb-timer" id="hb-clock" role="timer" aria-label="Session time remaining">${clock(a.open?C.elapsed(a):a.targetMs-C.elapsed(a))}</div><p id="hb-timer-caption" class="hb-caption">${a.running?'Focused minutes accumulate while this timer runs.':'Paused. Your work is saved.'}</p>
       ${a.phase!=='closeout'?`<details class="hb-parking"><summary>Something pulling your attention? Park it here.</summary><form id="hb-distraction"><label>Deal with it after this session<input name="thought" maxlength="240" required placeholder="e.g. Look up headphones later"></label><button type="submit">Park & return</button></form><ul>${(a.distractions || []).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
-      ${a.phase==='closeout'?closeoutForm(a):`<div class="hb-actions">${button(a.running?'Pause':'Resume','pause','class="hb-primary"')}${button(a.noRecall?'End session':'End & recall','end')}${button('5-minute break','break')}</div><p class="hb-caption">End ritual: a win, a mood, and three things remembered without peeking. A timed session never silently saves a full block.</p><div class="hb-actions hb-sess-nav" data-kg="sessnav">${(()=>{let n=0;try{n=+window.__kgSrDue?.()||0;}catch(e){}return `<button type="button" class="hb-ghost" data-srs="1">🔁 Spaced reviews${n?' · '+n+' due':''}</button>`;})()}<button type="button" class="hb-ghost" data-kt="doorway">Places</button></div><p class="hb-caption">The timer keeps running while you look at other sections. Come back with Back to the session.</p>`}`;
+      ${a.phase==='closeout'?closeoutForm(a):`<div class="hb-actions">${button(a.running?'Pause':'Resume','pause','class="hb-primary"')}${button('End session','end')}${button('5-minute break','break')}</div><p class="hb-caption">When you end, give the session a title and keep any lecture notes. A timed session never silently saves a full block.</p><div class="hb-actions hb-sess-nav" data-kg="sessnav">${(()=>{let n=0;try{n=+window.__kgSrDue?.()||0;}catch(e){}return `<button type="button" class="hb-ghost" data-srs="1">🔁 Spaced reviews${n?' · '+n+' due':''}</button>`;})()}<button type="button" class="hb-ghost" data-kt="doorway">Places</button></div><p class="hb-caption">The timer keeps running while you look at other sections. Come back with Back to the session.</p>`}`;
   }
   function closeoutForm(a) {
     const suggestion=C.nextTask(h,C.add(today(),1)), draft=a.draft || {};
     if(a.free)return `<form id="hb-closeout" class="hb-stack"><h3>Session done. Save it?</h3><p class="hb-caption">Independent session: no recall or method steps. Your minutes count like any other session.</p>
       ${field('A note for yourself (optional)','win','maxlength="240"',draft.win || '')}${select('How do you feel? (optional)','mood',[['','Skip'],['calm','Calm'],['proud','Proud'],['tired','Tired'],['stuck','Stuck']], draft.mood || '')}
       <input type="hidden" name="attempts" value="0"><input type="hidden" name="correct" value="0"><button type="submit" class="hb-primary">Save session</button><p id="hb-form-error" role="alert"></p></form>`;
-    const questionFields = `
-      <details class="hb-card"><summary>Log individual questions for spaced repetition (optional)</summary>
-      <p class="hb-caption">Each question you log here will return on a spaced schedule (1, 3, 7, 14, 30 days). Correct answers advance; missed ones restart tomorrow.</p>
-      <div id="hb-questions"></div>
-      <button type="button" class="hb-ghost" id="hb-add-q">+ Add question</button>
-      <template id="hb-q-template">
-        <div data-q-row class="hb-card">
-          <div class="hb-grid">
-            ${field('Question','q','required maxlength="500"','')}
-            ${select('Result','result',[['correct','Correct'],['incorrect','Incorrect']],'correct')}
-            ${select('Cause (if incorrect)','cause',['knowledge gap','careless slip','misread','time pressure'].map(x=>[x,x]),'knowledge gap')}
-          </div>
-          <label>Fix / correct idea<textarea name="fix" maxlength="500" rows="2" placeholder="What should I do differently?"></textarea></label>
-          <button type="button" class="hb-ghost" data-action="remove-q">Remove</button>
-        </div>
-      </template>
-    `;
-    return `<form id="hb-closeout" class="hb-stack"><h3>Close the books. What stayed with you?</h3><p class="hb-caption">Your time is safe. Finish this close-out now or when you return.</p>
-      ${field('Something that surprised me (optional)','discovery','maxlength="500"',draft.discovery || '')}${field('One-line win','win','required maxlength="240"',draft.win || '')}${select('How do you feel?','mood',[['','Choose a mood'],['calm','Calm'],['proud','Proud'],['tired','Tired'],['stuck','Stuck']], draft.mood || '')}
-      ${a.noRecall?'':[1,2,3].map(i=>`<label>Recall ${i} · no peeking<textarea name="recall${i}" required maxlength="1000" rows="2">${esc(draft['recall'+i] || '')}</textarea></label>`).join('')}
-      ${questionFields}
-      <div class="hb-grid">${field('Questions attempted (quality evidence)','attempts','type="number" min="0" max="1000" step="1" required',draft.attempts || 0)}${field('Correct answers','correct','type="number" min="0" max="1000" step="1" required',draft.correct || 0)}
-      ${a.kind==='mock'?field('Mock score','score','type="number" min="0" step="any" required',draft.score || '')+field('Maximum score','max','type="number" min="1" step="any" required',draft.max || 300):''}</div>
-      ${a.kind==='mock'?'<p>What went wrong? Log each miss above so it returns on the spaced schedule. Your win and recall will also link to this mock in the original Note field.</p>':''}
-      ${field('Tomorrow’s first task','next','required maxlength="200"',draft.next || suggestion.task)}
-      <p class="hb-caption">XP rewards completed recall, error review and hard topics. A session under five minutes earns no XP or streak credit.</p>
-      <button type="submit" class="hb-primary">Save win & close session</button><p id="hb-form-error" role="alert"></p></form>`;
+    // 12 Dec 2026: the close-out is only a title and your lecture notes (no recall, mood, question log or tomorrow task)
+    return `<form id="hb-closeout" class="hb-stack"><h3>Session done. Save it?</h3><p class="hb-caption">Your time is safe. Give it a title and keep any lecture notes.</p>
+      ${field('Session title','win','required maxlength="240"',draft.win || a.topic || a.task || '')}<label>Lecture notes (optional)<textarea name="discovery" maxlength="6000" rows="6">${esc(draft.discovery || '')}</textarea></label>
+      <input type="hidden" name="mood" value="${esc(draft.mood || 'calm')}"><input type="hidden" name="attempts" value="0"><input type="hidden" name="correct" value="0">
+      ${a.kind==='mock'?'<div class="hb-grid">'+field('Mock score','score','type="number" min="0" step="any" required',draft.score || '')+field('Maximum score','max','type="number" min="1" step="any" required',draft.max || 300)+'</div>':''}
+      <button type="submit" class="hb-primary">Save session</button><p id="hb-form-error" role="alert"></p></form>`;
   }
   function breakView() { return `<article class="hb-card hb-break"><p class="hb-eyebrow">FIVE MINUTES, SCREEN FREE</p><h2>${esc(h.break.prompt)}</h2><div id="hb-break-clock" class="hb-timer">${clock(h.break.endsAt-Date.now())}</div><p>No automatic restart. Come back when you’re ready.</p>${button('Back from break','end-break')}</article>`; }
   function rewardView() { const n=h.sessions.filter(s=>s.minutes>=5).length, ready=Math.floor(n/5)>h.claimed; return `<article class="hb-card"><div class="hb-section-heading"><div><p class="hb-eyebrow">A TREAT OUTSIDE THE SCREEN</p><h2>${esc(settings().treat || 'Choose something small you’ll enjoy.')}</h2></div><strong>${n%5 || (n?5:0)}/5 sessions</strong></div><p>${ready?'You earned your next treat. Take a moment to enjoy it.':'Pick your treat before the next five sessions. A walk, a snack, a chapter — yours to choose.'}</p>${ready && settings().treat?button('I enjoyed my treat','claim','class="hb-primary"'):button('Choose my treat','reward-settings')}<p class="hb-caption">Little drops: ${h.drops.map(esc).join(' · ') || 'Surprise chat lines, badges and a soundtrack may appear after sessions.'}</p></article>`; }

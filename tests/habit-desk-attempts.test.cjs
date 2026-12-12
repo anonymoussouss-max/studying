@@ -13,12 +13,11 @@ test('MoonLab exports attempt from the study script that defines it', () => {
   assert.ok(!/setSubj\(s\) \{ if \(CH\[s\]\) subj = s; \},\n    attempt/.test(html), 'attempt must not be referenced in the earlier literal');
 });
 
-test('the closeout form offers optional per-question rows with add and remove', () => {
-  assert.match(html, /<details class="hb-card"><summary>Log individual questions for spaced repetition \(optional\)<\/summary>/);
-  assert.match(html, /<div id="hb-questions"><\/div>/);
-  assert.match(html, /<button type="button" class="hb-ghost" id="hb-add-q">\+ Add question<\/button>/);
-  assert.match(html, /<template id="hb-q-template">\s*<div data-q-row class="hb-card">/);
-  assert.match(html, /data-action="remove-q">Remove<\/button>/);
+test('the closeout form is only a session title and lecture notes: no recall, mood or question rows (12 Dec 2026)', () => {
+  const form = html.slice(html.indexOf('function closeoutForm('), html.indexOf('function closeoutForm(') + 3000);
+  assert.match(form, /Session title/);
+  assert.match(form, /Lecture notes \(optional\)<textarea name="discovery"/);
+  assert.doesNotMatch(form, /Recall \$\{i\}|hb-add-q|Tomorrow/);
 });
 
 test('saving a closeout pushes each question to the spaced repetition log with a chapter match', () => {
