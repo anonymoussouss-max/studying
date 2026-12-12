@@ -1139,10 +1139,11 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(p.prac>=5)span(busy,t0,Math.min(p.prac,room())).parts.forEach(x=>one.push([x[0],x[1],'fu']));
         let lec=null,fuR=null;
         // one unbroken block when a free window holds the whole lecture; otherwise (4 Dec 2026) the watch time is spread over the next
-        // free windows around fixed rows, never across them; no piece is under 15 minutes (12 Dec 2026: 89 + 7 min), so a window that
-        // would leave a shorter remainder takes 15 minutes less
+        // free windows around fixed rows, never across them; no piece is under 15 minutes (12 Dec 2026: 89 + 7 min)
         if(p.lec>0&&owedGot>=p.owed-4&&p.lec+p.fu<=room()){const b1=busy.concat(one),fl=freeList(b1,t0),w=fl.find(([a,b])=>b-a>=p.lec);let parts=w?[[w[0],w[0]+p.lec]]:null;
-          if(!parts){parts=[];let got=0;for(const [a,b] of fl){const need=p.lec-got;if(need<=0)break;let take=Math.min(b-a,need);if(take<15&&take<need)continue;if(need-take>0&&need-take<15)take=need-15;if(take<15)continue;parts.push([a,a+take]);got+=take;}if(got<p.lec)parts=null;}
+          if(!parts){parts=[];let got=0;const room=[];for(const [a,b] of fl){const need=p.lec-got;if(need<=0)break;const take=Math.min(b-a,need);if(take<15&&take<need)continue;parts.push([a,a+take]);room.push(b);got+=take;}if(got<p.lec)parts=null;
+            // a last piece under 15 minutes takes the difference from the start of the first, so no free time sits inside the lecture
+            else{const k=parts.length-1,short=15-(parts[k][1]-parts[k][0]);if(k>0&&short>0){if(parts[0][1]-parts[0][0]-short>=15&&room[k]-parts[k][0]>=15){parts[0][0]+=short;parts[k][1]+=short;}else parts=null;}}}
           if(parts){const le=parts[parts.length-1][1];fuR=p.fu>=5?span(b1.concat(parts),le,p.fu):{got:0,parts:[]};if(fuR.got>=p.fu-4)lec=parts;}}
         if(lec){lec.forEach(x=>one.push([x[0],x[1],'lec']));fuR.parts.forEach(x=>one.push([x[0],x[1],'fu']));lecs++;}else if(p.lec>0)moved.push(p);
         if(!one.length){if(pz)busy.splice(busy.indexOf(pz),1);continue;}
@@ -1199,7 +1200,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(!b.meal&&!/^food-/.test(b.id||''))for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind!=='life'||!/^(lunch|snacks|dinner)/.test(x.id)||x.e<=s||x.s>=e)continue;seg.splice(k,1);queue.push({s:e,e:e+(x.e-x.s),id:x.id,title:x.title,meal:true});}
       // a food break inside a lecture pauses it: the lecture's rest follows the break whole and what comes after it in that window moves
       // along, so the window's last minutes give way instead (12 Dec 2026: a food break at 1:30 PM cut a 151-minute lecture to 131)
-      if(/^food-/.test(b.id||'')){const lec=study.find(x=>x.role==='K'&&x.part==='lec'&&x.s<e&&x.e>e&&x.s<s);
+      if(/^food-/.test(b.id||'')){const lec=study.find(x=>x.role==='K'&&x.part==='lec'&&x.s<s&&x.e>s);
         if(lec){const fx=seg.filter(isFixed).sort((p,q)=>p.s-q.s),nextF=t=>fx.filter(x=>x.s>=t).reduce((m,x)=>Math.min(m,x.s),T_READY),
             after=t=>{for(let ch=true;ch;){ch=false;for(const x of fx)if(x.s<=t&&x.e>t){t=x.e;ch=true;}}return t;};
           // window by window: rows move along by what the lecture still needs; a lecture running into a fixed row goes on after it
@@ -1551,12 +1552,15 @@ body.habit-shh #hb-session-card {text-align:center;}
         const spread=x=>x.went||(x.pieces||1)>1&&!fitsAny(x)&&need(x)<=x.pieces&&room2().filter(r=>r>=15).reduce((n,r)=>n+r,0)>=x.len+own(x);
         if(w.part==='lec'&&!spread(w)&&!fitsAny(w)){skip.push(work.shift());continue;}
         const whole=x=>x.part==='lec'?!spread(x):(!split&&x.len<=45);
+        // a spread lecture whose last piece would be under 15 minutes starts that much later (free time before it, never inside it)
+        if(w.part==='lec'&&!w.went&&!w.late&&spread(w)){let r=w.len,last=0;for(const g of room2()){if(r<=0)break;if(g<15&&g<r)continue;last=Math.min(g,r);r-=last;}
+          w.late=true;if(r<=0&&last<15&&last<w.len&&room-(15-last)>=15){free(t,t+15-last);t+=15-last;continue;}}
         if(whole(w)&&w.len>room){ // a lecture or a short block waits for a gap that holds it; other work can use this one
           // work planned later in this gap may come forward to its own start (12 Dec 2026: a 105-minute lecture no gap before lunch held
           // left 2:50-4:30 PM empty, though an independent block was planned from 3:35 PM)
           const j=work.findIndex((x,k)=>{if(k<1||x.brk||x.part==='lec'||chain(x,w))return false;const r=endOf(x)-Math.max(t,x.s0==null?t:x.s0);return x.len<=r||(!whole(x)&&r>=15);});if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
         const lec=whole(w),m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
-        const p=Object.assign({},w,{s:t,e:t+m,id:'sh'+(n++)});delete p.len;delete p.s0;delete p.went;delete p.pieces;delete p.__lg;placed.push(p);t+=m;w.len-=m;w.s0=null;if(w.part==='lec')w.went=true;if(w.len<5)work.shift();}
+        const p=Object.assign({},w,{s:t,e:t+m,id:'sh'+(n++)});delete p.len;delete p.s0;delete p.went;delete p.late;delete p.pieces;delete p.__lg;placed.push(p);t+=m;w.len-=m;w.s0=null;if(w.part==='lec')w.went=true;if(w.len<5)work.shift();}
       free(t,g1);}
     return {work:work.concat(skip),placed};};
     // when not everything fits by the end of the day, PCM goes first, then Courses, then German (7 Dec 2026); with room, times stay as planned

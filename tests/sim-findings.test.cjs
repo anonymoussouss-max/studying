@@ -20,10 +20,10 @@ test('a food break in the middle of a lecture pauses it: the whole lecture is st
   for (const W of [600, 660, 720, 780]) for (const h of [6, 8, 10]) {
     const base = day({ wake: { [TUE]: W }, hours: { [TUE]: h } });
     for (const r of study(base).filter(r => /^Watch .* video runtime/.test(r.title) && r.e - r.s >= 60)) {
-      const at = Math.ceil((r.s + 30) / 5) * 5, t = day({ wake: { [TUE]: W }, hours: { [TUE]: h }, food: { [TUE]: [{ at, len: 20 }] } });
+      for (const at of [Math.ceil((r.s + 30) / 5) * 5, Math.floor((r.e - 20) / 5) * 5]) { const t = day({ wake: { [TUE]: W }, hours: { [TUE]: h }, food: { [TUE]: [{ at, len: 20 }] } });
       const got = lectureMinutes(t)[r.title]; if (got == null) continue; tried++;
-      assert.ok(Math.abs(got - full(r.title)) <= 1, `wake ${W}, ${h} h, food break at ${at}: ${r.title.slice(6, 40)} planned ${got} of ${full(r.title)} min`); // 151 → 131 before
-    }
+      assert.ok(Math.abs(got - full(r.title)) <= 1, `wake ${W}, ${h} h, food break at ${at}: ${r.title.slice(6, 40)} planned ${got} of ${full(r.title)} min`); // 151 → 131, 125 → 105 before
+    } }
   }
   assert.ok(tried >= 5, 'the sweep met lectures to interrupt');
 });
@@ -52,4 +52,16 @@ test('the review session counts due deck cards, so a deck-only day still starts 
   assert.strictEqual(srDueN(L, () => '2026-11-24'), 3, 'two due cards and one due miss (a miss sharing a card id counts once)');
   assert.strictEqual(srDueN({ cards: L.cards, attempts: [] }, () => '2026-11-24'), 2, 'deck cards alone are due');
   assert.match(html, /due = L\.cards\.filter\(c => c\.due && c\.due <= d\)/, 'a card without a date is not served as due');
+});
+
+test('a lecture spread around fixed rows has no piece under 15 minutes and no free time inside it, planned or re-planned', () => {
+  const check = (t, tag, from = 0) => { const rows = t.rows.filter(r => r.e > r.s).sort((a, b) => a.s - b.s), by = {};
+    for (const r of rows) if (r.kind === 'study' && r.s >= from && /^Watch .* video runtime/.test(r.title)) (by[r.title] = by[r.title] || []).push(r);
+    for (const k in by) { const p = by[k]; if (p.length < 2) continue;
+      for (const r of p) assert.ok(r.e - r.s >= 15, `${tag}: a ${r.e - r.s}-minute piece of ${k.slice(6, 40)}`); // 7:45-8:00 PM, 9:00-9:14 PM before
+      for (let i = 1; i < p.length; i++) assert.ok(rows.filter(y => y.s >= p[i - 1].e && y.e <= p[i].s).every(y => y.kind === 'life'), `${tag}: free time inside ${k.slice(6, 40)}`); } };
+  for (const W of [600, 630, 660, 690, 720, 750, 780, 810, 840, 870]) for (const h of [6, 8, 10]) {
+    for (const ha of [null, W + 20, W + 90]) { const sc = { wake: { [TUE]: W }, hours: { [TUE]: h } }; if (ha) sc.hoursAt = { [TUE]: ha }; check(day(sc, ha == null ? -1 : ha), `wake ${W}, ${h} h from ${ha}`, ha || 0);
+    for (const off of [60, 180, 300]) { const at = W + off; check(day(Object.assign({}, sc, { shift: { [TUE]: { at, used: 0, fresh: ['maths', 'physics', 'chem'] } } }), at), `wake ${W}, ${h} h, re-plan at ${at}`, at); } }
+  }
 });
