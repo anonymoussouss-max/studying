@@ -68,3 +68,30 @@ test('phones: Study pages use the full width (the docked 46 px rail is for wide 
   const css = html.slice(html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}'), html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}') + 2000);
   assert.ok(css.includes('body.kv-on.kg-docked #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px}'), 'the docked rule is overridden on phones');
 });
+
+test('sync Load reads the cloud copy fresh, not a copy remembered from an earlier check', () => {
+  const pull = html.slice(html.indexOf('  async function pull() {'), html.indexOf('  async function checkRemote() {'));
+  assert.ok(!/const rem = remote \|\| await fetchRemote\(\)/.test(pull), 'a remembered copy would hide anything the other device saved since');
+  assert.match(pull, /rem = await fetchRemote\(\)/, 'Load asks the cloud first');
+  assert.match(pull, /catch \(e\) \{ rem = remote;/, 'offline, the remembered copy is still offered');
+});
+
+test('a question card drawn before the later scripts load still has its answer and key text', () => {
+  const study = script('kg-study-script');
+  assert.ok(study.indexOf('M.yourText = ') > -1 && study.indexOf('M.yourText = ') < study.indexOf('function qCard('), 'yourText is defined with qCard');
+  assert.ok(study.indexOf('M.keyText = ') > -1 && study.indexOf('M.keyText = ') < study.indexOf('function qCard('), 'keyText is defined with qCard');
+  const M = {}; new Function('M', study.slice(study.indexOf("  const L4 = 'ABCD';"), study.indexOf('  function qCard(')))(M);
+  assert.strictEqual(M.yourText({ type: 'mcq', x: '2' }), 'C'); assert.strictEqual(M.keyText({ type: 'multi', a: [0, 3] }), 'A, D'); assert.strictEqual(M.yourText({}), '—');
+});
+
+test('Load from cloud and the habit backup restore are not undone by the page saving on its way out', () => {
+  const pull = html.slice(html.indexOf('  async function pull() {'), html.indexOf('  async function checkRemote() {'));
+  const guard = pull.indexOf('Storage.prototype.setItem = function (k, v) { if (this === localStorage && KEYS.includes(k)) return;');
+  assert.ok(guard > -1 && guard < pull.indexOf('location.reload()'), 'synced keys are frozen before the reload (an open study flow saves L on beforeunload)');
+  const hab = html.slice(html.indexOf("status.textContent='Backup restored. Reloading your desk…';"), html.indexOf("status.textContent='Backup restored. Reloading your desk…';") + 400);
+  assert.ok(hab.indexOf('backupKeys.includes(k)') > -1 && hab.indexOf('backupKeys.includes(k)') < hab.indexOf('location.reload()'));
+  // the guard itself: synced keys are ignored, others still written
+  const store = {}, proto = { setItem(k, v) { store[k] = v; } }, ls = Object.create(proto), KEYS = ['kg-lab-v1'];
+  const orig = proto.setItem; proto.setItem = function (k, v) { if (this === ls && KEYS.includes(k)) return; return orig.call(this, k, v); };
+  ls.setItem('kg-lab-v1', 'stale'); ls.setItem('other', 'x'); assert.deepStrictEqual(store, { other: 'x' });
+});

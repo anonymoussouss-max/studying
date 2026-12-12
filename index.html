@@ -5068,7 +5068,10 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       // Roll back all owned keys if the browser cannot fit the restore.
       const before=Object.fromEntries(backupKeys.map(k=>[k,localStorage.getItem(k)]));
       try{for(const k of backupKeys){if(k in data.storage)localStorage.setItem(k,data.storage[k]);else localStorage.removeItem(k);}}catch(error){for(const k of backupKeys){if(before[k]!==null)localStorage.setItem(k,before[k]);else localStorage.removeItem(k);}throw error;}
-      status.textContent='Backup restored. Reloading your desk…';location.reload();
+      status.textContent='Backup restored. Reloading your desk…';
+      // the page saves itself on the way out (an open study flow, a running timer); stop it overwriting the copy just restored
+      {const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===localStorage&&backupKeys.includes(k))return;return orig.call(this,k,v);};}
+      location.reload();
     } catch(err) { status.textContent='Restore failed: '+err.message; }
   }
   function updateClock() {
@@ -7577,6 +7580,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (q.type === 'multi') return String(x || '').split(',').filter(s => s !== '').sort().join() === q.a.map(String).sort().join();
     const v = M.num(x); return Number.isFinite(v) && Math.abs(v - q.a) <= Math.max(Math.abs(q.a) * q.tol, 1e-9); };
   const sets = { sprint: () => L.sprint, proof: () => L.proof, raid: () => L.raid };
+  /* ---------- key and answer text for every question type (here, so a card drawn while the page is still loading can show them) ---------- */
+  const L4 = 'ABCD';
+  M.keyText = q => q.type === 'mcq' ? L4[Number(q.a)] : q.type === 'multi' ? q.a.map(i => L4[i]).join(', ') : String(+Number(q.a).toPrecision(6)) + (q.u ? ' ' + q.u : '');
+  M.yourText = q => { const x = String(q.x || ''); if (!x) return '—'; return q.type === 'mcq' || q.type === 'multi' ? x.split(',').map(i => L4[Number(i)]).join(', ') : x; };
   function qCard(kind, set, i) {
     const q = set.qs[i], done = set.state === 'done';
     return `<div class="kl-qitem ${done ? (q.ok ? 'ok' : 'bad') : ''}"><p><b>${i + 1}.</b> ${esc(q.t)}</p>${M.optRow ? M.optRow(kind, i, q, done) : ''}${done
@@ -8237,14 +8244,18 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   async function pull() {
     try {
-      const rem = remote || await fetchRemote(); if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
+      // always ask the cloud: a copy remembered from an earlier check would miss what the other device saved since
+      let rem; try { rem = await fetchRemote(); } catch (e) { rem = remote; if (!rem) throw e; } if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
       if (!confirm(`Load the desk from ${new Date(rem.ts).toLocaleString()}? Reviews done on this device since the last sync are kept and merged in.`)) return;
       // review results merge item by item (window.KgSyncMerge); everything else is replaced as before
       const SM = window.KgSyncMerge, since = SM && sync().ts ? SM.dayOf(sync().ts) : '';
       for (const k of KEYS) { if (!(k in rem.storage)) continue; let v = rem.storage[k];
         try { if (SM && k === 'kg-lab-v1') v = SM.lab(localStorage.getItem(k), v, since); else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }
         localStorage.setItem(k, v); }
-      setSync({ ts: rem.ts, fp: fingerprint() }); location.reload();
+      setSync({ ts: rem.ts, fp: fingerprint() });
+      // until the reload, nothing still in memory may write over the copy just loaded (an open study flow saves on beforeunload, a running timer on pagehide)
+      const setItem = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage && KEYS.includes(k)) return; return setItem.call(this, k, v); };
+      location.reload();
     } catch (e) { syncMsg = 'Could not load: ' + e.message; M.render(); }
   }
   async function checkRemote() {
@@ -9015,10 +9026,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return `<section class="kl-card kl-mini"><span>📚 <b>Iroha's question bank.</b> <span id="kl-bankstat">Loading…</span></span></section>` + toolsWithBank();
   };
 
-  /* ---------- key and answer text for every question type ---------- */
   const L4 = 'ABCD';
-  M.keyText = q => q.type === 'mcq' ? L4[Number(q.a)] : q.type === 'multi' ? q.a.map(i => L4[i]).join(', ') : String(+Number(q.a).toPrecision(6)) + (q.u ? ' ' + q.u : '');
-  M.yourText = q => { const x = String(q.x || ''); if (!x) return '—'; return q.type === 'mcq' || q.type === 'multi' ? x.split(',').map(i => L4[Number(i)]).join(', ') : x; };
   M.optRow = (set, i, q, done) => {
     if (!q.opts) return '';
     const chosen = new Set(String(q.x ?? '').split(',').filter(s => s !== '')), key = new Set([].concat(q.a).map(String));
