@@ -239,3 +239,11 @@ test('pinboard limit: at most 5 desk lines in their order, the rest folded under
   assert.ok(h.startsWith(b(5).join('') + '<details class="kg-pin-more"><summary class="kl-small">2 more</summary><p class="kl-small">line 6</p><p class="kl-small">line 7</p></details>'));
   assert.strictEqual(typeof r.win.KgDue.pinLine(), 'string', 'without a real DOM the lines pass through');
 });
+
+test('revive this Gu: the most faded Gu with overdue lecture checks gets one pinboard line that preloads exactly those items', () => {
+  const r = load(lec('2026-11-20')), b = r.win.KgRevive.pick();
+  assert.ok(b, 'an overdue lecture check makes its Gu fade');
+  assert.strictEqual(b.gu, GU); assert.strictEqual(b.only, 'lec:l1'); assert.ok(b.days >= 1);
+  assert.match(r.win.KgDue.pinLine(), /🌱 Revive Basic Mathematics Gu[^:]*: 1 overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="lec:l1">Revive this Gu<\/button>/);
+  assert.strictEqual(load(lec('2026-12-30')).win.KgRevive.pick(), null, 'nothing overdue: no line');
+});
