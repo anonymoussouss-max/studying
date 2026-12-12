@@ -8,6 +8,7 @@ const ROLES = ['ayan', 'partner'], NAMES = { ayan: 'Ayan', partner: 'Claire' };
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(String(s))));
+const IMG_MAX = 700000; // one picture or sticker, as a data URL (the page shrinks pictures well below this)
 const rid = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 
 function corsHeaders(req, env) {
@@ -99,6 +100,22 @@ export class Room {
       if (!mid) return this.json(401, { err: 'Not signed in to this room.' });
       if (u.pathname === '/api/view') return this.json(200, O.viewFor(d.room, mid, now));
       if (u.pathname === '/api/chat') { const before = +u.searchParams.get('before') || Infinity; return this.json(200, d.room.chat.filter(c => c.n < before).slice(-80)); }
+      // pictures and stickers in the chat: each under its own storage key, so the room state stays small; only people signed in can fetch them
+      if (u.pathname === '/api/img') {
+        if (req.method === 'POST') {
+          const rk = mid + ':img', recent = (this.rate.get(rk) || []).filter(x => now - x < 10000); if (recent.length > 8) return this.json(429, { err: 'slow down' }); recent.push(now); this.rate.set(rk, recent);
+          if (Number(req.headers.get('content-length') || 0) > IMG_MAX + 200) return this.json(413, { err: 'That picture is too large.' });
+          let raw = ''; const rd = req.body ? req.body.getReader() : null, dec = new TextDecoder(); let size = 0;
+          if (rd) for (;;) { const { done, value } = await rd.read(); if (done) break; size += value.length; if (size > IMG_MAX + 200) { try { await rd.cancel(); } catch (e) {} return this.json(413, { err: 'That picture is too large.' }); } raw += dec.decode(value, { stream: true }); }
+          raw += dec.decode(); let b = null; try { b = JSON.parse(raw); } catch (e) { b = null; }
+          const data = b && typeof b.data === 'string' ? b.data : '';
+          if (!/^data:image\/(webp|png|jpeg|gif);base64,[A-Za-z0-9+/]+=*$/.test(data)) return this.json(400, { err: 'That is not a picture.' });
+          const id = rid(); await this.state.storage.put('img:' + id, { data, by: mid, at: now }); return this.json(200, { id });
+        }
+        const id = u.searchParams.get('id') || ''; if (!/^[\w-]{16,40}$/.test(id)) return this.json(400, { err: 'bad request' });
+        const x = await this.state.storage.get('img:' + id); if (!x) return this.json(404, { err: 'gone' });
+        return new Response(x.data, { headers: { 'content-type': 'text/plain', 'cache-control': 'private, max-age=31536000, immutable' } });
+      }
       // short-lived relay (TURN) logins for calls, so you can still reach each other on strict networks; only for people signed in to the room
       if (u.pathname === '/api/turn') return this.json(200, { iceServers: await turnServers(this.env) });
       // the two desks: presence, shared study and Claire's shared plan (privacy decided in universe/desk.js)
