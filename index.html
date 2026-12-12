@@ -7420,9 +7420,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   });
 
   /* ---------- the clock: Iroha's questioning, mistake callbacks, doubt reminders ---------- */
+  let tickDay = '';
   function tick() {
     histCache = null;
     const d = today(); window.__kgGentle = !!L.gentle[d]; window.__kgLowest = L.mood[d] === 'lowest';
+    // (13 Dec 2026) a new study day (4 AM) with the page open: draw the page again, so the due counts, pinboard and plan aren't yesterday's
+    if (tickDay && tickDay !== d && !document.hidden) { tickDay = d; softRender(); } tickDay = d;
     bondTick(); checkStickers();
     if (document.hidden || muted() || window.__kgOnBreak) return;
     const b = block(), now = Date.now(); if (!b) return;
@@ -8253,11 +8256,11 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
       setSync({ ts, fp: fingerprint(), ids: window.KgSyncMerge && window.KgSyncMerge.idsOf ? window.KgSyncMerge.idsOf(localStorage.getItem('kg-lab-v1')) : undefined }); remote = null; syncMsg = 'Synced at ' + new Date(ts).toLocaleTimeString() + '.';
+      // two devices saving at the same moment: a few seconds later, check the cloud still holds this copy; if the other one landed after, say so
+      setTimeout(checkRemote, 5000);
     } catch (e) { syncMsg = 'Sync failed: ' + e.message; } finally { busy = false; if (M.tab === 'sync' || M.section === 'today') M.render(); }
   }
   async function pull() {
-      // two devices saving at the same moment: a few seconds later, check the cloud still holds this copy; if the other one landed after, say so
-      setTimeout(checkRemote, 5000);
     try {
       // always ask the cloud: a copy remembered from an earlier check would miss what the other device saved since
       let rem; try { rem = await fetchRemote(); } catch (e) { rem = remote; if (!rem) throw e; } if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
@@ -23230,7 +23233,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // (12 Dec 2026) with the one due list, catch-up covers every kind: the CAP most urgent stay today (Gu checks never move: your successes date them), the rest spread in order
   const KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] };
   function spreadAll(d, cap = CAP) { const list = window.KgDue.items(), fixed = list.filter(x => !KIND[x.type]).length, moves = [];
-    list.filter(x => KIND[x.type]).slice(Math.max(0, cap - fixed)).forEach((x, i) => moves.push([x, M.add(d, 1 + Math.floor(i / cap))])); return moves; }
+    list.filter(x => KIND[x.type]).slice(Math.max(0, cap - fixed)).forEach((x, i) => moves.push([x, M.add(d, 1 + Math.floor(i / cap))]));
+    // (13 Dec 2026) a due lecture check hides its own due skills (the check covers them); a lecture that moves takes them along to its new day,
+    // so they don't surface today the moment it leaves the list
+    const moved = new Set(moves.map(([x]) => x.type + ':' + x.id)), listed = new Set(list.map(x => x.type + ':' + x.id));
+    for (const [x, day] of moves.slice()) { if (x.type !== 'lecture') continue;
+      for (const s of L.skills || []) if (s && s.next && s.next <= d && !(s.snooze && s.snooze > d) && (s.lectures || []).includes(x.id) && !moved.has('skill:' + s.id) && !listed.has('skill:' + s.id)) { moved.add('skill:' + s.id); moves.push([{ type: 'skill', id: s.id, hidden: true }, day]); } }
+    return moves; }
   M.spreadAll = spreadAll;
   function catchupAll() { const list = window.KgDue.items(); if (list.length <= CAP) return ''; const d = today(), fc = [list.length];
     const dates = [...(L.lectures || []).map(e => e.due), ...(L.skills || []).map(s => s.next), ...(L.attempts || []).filter(x => !x.ok).map(x => x.due), ...(L.cards || []).map(c => c.due)].filter(Boolean);
@@ -23240,7 +23249,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     for (let i = 0; i < 14; i++) { const x = M.add(d, i); fc.push((L.cards || []).filter(c => c.due && (i ? c.due === x : c.due <= x)).length); }
     return `<p class="kl-small">Backlog: <b>${due.length}</b> cards due. <button type="button" data-tq="kgspread">Spread over ${days} days (${CAP} a day)</button></p><p class="kl-small" aria-label="Cards due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
   M.ACTIONS.kgspread = () => { if (window.KgDue) { const moves = spreadAll(today()); for (const [x, day] of moves) { const [arr, f] = KIND[x.type], o = (L[arr] || []).find(y => y.id === x.id); if (o) o[f] = day; }
-      M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} reviews over the next days. Today keeps the ${CAP} most urgent.`); return; }
+      M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.filter(m => !m[0].hidden).length} reviews over the next days. Today keeps the ${CAP} most urgent.`); return; }
     const moves = spreadPlan(L.cards || [], today()); for (const [c, x] of moves) c.due = x; M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} cards over the next days. Today keeps ${CAP}.`); };
   // the Today table (Habit desk) draws its controls through __kgTableCtl: the pinboard goes just above them
   const ctl = window.__kgTableCtl;
@@ -23995,8 +24004,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     for (const s of L.skills || []) if (s && s.next) put(s.snooze && s.snooze > s.next ? s.snooze : s.next);
     for (const a of L.attempts || []) if (a && !a.ok && a.due) put(a.due);
     for (const c of L.cards || []) if (c && c.due) put(c.due);
-    const ex = (((L.sched || {}).exams) || []).filter(e => e && e.from && e.from >= d && e.from <= keys[days - 1]);
-    return keys.map(k => ({ d: k, n: n[k], exam: ex.filter(e => e.from === k).map(e => String(e.name || e.subj || 'Exam')) })); }
+    // (13 Dec 2026) an exam is marked on each reserved exam day (days[].d); an exam with no reserved days is marked on its first day
+    const exOn = {}; for (const e of (((L.sched || {}).exams) || [])) { if (!e) continue; const nm = String(e.name || e.subj || 'Exam'), ds = (e.days || []).map(x => x && x.d).filter(Boolean);
+      for (const x of ds.length ? ds : [e.from]) if (x && x in n) (exOn[x] = exOn[x] || []).includes(nm) || exOn[x].push(nm); }
+    return keys.map(k => ({ d: k, n: n[k], exam: exOn[k] || [] })); }
   function strip(d) { const xs = load(d), tot = xs.reduce((s, x) => s + x.n, 0); if (!tot && !xs.some(x => x.exam.length)) return '';
     const max = Math.max(1, ...xs.map(x => x.n)), avg = tot / xs.length, spike = xs.find((x, i) => i > 1 && x.n >= Math.max(8, avg * 2)), exs = xs.filter(x => x.exam.length);
     const col = (x, i) => `<span class="kg-ls-d${x.exam.length ? ' kg-ls-ex' : ''}" title="${esc(wd(x.d, { weekday: 'long', day: 'numeric', month: 'short' }))}: ${x.n} due${x.exam.length ? ' · exam: ' + esc(x.exam.join(', ')) : ''}"><b>${x.n || ''}</b><i style="height:${x.n ? Math.max(3, Math.round(x.n / max * 52)) : 1}px"></i><small>${i ? esc(wd(x.d, { weekday: 'narrow' })) : 'Today'}</small></span>`;
@@ -24100,10 +24111,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     let n = 0; for (let x = add(d, -1); MISSED.has(st[x]) && n < 60; x = add(x, -1)) n++; return n; }
   function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll || (L.backSpread && L.backSpread.d === d)) return null;
     const missed = missedBefore(d); if (missed < 2) return null; let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
-    const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day]); o[k[1]] = day; } }
-    L.backSpread = { d, missed, n: undo.length, undo }; if (M.save) M.save(); return L.backSpread; }
+    const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
+    L.backSpread = { d, missed, n: undo.filter(u => !u[4]).length, undo }; if (M.save) M.save(); return L.backSpread; }
   function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
-    for (const [type, id, was, to] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; n++; } }
+    for (const [type, id, was, to, hid] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; if (!hid) n++; } }
     L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true }; if (M.save) M.save(); return n; }
   M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); if (M.render) M.render(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
   const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || !b.n) return '';
@@ -24134,8 +24145,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     for (const x of ex) for (const dd of (x && x.days) || []) if (dd && dd.d === t && +dd.at > 0) {
       const tr = dd.travel != null && dd.travel !== '' && isFinite(+dd.travel) ? Math.max(0, +dd.travel) : 45; return { name: (x && x.name) || 'Diploma exam', at: +dd.at, leave: Math.max(0, +dd.at - tr) }; }
     return null; }
-  function card(d) { const e = eve(d); if (!e) return ''; let rv = []; try { rv = (KD.items() || []).slice(0, 3).map(i => i.short || i.title).filter(Boolean); } catch (x) {}
-    return `<p class="kl-small">🎓 <b>${esc(e.name)} tomorrow at ${clock(e.at)}</b> · leave by ${clock(e.leave)}. Tonight: ${rv.length ? 'a light review only (' + rv.map(esc).join(', ') + ')' : 'no review needed'}, nothing new. Pack: admit card or ID, pens, pencil and eraser, water, and anything the exam allows. Bedtime as always: 1:30 AM.</p>`; }
+  function card(d, t = new Date()) { const e = eve(d); if (!e) return ''; let rv = []; try { rv = (KD.items() || []).slice(0, 3).map(i => i.short || i.title).filter(Boolean); } catch (x) {}
+    // (13 Dec 2026) after midnight the study day is still the eve, but the exam is already later today
+    const when = t.getHours() < 4 ? 'today' : 'tomorrow';
+    return `<p class="kl-small">🎓 <b>${esc(e.name)} ${when} at ${clock(e.at)}</b> · leave by ${clock(e.leave)}. Tonight: ${rv.length ? 'a light review only (' + rv.map(esc).join(', ') + ')' : 'no review needed'}, nothing new. Pack: admit card or ID, pens, pencil and eraser, water, and anything the exam allows. Bedtime as always: 1:30 AM.</p>`; }
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = card(); } catch (e) {} return x + pl(); };
   window.KgExamEve = { eve, card };
 })();

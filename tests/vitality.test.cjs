@@ -223,6 +223,12 @@ test('review load strip: 14 days of due reviews, overdue on today, exams marked,
   assert.strictEqual(load(lec('2026-12-12')).win.KgLoad.strip('2026-12-12'), '', 'nothing due and no exam: no strip');
 });
 
+test('(13 Dec 2026) the load strip marks each reserved exam day, also inside an exam period that began earlier', () => {
+  const L = { lectures: [{ due: '2026-12-12' }], sched: { exams: [{ from: '2026-12-08', end: '2026-12-20', name: 'Diploma exams', days: [{ d: '2026-12-13', at: 600 }, { d: '2026-12-16', at: 600 }] }, { from: '2026-12-22', name: 'Unit test' }] } };
+  const xs = load(lec('2026-12-12'), { L }).win.KgLoad.load('2026-12-12');
+  assert.deepStrictEqual(xs.map(x => x.exam.join()).map((e, i) => e ? i + ':' + e : '').filter(Boolean), ['1:Diploma exams', '4:Diploma exams', '10:Unit test']);
+});
+
 test('text size: small, normal or large, saved on this device and applied to the whole page', () => {
   const r = load(lec('2026-12-12')), T = r.win.KgText;
   assert.strictEqual(T.cur(), 'm'); assert.match(T.card(), /data-v="m" aria-pressed="true"/);
@@ -320,8 +326,10 @@ test('exam-eve card: the day before a reserved exam time, with when to leave, a 
   const r = load(lec('2026-11-20'), { L: { sched } }), E = r.win.KgExamEve;
   assert.strictEqual(JSON.stringify(E.eve('2026-12-12')), JSON.stringify({ name: 'Diploma exams', at: 540, leave: 495 }));
   const h = r.win.KgDue.pinLine();
-  assert.match(h, /^<p class="kl-small">🎓 <b>Diploma exams tomorrow at 9:00 AM<\/b> · leave by 8:15 AM\. Tonight: a light review only \(BMS 17\), nothing new\./);
+  assert.match(h, /^<p class="kl-small">🎓 <b>Diploma exams (tomorrow|today) at 9:00 AM<\/b> · leave by 8:15 AM\. Tonight: a light review only \(BMS 17\), nothing new\./);
   assert.match(h, /Bedtime as always: 1:30 AM\./);
+  assert.match(E.card('2026-12-12', new Date(2026, 11, 12, 21, 0)), /Diploma exams tomorrow at 9:00 AM/);
+  assert.match(E.card('2026-12-12', new Date(2026, 11, 13, 1, 25)), /Diploma exams today at 9:00 AM/, 'after midnight the study day is still the eve, but the exam is today');
   assert.strictEqual(E.eve('2026-12-17').leave, 795, 'travel defaults to 45 minutes'); assert.strictEqual(E.card('2026-12-14'), '', 'no exam tomorrow: nothing');
 });
 
