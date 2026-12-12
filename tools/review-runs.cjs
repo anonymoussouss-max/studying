@@ -9,19 +9,20 @@ const { chromium } = require('playwright'), http = require('http'), fs = require
 const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v == null ? '1' : v]));
 const ROOT = path.resolve(args.root || path.join(__dirname, '..')), OUT = path.resolve(args.out || path.join(os.tmpdir(), 'kg-review'));
 const FROM = +args.from || 1, TO = +args.to || FROM + 9, SEED0 = +args.seed || 20261212, CLICKS = +args.clicks || 260;
-fs.mkdirSync(OUT, { recursive: true });
+if (require.main === module) fs.mkdirSync(OUT, { recursive: true });
 
 // ---------- scenarios: five axes, spread so the 100 runs cover as many pairs of values as possible ----------
 const AX = {
-  A: ['empty', 'normal', 'backlog', 'exam3', 'vitality', 'approvals', 'corrupt', 'huge', 'imported', 'older'],
-  B: ['06:00', '09:30', '13:00', '17:30', '21:55', '22:05', '00:30', '01:35', 'sunday', 'special'],
-  C: [[1440, 900], [1280, 800], [768, 1024], [390, 844], [360, 740], [844, 390]],
+  A: ['empty', 'normal', 'backlog', 'exam3', 'vitality', 'approvals', 'corrupt', 'huge', 'imported', 'older', 'realistic'],
+  // (13 Dec 2026 reliability pass) the clock sweep for the clock-driven features: veil, 10 PM gate, night lock, dimming, Monday line
+  B: ['05:00', '09:30', '13:00', '21:55', '22:05', '00:05', '01:25', '01:35', 'sunday', 'monday', 'special'],
+  C: [[1440, 900], [1280, 800], [768, 1024], [390, 844], [375, 667], [360, 740], [844, 390]],
   D: ['normal', 'offline', 'slow', 'aierror', 'conflict'],
   E: ['careful', 'rushed', 'interrupted', 'hostile', 'keyboard']
 };
 function scenario(n) { // n = 1..100
-  const i = n - 1, a = i % 10, b = Math.floor(i / 10) % 10;
-  const s = { n, seed: SEED0 + n * 7919, A: AX.A[a], B: AX.B[(b + a) % 10], C: AX.C[(i + 2 * b) % 6], D: AX.D[(i + 3 * b) % 5], E: AX.E[(2 * i + b) % 5] };
+  const i = n - 1, a = i % AX.A.length, b = Math.floor(i / AX.A.length) % AX.B.length;
+  const s = { n, seed: SEED0 + n * 7919, A: AX.A[a], B: AX.B[(b + a) % AX.B.length], C: AX.C[(i + 2 * b) % AX.C.length], D: AX.D[(i + 3 * b) % 5], E: AX.E[(2 * i + b) % 5] };
   s.tz = i % 9 === 4 ? 'UTC' : 'Asia/Kolkata'; s.midnight = i % 7 === 3; s.special = ['rest', 'gentle', 'break'][i % 3];
   return s;
 }
@@ -65,7 +66,7 @@ function seedState(state, ctx) { // runs in the page
     L.doubts.push({ id: 'dbseed1', ch: ids[3], t: 'Why is the work done by friction negative? ' + ctx.mark, d: add(d, -2), done: false });
     for (let k = 0; k < 20; k++) L.log.push({ d: add(d, -(k % 7)), t: '10:00', min: 50, subj: ['Maths', 'Physics', 'Chemistry'][k % 3], what: 'seed' });
     try { const j = JSON.parse(localStorage.getItem('ame-journal-v1') || '{}'); j.seed = { t: 'journal ' + ctx.mark }; localStorage.setItem('ame-journal-v1', JSON.stringify(j)); } catch (e) {} };
-  if (state === 'empty') return;
+  if (state === 'empty' || state === 'realistic') return;
   normal();
   if (state === 'backlog') { for (let k = 0; k < 90; k++) miss(100 + k, add(d, -1 - (k % 40))); for (let k = 0; k < 70; k++) card(100 + k, add(d, -1 - (k % 30))); for (let k = 0; k < 12; k++) lec(100 + k, add(d, -40 - k), add(d, -5 - k), 1); }
   if (state === 'exam3') { L.sched.exams = (L.sched.exams || []).concat([{ id: 'exseed', name: 'Physics unit test', subj: 'Physics', from: add(d, 3), to: add(d, 3) }]); }
@@ -157,11 +158,11 @@ async function run(browser, S, PORT, room) {
   const findings = [], hits = {}, fail = {}, order = []; let netLog = [], consoleLog = [], curFeature = 'load';
   const DAY0 = '2026-12-16'; // a Wednesday
   let day = DAY0, clock = S.B;
-  if (S.B === 'sunday') { day = '2026-12-20'; clock = '10:30'; } if (S.B === 'special') clock = '11:00';
+  if (S.B === 'sunday') { day = '2026-12-20'; clock = '10:30'; } if (S.B === 'monday') { day = '2026-12-14'; clock = '10:30'; } if (S.B === 'special') clock = '11:00';
   if (clock < '04:00') day = '2026-12-17'; // after midnight: the study day is still the 16th
   const off = S.tz === 'UTC' ? '+00:00' : '+05:30', T0 = new Date(`${day}T${clock}:00${off}`);
   const [w, h] = S.C, phone = w <= 430 || h <= 430, zoom = S.E === 'keyboard';
-  const ctxOpts = { timezoneId: S.tz, viewport: zoom ? { width: Math.round(w / 2), height: Math.round(h / 2) } : { width: w, height: h }, deviceScaleFactor: zoom ? 2 : 1, hasTouch: phone, isMobile: phone && w < 600, reducedMotion: S.E === 'keyboard' ? 'reduce' : 'no-preference', acceptDownloads: true };
+  const ctxOpts = { serviceWorkers: 'block', timezoneId: S.tz, viewport: zoom ? { width: Math.round(w / 2), height: Math.round(h / 2) } : { width: w, height: h }, deviceScaleFactor: zoom ? 2 : 1, hasTouch: phone, isMobile: phone && w < 600, reducedMotion: S.E === 'keyboard' ? 'reduce' : 'no-preference', acceptDownloads: true };
   const bad = (sev, kind, msg, extra) => { const f = { sev, kind, feature: curFeature, msg: String(msg).slice(0, 400), at: Date.now() - t0, extra }; findings.push(f); fail[curFeature] = (fail[curFeature] || 0) + 1; return f; };
   const sync = new Map(); let aiK = 0, acceptAll = false, forceAI = null;
   const route = async (rt, who) => { const u = rt.request().url(), host = (/^https?:\/\/([^/]+)/.exec(u) || [])[1] || '';
@@ -205,6 +206,7 @@ async function run(browser, S, PORT, room) {
   let corrupt = '';
   const seedIt = async page => { await page.evaluate(([st, ctx]) => (new Function('return ' + ctx.fn)())(st, ctx), [S.A === 'approvals' ? 'approvals' : S.A, { mark: MARK, all: S.n % 2 === 0, fn: seedState.toString() }]).catch(e => bad('S2', 'seed', 'seeding failed: ' + e.message)); };
   await seedIt(p);
+  if (S.A === 'realistic') { const out = await p.evaluate(([fn, o]) => (new Function('return ' + fn)())(o), [require('./review-seed.cjs').seedRealistic.toString(), { missed: 2 + (S.n % 2), exam: true, mark: MARK }]).catch(e => ({ err: e.message })); if (out.err) bad('S4', 'seed', 'realistic seeding: ' + out.err); }
   if (S.A === 'corrupt') { corrupt = pick(['kg-lab-v1', 'kg-cult-v1', 'ame-habit-v1', 'kg-quarters-v1', 'kg-vit-v1', 'kg-last-tabs', 'ame-journal-v1', 'kg-sync']); await p.evaluate(k => localStorage.setItem(k, '{"broken": [1,2'), corrupt); }
   if (S.A === 'imported') { curFeature = 'backup.import'; acceptAll = true; const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }).catch(() => null), p.evaluate(() => window.MoonLab.fullBackup && window.MoonLab.fullBackup()).catch(e => bad('S2', 'backup', 'full backup threw ' + e.message))]);
     if (dl) { const txt = fs.readFileSync(await dl.path(), 'utf8'); await p.evaluate(t => window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })), txt).catch(e => bad('S2', 'backup', 'restore threw ' + e.message)); await p.waitForTimeout(1500); } acceptAll = false; }
@@ -320,7 +322,7 @@ async function run(browser, S, PORT, room) {
   if (k1 && k2) for (const k of Object.keys(k1)) if (k1[k] !== k2[k] && k !== 'log') { const f = bad('S1', 'reload', `${k} changed across a reload (${k1[k].length} → ${k2[k].length} chars)`); await evidence(p, f); }
   if (S.A !== 'corrupt' || corrupt !== 'kg-lab-v1') { curFeature = 'backup.roundtrip'; hits[curFeature] = 1; order.push('export then import into a fresh profile');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }).catch(() => null), p.evaluate(() => window.MoonLab.fullBackup && window.MoonLab.fullBackup()).catch(e => bad('S2', 'backup', 'full backup threw ' + e.message))]);
-    if (dl) { const txt = fs.readFileSync(await dl.path(), 'utf8'); const ctxF = await browser.newContext({ timezoneId: S.tz }); await ctxF.route('**/*', rt => route(rt, 'fresh')); await ctxF.clock.install({ time: await p.evaluate(() => Date.now()) });
+    if (dl) { const txt = fs.readFileSync(await dl.path(), 'utf8'); const ctxF = await browser.newContext({ serviceWorkers: 'block', timezoneId: S.tz }); await ctxF.route('**/*', rt => route(rt, 'fresh')); await ctxF.clock.install({ time: await p.evaluate(() => Date.now()) });
       await ctxF.addInitScript(() => { try { localStorage.setItem('kd-who', 'ayan'); localStorage.setItem('kd-planner-ayan-off', '1'); } catch (e) {} });
       acceptAll = true; const pf = await ctxF.newPage(); watch(pf, 'fresh'); await pf.goto(A + '/index.html', { waitUntil: 'domcontentloaded' }); await pf.waitForTimeout(1200);
       await pf.evaluate(t => window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })), txt).catch(e => bad('S2', 'backup', 'restore threw ' + e.message));
@@ -369,7 +371,8 @@ async function run(browser, S, PORT, room) {
   return { n: S.n, seed: S.seed, scenario: { A: S.A, B: S.B, C: S.C.join('×'), D: S.D, E: S.E, tz: S.tz, midnight: S.midnight, special: S.B === 'special' ? S.special : '' }, features: all.length, failed: failed.length, failedList: failed.slice(0, 40), findings, order, dialogs: dialogs.slice(0, 40), secs: Math.round((Date.now() - t0) / 1000) };
 }
 
-(async () => {
+module.exports = { pageCheck, planCheck, seedState, candidates, fillForms, scenario };
+if (require.main === module) (async () => {
   await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port;
   process.env.OLU_ORIGINS = `http://localhost:${PORT},http://127.0.0.1:${PORT}`; process.env.OLU_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'olu-rv-')), 'room.json');
   process.env.OLU_PAGE = `http://localhost:${PORT}/universe.html`;
