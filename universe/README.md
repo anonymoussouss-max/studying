@@ -50,3 +50,7 @@ While someone has the room open, the Durable Object counts as active. An evening
 - Kaguya and Iroha use written lines only.
 - Music (♫ Music, `universe/music.js`) uses the official YouTube player (privacy-enhanced youtube-nocookie.com), so YouTube sees that this device loaded its player. The room stores only the provider name and the playlist id. The last playlist is remembered on the device that played it.
 - YouTube plays full songs with no sign-in. A video whose owner blocks embedding is skipped or shows an error. Each person starts and stops music on their own device. "Play for both" counts down and then starts each device's player; a phone may still ask for one tap on Play.
+
+## Simulating evenings
+
+`node tools/simulate-universe.cjs [runs] [seed] [--browser] [--from=N] [--only=game,game]` plays whole evenings for two: every game through the rules, a dozen games over the real server with two live event streams (taps at the same moment, resends, refreshes, a restart from the data file), and with `--browser` the real page in two headless Chromium windows. It prints how often each game and move ran and every rule that broke. About 35 s a run with `--browser`; split a long sweep with `--from` (each batch gets its own port).

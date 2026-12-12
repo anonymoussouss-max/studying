@@ -39,7 +39,7 @@
   const pickGame = (list, n, predict) => ({
     start(r, rnd) { r.secret = { picks: [] }; r.data = { cards: shuffle(rnd, list).slice(0, n), i: 0, in: {}, shown: [], same: 0, guessed: { [r.A]: 0, [r.B]: 0 } }; r.step = 'pick'; r.turn = null; },
     act(r, m, a, nm) { const k = common(r, m, a, nm); if (k) return k === 2; const d = r.data;
-      if (a.do === 'finish' && r.step !== 'done') return void finish(r, null, summary());
+      if (a.do === 'finish' && r.step !== 'done') return void finish(r, leader(), summary());
       if (r.step !== 'pick' || a.do !== 'pick') E('not now'); const i = +a.i; if (i !== 0 && i !== 1) E('pick one side');
       const gs = predict ? +a.w : null; if (predict && gs !== 0 && gs !== 1) E('guess what your partner picked too');
       const sec = r.secret.picks[d.i] = r.secret.picks[d.i] || {}; sec[m] = { i, g: gs }; d.in[m] = true; priv(r, m).mine = i;
@@ -47,7 +47,8 @@
       const A = sec[r.A], B = sec[r.B], row = { c: d.cards[d.i], p: { [r.A]: A.i, [r.B]: B.i } };
       if (A.i === B.i) d.same++; if (predict) { if (A.g === B.i) d.guessed[r.A]++; if (B.g === A.i) d.guessed[r.B]++; row.g = { [r.A]: A.g, [r.B]: B.g }; }
       d.shown.push(row); d.in = {}; d.i++; [r.A, r.B].forEach(x => { delete priv(r, x).mine; });
-      if (d.i >= d.cards.length) finish(r, predict ? (d.guessed[r.A] === d.guessed[r.B] ? null : d.guessed[r.A] > d.guessed[r.B] ? r.A : r.B) : null, summary());
+      if (d.i >= d.cards.length) finish(r, leader(), summary());
+      function leader() { return predict && d.guessed[r.A] !== d.guessed[r.B] ? (d.guessed[r.A] > d.guessed[r.B] ? r.A : r.B) : null; }
       function summary() { const t = `You matched on ${d.same} of ${d.shown.length}.`; if (!predict) return t; const ga = d.guessed[r.A], gb = d.guessed[r.B];
         return t + ` Guessed right: ${nm(r.A)} ${ga}, ${nm(r.B)} ${gb}.` + (ga === gb ? ' A tie.' : ' ' + nm(ga > gb ? r.A : r.B) + ' reads the other better.'); } }
   });
@@ -66,7 +67,7 @@
 
   // ---------- Category Sprint: one letter, five categories, ninety seconds ----------
   const sprint = {
-    start(r, rnd) { r.secret = { ans: {} }; r.data = { letter: LETTERS[Math.floor(rnd() * LETTERS.length)], cats: shuffle(rnd, CATS).slice(0, 5), in: {}, score: {} }; r.step = 'write'; r.turn = null; r.timer = { until: Date.now() + 90000, soft: true }; },
+    start(r, rnd) { r.secret = { ans: {} }; r.data = { letter: LETTERS[Math.floor(rnd() * LETTERS.length)], cats: shuffle(rnd, CATS).slice(0, 5), in: {}, score: {} }; r.step = 'write'; r.turn = null; r.timer = { until: (r.at || Date.now()) + 90000, soft: true }; },
     act(r, m, a, nm) { const k = common(r, m, a, nm); if (k) return k === 2; const d = r.data; if (r.step !== 'write' || a.do !== 'answers') E('not now');
       const f = (Array.isArray(a.fields) ? a.fields : []).slice(0, 5).map(x => clean(x, 40)); while (f.length < 5) f.push('');
       r.secret.ans[m] = f; d.in[m] = true; priv(r, m).mine = f; if (!d.in[r.A] || !d.in[r.B]) return;
@@ -103,7 +104,7 @@
       if (lower.length) { d.lives--; d.lost.push({ card, under: lower.slice() }); r.secret.hand[o] = r.secret.hand[o].filter(v => v > card); lower.forEach(v => d.pile.push({ by: o, v, out: true })); }
       [r.A, r.B].forEach(x => { priv(r, x).hand = r.secret.hand[x].slice(); d.left[x] = r.secret.hand[x].length; });
       if (d.lives <= 0) return void finish(r, null, 'Out of lives this time. The numbers were closer than they looked.');
-      if (!d.left[r.A] && !d.left[r.B]) finish(r, null, `All six played in rising order with ${d.lives} ${d.lives === 1 ? 'life' : 'lives'} left. In sync!`); }
+      if (!d.left[r.A] && !d.left[r.B]) finish(r, null, (d.lost.length ? `All the cards are down, with ${d.lives} ${d.lives === 1 ? 'life' : 'lives'} left.` : `All six played in rising order with ${d.lives} ${d.lives === 1 ? 'life' : 'lives'} left. In sync!`)); }
   };
 
   // ---------- Fib or Fact: tell something about yourself; your partner says fib or fact ----------
