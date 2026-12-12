@@ -48,3 +48,21 @@ test('a card missed 5 times is offered for a rewrite or a 2-week pause; a rewrit
   L.cards[1].miss = 6; M.ACTIONS.kgleech({ dataset: { v: 'pause:k2' } });
   assert.strictEqual(L.cards[1].paused, true); assert.ok(!/KEEPS FAILING/.test(M.PANELS.inbox()));
 });
+
+test('after missed days the overdue wall spreads 20 a day, oldest first, with a 14-day forecast', () => {
+  const cards = []; for (let i = 0; i < 47; i++) cards.push({ id: 'c' + i, q: 'q' + i, a: 'a', due: '2026-12-' + String(1 + (i % 11)).padStart(2, '0') });
+  const L = { cards, inbox: [] }, M = load(L);
+  const t = M.table(); assert.match(t, /Backlog: <b>47<\/b>/); assert.match(t, /Spread over 3 days/); assert.match(t, /Next 14 days: 47 · 0/);
+  M.ACTIONS.kgspread();
+  const by = {}; for (const c of cards) by[c.due <= '2026-12-12' ? 'today' : c.due] = (by[c.due <= '2026-12-12' ? 'today' : c.due] || 0) + 1;
+  assert.strictEqual(JSON.stringify(by), JSON.stringify({ today: 20, '2026-12-13': 20, '2026-12-14': 7 }));
+  assert.ok(cards.filter(c => c.due <= '2026-12-12').every(c => c.due <= '2026-12-05')); // the oldest 20 (1-5 Dec) stay for today
+});
+
+test('the warm-up offers cards from the chapter you are in, or a recall prompt from its last lecture', () => {
+  const syl = { pos: { physics: { chapter: 'Motion in a Straight Line' } } };
+  let M = load({ syl, cards: [{ ch: 'p-motion-in-a-straight-line', q: 'Slope of v-t?', a: 'acceleration', due: '2026-12-20' }], inbox: [] });
+  assert.match(M.table(), /Warm-up before your next lecture[\s\S]*Slope of v-t\?/);
+  M = load({ syl, cards: [], lectures: [{ ch: 'p-motion-in-a-straight-line', topic: 'MISL lecture 10' }], inbox: [] });
+  assert.match(M.table(), /From memory: the main idea of MISL lecture 10\?/);
+});
