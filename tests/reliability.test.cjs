@@ -44,3 +44,18 @@ test('the full backup is built apart from the download, so the folder backup wri
   assert.match(html, /async function fullBackup\(\) \{\n    const text = await buildFull\(\);/);
   assert.match(html, /M\.buildFull = buildFull/);
 });
+
+test('copy bug details: version, browser, screen and the last 10 errors, with links, paths and emails scrubbed', async () => {
+  const { M, store } = load(), S = M.bugScrub;
+  assert.strictEqual(S('could not load https://cdn.example.com/a/b/video.mp4?Signature=abc&Expires=1'), 'could not load [link]/video.mp4');
+  assert.strictEqual(S('at C:\\Users\\someone\\Desktop\\lib\\clip.vtt'), 'at …\\clip.vtt');
+  assert.strictEqual(S('read /Users/someone/notes/x.json failed'), 'read …/x.json failed');
+  assert.strictEqual(S('mail me@example.com now'), 'mail [email] now');
+  assert.strictEqual(S('index.html:812'), 'index.html:812');
+  store['kg-errlog'] = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ t: Date.UTC(2026, 11, 13, 1, i), m: i === 11 ? 'could not load blob:http://localhost:8798/1234-abcd' : 'TypeError ' + i, src: 'index.html:' + (100 + i) })));
+  const t = await M.bugText(Date.UTC(2026, 11, 13, 2, 0));
+  assert.match(t, /^Kaguya Desk bug details\nVersion: unknown\nBrowser: unknown\nScreen: unknown\n/);
+  assert.match(t, /Errors \(last 10 of 12\):\n- 2026-12-13 01:02 UTC · index.html:102 · TypeError 2\n/);
+  assert.ok(t.endsWith('index.html:111 · could not load [link]/1234-abcd'), t.split('\n').pop());
+  assert.ok(!/localhost:8798|Signature|someone/.test(t));
+});

@@ -23008,6 +23008,23 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const dot = c => `<span aria-hidden="true">${c === 'g' ? '🟢' : c === 'a' ? '🟠' : '🔴'}</span> `;
   let est = null, dirName = '';
   const refresh = async () => { try { est = await navigator.storage?.estimate?.(); } catch (e) {} const d = await hGet(); dirName = d ? d.name : ''; };
+  // (13 Dec 2026) Copy bug details: a short plain-text report for a bug report, without personal data. Links keep only their file name
+  // (no folders, no query strings, so no signed URLs), local paths keep only their last part, emails are masked. Nothing is sent anywhere.
+  const scrub = s => String(s == null ? '' : s)
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    .replace(/\b(?:https?|file|blob):\/*[^\s'"()<>]+/gi, u => { const p = u.split(/[?#]/)[0].replace(/\/+$/, ''), last = p.split('/').pop(); return '[link]/' + (last && !/^(https?|file|blob):?$/i.test(last) ? last : ''); })
+    .replace(/[A-Za-z]:\\[^\s'"<>]*/g, p => '…\\' + p.split('\\').pop())
+    .replace(/(^|[\s'"(])\/(?:Users|home|private|var|tmp)\/[^\s'"<>]*/g, (m, a) => a + '…/' + m.split('/').pop())
+    .slice(0, 200);
+  async function bugText(now = Date.now()) {
+    let ver = ''; try { ver = ((await caches.keys()) || []).filter(k => /^kaguya-desk-/.test(k)).sort().pop() || ''; } catch (e) {}
+    const nav = typeof navigator !== 'undefined' ? navigator : {}, w = typeof innerWidth !== 'undefined' ? innerWidth + '×' + innerHeight + ' @' + (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1) : '';
+    const list = errs().slice(-10).map(x => `- ${new Date(x.t).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${scrub(x.src) || 'no source'} · ${scrub(x.m)}`);
+    return ['Kaguya Desk bug details', 'Version: ' + (ver || 'unknown'), 'Browser: ' + scrub(nav.userAgent || 'unknown'), 'Screen: ' + (w || 'unknown'),
+      'Page: ' + (typeof location !== 'undefined' ? String(location.hash || '#').replace(/[^#\w-]/g, '') : ''), 'Copied: ' + new Date(now).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+      'Errors (last ' + list.length + ' of ' + errs().length + '):', ...(list.length ? list : ['- none'])].join('\n'); }
+  async function copyBug() { const t = await bugText(); try { await navigator.clipboard.writeText(t); say('Bug details copied. Paste them into your report; no personal data is included.'); } catch (e) { say("Couldn't copy. Use Save the log instead."); } }
+  M.bugText = bugText; M.bugScrub = scrub;
   M.SECTIONS.settings.push(['checkup', '🩺 Desk check-up']);
   M.PANELS.checkup = () => {
     if (!est) refresh().then(() => M.render?.());
@@ -23021,7 +23038,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       [age < 1.5 ? 'g' : age < 8 ? 'a' : 'r', 'Last backup', ago(last) + (fb.at ? ` (folder: ${esc(dirName || 'chosen')}, ${fb.kept || 0} kept)` : ' (download only)'), '<button type="button" data-a="kgcbackup">Back up now</button>'],
       [dirName ? 'g' : 'a', 'Daily backup folder', dirName ? `${esc(dirName)}: a backup every day on your first click; the newest 7 days and 4 Sundays are kept.` : (window.showDirectoryPicker ? 'Not chosen. Pick a folder, ideally one OneDrive copies off this laptop.' : 'This browser can\'t write to folders. Use the weekly download in Backup.'), window.showDirectoryPicker ? `<button type="button" data-a="kgcdir">${dirName ? 'Change folder' : 'Choose folder'}</button>` : ''],
       [np === 'granted' ? 'g' : 'a', 'Notifications', np === 'granted' ? 'On' : np === 'denied' ? 'Blocked in the browser settings' : 'Not allowed yet', ''],
-      [recent ? 'a' : 'g', 'Errors this week', recent ? `${recent} logged (${e.length} kept)` : 'None', e.length ? '<button type="button" data-a="kgcerr" data-v="save">Save the log</button> <button type="button" class="kl-ghost" data-a="kgcerr" data-v="clear">Clear</button>' : '']];
+      [recent ? 'a' : 'g', 'Errors this week', recent ? `${recent} logged (${e.length} kept)` : 'None', e.length ? '<button type="button" data-a="kgcerr" data-v="copy">Copy bug details</button> <button type="button" class="kl-ghost" data-a="kgcerr" data-v="save">Save the log</button> <button type="button" class="kl-ghost" data-a="kgcerr" data-v="clear">Clear</button>' : '']];
     return `<section class="kl-card"><p class="kl-eyebrow">DESK CHECK-UP</p><h2>Is everything safe?</h2>
       <ul class="kl-list" style="list-style:none;padding:0">${rows.map(r => `<li style="margin:.5em 0">${dot(r[0])}<b>${r[1]}</b>: ${r[2]} ${r[3]}</li>`).join('')}</ul>
       ${e.length ? `<details><summary class="kl-small">Latest errors</summary>${e.slice(-8).reverse().map(x => `<p class="kl-small">${esc(new Date(x.t).toLocaleString())} · ${esc(x.m)}${x.src ? ' · ' + esc(x.src) : ''}</p>`).join('')}</details>` : ''}</section>`;
@@ -23030,7 +23047,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     kgcpersist: async () => { const ok = await persist(); say(ok ? 'The browser will keep the desk\'s data.' : 'The browser said no for now. Installing the desk as an app or bookmarking it usually helps.'); M.render?.(); },
     kgcbackup: async () => { if (await hGet()) await folderBackup(true); else if (M.fullBackup) { await M.fullBackup(); say('Backup downloaded.'); } },
     kgcdir: async () => { try { const d = await window.showDirectoryPicker({ id: 'kg-backups', mode: 'readwrite' }); await hSet(d); dirName = d.name; await folderBackup(true); } catch (e) { if (e && e.name !== 'AbortError') say("Couldn't use that folder: " + e.message); } M.render?.(); },
-    kgcerr: b => { if (b.dataset.v === 'clear') put(LOG, '[]'); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(errs(), null, 1)], { type: 'application/json' })); a.download = 'kaguya-desk-errors-' + day() + '.json'; a.click(); } M.render?.(); }
+    kgcerr: b => { if (b.dataset.v === 'copy') { copyBug(); return; } if (b.dataset.v === 'clear') put(LOG, '[]'); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(errs(), null, 1)], { type: 'application/json' })); a.download = 'kaguya-desk-errors-' + day() + '.json'; a.click(); } M.render?.(); }
   });
 })();
 </script>
