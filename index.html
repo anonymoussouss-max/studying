@@ -24106,6 +24106,21 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = card(); } catch (e) {} return x + pl(); };
   window.KgExamEve = { eve, card };
 })();
+/* ---------- (13 Dec 2026) Park it: while a study block runs, a small 📥 Park it button sits at the bottom left. One tap opens quick capture
+   (the same as Alt+N): the stray thought goes to the inbox and you stay in the block. It hides while the capture box is open. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.capture || !M.inStudy || !document.createElement) return;
+  let btn = null;
+  const sync = () => { let on = false; try { on = !!M.inStudy() && !document.getElementById('kg-cap'); } catch (e) {}
+    if (on && !btn) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'kg-park'; btn.className = 'kl-ghost'; btn.textContent = '📥 Park it';
+      btn.title = 'Send a stray thought to the inbox and stay in the block (Alt+N)'; btn.setAttribute('aria-label', 'Park a thought in the inbox');
+      btn.style.cssText = 'position:fixed;left:12px;bottom:72px;z-index:9990;border-radius:999px;padding:.45em .9em;background:rgba(20,16,40,.88)';
+      btn.addEventListener('click', () => { M.capture('', 'note'); setTimeout(sync, 0); }); document.body.appendChild(btn); }
+    else if (!on && btn) { btn.remove(); btn = null; } };
+  setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1500);
+  window.KgPark = { sync };
+})();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
 (function () {

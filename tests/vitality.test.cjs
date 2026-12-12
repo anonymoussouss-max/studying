@@ -324,3 +324,9 @@ test('exam-eve card: the day before a reserved exam time, with when to leave, a 
   assert.match(h, /Bedtime as always: 1:30 AM\./);
   assert.strictEqual(E.eve('2026-12-17').leave, 795, 'travel defaults to 45 minutes'); assert.strictEqual(E.card('2026-12-14'), '', 'no exam tomorrow: nothing');
 });
+
+test('park it: a one-tap button during a study block opens quick capture (the inbox), and only then', () => {
+  for (const w of ["const M = window.MoonLab; if (!M || !M.capture || !M.inStudy || !document.createElement) return;", "on = !!M.inStudy() && !document.getElementById('kg-cap');", "btn.addEventListener('click', () => { M.capture('', 'note'); setTimeout(sync, 0); });"]) assert.ok(html.includes(w), w);
+  assert.ok(html.indexOf('M.capture = capture') < html.indexOf("btn.id = 'kg-park'"), 'quick capture is defined before Park it loads');
+  assert.doesNotThrow(() => load(lec('2026-12-30')), 'the stub desk without capture skips it quietly');
+});
