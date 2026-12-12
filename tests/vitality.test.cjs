@@ -222,3 +222,12 @@ test('review load strip: 14 days of due reviews, overdue on today, exams marked,
   assert.match(h, /aria-label="Reviews due per day for 14 days: 2, 1, 0, 1, 0, 0, 9, 0, 1, 0, 0, 0, 0, 0"/);
   assert.strictEqual(load(lec('2026-12-12')).win.KgLoad.strip('2026-12-12'), '', 'nothing due and no exam: no strip');
 });
+
+test('text size: small, normal or large, saved on this device and applied to the whole page', () => {
+  const r = load(lec('2026-12-12')), T = r.win.KgText;
+  assert.strictEqual(T.cur(), 'm'); assert.match(T.card(), /data-v="m" aria-pressed="true"/);
+  r.M.ACTIONS.kgtext({ dataset: { v: 'l' } }); assert.strictEqual(r.store['kg-text'], 'l'); assert.strictEqual(T.cur(), 'l');
+  r.M.ACTIONS.kgtext({ dataset: { v: 'huge' } }); assert.strictEqual(r.store['kg-text'], 'l', 'unknown sizes are ignored');
+  assert.ok(html.includes("<script id=\"kg-text-size\">"), 'applied before anything draws');
+  assert.ok(html.indexOf('<script id="kg-text-size">') < html.indexOf('<script id="kg-local-day">'));
+});
