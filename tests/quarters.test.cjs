@@ -210,3 +210,14 @@ test('returning to quarters by click or tap leaves no object highlighted; keyboa
   assert.match(h, /\.kq-hot:hover \.kq-ring,\.kq-hot:focus-visible \.kq-ring\{opacity:\.9\}/);
   assert.match(h, /body\.kq-ptr \.kq-hot:focus-visible:not\(:hover\) \.kq-ring/);
 });
+
+test('kept ring: one segment per essential skill, gold for each kept one; no approved list, no ring', () => {
+  const { ctx, Kq } = load(), g = gu('Basic Mathematics', 'learning', ['a', 'b', 'c']);
+  assert.strictEqual(Kq.keptRing(g), '', 'no KgGuHome: nothing drawn');
+  ctx.KgGuHome = { kept: k => k === g.key ? { n: 1, m: 3, rows: [] } : null };
+  const r = Kq.keptRing(g);
+  assert.strictEqual((r.match(/<path /g) || []).length, 3); assert.strictEqual((r.match(/stroke="#f5d27a"/g) || []).length, 1);
+  assert.match(r, /<title>1 of 3 skills kept<\/title>/);
+  assert.strictEqual(Kq.keptRing(gu('Sets', 'learning', ['x'])), '', 'a Gu without an approved list has no ring');
+  ctx.KgGuHome = { kept: () => { throw new Error('boom'); } }; assert.strictEqual(Kq.keptRing(g), '', 'errors never break the cabinet');
+});

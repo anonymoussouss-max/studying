@@ -20050,6 +20050,13 @@ function serpentSVG(o) {
   // Refining adds one glint per approved skill (gold once retained); Proven adds a gold halo. Shape varies by chapter, colour by subject.
   // (12 Dec 2026) a Gu whose reviews are overdue fades, withers, then trembles at the brink; it never dies, and passing its checks revives it
   const CRACK = '<path class="kq-crack" d="M-6,-34 L2,-16 L-7,-2 L5,12 L-3,30" fill="none" stroke="#1a1410" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>';
+  // (13 Dec 2026) kept ring: a thin segmented ring at each Gu's feet in the cabinet, one segment per essential skill of its approved list,
+  // gold once that skill is kept (KgGuHome.kept, the same count the Gu page shows). No approved list, no ring. Read-only.
+  function keptRing(g) { const H = window.KgGuHome; let k = null; try { k = H && H.kept ? H.kept(g.key) : null; } catch (e) {} if (!k || !(k.m > 0)) return '';
+    const rx = 46, ry = 7, seg = 2 * Math.PI / k.m, gap = k.m > 1 ? Math.min(.14, seg / 4) : .3, pt = a => `${(rx * Math.cos(a)).toFixed(2)} ${(ry * Math.sin(a)).toFixed(2)}`;
+    const arcs = Array.from({ length: k.m }, (_, i) => { const a0 = Math.PI / 2 + i * seg + gap / 2, a1 = a0 + seg - gap;
+      return `<path d="M${pt(a0)} A${rx} ${ry} 0 ${seg - gap > Math.PI ? 1 : 0} 1 ${pt(a1)}" stroke="${i < k.n ? '#f5d27a' : 'rgba(233,214,166,.28)'}"/>`; }).join('');
+    return `<g class="kq-kept" fill="none" stroke-width="1.6" stroke-linecap="round"><title>${k.n} of ${k.m} skills kept</title>${arcs}</g>`; }
   function guSVG(g, id) { const s = guSVG0(g, id), v = window.KgVital ? window.KgVital.of(g.key) : null; return v && v.level ? `<g class="kq-vit kq-vit-${v.level}"><title>${esc(window.KgVital.line(v))}</title>${s}${v.level === 3 ? CRACK : ''}</g>` : s; }
   function guSVG0(g, id) {
     const st = stateOf(g), c = PAL[g.subj] || PAL.maths, h = hashOf(g.key || g.name);
@@ -20167,7 +20174,8 @@ function serpentSVG(o) {
       : `<g transform="translate(${x} ${y - 14})">${guSVG(g, 'n' + i + (labels ? 'c' : 'h'))}</g>`;
     const name = g.name.length > 22 ? g.name.slice(0, 21) + '…' : g.name, sub = ok ? LEVEL[g.level] : `${g.done}/${g.lectures} lectures`;
     const plaque = labels ? `<g transform="translate(${x} ${y + 46})"><rect x="-80" y="-10" width="160" height="30" rx="3" fill="#1c0c09" opacity=".78"/><text y="2" font-family="Georgia,serif" font-size="11" fill="#e9d6a6" text-anchor="middle">${esc(name)}</text><text y="15" font-family="Georgia,serif" font-size="9.5" fill="#c9b48a" text-anchor="middle">${esc(sub)}</text></g>` : '';
-    return `<g transform="translate(${x} ${y + L.dy}) scale(${L.s}) translate(${-x} ${-y})">${art}${plaque}</g>`; }).join('');
+    const kr = keptRing(g), ring = kr ? `<g transform="translate(${x} ${y + 19})">${kr}</g>` : '';
+    return `<g transform="translate(${x} ${y + L.dy}) scale(${L.s}) translate(${-x} ${-y})">${ring}${art}${plaque}</g>`; }).join('');
   const look = g => g.level === 'proven' ? 'proven' : g.level === 'proof' ? 'proof' : plates(g).some(s => s !== 'n') || g.level === 'learning' ? 'partial' : 'obtained';
 
   // ---- the Gu cabinet (Study → Cultivation): inspect a chapter Gu, see its real state, take the next step ----
@@ -20243,7 +20251,7 @@ const f = M && M.L && M.L.flow; if (f && f.step && f.step !== 'goal') return (se
 return (sesCache = { kind: 'none', label: 'Begin studying' });
 }
   function toTable() { const s = sessionState(); if (s.kind === 'timer' && M.ACTIONS.go) return M.ACTIONS.go({ dataset: { v: 'resume' } }); M.go('study', 'session'); }
-  window.KgQuarters = { selected: () => sel, rankNow: () => identity(read()), guOf: k => allGu(read().v).find(x => x.key === k) || null, PLACES, MENU, plates, nooks, look, prefs, KEY, guSVG, stateOf, REGION, acqText, refineText, nextStep, identity, current, sessionState, cabinet: () => cabinetView(prefs()),
+  window.KgQuarters = { keptRing, selected: () => sel, rankNow: () => identity(read()), guOf: k => allGu(read().v).find(x => x.key === k) || null, PLACES, MENU, plates, nooks, look, prefs, KEY, guSVG, stateOf, REGION, acqText, refineText, nextStep, identity, current, sessionState, cabinet: () => cabinetView(prefs()),
     targets: () => PLACES.flatMap(p => (p.go || []).map(x => x[1])).concat(MENU.map(x => x[1])) };
   if (!M || !M.PANELS || !K) return;
   const base = M.PANELS.cultivation;
@@ -23900,7 +23908,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Course library: search what the teacher said and jump to that moment.',
     'Due page: the next 14 days of reviews as small bars, with exams marked.',
     'Settings › Appearance & app: text size, small, normal or large, and Simple mode, which hides Records, ranks and the Rocket tabs.',
-    'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.'] }];
+    'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.',
+    'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
