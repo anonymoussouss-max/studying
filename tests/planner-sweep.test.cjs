@@ -68,3 +68,18 @@ test('a re-plan never makes a lecture block under 5 minutes from a few minutes o
     for (const r of study(t).filter(r => r.s >= at)) assert.ok(r.e - r.s >= 5, `re-plan ${at}, ${used} min logged: ${r.e - r.s} min of ${r.title}`); // 142 min logged left 2 min of lecture 21
   }
 });
+
+test('a food break never plans a lecture short: one just before a lecture, before a fixed row, or pushing the next lecture into lunch', () => {
+  const full = t => { const m = /(\d+):(\d\d):(\d\d) video runtime/.exec(t); return Math.ceil((+m[1] * 3600 + +m[2] * 60 + +m[3]) / 60); };
+  const check = (sc, now, c, tag) => { const t = day(sc, now, c), by = {};
+    for (const r of study(t).filter(r => /^Watch .* video runtime/.test(r.title))) by[r.title] = (by[r.title] || 0) + r.e - r.s;
+    for (const k in by) assert.ok(Math.abs(by[k] - full(k)) <= 1, `${tag}: ${k.slice(6, 40)} planned ${by[k]} of ${full(k)} min`); };
+  // 12 Dec 2026 simulation: 62 of 96 (break ending as a lecture began), 66 of 96 (break moved before evening tea), 84 of 96 (next lecture pushed into lunch)
+  check({ wake: { [TUE]: 590 }, food: { [TUE]: [{ at: 765, len: 45 }] } }, -1, { used: 0, actual14: { maths: 900, physics: 10, chem: 10 } }, 'break before a lecture');
+  check({ wake: { [TUE]: 600 }, hours: { [TUE]: 10 }, food: { [TUE]: [{ at: 1140, len: 45 }] } }, -1, { used: 0, actual14: { maths: 10, physics: 900, chem: 10 } }, 'break before evening tea');
+  check({ wake: { [TUE]: 700 }, hours: { [TUE]: 6 }, food: { [TUE]: [{ at: 830, len: 20 }] } }, -1, { used: 0, actual14: { maths: 900, physics: 10, chem: 10 } }, 'next lecture into lunch');
+  for (const W of [570, 630, 690, 750, 810]) for (const h of [0, 6, 8, 10]) for (let at = W + 30; at < 1300; at += 25) for (const len of [15, 30, 45]) {
+    const sc = { wake: { [TUE]: W }, food: { [TUE]: [{ at, len }] } }; if (h) sc.hours = { [TUE]: h };
+    check(sc, -1, { used: 0 }, `wake ${W}, ${h} h, break ${at}+${len}`);
+  }
+});
