@@ -76,3 +76,49 @@ test('the pinboard starts the day with what you planned last night (first choice
   assert.ok(M.table().includes('value="Physics first"') && !M.table().includes('Chem DPP'), 'your own pins win');
   L.tomorrow.for = '2026-12-11'; L.pins = null; assert.ok(!M.table().includes('Maths lec 21'), 'only the day it was planned for');
 });
+
+// ---- Phase 2 refits (12 Dec 2026): Keeps failing, catch-up and warm-up read the one due list ----
+function load3(L, win) {
+  const M = { L, PANELS: { today: () => '', inbox: () => '' }, SECTIONS: { library: [['inbox', 'Inbox']] }, ACTIONS: { kginb() {} }, FORMS: {},
+    esc: s => String(s), today: () => '2026-12-12', add: (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }, save() {}, render() {}, chName: id => ({ 'p-motion-in-a-straight-line': 'Motion in a Straight Line' })[id] || '' };
+  const ctx = { window: Object.assign({ MoonLab: M, __kgTableCtl: () => '' }, win), localStorage: { getItem: () => '{}' }, document: { addEventListener() {}, activeElement: null }, JSON, Math, String, Object, Array, Date, console };
+  vm.runInNewContext(src, ctx); M.table = ctx.window.__kgTableCtl; return M;
+}
+
+test('Keeps failing covers skills, missed questions and lecture checks missed 5+ times; Pause moves each 2 weeks', () => {
+  const log = []; for (let i = 0; i < 5; i++) log.push({ sk: 's1', result: 'miss' }); log.push({ sk: 's2', result: 'miss' });
+  const L = { skills: [{ id: 's1', name: 'Relative velocity', lectures: ['l1'] }, { id: 's2', name: 'fine' }], log, attempts: [{ id: 'a1', q: 'River crossing', due: '2026-12-12', fails: 5 }, { id: 'a2', ok: true, fails: 9 }],
+    lectures: [{ id: 'l1', topic: 'MISL 9', fails: 6 }], inbox: [] }, M = load3(L, {});
+  const p = M.PANELS.inbox();
+  for (const w of ['KEEPS FAILING · SKILLS AND CHECKS · 3', 'Relative velocity · skill · missed 5×', 'River crossing · missed question · missed 5×', 'MISL 9 · lecture check · missed 6×', 'data-a="kglecrev" data-v="l1"']) assert.ok(p.includes(w), w);
+  M.ACTIONS.kgfailpause({ dataset: { v: 'skill:s1' } }); M.ACTIONS.kgfailpause({ dataset: { v: 'miss:a1' } }); M.ACTIONS.kgfailpause({ dataset: { v: 'lecture:l1' } });
+  assert.strictEqual([L.skills[0].next, L.attempts[0].due, L.lectures[0].due].join(), '2026-12-26,2026-12-26,2026-12-26');
+  assert.ok(!/KEEPS FAILING/.test(M.PANELS.inbox()));
+  for (const w of ["if (!ok && g !== 'shaky') x.fails = (x.fails || 0) + 1;", 'if (!ok) x.fails = (x.fails || 0) + 1; x.st = ok', "if (ev === 'notyet') { x.st = 0; x.fails = (x.fails || 0) + 1; }", 'e.lastOk = !!ok; if (!ok) e.fails = (e.fails || 0) + 1;',
+    "{ ok: src === 'flow' ? 'confident' : 'hesitant', hint: 'hinted', miss: 'wrong' }[result]"]) assert.ok(html.includes(w), w);
+});
+
+test('catch-up spreads every kind from the one list: the 20 most urgent stay (Gu checks never move), the rest go 20 a day in order', () => {
+  const L = { lectures: [], skills: [], attempts: [], cards: [], inbox: [] }, items = [{ type: 'gu', id: 'g' }];
+  for (let i = 0; i < 44; i++) { const k = ['lecture', 'skill', 'miss', 'card'][i % 4], arr = { lecture: 'lectures', skill: 'skills', miss: 'attempts', card: 'cards' }[k];
+    L[arr].push(k === 'skill' ? { id: 'x' + i, next: '2026-12-05' } : { id: 'x' + i, due: '2026-12-05' }); items.push({ type: k, id: 'x' + i }); }
+  L.cards.push({ id: 'later', due: '2026-12-14' });
+  const M = load3(L, { KgDue: { items: () => items, pinLine: () => '' } }), t = M.table();
+  assert.match(t, /Backlog: <b>45<\/b> due across lecture checks, skills, missed questions, cards and Gu checks/); assert.match(t, /Spread over 3 days/); assert.match(t, /Next 14 days: 45 · 0 · 1 · 0/);
+  M.ACTIONS.kgspread();
+  const all = [...L.lectures.map(e => e.due), ...L.skills.map(s => s.next), ...L.attempts.map(x => x.due), ...L.cards.filter(c => c.id !== 'later').map(c => c.due)], by = {};
+  for (const d of all) by[d] = (by[d] || 0) + 1;
+  assert.strictEqual(JSON.stringify(by), JSON.stringify({ '2026-12-05': 19, '2026-12-13': 20, '2026-12-14': 5 }), '19 + the Gu check stay today');
+  assert.strictEqual(L.lectures[0].due, '2026-12-05', 'the first in the order stays');
+});
+
+test('warm-up: the last lecture\'s own skills first, plus one skill from an earlier chapter\'s Gu (a self-check, never evidence)', () => {
+  const syl = { pos: { physics: { chapter: 'Motion in a Straight Line', course: 'p11', ci: 1 } }, courses: { p11: { chapters: [['Units and Dimensions', 6], ['Motion in a Straight Line', 15]] } } };
+  const L = { syl, cards: [{ ch: 'p-motion-in-a-straight-line', q: 'Slope of v-t?', a: 'a', due: '2026-12-20' }], lectures: [{ id: 'l10', ch: 'p-motion-in-a-straight-line', topic: 'MISL lecture 10' }],
+    skills: [{ id: 's1', name: 'Reading v-t graphs', lectures: ['l10'] }, { id: 's2', name: 'Other lecture', lectures: ['l3'] }], inbox: [] };
+  const st = { skills: { 'p11:Units and Dimensions': { status: 'approved', list: [{ id: 'u1', name: 'Dimensional check of a formula' }] } } };
+  const t = load3(L, { KgRevSync: { readSt: () => st } }).table();
+  assert.match(t, /Warm-up before your next lecture[\s\S]*From memory: Reading v-t graphs[\s\S]*Still remember\? Dimensional check of a formula \(Units and Dimensions\)/);
+  assert.ok(!t.includes('Slope of v-t?') && !t.includes('Other lecture'));
+  assert.match(t, /title="A self-check: it doesn't count as evidence"/);
+});
