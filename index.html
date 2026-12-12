@@ -1125,7 +1125,10 @@ body.habit-shh #hb-session-card {text-align:center;}
       for(const [s,e] of b){if(e<=t)continue;if(s>=END)break;if(s>t)out.push([t,s]);t=Math.max(t,e);}if(t<END)out.push([t,END]);return out.filter(x=>x[1]-x[0]>=1);};
     const span=(busy,from,m)=>{const parts=[];let got=0,end=from;for(const [a,b] of freeList(busy,from)){if(m-got<5)break;const take=Math.min(b-a,m-got);if(take<5)continue;parts.push([a,a+take]);got+=take;end=a+take;}return {got,end,parts};};
     const nextFixed=t=>fixed.filter(x=>x[0]>=t).reduce((m,x)=>Math.min(m,x[0]),Infinity);
-    const lay=order=>{const busy=fixed.slice(),st=[],brk=[],moved=[];let t=start,any=false,mins=0,lecs=0;
+    // a day size chosen mid-day lays its packages from that moment (12 Dec 2026): laid from the wake time, a
+    // lecture landed in the past and vanished, so 10 h came out shorter than 6 h. Otherwise blocks keep their clocks until a re-plan.
+    const from0=o.pkgNow!=null&&o.pkgNow>start?Math.ceil(o.pkgNow/5)*5:start;
+    const lay=order=>{const busy=fixed.slice(),st=[],brk=[],moved=[];let t=from0,any=false,mins=0,lecs=0;
       for(const p of order){let t0=t,pz=null;
         if(any){const nf=nextFixed(t0)-t0,len=nf<=20?0:nf<45?10:15;if(len){pz=[t0,t0+len];busy.push(pz);t0+=len;}}
         const one=[];let owedGot=0;
@@ -1155,7 +1158,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const bz=()=>seg.map(x=>[x.s,x.e]).concat(study.map(x=>[x.s,x.e]));
     // PCM before the extras (7 Dec 2026): free windows of 30+ minutes left before 10 PM go to PCM, up to the day's hours,
     // before Courses and German get any time. A package that didn't fit still moves whole; these blocks (role F) take owed work only: a lecture in progress, revision, homework; never a new lecture.
-    {const allow=Math.min(cap-30,+o.budget||cap);let pm=best.mins||0;for(const [x,y] of freeList(bz(),start)){if(allow-pm<30)break;const len=Math.min(y-x,allow-pm);if(len<30)continue;study.push({s:x,e:x+len,role:'F'});pm+=len;}}
+    {const allow=Math.min(cap-30,+o.budget||cap);let pm=best.mins||0;for(const [x,y] of freeList(bz(),from0)){if(allow-pm<30)break;const len=Math.min(y-x,allow-pm);if(len<30)continue;study.push({s:x,e:x+len,role:'F'});pm+=len;}}
     const near=(len,pref)=>{let c=null;for(const [a,b] of freeList(bz(),start)){if(b-a<len)continue;const x=Math.max(a,Math.min(pref,b-len));if(c==null||Math.abs(x-pref)<Math.abs(c-pref))c=x;}return c;};
     const C=Math.max(0,Math.min(120,Math.round((o.courses==null?60:+o.courses)/5)*5)),G=o.german===0?0:Math.max(15,Math.min(90,o.german||30));let cGot=0;
     if(C){const f=freeList(bz(),Math.max(start,T_SNACK[1])).find(x=>x[0]===Math.max(start,T_SNACK[1]));const m=f?Math.min(C,f[1]-f[0]):0;if(m>=15){study.push({s:f[0],e:f[0]+m,role:'C'});cGot=m;}}
@@ -1528,7 +1531,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
     const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{}):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
-    const opt=p=>({dow,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
+    const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
     const sw=((S.switches||{})[dayIso]||[]).filter(x=>x&&x.at>W).sort((a,b)=>a.at-b.at);let segs;
     const pkInfo={moved:[],noRoom:[]};
@@ -9807,7 +9810,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kgreplan: () => redo('the plan already follows the clock and your real progress 🌙'),
     kghome: () => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); (L.homeAt = L.homeAt || {})[today()] = (m < 240 ? m + 1440 : m) - 630; redo(); },
     // today's study hours from the writing table (the same 6/8/10 sizes as tomorrow's card); bedtime and meals never move
-    kgdhrs: b => { const d = today(), h = +b.dataset.v, s = S(); s.hours = s.hours || {}; if (h) s.hours[d] = h; else delete s.hours[d]; audit('hours today', h || 'plan default'); redo(h ? `today is now a ${h}h plan, from the clock onwards. bedtime stays 1:30 🌙` : 'back to the plan default for today 🌙'); },
+    kgdhrs: b => { const d = today(), h = +b.dataset.v, s = S(), n = new Date(), m = n.getHours() * 60 + n.getMinutes(); s.hours = s.hours || {}; s.hoursAt = s.hoursAt || {}; if (h) { s.hours[d] = h; s.hoursAt[d] = m < 300 ? m + 1440 : m; } else { delete s.hours[d]; delete s.hoursAt[d]; } audit('hours today', h || 'plan default'); redo(h ? `today is now a ${h}h plan, from the clock onwards. bedtime stays 1:30 🌙` : 'back to the plan default for today 🌙'); },
     kgdexamonly: v => { const d = today(), name = String(v.name || '').trim().replace(/\s+/g, ' ').slice(0, 60); if (!name) return;
       S().exams.push({ id: 'ex' + Date.now().toString(36), name, from: d, end: d, days: [], only: true }); audit('exam prep only', name);
       redo(`today is ${name} only. other subjects pause and pick up tomorrow where they stopped 🌙`); }
