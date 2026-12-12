@@ -2,7 +2,8 @@
 #  - Ctrl+Alt+K from anywhere: the desk comes to the front with the chat open, ready to type. Press it again to go back.
 #  - If the desk isn't open, it opens in its own window in your normal browser profile (Brave first; same data, same lecture PDFs).
 #  - A tray icon (bottom right): open the desk, talk to them, or quit.
-# Notifications come from the desk itself (Settings: "Notify me when a block starts…"), so nothing here reads your data.
+# Notifications come from the desk itself (Settings → Laptop notifications), so nothing here reads your data. At login the helper opens the desk
+# minimised, so its notifications keep coming all day.
 # Built only from what ships with Windows (PowerShell and .NET): nothing to download.
 param([switch]$Test)
 
@@ -130,6 +131,12 @@ $hot = New-Object KdHotkeyWindow 0x0003, 0x4B   # Ctrl (2) + Alt (1) + K
 $hot.add_Pressed({ Toggle-Desk })
 if ($hot.Ok) { $tray.ShowBalloonTip(4000, 'Kaguya Desk', 'Ctrl+Alt+K brings the desk up with the chat open. Press it again to go back.', 'Info') }
 else { $tray.ShowBalloonTip(6000, 'Kaguya Desk', 'Ctrl+Alt+K is taken by another app. Click this tray icon to open the desk instead.', 'Warning') }
+
+# the desk's notifications (next block, 5 minutes left, reviews due) only come while it runs: open it minimised if it isn't open
+if ([KdWin]::Find($Title) -eq [IntPtr]::Zero -and $Browser) {
+  Start-Process -FilePath $Browser -ArgumentList "--app=$DeskUrl"
+  for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $h = [KdWin]::Find($Title); if ($h -ne [IntPtr]::Zero) { [KdWin]::Hide($h); break } }
+}
 
 [System.Windows.Forms.Application]::Run()
 $hot.Dispose(); $tray.Dispose(); $mutex.ReleaseMutex()
