@@ -280,3 +280,22 @@ test('next-gate checklist: each missing criterion of the current stage links to 
   assert.deepStrictEqual(went, ['study:cultivation']);
   assert.ok(html.includes("(g.kind === 'current' && window.KgGate ? window.KgGate.list(g.left) : `<p class=\"kl-small\">Remaining: "), 'only the current stage becomes a checklist');
 });
+
+test('easy first day back: after 2+ missed days, today keeps the 20 most urgent reviews, the rest spread once, with Undo', () => {
+  const lectures = Array.from({ length: 25 }, (_, i) => ({ id: 'e' + i, due: '2026-12-01', ch: 'm-basic-mathematics' }));
+  const r = load(lec('2026-12-30'), { L: { lectures } }), B = r.win.KgBack, L = r.M.L;
+  r.M.spreadAll = d => lectures.slice(20).map((x, i) => [{ type: 'lecture', id: x.id }, '2026-12-1' + (3 + Math.floor(i / 20))]);
+  r.win.KgDue.items = () => lectures.map(x => ({ type: 'lecture', id: x.id }));
+  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-09': 'study', '2026-12-10': 'miss', '2026-12-11': 'grace' } }) };
+  assert.strictEqual(B.missedBefore('2026-12-12'), 2);
+  const b = B.check('2026-12-12'); assert.ok(b); assert.strictEqual(b.n, 5); assert.strictEqual(lectures[24].due, '2026-12-13'); assert.strictEqual(lectures[0].due, '2026-12-01');
+  assert.strictEqual(B.check('2026-12-12'), null, 'once a day');
+  assert.match(r.win.KgDue.pinLine(), /👋 Welcome back\. After 2 missed days, today keeps the 20 most urgent reviews; the other 5 moved/);
+  lectures[23].due = '2026-12-20'; // reviewed or moved since: Undo leaves it alone
+  assert.strictEqual(B.undo(), 4); assert.strictEqual(lectures[24].due, '2026-12-01'); assert.strictEqual(lectures[23].due, '2026-12-20');
+  assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'));
+  L.backSpread = null; r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'study' } }) };
+  assert.strictEqual(B.check('2026-12-12'), null, 'studied yesterday: nothing moves');
+  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 20);
+  assert.strictEqual(B.check('2026-12-12'), null, '20 or fewer due: nothing moves');
+});
