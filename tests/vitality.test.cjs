@@ -266,3 +266,17 @@ test('planned vs done: this week so far and the 3 before, never today; subject b
   const h = P.card('2026-12-12');
   assert.match(h, /This week so far<\/span> <b>12 h<\/b> of 16 h planned \(75%\)/); assert.match(h, /Maths 60% · Physics 40% · Chemistry 0%/); assert.ok(!h.includes('999') && !h.includes('16.6 h'), 'today is never counted');
 });
+
+test('next-gate checklist: each missing criterion of the current stage links to where you can work on it', () => {
+  const r = load(lec('2026-12-30')), G = r.win.KgGate, went = [];
+  assert.strictEqual(JSON.stringify(G.where('Maths: 12.5% of 30%')), JSON.stringify({ s: 'study', v: 'cultivation', l: 'See each Gu\u2019s next step' }));
+  assert.strictEqual(G.where('Physics Class 11: 3 chapters below learning').v, 'cultivation');
+  assert.strictEqual(G.where('Chemistry Class 12 progress: 0% of 20%').v, 'session');
+  for (const t of ['maths bank: 20% of 50%', 'external B2 certificate not recorded', 'definition: Rank 3 criteria']) assert.strictEqual(G.where(t), null, t);
+  const h = G.list(['Maths: 12% of 30%', 'external B2 certificate not recorded']);
+  assert.strictEqual((h.match(/<li>☐ /g) || []).length, 2); assert.strictEqual((h.match(/data-a="kggate"/g) || []).length, 1);
+  assert.strictEqual((G.list(['Maths: 1% of 5%', 'Physics: 1% of 5%', 'Chemistry: 1% of 5%']).match(/data-a="kggate"/g) || []).length, 1, 'one button per destination');
+  r.M.go = (s, v) => went.push(s + ':' + v); r.M.ACTIONS.kggate({ dataset: { s: 'study', v: 'cultivation' } }); r.M.ACTIONS.kggate({ dataset: {} });
+  assert.deepStrictEqual(went, ['study:cultivation']);
+  assert.ok(html.includes("(g.kind === 'current' && window.KgGate ? window.KgGate.list(g.left) : `<p class=\"kl-small\">Remaining: "), 'only the current stage becomes a checklist');
+});

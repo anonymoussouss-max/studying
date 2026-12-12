@@ -19452,7 +19452,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
       <p class="krk-need">${esc(g.needs)}</p>
       ${g.have && g.have.length && g.kind !== 'roadmap' ? `<p class="kl-small">Evidence: ${g.have.map(esc).join(' · ')}</p>` : ''}
       ${g.kind === 'earned' ? (g.refresh ? `<p class="kl-small">${esc(g.refresh)}</p>` : '') : g.kind === 'roadmap' ? `<p class="kl-small">Missing specification: ${esc(g.missing)}</p>`
-        : g.cat && /2027 proxy/.test(g.tag || '') ? `<p class="kl-small">Remaining (estimate): ${(g.left || []).map(esc).join(' · ')}</p>` : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>` : ''}
+        : g.cat && /2027 proxy/.test(g.tag || '') ? `<p class="kl-small">Remaining (estimate): ${(g.left || []).map(esc).join(' · ')}</p>` : g.cat ? `<p class="kl-small">Insufficient data: ${esc(g.tag)} (see the note above).</p>` : g.left && g.left.length ? (g.kind === 'current' && window.KgGate ? window.KgGate.list(g.left) : `<p class="kl-small">Remaining: ${g.left.map(esc).join(' · ')}</p>`) : ''}
       ${prev ? `<p class="kl-small">${prev}</p>` : ''}
       ${g.why && g.def !== 'agreed' && g.src ? `<details class="kl-small"><summary>Rationale</summary>${esc(g.why || '')} <i>Source: ${esc(g.src)}.</i></details>` : ''}
       ${g.kind === 'current' && g.now === 'met' ? `<button class="kl-primary" data-a="rearn" data-g="${g.id}">Accept · earned stages are permanent</button>` : ''}
@@ -23909,7 +23909,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Due page: the next 14 days of reviews as small bars, with exams marked.',
     'Settings › Appearance & app: text size, small, normal or large, and Simple mode, which hides Records, ranks and the Rocket tabs.',
     'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.',
-    'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.'] }];
+    'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.',
+    'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -23972,6 +23973,21 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgsimple = () => { try { localStorage.setItem('kg-simple', on() ? '0' : '1'); } catch (e) {} M.render && M.render(); };
   const app = M.PANELS.app; if (app) M.PANELS.app = () => { const h = app(); let x = ''; try { x = card(); } catch (e) {} const i = h.indexOf('</section>'); return h.includes('data-kg="textsize"') && i >= 0 ? h.slice(0, i + 10) + x + h.slice(i + 10) : x + h; };
   window.KgSimple = { on, HIDE, card };
+})();
+/* ---------- (13 Dec 2026) Next-gate checklist: on the rank ladder, each criterion still missing for your current stage gets a button to
+   where you can work on it. Subject % and chapter levels come from your Gu, so they open the Gu page (each Gu shows its next step);
+   Class 12 progress opens a study session. The question bank and the B2 certificate have no place in the desk yet: listed, no button. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.ACTIONS) return;
+  const esc = M.esc, WHERE = [[/Class 12 progress: [\d.]+% of [\d.]+%$/, 'study', 'session', 'Study a lecture'],
+    [/^(Maths|Physics|Chemistry): [\d.]+% of [\d.]+%$/, 'study', 'cultivation', 'See each Gu\u2019s next step'], [/: (\d+|no) chapters? below /, 'study', 'cultivation', 'Open your Gu']];
+  const where = t => { for (const [re, s, v, l] of WHERE) if (re.test(String(t))) return { s, v, l }; return null; };
+  const list = left => { const ws = []; for (const t of left || []) { const w = where(t); if (w && !ws.some(x => x.v === w.v && x.l === w.l)) ws.push(w); }
+    return `<ul class="kl-small krk-left" style="margin:4px 0;padding-left:2px;list-style:none">${(left || []).map(t => `<li>☐ ${esc(t)}</li>`).join('')}</ul>`
+      + (ws.length ? `<div class="kl-row" style="flex-wrap:wrap;gap:6px">${ws.map(w => `<button type="button" class="kl-ghost" data-a="kggate" data-s="${w.s}" data-v="${w.v}">${esc(w.l)} →</button>`).join('')}</div>` : ''); };
+  M.ACTIONS.kggate = b => { const d = (b && b.dataset) || {}; if (d.s && d.v && M.go) M.go(d.s, d.v); };
+  window.KgGate = { where, list };
 })();
 /* ---------- (13 Dec 2026) Planned vs done and subject balance, on Records: this week so far and the 3 weeks before, then the last
    28 days by subject against the provisional PCM-first shares. Today is never included (kg-veil keeps today's minutes hidden). ---------- */
