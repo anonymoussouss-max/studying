@@ -7,6 +7,7 @@
   const CT = typeof module === 'object' && module.exports ? require('./content.js') : g.OLU_CONTENT;
   const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
   const GE = typeof module === 'object' && module.exports ? require('./gu-effects.js') : g.OLU_GU;
+  const CL = typeof module === 'object' && module.exports ? require('./close.js') : g.OLU_CLOSE;
   const TH = typeof module === 'object' && module.exports ? require('./think.js') : g.OLU_THINK;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
@@ -27,7 +28,13 @@
     ['kci', 'Keep, Change, Invent', 'deep', ['us', 'deep']], ['qtoo', 'A Question I’d Answer Too', 'deep', ['deep', 'her']], ['earlier', 'The Earlier You', 'deep', ['her', 'deep', 'sleepy']],
     ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1],
     ['hex', 'Bridge the Stars', 'play', ['stars', 'us', 'deep']], ['ultimate', 'Galaxy Grid', 'play', ['chaos', 'us', 'stars']], ['reversi', 'Eclipse', 'play', ['sleepy', 'us', 'deep']],
-    ['comet', 'Comet Run', 'play', ['chaos', 'stars']], ['starlock', 'Starlock', 'play', ['us', 'chaos', 'deep']], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
+    ['comet', 'Comet Run', 'play', ['chaos', 'stars']], ['starlock', 'Starlock', 'play', ['us', 'chaos', 'deep']],
+    // growing closer (universe/close.js)
+    ['tides', 'Three Tides', 'deep', ['deep', 'us', 'sleepy'], 0, 1], ['mirror', 'Mind Mirror', 'deep', ['us', 'her', 'chaos']], ['goodnews', 'Good News Relay', 'deep', ['us', 'stars']],
+    ['jar', 'Thank-You Jar', 'deep', ['sleepy', 'us', 'her']], ['rtb', 'Rose, Thorn, Bud', 'deep', ['sleepy', 'deep'], 0, 1], ['wish', 'Two Truths and a Wish', 'deep', ['chaos', 'us']],
+    ['capsule', 'Time Capsule', 'deep', ['stars', 'deep', 'her']], ['mixtape', 'Mixtape Swap', 'deep', ['us', 'sleepy', 'chaos']], ['values', 'Values Sort', 'deep', ['deep', 'us']],
+    ['bingo', 'Bid Bingo', 'deep', ['us', 'her']], ['daily', 'Today’s Little Question', 'deep', ['sleepy', 'us']], ['dream', 'Dream Map', 'deep', ['stars', 'us']],
+    ['kind', 'Kind Mirror', 'deep', ['her', 'us', 'deep']], ['lore', 'Universe Rules', 'deep', ['chaos', 'stars']], ['adventure', 'Seven-Minute Adventure', 'deep', ['chaos', 'us']], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
   ].map(([id, title, kind, moods, solo, vulnerable]) => ({ id, title, kind, moods, solo: !!solo, vulnerable: !!vulnerable }));
   const GAME = Object.fromEntries(GAMES.map(x => [x.id, x]));
   const ABIL_BY_KEY = Object.fromEntries(AB.map(a => [a.k, a]));
@@ -133,6 +140,7 @@
 
   const START = {
     // the thinking games (universe/think.js): whoever starts plays first; a rematch from the other side gives the first move back
+    tides(r, rnd) { CL.start(r, rnd, 'tides', r.at); }, mirror(r, rnd) { CL.start(r, rnd, 'mirror', r.at); }, goodnews(r, rnd) { CL.start(r, rnd, 'goodnews', r.at); }, jar(r, rnd) { CL.start(r, rnd, 'jar', r.at); }, rtb(r, rnd) { CL.start(r, rnd, 'rtb', r.at); }, wish(r, rnd) { CL.start(r, rnd, 'wish', r.at); }, capsule(r, rnd) { CL.start(r, rnd, 'capsule', r.at); }, mixtape(r, rnd) { CL.start(r, rnd, 'mixtape', r.at); }, values(r, rnd) { CL.start(r, rnd, 'values', r.at); }, bingo(r, rnd) { CL.start(r, rnd, 'bingo', r.at); }, daily(r, rnd) { CL.start(r, rnd, 'daily', r.at); }, dream(r, rnd) { CL.start(r, rnd, 'dream', r.at); }, kind(r, rnd) { CL.start(r, rnd, 'kind', r.at); }, lore(r, rnd) { CL.start(r, rnd, 'lore', r.at); }, adventure(r, rnd) { CL.start(r, rnd, 'adventure', r.at); },
     hex(r) { TH.RULES.hex.start(r); }, ultimate(r) { TH.RULES.ultimate.start(r); }, reversi(r) { TH.RULES.reversi.start(r); }, comet(r) { TH.RULES.comet.start(r); }, starlock(r) { TH.RULES.starlock.start(r); },
     wavelength(r, rnd, S) { r.data.scale = fresh(S, rnd, 'scales'); r.priv[r.A].target = Math.round(5 + rnd() * 90); r.step = 'clue'; },
     dark(r, rnd, S) { r.priv[r.A].subject = fresh(S, rnd, 'dark'); r.data.strokes = []; r.data.guesses = []; r.step = 'draw'; },
@@ -292,6 +300,21 @@
       if (a.do === 'finish' && r.step === 'add') { if (r.data.details.length < 2) E('add a few details first'); r.step = 'guess'; return; }
       if (a.do === 'guess' && r.step === 'guess') { if (sealPut(r, 'want', m, int(a.i, 0, r.data.details.length - 1))) r.step = 'reveal'; return; }
       if (a.do === 'end') return true; E('not now'); },
+    tides(r, m, a, S, now) { return CL.act('tides', r, m, a, S, now); },
+    mirror(r, m, a, S, now) { return CL.act('mirror', r, m, a, S, now); },
+    goodnews(r, m, a, S, now) { return CL.act('goodnews', r, m, a, S, now); },
+    jar(r, m, a, S, now) { return CL.act('jar', r, m, a, S, now); },
+    rtb(r, m, a, S, now) { return CL.act('rtb', r, m, a, S, now); },
+    wish(r, m, a, S, now) { return CL.act('wish', r, m, a, S, now); },
+    capsule(r, m, a, S, now) { return CL.act('capsule', r, m, a, S, now); },
+    mixtape(r, m, a, S, now) { return CL.act('mixtape', r, m, a, S, now); },
+    values(r, m, a, S, now) { return CL.act('values', r, m, a, S, now); },
+    bingo(r, m, a, S, now) { return CL.act('bingo', r, m, a, S, now); },
+    daily(r, m, a, S, now) { return CL.act('daily', r, m, a, S, now); },
+    dream(r, m, a, S, now) { return CL.act('dream', r, m, a, S, now); },
+    kind(r, m, a, S, now) { return CL.act('kind', r, m, a, S, now); },
+    lore(r, m, a, S, now) { return CL.act('lore', r, m, a, S, now); },
+    adventure(r, m, a, S, now) { return CL.act('adventure', r, m, a, S, now); },
     hex(r, m, a, S) { return TH.RULES.hex.act(r, m, a, x => nameOf(S, x)); }, ultimate(r, m, a, S) { return TH.RULES.ultimate.act(r, m, a, x => nameOf(S, x)); },
     reversi(r, m, a, S) { return TH.RULES.reversi.act(r, m, a, x => nameOf(S, x)); }, comet(r, m, a, S) { return TH.RULES.comet.act(r, m, a, x => nameOf(S, x)); },
     starlock(r, m, a, S) { return TH.RULES.starlock.act(r, m, a, x => nameOf(S, x)); },
@@ -734,6 +757,7 @@
       : r.game === 'date' && d.parts ? { kind: 'date', title: 'A date to try', body: Object.entries(d.parts).map(([k, v]) => k + ': ' + v).join('\n') }
       : r.game === 'tribunal' && d.verdict ? { kind: 'verdict', title: 'Tribunal verdict', body: d.case + (d.twist ? '\n' + d.twist : '') + '\nVerdict: ' + d.verdict }
       : r.game === 'directions' && d.named ? { kind: 'doodle', title: d.named, body: d.ref ? 'Drawn from directions for ' + d.ref.name : '' }
+      : CL.CFG[r.game] ? CL.keepOf(r, CL.CFG[r.game])
       : r.game === 'kci' && r.open.pick ? { kind: 'ritual', title: 'A ritual we chose', body: Object.values(r.open.pick).map(p => p.cat + ': ' + p.idea).join('\n') } : null }; } // vulnerable rounds offer nothing to keep
 
   // ---------------- what each member may see ----------------
@@ -750,6 +774,8 @@
     V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
     V.chat = S.chat.slice(-80); V.chatN = S.chatN; V.read = S.read[mid] || 0; V.readPartner = null; // a partner's read position is not shown
     V.stickers = ((S.stickers || {})[mid] || []).slice();
+    // time capsules: a letter to you stays sealed until its day; your own letters you can always reread
+    V.capsules = (S.capsules || []).filter(x => x.to === mid || x.from === mid).map(x => x.from === mid || now >= x.opens ? x : { id: x.id, from: x.from, to: x.to, at: x.at, opens: x.opens, sealed: true });
     V.notes = S.notes.filter(n => n.to === mid || n.from === mid).map(n => n.to === mid && !n.openedAt ? { id: n.id, from: n.from, to: n.to, at: n.at, folded: true, gu: n.gu } : n);
     V.wedges = S.wedges.filter(w => w.from === mid).map(w => ({ id: w.id, game: w.game, used: !!w.used, at: w.at, text: w.text })); V.wedgesWaiting = S.wedges.filter(w => w.from !== mid && !w.used).length;
     V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));
@@ -782,6 +808,6 @@
     return v;
   }
 
-  const API = { GE, TH, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, TH, CL, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
