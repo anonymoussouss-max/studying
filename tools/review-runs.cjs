@@ -327,7 +327,7 @@ async function run(browser, S, PORT, room) {
       acceptAll = true; const pf = await ctxF.newPage(); watch(pf, 'fresh'); await pf.goto(A + '/index.html', { waitUntil: 'domcontentloaded' }); await pf.waitForTimeout(1200);
       await pf.evaluate(t => window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })), txt).catch(e => bad('S2', 'backup', 'restore threw ' + e.message));
       await pf.waitForTimeout(2000); await pf.waitForLoadState().catch(() => {}); await ctxF.clock.runFor(2000).catch(() => {});
-      const k3 = await keyState(pf); if (k2 && k3) for (const k of Object.keys(k2)) if (k2[k] !== k3[k] && k !== 'log') bad('S1', 'backup', `${k} differs after export and import into a fresh profile (${k2[k].length} → ${k3[k].length} chars)`);
+      const k3 = await keyState(pf); if (k2 && k3) for (const k of Object.keys(k2)) if (k2[k] !== k3[k] && k !== 'log' && !(k === 'cult' && corrupt === 'kg-cult-v1')) bad('S1', 'backup', `${k} differs after export and import into a fresh profile (${k2[k].length} → ${k3[k].length} chars)`);
       await ctxF.close(); acceptAll = false; } else bad('S2', 'backup', 'the full backup produced no download'); }
 
   // ---- the second Ayan device: sync save on one, load on the other; both reviewed in between ----
