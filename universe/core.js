@@ -11,6 +11,7 @@
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
   const E = m => { const e = new Error(m); e.room = 1; throw e; };
   const clone = o => JSON.parse(JSON.stringify(o));
+  const imgId = x => typeof x === 'string' && /^[\w-]{16,40}$/.test(x);
   const txt = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n || 500);
 
   // ---------------- games ----------------
@@ -34,7 +35,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null };
+      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null, stickers: {} };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -631,11 +632,17 @@
         if (t.step === TOUR_N - 1) { t.away[mid] = true; if (Object.keys(S.members).every(m => t.acts[m])) { S.tourDone = true; S.tourLast = { id: t.id, at: now }; S.tour = null; } break; } // finished: your view returns to the pavilion
         if (Object.keys(S.members).every(m => t.acts[m])) { t.step++; t.acts = {}; t.stepAt = now; } // both acknowledged, both skipped, or one of each
         break; }
-      case 'chat': { const text = txt(act.text, 2000); need(text, 'empty'); S.chat.push({ id: act.id, n: ++S.chatN, from: mid, text, at: now }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
+      // a message is words, or a picture or sticker the room server holds (by id); it may answer an earlier message
+      case 'chat': { const text = txt(act.text, 2000), img = imgId(act.img) ? act.img : null; need(text || img, 'empty');
+        const m = { id: act.id, n: ++S.chatN, from: mid, text, at: now }; if (img) { m.img = img; if (act.stk) m.stk = 1; } if (typeof act.re === 'string' && S.chat.some(c => c.id === act.re)) m.re = act.re;
+        S.chat.push(m); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
+      // each of you keeps your own sticker drawer
+      case 'sticker.save': { need(imgId(act.img), 'not a sticker'); S.stickers = S.stickers || {}; const l = S.stickers[mid] = (S.stickers[mid] || []).filter(x => x !== act.img); l.unshift(act.img); if (l.length > 120) l.length = 120; break; }
+      case 'sticker.del': { S.stickers = S.stickers || {}; S.stickers[mid] = (S.stickers[mid] || []).filter(x => x !== act.img); break; }
       // share a playlist card, or cue it to start on both devices after a short countdown; neither touches the game or chat
       case 'music.share': case 'music.cue': { need(musicOk(act.provider, act.list), 'that is not a playlist link the pavilion can play');
         S.music = { id: act.id, kind: act.type === 'music.cue' ? 'cue' : 'share', by: mid, provider: act.provider, list: act.list, at: now, start: act.type === 'music.cue' ? now + MUSIC_LEAD : null }; break; }
-      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && (c.from === mid || c.guest), 'only the sender can remove a message'); c.text = ''; c.del = true;
+      case 'chat.del': { const c = S.chat.find(x => x.id === act.msg); need(c && (c.from === mid || c.guest), 'only the sender can remove a message'); c.text = ''; c.del = true; delete c.img; delete c.stk;
         S.mems.forEach(x => { if ((x.src || []).includes(c.id) && x.st !== 'forgotten') { x.st = 'invalid'; x.text = ''; x.why = 'a quoted message was deleted'; x.endedAt = now; } }); break; }
       // ----- shared memory for Iroha and Kaguya: one record per excerpt; usable only when every member has approved this exact text -----
       // A quote is built here from the room's own sent messages (never drafts, round talk, notes or anything private); a summary is typed by its author.
@@ -734,6 +741,7 @@
     V.round = S.round ? roundView(S.round, mid, now) : null;
     V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
     V.chat = S.chat.slice(-80); V.chatN = S.chatN; V.read = S.read[mid] || 0; V.readPartner = null; // a partner's read position is not shown
+    V.stickers = ((S.stickers || {})[mid] || []).slice();
     V.notes = S.notes.filter(n => n.to === mid || n.from === mid).map(n => n.to === mid && !n.openedAt ? { id: n.id, from: n.from, to: n.to, at: n.at, folded: true, gu: n.gu } : n);
     V.wedges = S.wedges.filter(w => w.from === mid).map(w => ({ id: w.id, game: w.game, used: !!w.used, at: w.at, text: w.text })); V.wedgesWaiting = S.wedges.filter(w => w.from !== mid && !w.used).length;
     V.keeps = S.keeps.map(k => Object.assign({}, k, { approved: approved(S, k) }));

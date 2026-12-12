@@ -429,6 +429,38 @@ body.tourchat #tour{display:none}
 .wframe{position:relative;aspect-ratio:16/9;background:#1b1216}.wframe>*{position:absolute;inset:0;width:100%;height:100%}
 @media (max-width:700px){#watchbox{left:8px;right:8px;width:auto;top:104px}}
 /* the chat drawer opens on the right: keep the watch video beside it, not under it */
+/* full-screen watching with chat pop-ups, pictures and stickers (12 Dec 2026) */
+#watchbox.big{width:min(960px,calc(100vw - 2rem))}
+@media (min-width:701px){body.chatting #watchbox.big{width:min(960px,calc(100vw - min(400px,100vw) - 3rem))}}
+body #watchbox.fs{position:fixed;inset:0;top:0;left:0;right:0;width:100vw;height:100dvh;border:0;border-radius:0;z-index:200;background:#000;display:flex;flex-direction:column}
+body #watchbox.fs header{position:absolute;top:0;left:0;right:0;z-index:3;background:linear-gradient(#000b,transparent);color:#fff;opacity:0;transition:opacity .3s}
+body #watchbox.fs:hover header,body #watchbox.fs header:focus-within{opacity:1}
+body #watchbox.fs .wframe{flex:1;aspect-ratio:auto}
+.wtoasts{position:absolute;left:12px;bottom:12px;z-index:4;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none;max-width:min(420px,70vw)}
+#watchbox.fs .wtoasts{left:16px;bottom:72px}
+.wtoast{pointer-events:auto;cursor:pointer;background:#1e1a1cd9;color:#fff;border-radius:14px;padding:.4rem .7rem;font-size:.95rem;box-shadow:0 4px 14px #0006;animation:wtin .25s ease-out;white-space:pre-wrap;word-break:break-word}
+.wtoast b{display:block;font-size:.75rem;opacity:.8}.wtoast img{max-height:96px;max-width:160px;border-radius:8px;display:block}
+@keyframes wtin{from{opacity:0;transform:translateY(8px)}}
+.wreply{display:none}
+#watchbox.fs .wreply{display:flex;position:absolute;left:16px;bottom:16px;z-index:4;gap:6px;width:min(480px,calc(100vw - 32px));opacity:.45;transition:opacity .2s}
+#watchbox.fs .wreply:hover,#watchbox.fs .wreply:focus-within{opacity:1}
+.wreply input{flex:1;min-height:42px;border-radius:999px;border:0;padding:0 1rem;background:#fffffff0;color:#222;font:inherit}
+.wreply button{min-height:42px;min-width:42px;border-radius:999px;border:0;background:#ffffffe0;color:#222}
+.msg img.cimg{display:block;max-width:min(260px,100%);max-height:320px;min-width:48px;min-height:48px;border-radius:12px;margin:.15rem 0;cursor:zoom-in;background:#0001}
+.msg img.cimg.stk{max-width:140px;max-height:140px;background:none;cursor:default}
+#chat .msg.stkmsg{background:none;border-color:transparent}
+.msg .req{font-size:.8rem;opacity:.75;border-left:3px solid currentColor;padding-left:.45rem;margin-bottom:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chat form .att{min-height:44px;min-width:40px;border-radius:999px;border:0;background:transparent;font-size:1.15rem;cursor:pointer;padding:0 .2rem}
+#replybar{display:flex;align-items:center;gap:.4rem;padding:.35rem .7rem;font-size:.85rem;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#replybar[hidden]{display:none}
+#replybar button{margin-left:auto;min-height:32px;min-width:32px;border-radius:999px}
+#stktray{position:fixed;z-index:260;bottom:84px;right:1rem;width:min(340px,calc(100vw - 2rem));max-height:52dvh;overflow:auto;background:#fff8f2;color:#4a2433;border-radius:16px;box-shadow:0 10px 30px #0005;padding:.6rem}
+#stktray .top{display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-bottom:.5rem}#stktray .filebtn{min-height:36px;font-size:.85rem}
+#stktray .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#stktray .grid button{position:relative;aspect-ratio:1;border:0;background:#0000000c;border-radius:10px;padding:4px;cursor:pointer}
+#stktray .grid img{width:100%;height:100%;object-fit:contain}
+#stktray .x{position:absolute;top:-5px;right:-5px;width:22px;height:22px;line-height:20px;border-radius:50%;background:#4a2433;color:#fff;font-size:14px;display:none}
+#stktray .grid button:hover .x,#stktray .grid button:focus-visible .x{display:block}
+#picview{position:fixed;inset:0;z-index:300;background:#000d;display:flex;align-items:center;justify-content:center;cursor:zoom-out}#picview img{max-width:96vw;max-height:94dvh;border-radius:8px}
 @media (min-width:701px){body.chatting #watchbox{right:calc(min(400px,100vw) + 1rem);width:min(480px,calc(100vw - min(400px,100vw) - 3rem))}}
 #callbar{position:fixed;z-index:32;left:0;right:0;margin:0 auto;top:64px;width:min(460px,calc(100vw - 16px));background:rgb(40 22 30 / .94);color:#fbefe6;border-radius:20px;padding:.6rem .7rem .7rem;box-shadow:0 12px 36px #0006}
 #callbar .cvids{position:relative;display:grid;place-items:center;min-height:5.5rem}
@@ -468,7 +500,8 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 <aside id="chat" hidden aria-label="Chat"><header><b>Chat</b><div class="row"><button type="button" id="jumpnew" hidden>Jump to new messages</button><button type="button" id="chatbig" class="phonly" aria-pressed="false">Expand</button><button type="button" data-memsel="1" title="Choose messages Iroha and Kaguya may remember, with your partner’s approval">🧠 Remember</button><button type="button" id="chatclose">Minimise</button></div></header>
   <div id="chatlog" tabindex="0" aria-live="polite"></div>
   <div id="membar" class="row" hidden></div>
-  <form id="chatform"><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
+  <div id="replybar" hidden></div>
+  <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
 <script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
@@ -575,7 +608,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function render() {
     if (!V || !$('scene')) return;
     document.body.classList.toggle('playing', !!(R() && !ui.away));
-    renderScene(); renderTable(); renderChat(); status(); watchRoll(); renderTour(); tourScene(); liveCues(); kitCues(); renderWatch(); followCall(); aiGuests();
+    renderScene(); renderTable(); renderChat(); status(); watchRoll(); renderTour(); tourScene(); liveCues(); kitCues(); renderWatch(); watchToasts(); followCall(); aiGuests();
     if (ui.focusScene) { ui.focusScene = false; $('scene').focus({ preventScroll: true }); }
     lively(); lastSeq = V.seq;
   }
@@ -1118,9 +1151,9 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     chatbtn.innerHTML = n ? `💬<span class="lbl"> Chat · ${n} new message${n === 1 ? '' : 's'}</span><span class="ph" aria-hidden="true"> ${n}</span>${quiet ? '' : '<span class="dot"></span>'}` : '💬<span class="lbl"> Chat</span>';
     if (!chatOpen) return; const log = $('chatlog'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
     const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
-    log.innerHTML = (V.aiReads ? `<p class="small aion">👂 ${seatedG().map(g => GNAME[g]).join(' & ')} can read this chat. <button data-aisheet="1">Change</button></p>` : '') + (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() && !c.guest ? ' me' : ''}${c.guest ? ' gmsg' : ''}${ui.memSel && ui.memSel.has(c.id) ? ' picked' : ''}" data-n="${c.n}">${ui.memSel && !c.del && !c.guest ? `<label class="memchk"><input type="checkbox" data-mempick="${c.id}" ${ui.memSel.has(c.id) ? 'checked' : ''}> remember</label>` : ''}${c.del ? '<i class="small">removed</i>' : esc(c.text)}<div class="meta">${esc(c.guest ? GNAME[c.guest] + (c.game ? ' · explaining ' + ((O.GAME[c.game] || {}).title || 'a game') : '') : c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && (c.from === ME() || c.guest) ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
-      + mine.map(a => `<div class="msg me">${esc(a.text)}<div class="meta">${a.failed ? 'Not sent · <button data-retry="1">Retry</button>' : 'Sending…'}</div></div>`).join('');
-    const nd = $('newdiv'); if (ui.chatJump && nd) { nd.scrollIntoView({ block: 'start' }); ui.chatJump = false; } else if (atBottom) log.scrollTop = log.scrollHeight;
+    log.innerHTML = (V.aiReads ? `<p class="small aion">👂 ${seatedG().map(g => GNAME[g]).join(' & ')} can read this chat. <button data-aisheet="1">Change</button></p>` : '') + (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() && !c.guest ? ' me' : ''}${c.guest ? ' gmsg' : ''}${ui.memSel && ui.memSel.has(c.id) ? ' picked' : ''}${c.stk && !c.del ? ' stkmsg' : ''}" data-n="${c.n}">${ui.memSel && !c.del && !c.guest ? `<label class="memchk"><input type="checkbox" data-mempick="${c.id}" ${ui.memSel.has(c.id) ? 'checked' : ''}> remember</label>` : ''}${c.del ? '<i class="small">removed</i>' : msgBody(c)}<div class="meta">${esc(c.guest ? GNAME[c.guest] + (c.game ? ' · explaining ' + ((O.GAME[c.game] || {}).title || 'a game') : '') : c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && (c.from === ME() || c.guest) ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-chatre="${c.id}">Reply</button>` : ''}${!c.del && c.img && !(V.stickers || []).includes(c.img) ? ` <button data-savestk="${esc(c.img)}">☆ Save sticker</button>` : ''}${!c.del && !c.img ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
+      + mine.map(a => `<div class="msg me">${a.img ? (a.stk ? '🙂 sticker' : '📷 picture') : esc(a.text)}<div class="meta">${a.failed ? 'Not sent · <button data-retry="1">Retry</button>' : 'Sending…'}</div></div>`).join('');
+    loadImgs(log); const nd = $('newdiv'); if (ui.chatJump && nd) { nd.scrollIntoView({ block: 'start' }); ui.chatJump = false; } else if (atBottom) log.scrollTop = log.scrollHeight;
     $('jumpnew').hidden = !(nd && !atBottom); markRead();
     const mb = $('membar'); if (mb) { mb.hidden = !ui.memSel; if (ui.memSel) { const k = ui.memSel.size; mb.innerHTML = `<span class="small">${k ? k + ' message' + (k === 1 ? '' : 's') + ' chosen' : 'Tick the sent messages to remember'}</span><button class="pri" data-memgo="1">🧠 Let Iroha and Kaguya remember this</button><button data-memcancel="1">Cancel</button>`; } }
   }
@@ -1142,11 +1175,13 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   $('chatlog').addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.del) return act('chat.del', { msg: t.dataset.del });
     if (t.dataset.keepmsg) { const c = V.chat.concat(chatOlder).find(x => x.id === t.dataset.keepmsg); if (c) { act('keep.propose', { kind: 'line', title: 'A line worth keeping', body: c.text }); toast('Offered to keepsakes · kept once you both agree'); } return; }
+    if (t.dataset.chatre) { setReply(t.dataset.chatre); $('chatin').focus(); return; }
+    if (t.dataset.savestk) { act('sticker.save', { img: t.dataset.savestk }); return toast('Saved to your stickers'); }
     if (t.dataset.retry) return flush();
     if (t.id === 'older') { const first = chatOlder.concat(V.chat)[0]; const r = await fetch(cfg.server + '/api/chat?before=' + (first ? first.n : ''), { headers: { authorization: 'Bearer ' + cfg.token } }).then(x => x.json()).catch(() => []); chatOlder = r.concat(chatOlder); renderChat(); } });
   let draftT = null; $('chatin').addEventListener('input', () => { clearTimeout(draftT); draftT = setTimeout(() => act('draft', { text: $('chatin').value }), 1500); });
   $('chatin').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatform').requestSubmit(); } });
-  $('chatform').onsubmit = e => { e.preventDefault(); const tx = $('chatin').value.trim(); if (!tx) return; act('chat', { text: tx }); $('chatin').value = ''; clearTimeout(draftT); act('draft', { text: '' }); renderChat(); };
+  $('chatform').onsubmit = e => { e.preventDefault(); const tx = $('chatin').value.trim(); if (!tx) return; act('chat', { text: tx, re: replyTo || undefined }); setReply(null); $('chatin').value = ''; clearTimeout(draftT); act('draft', { text: '' }); renderChat(); };
   // a soft chime for a partner's new message, unless muted or a vulnerable round is open
   let lastN = null; const chime = () => { try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.05, A.currentTime); g.gain.exponentialRampToValueAtTime(.0001, A.currentTime + .6); o.connect(g).connect(A.destination); o.start(); o.stop(A.currentTime + .6); } catch (e) {} };
   setInterval(() => { if (!V) return; const n = V.chatN; if (lastN != null && n > lastN && V.chat.some(c => c.n > lastN && c.from !== ME()) && V.priv.chime && !V.priv.mute && !(R() && (O.GAME[R().game].kind === 'deep'))) chime(); lastN = n; }, 1000);
@@ -1360,12 +1395,12 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function ytApi() { if (window.YT && YT.Player) return Promise.resolve(); return new Promise(ok => { const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (prev) try { prev(); } catch (e) {} ok(); }; if (!document.querySelector('script[src*="iframe_api"]')) { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); } }); }
   const wExpect = w => w.pos + (w.playing ? (Date.now() + wOff - w.at) / 1000 : 0);
   function renderWatch() { const w = V.watch; let box = $('watchbox');
-    if (!w) { if (box) { box.remove(); try { wPlayer && wPlayer.destroy(); } catch (e) {} wPlayer = null; wVid = null; } return; }
+    if (!w) { document.body.classList.remove('watchfs'); if (box) { box.remove(); try { wPlayer && wPlayer.destroy(); } catch (e) {} wPlayer = null; wVid = null; } return; }
     wOff = w.now - Date.now();
-    if (!box) { box = document.createElement('section'); box.id = 'watchbox'; box.setAttribute('aria-label', 'Watching together'); box.innerHTML = `<header><b>📺 Watching together</b><span class="small" id="watchwho"></span><button data-watch="min" aria-label="Minimise the player">–</button><button data-watch="end">Stop</button></header><div class="wframe"><div id="watchmount"></div></div>`; document.body.appendChild(box); }
+    if (!box) { box = document.createElement('section'); box.id = 'watchbox'; box.setAttribute('aria-label', 'Watching together'); box.innerHTML = `<header><b>📺 Watching together</b><span class="small" id="watchwho"></span><button data-watch="big" aria-label="Make the player bigger or smaller" title="Bigger / smaller">⤢</button><button data-watch="fs" aria-label="Full screen, with the chat on top" title="Full screen with chat">⛶</button><button data-watch="min" aria-label="Minimise the player">–</button><button data-watch="end">Stop</button></header><div class="wframe"><div id="watchmount"></div></div><div class="wtoasts" id="wtoasts" aria-live="polite"></div><form class="wreply" id="wreply"><button type="button" data-wstk="1" aria-label="Stickers">🙂</button><label class="sr" for="wreplyin">Message</label><input id="wreplyin" placeholder="Message…" autocomplete="off" maxlength="2000"><button aria-label="Send">↑</button></form>`; document.body.appendChild(box); try { if (localStorage.getItem('olu-watch-big')) box.classList.add('big'); } catch (e) {} }
     box.hidden = wHidden; const lw = $('watchwho'); if (lw) lw.textContent = w.by === ME() ? '' : ' · ' + nm(w.by) + (w.playing ? ' pressed play' : ' paused');
     if (wVid !== w.v) { wVid = w.v; try { wPlayer && wPlayer.destroy(); } catch (e) {} wPlayer = null; $('watchmount').replaceWith(Object.assign(document.createElement('div'), { id: 'watchmount' }));
-      ytApi().then(() => { if (wVid !== w.v) return; wPlayer = new YT.Player('watchmount', { width: '100%', height: '100%', host: 'https://www.youtube-nocookie.com', videoId: w.v, playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin },
+      ytApi().then(() => { if (wVid !== w.v) return; wPlayer = new YT.Player('watchmount', { width: '100%', height: '100%', host: 'https://www.youtube-nocookie.com', videoId: w.v, playerVars: { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, origin: location.origin },
         events: { onReady: () => { wSeq = -1; syncWatch(); }, onStateChange: e => { if (Date.now() < wApplying || !V.watch) return; const t = wPlayer.getCurrentTime ? wPlayer.getCurrentTime() : 0;
           if (e.data === YT.PlayerState.PLAYING && (!V.watch.playing || Math.abs(t - wExpect(V.watch)) > 2)) act('watch.play', { pos: t });
           else if (e.data === YT.PlayerState.PAUSED && V.watch.playing) act('watch.pause', { pos: t }); } } }); }); }
@@ -1374,6 +1409,64 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (w.seq === wSeq && Math.abs(cur - want) < 1.5 && (st === YT.PlayerState.PLAYING) === w.playing) return; wSeq = w.seq; wApplying = Date.now() + 1200;
     if (Math.abs(cur - want) > 1.5) wPlayer.seekTo(want, true); if (w.playing && st !== YT.PlayerState.PLAYING) wPlayer.playVideo(); if (!w.playing && st === YT.PlayerState.PLAYING) wPlayer.pauseVideo(); }
   setInterval(() => { if (V && V.watch && V.watch.playing) syncWatch(); }, 3000);
+  // full screen keeps the room's own box, so the chat pop-ups and the reply line stay on top of the video (YouTube's own full-screen button is off)
+  function watchFs(on) { const bx = $('watchbox'); if (!bx) return; on = on == null ? !bx.classList.contains('fs') : on; bx.classList.toggle('fs', on); document.body.classList.toggle('watchfs', on);
+    if (on) { if (bx.requestFullscreen && !document.fullscreenElement) bx.requestFullscreen().catch(() => {}); } else if (document.fullscreenElement === bx) document.exitFullscreen().catch(() => {}); }
+  document.addEventListener('fullscreenchange', () => { const bx = $('watchbox'); if (bx && bx.classList.contains('fs') && document.fullscreenElement !== bx) watchFs(false); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const bx = $('watchbox'); if (bx && bx.classList.contains('fs') && !document.fullscreenElement && !$('stktray')) watchFs(false); });
+  // like a phone notification: new messages pop up at the bottom left of the player for a few seconds; tap one to answer it
+  let toastN = null;
+  function watchToasts() { if (!V) return; if (toastN == null) { toastN = V.chatN; return; } const box = $('watchbox'), fsOn = !!(box && box.classList.contains('fs'));
+    const fresh = V.chat.filter(c => c.n > toastN && !c.del && (c.guest || c.from !== ME() || fsOn)); toastN = Math.max(toastN, V.chatN);
+    if (!box || box.hidden || (chatOpen && !fsOn) || !fresh.length) return; const wt = $('wtoasts'); if (!wt) return;
+    fresh.slice(-3).forEach(c => { const el = document.createElement('div'); el.className = 'wtoast'; el.dataset.msg = c.id; el.title = 'Reply';
+      el.innerHTML = `<b>${esc(c.guest ? GNAME[c.guest] : c.from === ME() ? 'You' : nm(c.from))}</b>${c.img ? `<img data-img="${esc(c.img)}" alt="${c.stk ? 'sticker' : 'picture'}">` : esc(String(c.text || '').slice(0, 240))}`;
+      wt.appendChild(el); loadImgs(el); setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }, 7000); });
+    while (wt.children.length > 4) wt.firstChild.remove(); }
+  document.addEventListener('submit', e => { if (e.target.id !== 'wreply') return; e.preventDefault(); const i = $('wreplyin'), tx = i.value.trim(); if (!tx) return; act('chat', { text: tx, re: replyTo || undefined }); i.value = ''; setReply(null); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-wstk]')) return stickerTray(); const t = e.target.closest('.wtoast[data-msg]'); if (!t) return;
+    setReply(t.dataset.msg); const bx = $('watchbox'); if (bx && bx.classList.contains('fs')) $('wreplyin').focus(); else { if (!chatOpen) openChat(); $('chatin').focus(); } });
+
+  // ----- pictures and stickers: the room server keeps each one apart from the chat; a sticker can be kept in your drawer and sent again -----
+  const imgCache = new Map(); let replyTo = null;
+  function loadImgs(root) { (root || document).querySelectorAll('img[data-img]:not([data-ld])').forEach(async el => { const id = el.dataset.img; el.dataset.ld = '1';
+    el.addEventListener('load', () => { const lg = el.closest('#chatlog'); if (lg && lg.scrollHeight - lg.scrollTop - lg.clientHeight < el.clientHeight + 80) lg.scrollTop = lg.scrollHeight; }, { once: true });
+    try { let p = imgCache.get(id); if (!p) { p = fetch(cfg.server + '/api/img?id=' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => r.ok ? r.text() : Promise.reject(new Error('gone'))); imgCache.set(id, p); } el.src = await p; }
+    catch (e) { imgCache.delete(id); el.alt = 'picture unavailable'; } }); }
+  const snip = c => c.del ? 'a removed message' : c.img ? (c.stk ? 'a sticker' : 'a picture') : String(c.text || '').slice(0, 70);
+  function msgBody(c) { const q = c.re ? V.chat.concat(chatOlder).find(x => x.id === c.re) : null;
+    return (c.re ? `<div class="req">↩ ${q ? esc((q.guest ? GNAME[q.guest] : q.from === ME() ? 'You' : nm(q.from)) + ': ' + snip(q)) : 'an earlier message'}</div>` : '')
+      + (c.img ? `<img class="cimg${c.stk ? ' stk' : ''}" data-img="${esc(c.img)}" alt="${c.stk ? 'sticker' : 'picture'}">` : '') + (c.text ? esc(c.text) : ''); }
+  function setReply(id) { replyTo = id || null; const c = id ? V.chat.concat(chatOlder).find(x => x.id === id) : null, rb = $('replybar'); if (!c) replyTo = null;
+    if (rb) { rb.hidden = !c; rb.innerHTML = c ? `<span>↩ Replying to ${esc(c.guest ? GNAME[c.guest] : c.from === ME() ? 'yourself' : nm(c.from))}: ${esc(snip(c))}</span><button type="button" data-unreply="1" aria-label="Cancel the reply">×</button>` : ''; }
+    const wi = $('wreplyin'); if (wi) wi.placeholder = c ? 'Reply to: ' + snip(c) : 'Message…'; }
+  $('replybar').addEventListener('click', e => { if (e.target.closest('[data-unreply]')) setReply(null); });
+  async function shrinkPic(file, max) {
+    if (file.type === 'image/gif' && file.size < 450000) return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); // a small GIF keeps its animation
+    const url = URL.createObjectURL(file); try { const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('that file is not a picture')); i.src = url; });
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.55, 0.4]) { let d = c.toDataURL('image/webp', q); if (!d.startsWith('data:image/webp')) d = c.toDataURL(max <= 400 ? 'image/png' : 'image/jpeg', q); if (d.length < 600000) return d; }
+      throw new Error('it is too large'); } finally { URL.revokeObjectURL(url); } }
+  async function upPic(data) { const r = await fetch(cfg.server + '/api/img', { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token, 'content-type': 'application/json' }, body: JSON.stringify({ data }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.id) throw new Error(j.err || 'the upload failed'); imgCache.set(j.id, Promise.resolve(data)); return j.id; }
+  // how: 'pic' sends a picture, 'keep' makes a sticker for your drawer
+  async function sendPic(file, how) { try { toast(how === 'keep' ? 'Making a sticker…' : 'Sending the picture…'); const id = await upPic(await shrinkPic(file, how === 'keep' ? 320 : 1280));
+      if (how === 'keep') { act('sticker.save', { img: id }); toast('Sticker saved · tap 🙂 to send it'); } else { act('chat', { text: '', img: id, re: replyTo || undefined }); setReply(null); } }
+    catch (e) { toast('Couldn’t send that picture: ' + (e.message || 'try again')); } }
+  function stickerTray() { let tr = $('stktray'); if (tr) { tr.remove(); return; } tr = document.createElement('div'); tr.id = 'stktray'; tr.setAttribute('role', 'dialog'); tr.setAttribute('aria-label', 'Stickers'); const list = V.stickers || [];
+    tr.innerHTML = `<div class="top"><b>Stickers</b><span><label class="filebtn">＋ New from a picture<input type="file" accept="image/*" data-newstk="1" hidden></label> <button type="button" data-stkclose="1" aria-label="Close">×</button></span></div>`
+      + (list.length ? '' : '<p class="small">No stickers yet. Make one from a picture, or tap “☆ Save sticker” under any picture in the chat.</p>')
+      + `<div class="grid">${list.map(id => `<button type="button" data-stk="${esc(id)}" aria-label="Send this sticker"><img data-img="${esc(id)}" alt="sticker"><span class="x" data-stkdel="${esc(id)}" title="Remove from my stickers">×</span></button>`).join('')}</div>`;
+    const bx = $('watchbox'); (bx && bx.classList.contains('fs') ? bx : document.body).appendChild(tr); loadImgs(tr);
+    tr.addEventListener('click', e => { const x = e.target.closest('[data-stkdel]'); if (x) { e.stopPropagation(); act('sticker.del', { img: x.dataset.stkdel }); x.parentElement.remove(); return; }
+      const b = e.target.closest('[data-stk]'); if (b) { act('chat', { text: '', img: b.dataset.stk, stk: true, re: replyTo || undefined }); setReply(null); tr.remove(); return; }
+      if (e.target.closest('[data-stkclose]')) tr.remove(); });
+    tr.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) { tr.remove(); sendPic(f, 'keep'); } }); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('stktray')) $('stktray').remove(); });
+  $('attimg').onclick = () => $('imgin').click(); $('imgin').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) sendPic(f, 'pic'); };
+  $('attstk').onclick = () => stickerTray();
+  $('chatin').addEventListener('paste', e => { const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); sendPic(f, 'pic'); } });
+  $('chatlog').addEventListener('click', e => { const im = e.target.closest('img.cimg:not(.stk)'); if (!im || !im.src) return; const v = document.createElement('div'); v.id = 'picview'; v.innerHTML = `<img alt="picture" src="${im.src}">`; v.onclick = () => v.remove(); document.body.appendChild(v); });
 
   // ----- calls: WebRTC between the two devices; the room only passes the two connection descriptions -----
   const ICE0 = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }]; let ICE = ICE0, iceAt = 0;
@@ -1443,6 +1536,8 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       if (d.callctl === 'screen') { closeSheetQuiet(); return shareScreen(!screen); } }
     if (d.watch) { if (d.watch === 'set') { const id = ytIdOf(($('watchurl') || {}).value); if (!id) return toast('That doesn’t look like a YouTube link.'); act('watch.set', { v: id }); wHidden = false; closeSheetQuiet(); return toast('📺 Watching together'); }
       if (d.watch === 'end') { act('watch.end'); closeSheetQuiet(); return; } if (d.watch === 'min') { wHidden = true; const bx = $('watchbox'); if (bx) bx.hidden = true; return toast('The player is tucked away. Open it from 🎧 Hang out.'); }
+      if (d.watch === 'big') { const bx = $('watchbox'); if (bx) { const on = bx.classList.toggle('big'); try { localStorage.setItem('olu-watch-big', on ? '1' : ''); } catch (x) {} } return; }
+      if (d.watch === 'fs') return watchFs();
       if (d.watch === 'show') { wHidden = false; closeSheetQuiet(); return renderWatch(); } }
   }, true);
 
