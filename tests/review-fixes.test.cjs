@@ -106,3 +106,20 @@ test('a damaged side record no longer makes the whole backup unrestorable', () =
   assert.strictEqual(recBad({ 'kg-lab-v1': '{}', 'kg-quarters-v1': '{broken' }, true), 'kg-quarters-v1');
   assert.strictEqual(recBad({ 'kg-lab-v1': '{}' }, true), '', 'without the damaged record the backup restores');
 });
+
+test('sync: something deleted here since the last sync stays deleted after Load, unless the other device changed it since', () => {
+  const w = {}; vm.runInNewContext(script('kg-sync-merge'), { window: w, JSON, Object, Array, String, Number, Date, Map, Set });
+  const SM = w.KgSyncMerge, J = JSON.stringify;
+  const atSync = { lectures: [{ id: 'l1', lastGraded: '2026-12-08' }, { id: 'l2', lastGraded: '2026-12-08' }, { id: 'l3', lastGraded: '2026-12-08' }], cards: [{ id: 'c1' }, { id: 'c2' }] };
+  const last = SM.idsOf(J(atSync));
+  const loc = { lectures: [{ id: 'l1', lastGraded: '2026-12-08' }], cards: [{ id: 'c1' }] }; // l2, l3 and c2 deleted here
+  const rem = { lectures: [{ id: 'l1', lastGraded: '2026-12-08' }, { id: 'l2', lastGraded: '2026-12-08' }, { id: 'l3', lastGraded: '2026-12-11' }, { id: 'l4', lastGraded: '2026-12-11' }], cards: [{ id: 'c1' }, { id: 'c2' }] };
+  const m = JSON.parse(SM.lab(J(loc), J(rem), '2026-12-10', last));
+  assert.deepStrictEqual(m.lectures.map(x => x.id), ['l1', 'l3', 'l4'], 'l2 stays deleted; l3 was reviewed on the other device after the sync, so it comes back; l4 is new there');
+  assert.deepStrictEqual(m.cards.map(x => x.id), ['c1'], 'a deleted card stays deleted');
+  // without a record of the last sync (first sync after this update), nothing is dropped: the old behaviour
+  assert.deepStrictEqual(JSON.parse(SM.lab(J(loc), J(rem), '2026-12-10')).lectures.map(x => x.id), ['l1', 'l2', 'l3', 'l4']);
+  const pull = html.slice(html.indexOf('  async function pull() {'), html.indexOf('  async function checkRemote() {'));
+  assert.ok(pull.includes('SM.lab(localStorage.getItem(k), v, since, sync().ids)') && pull.includes('setSync({ ids: SM.idsOf(v) })'), 'Load passes and then updates the record of ids');
+  assert.ok(html.includes("ids: window.KgSyncMerge && window.KgSyncMerge.idsOf ? window.KgSyncMerge.idsOf(localStorage.getItem('kg-lab-v1')) : undefined"), 'Save records the ids it sent');
+});
