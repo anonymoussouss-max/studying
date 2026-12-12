@@ -28,7 +28,7 @@ const pick = a => a[Math.floor(rnd() * a.length)], chance = p => rnd() < p, int 
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const count = {}, hit = (k, n = 1) => { count[k] = (count[k] || 0) + n; };
 const findings = new Map(); let where = '';
-const bad = (msg, extra) => { const k = msg.replace(/\d+/g, '#').replace(/mk[a-z0-9]+/g, 'MK'); const f = findings.get(k) || { n: 0, first: `${where}: ${msg}${extra ? ' · ' + extra : ''}` }; f.n++; findings.set(k, f); };
+const bad = (msg, extra) => { const k = msg.replace(/\d+/g, '#').replace(/mk[a-z0-9]+/g, 'MK'); let f = findings.get(k); if (!f) { f = { n: 0, first: `${where}: ${msg}${extra ? ' · ' + extra : ''}` }; console.error('finding: ' + f.first); } f.n++; findings.set(k, f); };
 const MEMBERS = ['ayan', 'partner'], other = m => m === 'ayan' ? 'partner' : 'ayan';
 const GAMES = O.GAMES.map(g => g.id).filter(g => !only || only.includes(g)), LIGHT = Object.keys(O.LI.RULES).filter(g => GAMES.includes(g));
 const END_DO = new Set(['end', 'resign', 'finish', 'giveup', 'skip', 'away', 'leave', 'pass', 'withdraw', 'restart', 'undo', 'swap', 'switch', 'offerdraw', 'callstalemate']);
@@ -270,7 +270,7 @@ async function serverEvening(run, bp) {
   await send('ayan', { type: 'guests', who: 'both' }); await send('partner', { type: 'guests.ok' }); await waitSeq();
   const restartAt = int(2, plan.length - 2);
   for (const [gi, gid] of shuffle(plan).entries()) {
-    where = `run ${run} server ${gid}`; hit('server game ' + gid); if (LIGHT.includes(gid)) hit('server light game');
+    where = `run ${run} server ${gid}`; if (process.env.SIM_TRACE) fs.writeSync(2, where + "\n"); hit('server game ' + gid); if (LIGHT.includes(gid)) hit('server light game');
     if (gi === restartAt) { // the host restarts: everything comes back from the data file, both screens reconnect
       for (const m of MEMBERS) live[m].close(); await sleep(30); const seq = server.room().room.seq; server.closeAll(); await sleep(20);
       server = PS.makeServer({ now: clock, tickMs: 200 }); await new Promise(ok => server.listen(port, '127.0.0.1', ok)); hit('server restart');
@@ -338,7 +338,8 @@ function browserPlayer(browser) {
       if (!btns.length) return { did: null };
       const prefer = btns.filter(b => !/resign|end|giveup|skip|finish/.test(b.dataset.do)); const pool = prefer.length && Math.random() < 0.93 ? prefer : btns, b = pool[Math.floor(Math.random() * pool.length)];
       const digits = () => { const d = '0123456789'.split('').sort(() => Math.random() - 0.5); return d.slice(0, 4).join(''); };
-      const fill = (inp, k) => { const ph = inp.placeholder || ''; inp.value = /\d{4}/.test(ph) ? digits() : /🌙|emoji/i.test(ph) || k === 'cf0' && gid === 'emoji' ? emo[Math.floor(Math.random() * emo.length)] : gid === 'sprint' ? letter + words[Math.floor(Math.random() * words.length)] : Math.random() < 0.5 ? words[Math.floor(Math.random() * words.length)] : mkr + Math.floor(Math.random() * 1e6); inp.dispatchEvent(new Event('input', { bubbles: true })); };
+      const fill = (inp, k) => { const ph = inp.placeholder || ''; const lt = (root.querySelector('.lg-letters') || {}).textContent || '';
+        inp.value = /\d{4}/.test(ph) ? digits() : /\d+ letters/.test(ph) && lt ? lt.toLowerCase().split('').sort(() => Math.random() - 0.5).join('') : /🌙|emoji/i.test(ph) || k === 'cf0' && gid === 'emoji' ? emo[Math.floor(Math.random() * emo.length)] : gid === 'sprint' ? letter + words[Math.floor(Math.random() * words.length)] : Math.random() < 0.5 ? words[Math.floor(Math.random() * words.length)] : mkr + Math.floor(Math.random() * 1e6); inp.dispatchEvent(new Event('input', { bubbles: true })); };
       for (const inp of root.querySelectorAll('input[type=text], input:not([type]), textarea')) if (!inp.value && inp.offsetParent !== null && Math.random() < 0.9) fill(inp, inp.dataset.k || '');
       if (b.dataset.text) { const inp = root.querySelector(`[data-k="${b.dataset.text}"]`) || document.getElementById(b.dataset.text); if (inp) fill(inp, b.dataset.text); }
       if (b.dataset.cfields) for (let j = 0; j < +b.dataset.cfields; j++) { const inp = root.querySelector(`[data-k="cf${j}"]`); if (inp) fill(inp, 'cf' + j); }
@@ -355,7 +356,8 @@ function browserPlayer(browser) {
       const S = room(); if (S.round && S.round.id === rid) { const o = other(m), sec = S.round.secret || {};
         const txt = await pages[o].evaluate(() => (document.querySelector('#table') || document.body).innerText);
         const hide = [S.round.game === 'twenty' && S.round.data.thinker !== o && sec.thing, S.round.game === 'emoji' && S.round.data.maker !== o && sec.answer, S.round.game === 'scramble' && sec.word, S.round.game === 'meld' && sec.w && sec.w[m]].filter(x => x && x.length > 3);
-        for (const h of hide) if (S.round.step !== 'done' && txt.toLowerCase().includes(h.toLowerCase())) bad(`${gid}: the page shows ${o} a hidden answer`, h); }
+        const bare = O.GAMES.reduce((t, g) => t.split(g.title.toLowerCase()).join(' '), txt.toLowerCase()); // a game's own name (Emoji Riddle) is not the word
+        for (const h of hide) if (S.round.step !== 'done' && new RegExp('\\b' + h.toLowerCase().replace(/[^a-z0-9 ]/g, '.') + '\\b').test(bare)) bad(`${gid}: the page shows ${o} a hidden answer`, h); }
     }
     playing = false; if (room().round && room().round.id === rid) hit('browser unfinished ' + gid); else hit('browser ending ' + gid);
     return moves;
