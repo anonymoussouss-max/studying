@@ -214,6 +214,12 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 .steps{display:flex;flex-wrap:wrap;gap:.25rem;list-style:none;padding:0;margin:.2rem 0 .5rem;counter-reset:st}.steps li{counter-increment:st;font-size:.72rem;padding:.15rem .5rem;border-radius:999px;border:1px solid rgb(190 140 130 / .35);color:#8a6070}.steps li::before{content:counter(st) ". "}.steps li.done{opacity:.55}.steps li.now{background:#7d3b52;border-color:#7d3b52;color:#fff}
 .guest.twist{border-left:3px solid #e48d9b;padding-left:.5rem}.sides{font-size:.95rem}
 .reveal2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+/* quick light games (12 Dec 2026) */
+.lg-big{font-family:var(--head);font-size:1.25rem;text-align:center;margin:.5rem 0}.lg-two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.5rem 0}
+#table .lg-two button{min-height:72px;font-size:1.05rem}.lg-log{list-style:none;padding:0;margin:.4rem 0;display:flex;flex-direction:column;gap:.25rem;font-size:.9rem}
+.lg-log li{background:#fffaf2;border:1px solid #e3d3b5;border-radius:10px;padding:.3rem .6rem}.lg-hit{color:#2f7a3a;font-weight:600}.lg-miss{color:#a3412f}
+.lg-cards{display:flex;gap:.4rem;justify-content:center;flex-wrap:wrap;margin:.5rem 0}.lg-card{min-width:56px;padding:.7rem .5rem;border-radius:10px;background:#fff6e8;border:1px solid #e3d3b5;text-align:center;font-family:var(--head);font-size:1.3rem}
+.lg-card.out{opacity:.45;text-decoration:line-through}.lg-letters{font-family:var(--head);font-size:2rem;letter-spacing:.4em;text-align:center;margin:.6rem 0}.lg-emoji{font-size:2.4rem;text-align:center;margin:.5rem 0}
 /* light board games (12 Dec 2026) */
 #table .pg{display:grid;gap:4px;margin:.5rem auto;max-width:440px}#table .pg button,#table .pg button:disabled{min-height:0;padding:0;opacity:1;aspect-ratio:1;border-radius:8px}
 #table .pg.d4{grid-template-columns:repeat(7,1fr);background:#3b4f8a;padding:6px;border-radius:12px}#table .pg.d4 button{border:0;background:#26355f;display:flex;align-items:center;justify-content:center}#table .pg.d4 button[data-do]:hover{background:#31437a}
@@ -542,7 +548,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   <div id="replybar" hidden></div>
   <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/light.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -808,6 +814,17 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       return h + history + exitRow; }
     // done
     return h + `<p><b>All done.</b>${d.wentDeep ? ' You went all the way to the deep tide together.' : ''}</p>` + (d.shown || []).map(s => `<p class="small"><b>${esc(s.p)}</b></p>${pairHtml(s, true)}`).join('') + exitRow; }
+  // quick light games: the shared pick view (This or That, Would You Rather) and a gentle footer
+  const lgFoot = (r, I) => r.step === 'done' ? `<div class="row">${btn('end', 'Finish', '', 1)}</div>` : `<div class="row">${btn('resign', 'Stop here')}</div>`;
+  function lgPick(r, I, predict) { const d = r.data, P_ = P(), mine = (r.priv || {}).mine; let h = '';
+    if (r.step === 'pick') { const c = d.cards[d.i]; h = `<p class="cl-step">Card ${d.i + 1} of ${d.cards.length}</p>` + (predict ? '<p class="lg-big">Would you rather…</p>' : '');
+      if (d.in[I]) h += `<p class="sealed">You picked <b>${esc(c[mine])}</b>.${d.in[P_] ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>`;
+      else if (!predict) h += `<div class="lg-two">${btn('pick', esc(c[0]), ' data-i="0"')}${btn('pick', esc(c[1]), ' data-i="1"')}</div>`;
+      else h += `<div class="cl-picks">${c.map((o, j) => `<label><input type="radio" name="wyrp" value="${j}" ${j ? '' : 'checked'}> ${esc(o)}</label>`).join('')}</div><p>And which did ${esc(nm(P_))} pick?</p><div class="lg-two">${c.map((o, j) => btn('pick', 'They’d ' + esc(o), ` data-w="${j}" data-wyrp="1"`)).join('')}</div>`;
+      if (!d.in[I] && d.in[P_]) h += `<p class="small">${esc(nm(P_))} has picked.</p>`; }
+    const log = d.shown.slice().reverse().map(x => `<li>${predict ? 'Rather ' : ''}${esc(x.c[0])} / ${esc(x.c[1])}: you <b>${esc(x.c[x.p[I]])}</b>, ${esc(nm(P_))} <b>${esc(x.c[x.p[P_]])}</b> <span class="${x.p[I] === x.p[P_] ? 'lg-hit' : 'lg-miss'}">${x.p[I] === x.p[P_] ? '✓ same' : '✗'}</span></li>`).join('');
+    const top = predict ? `Right guesses: you ${d.guessed[I]} · ${esc(nm(P_))} ${d.guessed[P_]}` : `Matches: ${d.same} of ${d.shown.length}`;
+    return tgTop(r, I, top) + h + (log ? `<ul class="lg-log">${log}</ul>` : '') + (r.step === 'done' ? lgFoot(r, I) : `<div class="row">${btn('finish', 'Stop and see results')}</div>`); }
   // thinking games: whose move it is (or the result) on top; resign while playing, Finish when done
   const tgTop = (r, I, mine) => `<div class="tg-top"><span class="pill">${mine}</span>${r.step === 'done' ? `<b>${esc(r.data.result || 'Game over')}</b>` : r.turn ? `<span class="pill">${r.turn === I ? '<b>Your move</b>' : esc(nm(r.turn)) + '’s move'}</span>` : ''}</div>`;
   const tgFoot = (r, I) => r.step === 'done' ? `<div class="row">${btn('end', 'Finish', '', 1)}</div>` : r.turn && r.turn !== I && r.step === 'play' ? `${waitFor(r.turn)}<div class="row">${btn('resign', 'Resign')}</div>` : `<div class="row">${btn('resign', 'Resign')}</div>`;
@@ -950,6 +967,45 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       if (r.step === 'guess') return h + (r.seal.want && r.seal.want[I] ? '<p class="sealed">Your guess is in.</p>' : `<p>Which detail does ${esc(nm(P_))} most want to come true?</p><div class="chips">${d.details.map((x, i) => btn('guess', i + 1, ` data-i="${i}"`)).join('')}</div>`);
       return h + `<p>You guessed #${o[I] + 1}; ${esc(nm(P_))} guessed #${o[P_] + 1}.</p>${btn('end', 'Finish', '', 1)}`; },
     tides: (r, I) => closeView(r, I), mirror: (r, I) => closeView(r, I), goodnews: (r, I) => closeView(r, I), jar: (r, I) => closeView(r, I), rtb: (r, I) => closeView(r, I), wish: (r, I) => closeView(r, I), capsule: (r, I) => closeView(r, I), mixtape: (r, I) => closeView(r, I), values: (r, I) => closeView(r, I), bingo: (r, I) => closeView(r, I), daily: (r, I) => closeView(r, I), dream: (r, I) => closeView(r, I), kind: (r, I) => closeView(r, I), lore: (r, I) => closeView(r, I), adventure: (r, I) => closeView(r, I),
+    // ----- quick light games (universe/light.js) -----
+    thisthat: (r, I) => lgPick(r, I, false), wyr: (r, I) => lgPick(r, I, true),
+    meld(r, I) { const d = r.data, P_ = P(), mine = (r.priv || {}).mine;
+      const log = d.rounds.map((x, j) => `<li>${j + 1}. You: <b>${esc(x[I])}</b> · ${esc(nm(P_))}: <b>${esc(x[P_])}</b></li>`).join('');
+      let h = r.step === 'say' ? (d.in[I] ? `<p class="sealed">You said “${esc(mine || '')}”.${d.in[P_] ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>`
+        : `<p>${d.rounds.length ? 'Find one word that links the last two.' : 'Say any word to start.'}${d.in[P_] ? ' ' + esc(nm(P_)) + ' has said theirs.' : ''}</p><div class="row">${box('mmw', 'One word')}${btn('say', 'Say it', ' data-text="mmw"', 1)}</div>`) : '';
+      return tgTop(r, I, r.step === 'done' ? `${d.rounds.length} round${d.rounds.length === 1 ? '' : 's'}` : `Round ${Math.min(d.rounds.length + 1, d.max)} of ${d.max}`) + h + (log ? `<ul class="lg-log">${log}</ul>` : '') + lgFoot(r, I); },
+    sprint(r, I) { const d = r.data, P_ = P(), mine = (r.priv || {}).mine; let h = `<p class="lg-letters">${esc(d.letter)}</p>`;
+      if (r.step === 'write') h += d.in[I] ? `<p class="sealed">Your answers are in.${d.in[P_] ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p><ul class="lg-log">${d.cats.map((c, j) => `<li>${esc(c)}: ${esc((mine || [])[j] || '—')}</li>`).join('')}</ul>`
+        : `<div class="cl-in">${d.cats.map((c, j) => `<label>${esc(c)}<input type="text" data-k="cf${j}" placeholder="${esc(d.letter)}…"></label>`).join('')}${btn('answers', 'Send answers', ' data-cfields="5"', 1)}</div>${d.in[P_] ? `<p class="small">${esc(nm(P_))} has sent theirs.</p>` : ''}`;
+      else h += `<ul class="lg-log">${d.cats.map((c, j) => `<li>${esc(c)}: you <b>${esc(d.answers[I][j] || '—')}</b> (${d.pts[I][j]}) · ${esc(nm(P_))} <b>${esc(d.answers[P_][j] || '—')}</b> (${d.pts[P_][j]})</li>`).join('')}</ul>`;
+      return tgTop(r, I, `Letter ${esc(d.letter)} · five categories`) + h + lgFoot(r, I); },
+    twenty(r, I) { const d = r.data, P_ = P(), asker = d.thinker === r.A ? r.B : r.A, thing = (r.priv || {}).thing; let h = '';
+      if (r.step === 'think') h = d.thinker === I ? `<p>Think of something (an object, place, animal, person you both know…). Only you see it.</p><div class="row">${box('twt', 'I’m thinking of…')}${btn('think', 'Lock it in', ' data-text="twt"', 1)}</div>` : waitFor(d.thinker);
+      else if (r.step === 'ask') h = asker === I ? `<div class="row">${box('twq', 'A yes/no question')}${btn('ask', 'Ask', ' data-text="twq"', 1)}</div><div class="row">${box('twg', 'Or guess what it is')}${btn('guess', 'Guess', ' data-text="twg"')}</div>` : waitFor(asker);
+      else if (r.step === 'answer') { const q = d.qs[d.qs.length - 1]; h = d.thinker === I ? `<p class="lg-big">${esc(q.q)}</p><div class="row">${[['yes', 'Yes'], ['no', 'No'], ['sometimes', 'Sometimes'], ['unknown', 'Not sure']].map(([w, l]) => btn('reply', l, ` data-w="${w}"`)).join('')}${q.guess ? btn('reveal', 'Close enough!') : ''}</div>` : waitFor(d.thinker); }
+      const log = d.qs.filter(q => q.a).map((q, j) => `<li>${j + 1}. ${esc(q.q)} · <b>${esc({ yes: 'Yes', no: 'No', sometimes: 'Sometimes', unknown: 'Not sure' }[q.a])}</b></li>`).join('');
+      return tgTop(r, I, d.thinker === I ? (thing ? `You’re thinking of <b>${esc(thing)}</b>` : 'You think') : `Questions left: ${d.max - d.qs.length}`) + h + (log ? `<ul class="lg-log">${log}</ul>` : '') + lgFoot(r, I); },
+    rising(r, I) { const d = r.data, P_ = P(), hand = (r.priv || {}).hand || [];
+      const pile = d.pile.map(c => `<span class="lg-card${c.out ? ' out' : ''}" title="${esc(nm(c.by))}">${c.v}</span>`).join('') || '<span class="small">Nothing laid yet.</span>';
+      const h = `<p class="small">Laid so far, lowest first:</p><div class="lg-cards">${pile}</div><p class="small">Your hand (only you see it):</p><div class="lg-cards">${hand.map(v => `<span class="lg-card">${v}</span>`).join('') || '<span class="small">Empty.</span>'}</div>`
+        + (r.step === 'play' && hand.length ? `<div class="row">${btn('lay', 'Lay my lowest (' + hand[0] + ')', '', 1)}</div><p class="small">${esc(nm(P_))} holds ${d.left[P_]}. Wait until it feels like your number is lowest, then lay it.</p>` : '');
+      return tgTop(r, I, `Lives: ${'♥'.repeat(Math.max(0, d.lives))}${'♡'.repeat(Math.max(0, 3 - d.lives))}`) + h + lgFoot(r, I); },
+    fib(r, I) { const d = r.data, P_ = P(), judge = d.teller === r.A ? r.B : r.A; let h = '';
+      if (r.step === 'tell') h = d.teller === I ? `<p>Write one thing about yourself. Make it true or make it up.</p><div class="row">${box('fbl', 'e.g. I once fell asleep on a train and woke up in another city')}</div><div class="row">${btn('tell', 'It’s a fact', ' data-text="fbl" data-w="fact"', 1)}${btn('tell', 'It’s a fib', ' data-text="fbl" data-w="fib"', 1)}</div>` : waitFor(d.teller);
+      else if (r.step === 'judge') h = `<p class="lg-big">“${esc(d.line)}”</p>` + (judge === I ? `<div class="lg-two">${btn('judge', 'Fact', ' data-w="fact"')}${btn('judge', 'Fib', ' data-w="fib"')}</div>` : `<p class="small">You marked it a ${esc((r.priv || {}).truth || '')}.</p>${waitFor(judge)}`);
+      const log = d.rounds.map(x => `<li>${x.teller === I ? 'You' : esc(nm(x.teller))}: “${esc(x.line)}” · ${x.truth === 'fact' ? 'Fact' : 'Fib'} · <span class="${x.said === x.truth ? 'lg-hit' : 'lg-miss'}">${x.said === x.truth ? 'called right' : 'fooled them'}</span></li>`).join('');
+      return tgTop(r, I, `You ${d.score[I]} · ${esc(nm(P_))} ${d.score[P_]}`) + h + (log ? `<ul class="lg-log">${log}</ul>` : '') + lgFoot(r, I); },
+    emoji(r, I) { const d = r.data, P_ = P(), guesser = d.maker === r.A ? r.B : r.A; let h = '';
+      if (r.step === 'make') h = d.maker === I ? `<p>Spell a film, song, place or shared memory in emoji.</p><div class="cl-in"><input type="text" data-k="cf0" placeholder="🌙🐇🍡"><input type="text" data-k="cf1" placeholder="The answer (only you see it)"><input type="text" data-k="cf2" placeholder="A hint (optional)">${btn('make', 'Send the riddle', ' data-cfields="3"', 1)}</div>` : waitFor(d.maker);
+      else if (r.step === 'guess') h = `<p class="lg-emoji">${esc(d.riddle)}</p>${d.hint ? `<p class="small" style="text-align:center">Hint: ${esc(d.hint)}</p>` : ''}${d.guesses.length ? `<p class="small">Tried: ${d.guesses.map(esc).join(', ')}</p>` : ''}`
+        + (guesser === I ? `<div class="row">${box('emg', 'Your guess (' + (3 - d.tries) + ' left)')}${btn('guess', 'Guess', ' data-text="emg"', 1)}${btn('skip', 'Give up')}</div>` : `<p class="small">Answer: ${esc((r.priv || {}).answer || '')}</p>${waitFor(guesser)}`);
+      const log = d.rounds.map(x => `<li>${esc(x.riddle)} → ${esc(x.answer)} · <span class="${x.got ? 'lg-hit' : 'lg-miss'}">${x.got ? 'solved in ' + x.tries : 'not solved'}</span></li>`).join('');
+      return tgTop(r, I, `Solved: you ${d.score[I]} · ${esc(nm(P_))} ${d.score[P_]}`) + h + (log ? `<ul class="lg-log">${log}</ul>` : '') + lgFoot(r, I); },
+    scramble(r, I) { const d = r.data, P_ = P(), tries = d.tries[I] || [];
+      let h = `<p class="lg-letters">${esc(d.letters)}</p>${d.hint ? `<p class="small" style="text-align:center">Starts with <b>${esc(d.hint)}</b></p>` : ''}`;
+      if (r.step === 'play') h += (tries.length < 5 ? `<div class="row">${box('scw', d.len + ' letters')}${btn('solve', 'Try it', ' data-text="scw"', 1)}</div>` : '<p class="small">Five tries used.</p>')
+        + `<p class="small">Your tries: ${tries.map(esc).join(', ') || 'none yet'} · ${esc(nm(P_))} has tried ${(d.tries[P_] || []).length}</p><div class="row">${d.hints < 2 ? btn('hint', 'Hint for both of us') : ''}${btn('giveup', 'Show the word')}</div>`;
+      return tgTop(r, I, 'A new word every day') + h + lgFoot(r, I); },
     // ----- light board games (universe/party.js) -----
     drop4(r, I) { const d = r.data, mine = r.step === 'play' && r.turn === I; let h = '<div class="pg d4" role="grid" aria-label="Drop Four">';
       for (let i = 0; i < 42; i++) { const v = d.b[i], c = i % 7, full = !!d.b[c]; h += `<button type="button"${mine && !full ? ` data-do="drop" data-i="${c}"` : ' disabled'}${d.last === i ? ' class="last"' : ''} aria-label="column ${c + 1}${v ? (v === 1 ? ' gold' : ' blue') : ''}"><i class="${v === 1 ? 'a' : v === 2 ? 'b' : ''}"></i></button>`; }
@@ -1099,6 +1155,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); const tt = document.querySelector('input[name="bkt"]:checked'), ii = document.querySelector('input[name="bki"]:checked'); o.tone = tt ? tt.value : null; o.inv = ii ? ii.value : null; }
     if (d.do === 'helper') o.who = d.who;
     if (d.cfields) { o.fields = [...Array(+d.cfields).keys()].map(k => val('cf' + k)); if (!o.fields.some(x => x.trim())) return toast('Write something first, or pass'); }
+    if (d.wyrp) { const c = document.querySelector('#table input[name=wyrp]:checked'); o.i = c ? +c.value : 0; }
     if (d.cpicks) o.picks = [...document.querySelectorAll('#table input[name=cpick]:checked')].map(x => +x.value);
     if (d.cwish) { const c = document.querySelector('#table input[name=cwish]:checked'); o.i = c ? +c.value : 0; }
     if (d.cdays) { const c = document.querySelector('#table input[name=cdays]:checked'); o.days = c ? +c.value : 30; }

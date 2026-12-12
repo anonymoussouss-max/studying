@@ -8,6 +8,7 @@
   const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
   const GE = typeof module === 'object' && module.exports ? require('./gu-effects.js') : g.OLU_GU;
   const CL = typeof module === 'object' && module.exports ? require('./close.js') : g.OLU_CLOSE;
+  const LI = typeof module === 'object' && module.exports ? require('./light.js') : g.OLU_LIGHT;
   const PA = typeof module === 'object' && module.exports ? require('./party.js') : g.OLU_PARTY;
   const TH = typeof module === 'object' && module.exports ? require('./think.js') : g.OLU_THINK;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
@@ -30,6 +31,8 @@
     ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1],
     ['hex', 'Bridge the Stars', 'play', ['stars', 'us', 'deep']], ['ultimate', 'Galaxy Grid', 'play', ['chaos', 'us', 'stars']], ['reversi', 'Eclipse', 'play', ['sleepy', 'us', 'deep']],
     ['comet', 'Comet Run', 'play', ['chaos', 'stars']], ['starlock', 'Starlock', 'play', ['us', 'chaos', 'deep']],
+    // quick light games (universe/light.js)
+    ['thisthat', 'This or That', 'play', ['chaos', 'us']], ['wyr', 'Would You Rather', 'play', ['chaos', 'us']], ['meld', 'Mind Meld', 'play', ['chaos', 'stars']], ['sprint', 'Category Sprint', 'play', ['chaos']], ['twenty', 'Twenty Questions', 'play', ['sleepy', 'us']], ['rising', 'Rising Numbers', 'play', ['stars', 'sleepy']], ['fib', 'Fib or Fact', 'play', ['chaos', 'us']], ['emoji', 'Emoji Riddle', 'play', ['chaos', 'us']], ['scramble', 'Word of the Day', 'play', ['sleepy', 'stars']],
     // light board games (universe/party.js)
     ['drop4', 'Drop Four', 'play', ['chaos', 'us']], ['boxes', 'Box Claim', 'play', ['chaos', 'sleepy']], ['gallows', 'Letter Gallows', 'play', ['chaos', 'us']], ['memory', 'Twin Memory', 'play', ['sleepy', 'us']], ['fleet', 'Hidden Fleet', 'play', ['chaos', 'stars']],
     // growing closer (universe/close.js)
@@ -137,13 +140,14 @@
   const swap = r => { const t = r.A; r.A = r.B; r.B = t; r.turn = r.turn ? r.A : null; };
   // a replacement deal of the same match (redeal, something lighter, a rerolled die) keeps what was already used and the loadout
   const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guLast', 'moves', 'cload', 'gmode'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
-  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'drop4', 'boxes', 'gallows', 'memory', 'fleet', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
+  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'twenty', 'fib', 'emoji', 'drop4', 'boxes', 'gallows', 'memory', 'fleet', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
   const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
   const sealDone = (r, key) => !!r.open[key];
 
   const START = {
     // the thinking games (universe/think.js): whoever starts plays first; a rematch from the other side gives the first move back
     tides(r, rnd) { CL.start(r, rnd, 'tides', r.at); }, mirror(r, rnd) { CL.start(r, rnd, 'mirror', r.at); }, goodnews(r, rnd) { CL.start(r, rnd, 'goodnews', r.at); }, jar(r, rnd) { CL.start(r, rnd, 'jar', r.at); }, rtb(r, rnd) { CL.start(r, rnd, 'rtb', r.at); }, wish(r, rnd) { CL.start(r, rnd, 'wish', r.at); }, capsule(r, rnd) { CL.start(r, rnd, 'capsule', r.at); }, mixtape(r, rnd) { CL.start(r, rnd, 'mixtape', r.at); }, values(r, rnd) { CL.start(r, rnd, 'values', r.at); }, bingo(r, rnd) { CL.start(r, rnd, 'bingo', r.at); }, daily(r, rnd) { CL.start(r, rnd, 'daily', r.at); }, dream(r, rnd) { CL.start(r, rnd, 'dream', r.at); }, kind(r, rnd) { CL.start(r, rnd, 'kind', r.at); }, lore(r, rnd) { CL.start(r, rnd, 'lore', r.at); }, adventure(r, rnd) { CL.start(r, rnd, 'adventure', r.at); },
+    thisthat(r, rnd) { LI.RULES.thisthat.start(r, rnd); }, wyr(r, rnd) { LI.RULES.wyr.start(r, rnd); }, meld(r, rnd) { LI.RULES.meld.start(r, rnd); }, sprint(r, rnd) { LI.RULES.sprint.start(r, rnd); }, twenty(r, rnd) { LI.RULES.twenty.start(r, rnd); }, rising(r, rnd) { LI.RULES.rising.start(r, rnd); }, fib(r, rnd) { LI.RULES.fib.start(r, rnd); }, emoji(r, rnd) { LI.RULES.emoji.start(r, rnd); }, scramble(r, rnd) { LI.RULES.scramble.start(r, rnd); },
     drop4(r, rnd) { PA.RULES.drop4.start(r, rnd); }, boxes(r, rnd) { PA.RULES.boxes.start(r, rnd); }, gallows(r, rnd) { PA.RULES.gallows.start(r, rnd); }, memory(r, rnd) { PA.RULES.memory.start(r, rnd); }, fleet(r, rnd) { PA.RULES.fleet.start(r, rnd); },
     hex(r) { TH.RULES.hex.start(r); }, ultimate(r) { TH.RULES.ultimate.start(r); }, reversi(r) { TH.RULES.reversi.start(r); }, comet(r) { TH.RULES.comet.start(r); }, starlock(r) { TH.RULES.starlock.start(r); },
     wavelength(r, rnd, S) { r.data.scale = fresh(S, rnd, 'scales'); r.priv[r.A].target = Math.round(5 + rnd() * 90); r.step = 'clue'; },
@@ -319,6 +323,15 @@
     kind(r, m, a, S, now) { return CL.act('kind', r, m, a, S, now); },
     lore(r, m, a, S, now) { return CL.act('lore', r, m, a, S, now); },
     adventure(r, m, a, S, now) { return CL.act('adventure', r, m, a, S, now); },
+    thisthat(r, m, a, S) { return LI.RULES.thisthat.act(r, m, a, x => nameOf(S, x)); },
+    wyr(r, m, a, S) { return LI.RULES.wyr.act(r, m, a, x => nameOf(S, x)); },
+    meld(r, m, a, S) { return LI.RULES.meld.act(r, m, a, x => nameOf(S, x)); },
+    sprint(r, m, a, S) { return LI.RULES.sprint.act(r, m, a, x => nameOf(S, x)); },
+    twenty(r, m, a, S) { return LI.RULES.twenty.act(r, m, a, x => nameOf(S, x)); },
+    rising(r, m, a, S) { return LI.RULES.rising.act(r, m, a, x => nameOf(S, x)); },
+    fib(r, m, a, S) { return LI.RULES.fib.act(r, m, a, x => nameOf(S, x)); },
+    emoji(r, m, a, S) { return LI.RULES.emoji.act(r, m, a, x => nameOf(S, x)); },
+    scramble(r, m, a, S) { return LI.RULES.scramble.act(r, m, a, x => nameOf(S, x)); },
     drop4(r, m, a, S) { return PA.RULES.drop4.act(r, m, a, x => nameOf(S, x)); },
     boxes(r, m, a, S) { return PA.RULES.boxes.act(r, m, a, x => nameOf(S, x)); },
     gallows(r, m, a, S) { return PA.RULES.gallows.act(r, m, a, x => nameOf(S, x)); },
@@ -817,6 +830,6 @@
     return v;
   }
 
-  const API = { GE, TH, CL, PA, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
