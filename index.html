@@ -14237,12 +14237,12 @@ body.kg-plain #kg-dock{transition:none}`;
     if (pal) return close();
     back = document.activeElement;
     pal = document.createElement('div'); pal.id = 'kg-pal'; pal.setAttribute('role', 'dialog'); pal.setAttribute('aria-modal', 'true'); pal.setAttribute('aria-label', 'Find a page or action');
-    pal.innerHTML = `<div class="kg-pal-box"><input id="kg-pal-q" type="text" autocomplete="off" placeholder="Where to? Try recall, mocks, letters…" aria-label="Search pages and actions" role="combobox" aria-expanded="true" aria-controls="kg-pal-list"><ul id="kg-pal-list" role="listbox"></ul><p class="kg-pal-keys"><b>↑↓</b> choose <b>Enter</b> open <b>Esc</b> close <span>· keys <b>1–6</b> switch pages</span></p></div>`;
+    pal.innerHTML = `<div class="kg-pal-box"><input id="kg-pal-q" type="text" autocomplete="off" placeholder="Where to, or search your notes…" aria-label="Search pages and actions" role="combobox" aria-expanded="true" aria-controls="kg-pal-list"><ul id="kg-pal-list" role="listbox"></ul><p class="kg-pal-keys"><b>↑↓</b> choose <b>Enter</b> open <b>Esc</b> close <span>· keys <b>1–6</b> switch pages</span></p></div>`;
     document.body.append(pal);
     const q = $('kg-pal-q'), list = $('kg-pal-list'), all = items(); let cur = 0, shown = all;
     const draw = () => {
       const v = q.value.trim().toLowerCase();
-      shown = !v ? all : all.filter(x => (x.label + ' ' + x.hint).toLowerCase().includes(v)).sort((a, b) => b.label.toLowerCase().startsWith(v) - a.label.toLowerCase().startsWith(v));
+      shown = !v ? all : all.filter(x => (x.label + ' ' + x.hint).toLowerCase().includes(v)).sort((a, b) => b.label.toLowerCase().startsWith(v) - a.label.toLowerCase().startsWith(v)).concat(v.length >= 3 && window.__kgNoteHits ? window.__kgNoteHits(v) : []); // your notes, under the pages
       cur = Math.min(cur, Math.max(0, shown.length - 1));
       list.innerHTML = shown.length ? shown.map((x, i) => `<li role="option" id="kg-pal-${i}" aria-selected="${i === cur}" data-i="${i}"><span>${esc(x.label)}</span><small>${esc(x.hint)}</small></li>`).join('') : '<li class="none">Nothing by that name.</li>';
       q.setAttribute('aria-activedescendant', shown.length ? 'kg-pal-' + cur : '');
@@ -22617,6 +22617,105 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     kgcbackup: async () => { if (await hGet()) await folderBackup(true); else if (M.fullBackup) { await M.fullBackup(); say('Backup downloaded.'); } },
     kgcdir: async () => { try { const d = await window.showDirectoryPicker({ id: 'kg-backups', mode: 'readwrite' }); await hSet(d); dirName = d.name; await folderBackup(true); } catch (e) { if (e && e.name !== 'AbortError') say("Couldn't use that folder: " + e.message); } M.render?.(); },
     kgcerr: b => { if (b.dataset.v === 'clear') put(LOG, '[]'); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(errs(), null, 1)], { type: 'application/json' })); a.download = 'kaguya-desk-errors-' + day() + '.json'; a.click(); } M.render?.(); }
+  });
+})();
+</script>
+<script id="kg-notes-script">
+// Notes that work for you (12 Dec 2026): one search across everything you wrote, a quick-capture inbox (Alt+N) that you
+// sort into review cards or doubts, and "Remember this": select a line in your notes and make it a review card.
+(function () {
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.L) return;
+  const L = M.L, esc = M.esc, $ = id => document.getElementById(id);
+  L.inbox = Array.isArray(L.inbox) ? L.inbox : [];
+  const habit = () => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}; } catch (e) { return {}; } };
+  const go = (sec, tab) => (M.go ? M.go(sec, tab) : M.show(sec, tab));
+
+  // ---- one index of everything written (never the journal or chats)
+  let pdfNotes = [], pdfAt = 0;
+  const loadPdf = async () => { if (Date.now() - pdfAt < 60000) return; pdfAt = Date.now(); try { const pairs = (await M.notesDB?.dump?.()) || [];
+    pdfNotes = pairs.flatMap(([id, v]) => Object.entries((v && v.pageNotes) || {}).map(([p, t]) => ({ kind: 'PDF notes', title: (v.name || 'PDF') + ' · page ' + p, text: String(t || ''), run: () => go('library', 'savednotes') }))); } catch (e) {} };
+  function noteIndex(Lx = L, h = habit()) {
+    const out = [], add = (kind, title, text, run) => { if (String(title || '').trim() || String(text || '').trim()) out.push({ kind, title: String(title || '').trim(), text: String(text || ''), run }); };
+    for (const e of Lx.lectures || []) add('Lecture', e.topic, e.details, () => M.ACTIONS.kgnotesopen?.({ dataset: { v: e.id } }));
+    for (const n of Lx.inotes || []) add('Note', n.title, n.text, () => go('today'));
+    for (const c of Lx.cards || []) add('Card', c.q, c.a, () => go('study', 'recall'));
+    for (const d of Lx.doubts || []) add('Doubt' + (d.done ? ' (cleared)' : ''), d.t, '', () => go('library', 'doubts'));
+    for (const i of Lx.inbox || []) add('Inbox', i.t, '', () => go('library', 'inbox'));
+    for (const s of Lx.skills || []) add('Skill', s.name, '', () => go('study', 'recall'));
+    for (const s of h.sessions || []) if (s.discovery) add('Session · ' + (s.date || ''), s.win || s.topic, s.discovery, () => go('today'));
+    for (const m of h.mistakes || []) add('Mistake', (m.topic ? m.topic + ': ' : '') + (m.question || ''), m.fix, () => go('library', 'mistakes'));
+    return out.concat(pdfNotes);
+  }
+  // every word must appear; a title match ranks first. The snippet is cut around the first match.
+  function noteSearch(q, idx = noteIndex()) {
+    const words = String(q || '').toLowerCase().split(/\s+/).filter(w => w.length > 1); if (!words.length) return [];
+    const hits = [];
+    for (const x of idx) { const t = x.title.toLowerCase(), b = x.text.toLowerCase(), all = t + ' ' + b; if (!words.every(w => all.includes(w))) continue;
+      const at = b.indexOf(words[0]), snip = at < 0 ? '' : (at > 40 ? '…' : '') + x.text.slice(Math.max(0, at - 40), at + 80).replace(/\s+/g, ' ') + (at + 80 < x.text.length ? '…' : '');
+      hits.push(Object.assign({}, x, { snip, score: words.filter(w => t.includes(w)).length })); }
+    return hits.sort((a, b) => b.score - a.score).slice(0, 12);
+  }
+  M.noteIndex = noteIndex; M.noteSearch = noteSearch;
+  // the Ctrl+K palette shows these under its page results
+  window.__kgNoteHits = q => { loadPdf(); return noteSearch(q).map(x => ({ label: (x.title || x.snip).slice(0, 90), hint: x.kind + (x.snip && x.title ? ' · ' + x.snip.slice(0, 70) : ''), run: x.run })); };
+
+  // ---- quick capture
+  const KINDS = [['note', 'Note'], ['doubt', 'Doubt'], ['todo', 'To-do'], ['card', 'Review card']];
+  function capture(text = '', kind = 'note', src = '') {
+    $('kg-cap')?.remove(); const back = document.activeElement;
+    const box = document.createElement('div'); box.id = 'kg-cap'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Quick capture');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99990;display:grid;place-items:center;background:rgba(0,0,0,.45)';
+    box.innerHTML = `<form class="kl-card kl-stack" style="width:min(520px,92vw);background:var(--kl-card,#1d1830);padding:1em;border-radius:12px">
+      <p class="kl-eyebrow">${src ? 'REMEMBER THIS' : 'QUICK CAPTURE · ALT+N'}</p>
+      <label>${src ? 'Front: the question' : 'What is it?'}<textarea name="t" required maxlength="1000" rows="3" style="width:100%">${esc(src ? '' : text)}</textarea></label>
+      ${src ? `<label>Back: from your notes<textarea name="a" required maxlength="1000" rows="3" style="width:100%">${esc(text)}</textarea></label><label>Chapter <select name="ch">${M.chapterOptions('', 'No chapter')}</select></label><input type="hidden" name="src" value="${esc(src)}">`
+        : `<div class="kl-row" role="radiogroup" aria-label="Kind">${KINDS.map(([v, l]) => `<label class="kl-small"><input type="radio" name="k" value="${v}" ${v === kind ? 'checked' : ''}> ${l}</label>`).join(' ')}</div>`}
+      <div class="kl-row"><button class="kl-primary">${src ? 'Make the card' : 'Save to inbox'}</button><button type="button" class="kl-ghost" data-x>Cancel</button></div>
+      <p class="kl-small">${src ? 'First review tomorrow. The card remembers which note it came from.' : 'It waits in Library › Inbox until you sort it.'}</p></form>`;
+    const close = () => { box.remove(); back?.focus?.(); };
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-x]')) close(); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); e.stopPropagation(); } });
+    box.querySelector('form').addEventListener('submit', e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const t = String(v.t || '').trim(); if (!t) return;
+      if (src) { L.cards = L.cards || []; L.cards.push({ id: M.uid(), ch: v.ch || '', q: t, a: String(v.a || '').trim(), st: 0, due: M.add(M.today(), 1), n: 0, src }); M.save(); (M.I || M.K)?.('Card made. First review tomorrow.'); }
+      else { L.inbox.push({ id: M.uid(), t, k: v.k || 'note', at: M.today() }); M.save(); (M.K || M.I)?.('in the inbox 📥'); }
+      close(); M.render(); });
+    document.body.append(box); box.querySelector('textarea').focus();
+  }
+  M.capture = capture;
+  addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') { e.preventDefault(); capture(); } }, true);
+
+  // ---- Library › Inbox: sort each item into a card, a doubt, done, or the bin
+  let sorting = '';
+  const inboxOpen = () => L.inbox.filter(i => !i.done);
+  M.SECTIONS.library = M.SECTIONS.library || []; if (!M.SECTIONS.library.some(t => t[0] === 'inbox')) M.SECTIONS.library.unshift(['inbox', '📥 Inbox']);
+  M.PANELS.inbox = () => { const open = inboxOpen(), label = Object.fromEntries(KINDS);
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">INBOX · ${open.length}</p><h2>Sort what you caught</h2>
+      <p class="kl-small">Press <b>Alt+N</b> anywhere to drop a note, doubt or to-do here. Once a day, sort each one.</p>
+      <div class="kl-row"><button type="button" data-a="kgcap">+ Capture</button></div>
+      ${open.length ? open.map(i => `<article class="kl-card" style="margin:.4em 0"><p class="kl-small">${esc(label[i.k] || 'Note')} · ${esc(i.at)}</p><p>${esc(i.t)}</p>
+        ${sorting === i.id ? `<form data-f="kginbox" class="kl-stack"><input type="hidden" name="id" value="${esc(i.id)}"><label>Front<input name="q" required maxlength="500" value="${esc(i.t)}"></label><label>Back<input name="a" required maxlength="500"></label><label>Chapter <select name="ch">${M.chapterOptions('', 'No chapter')}</select></label><div class="kl-row"><button>Make the card</button><button type="button" class="kl-ghost" data-a="kginb" data-v="cancel">Cancel</button></div></form>`
+        : `<div class="kl-row"><button type="button" data-a="kginb" data-v="card:${esc(i.id)}">Review card</button><button type="button" data-a="kginb" data-v="doubt:${esc(i.id)}">Doubt</button><button type="button" data-a="kginb" data-v="done:${esc(i.id)}">Done</button><button type="button" class="kl-ghost" data-a="kginb" data-v="bin:${esc(i.id)}">Bin</button></div>`}</article>`).join('') : '<p>Empty. Nice.</p>'}</section>`; };
+  Object.assign(M.ACTIONS, {
+    kgcap: () => capture(),
+    kginb: b => { const [op, id] = String(b.dataset.v).split(':'), i = L.inbox.find(x => x.id === id);
+      if (op === 'cancel') sorting = ''; else if (!i) return;
+      else if (op === 'card') sorting = id;
+      else if (op === 'doubt') { L.doubts = L.doubts || []; L.doubts.push({ id: M.uid(), ch: '', t: i.t, d: M.today(), done: false }); i.done = true; }
+      else if (op === 'done') i.done = true;
+      else if (op === 'bin') L.inbox = L.inbox.filter(x => x.id !== id);
+      L.inbox = L.inbox.filter(x => !x.done || x.at >= M.add(M.today(), -30)); M.save(); M.render(); }
+  });
+  M.FORMS.kginbox = v => { const i = L.inbox.find(x => x.id === v.id); if (!i) return; L.cards = L.cards || [];
+    L.cards.push({ id: M.uid(), ch: v.ch || '', q: String(v.q).trim(), a: String(v.a).trim(), st: 0, due: M.add(M.today(), 1), n: 0, src: 'inbox' }); i.done = true; sorting = ''; M.save(); M.render(); };
+
+  // ---- "Remember this": select a line in your notes
+  let pill = null;
+  document.addEventListener('selectionchange', () => { clearTimeout(pill?._t); const s = getSelection(), t = String(s || '').trim();
+    const node = s && s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement), where = node && node.closest && node.closest('.kg-note-open, .kl-pre, .kg-ln, #kl-inotes, [data-notes]');
+    if (!where || t.length < 8 || t.length > 600 || node.closest('input,textarea')) { if (pill) pill._t = setTimeout(() => { pill?.remove(); pill = null; }, 400); return; }
+    if (!pill) { pill = document.createElement('button'); pill.type = 'button'; pill.className = 'kl-primary'; pill.textContent = '🧠 Remember this'; pill.style.cssText = 'position:fixed;right:18px;bottom:84px;z-index:99980';
+      pill.addEventListener('mousedown', e => e.preventDefault()); pill.addEventListener('click', () => { const sel = String(getSelection() || '').trim(); const h = (where.closest('.kg-note-open')?.querySelector('h2')?.textContent || 'notes').trim(); pill.remove(); pill = null; capture(sel, 'card', h.slice(0, 120)); });
+      document.body.append(pill); }
   });
 })();
 </script><script id="kd-spots-script">
