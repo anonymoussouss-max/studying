@@ -7577,6 +7577,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (q.type === 'multi') return String(x || '').split(',').filter(s => s !== '').sort().join() === q.a.map(String).sort().join();
     const v = M.num(x); return Number.isFinite(v) && Math.abs(v - q.a) <= Math.max(Math.abs(q.a) * q.tol, 1e-9); };
   const sets = { sprint: () => L.sprint, proof: () => L.proof, raid: () => L.raid };
+  /* ---------- key and answer text for every question type (here, so a card drawn while the page is still loading can show them) ---------- */
+  const L4 = 'ABCD';
+  M.keyText = q => q.type === 'mcq' ? L4[Number(q.a)] : q.type === 'multi' ? q.a.map(i => L4[i]).join(', ') : String(+Number(q.a).toPrecision(6)) + (q.u ? ' ' + q.u : '');
+  M.yourText = q => { const x = String(q.x || ''); if (!x) return '—'; return q.type === 'mcq' || q.type === 'multi' ? x.split(',').map(i => L4[Number(i)]).join(', ') : x; };
   function qCard(kind, set, i) {
     const q = set.qs[i], done = set.state === 'done';
     return `<div class="kl-qitem ${done ? (q.ok ? 'ok' : 'bad') : ''}"><p><b>${i + 1}.</b> ${esc(q.t)}</p>${M.optRow ? M.optRow(kind, i, q, done) : ''}${done
@@ -9016,10 +9020,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return `<section class="kl-card kl-mini"><span>📚 <b>Iroha's question bank.</b> <span id="kl-bankstat">Loading…</span></span></section>` + toolsWithBank();
   };
 
-  /* ---------- key and answer text for every question type ---------- */
   const L4 = 'ABCD';
-  M.keyText = q => q.type === 'mcq' ? L4[Number(q.a)] : q.type === 'multi' ? q.a.map(i => L4[i]).join(', ') : String(+Number(q.a).toPrecision(6)) + (q.u ? ' ' + q.u : '');
-  M.yourText = q => { const x = String(q.x || ''); if (!x) return '—'; return q.type === 'mcq' || q.type === 'multi' ? x.split(',').map(i => L4[Number(i)]).join(', ') : x; };
   M.optRow = (set, i, q, done) => {
     if (!q.opts) return '';
     const chosen = new Set(String(q.x ?? '').split(',').filter(s => s !== '')), key = new Set([].concat(q.a).map(String));

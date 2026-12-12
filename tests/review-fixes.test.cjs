@@ -75,3 +75,11 @@ test('sync Load reads the cloud copy fresh, not a copy remembered from an earlie
   assert.match(pull, /rem = await fetchRemote\(\)/, 'Load asks the cloud first');
   assert.match(pull, /catch \(e\) \{ rem = remote;/, 'offline, the remembered copy is still offered');
 });
+
+test('a question card drawn before the later scripts load still has its answer and key text', () => {
+  const study = script('kg-study-script');
+  assert.ok(study.indexOf('M.yourText = ') > -1 && study.indexOf('M.yourText = ') < study.indexOf('function qCard('), 'yourText is defined with qCard');
+  assert.ok(study.indexOf('M.keyText = ') > -1 && study.indexOf('M.keyText = ') < study.indexOf('function qCard('), 'keyText is defined with qCard');
+  const M = {}; new Function('M', study.slice(study.indexOf("  const L4 = 'ABCD';"), study.indexOf('  function qCard(')))(M);
+  assert.strictEqual(M.yourText({ type: 'mcq', x: '2' }), 'C'); assert.strictEqual(M.keyText({ type: 'multi', a: [0, 3] }), 'A, D'); assert.strictEqual(M.yourText({}), '—');
+});
