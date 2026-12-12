@@ -22718,6 +22718,83 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       document.body.append(pill); }
   });
 })();
+</script>
+<script id="kg-desk-objects-script">
+// A real desk (12 Dec 2026): a pinboard on Today (3 priorities, pinned notes, the next due cards as slips you can flip)
+// and a bookshelf in Library (each chapter a book whose spine fills as you watch; opening it gathers everything on it).
+(function () {
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.L) return;
+  const L = M.L, esc = M.esc, today = () => M.today();
+  const habit = () => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}; } catch (e) { return {}; } };
+
+  // ---- pinboard (the Today table redraws itself only when no form there has focus)
+  const redraw = () => { try { document.activeElement?.blur?.(); window.HabitDesk?.refresh?.(); } catch (e) {} };
+  function pinboard() {
+    const d = today(), pr = L.pins && L.pins.d === d ? L.pins.p : ['', '', ''], pinned = (L.inbox || []).filter(i => i.pin && !i.done);
+    const due = (L.cards || []).filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due));
+    return `<section class="kl-card kg-pinboard" aria-label="Pinboard"><details ${L.pinsOpen === false ? '' : 'open'} data-kgpin-fold><summary class="kl-eyebrow">📌 PINBOARD</summary>
+      <form data-tqf="kgpins" class="kl-row" style="flex-wrap:wrap;gap:.4em">${[0, 1, 2].map(i => `<input name="p${i}" maxlength="80" placeholder="Priority ${i + 1}" value="${esc(pr[i] || '')}" style="flex:1 1 10em">`).join('')}<button>Pin</button></form>
+      ${pinned.length ? `<div class="kl-row" style="flex-wrap:wrap;gap:.4em">${pinned.map(i => `<p class="kl-small" style="background:#f7e7a1;color:#3b2f12;padding:.4em .6em;border-radius:4px;max-width:16em">${esc(i.t)} <button type="button" class="kl-ghost" data-tq="kginb" data-v="unpin:${esc(i.id)}" aria-label="Unpin">✕</button></p>`).join('')}</div>` : ''}
+      ${due.length ? `<p class="kl-small">Due now · ${due.length} card${due.length === 1 ? '' : 's'}</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${due.slice(0, 3).map(c => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`).join('')}<button type="button" data-srs="1">🔁 Review them</button></div>` : '<p class="kl-small">No cards due right now.</p>'}
+    </details></section>`;
+  }
+  M.pinboard = pinboard;
+  // the Today table (Habit desk) draws its controls through __kgTableCtl: the pinboard goes just above them
+  const ctl = window.__kgTableCtl;
+  if (ctl) window.__kgTableCtl = (...a) => (M.onBreak?.() ? '' : pinboard()) + (ctl(...a) || '');
+  M.FORMS.kgpins = v => { L.pins = { d: today(), p: [v.p0, v.p1, v.p2].map(x => String(x || '').trim().slice(0, 80)) }; M.save(); M.render(); redraw(); };
+  document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-kgpin-fold]')) { L.pinsOpen = e.target.open; M.save(); } }, true);
+  const inb = M.ACTIONS.kginb;
+  M.ACTIONS.kginb = b => { const [op, id] = String(b.dataset.v).split(':'), i = (L.inbox || []).find(x => x.id === id);
+    if ((op === 'pin' || op === 'unpin') && i) { i.pin = op === 'pin'; M.save(); M.render(); redraw(); return; } return inb && inb(b); };
+  const inPanel = M.PANELS.inbox;
+  if (inPanel) M.PANELS.inbox = () => inPanel().replace(/(data-v="done:([^"]+)">Done<\/button>)/g, (m, all, id) => all + `<button type="button" class="kl-ghost" data-a="kginb" data-v="${(L.inbox || []).find(x => x.id === id)?.pin ? 'unpin' : 'pin'}:${id}">📌 ${(L.inbox || []).find(x => x.id === id)?.pin ? 'Unpin' : 'Pin'}</button>`);
+
+  // ---- bookshelf: chapters from your syllabus, in course order
+  const SUBJ_NAME = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
+  const lecNo = (t, name) => { const m = String(t || '').match(/^(.*?) · lecture (\d+)/); return m && m[1] === name ? +m[2] : 0; };
+  function books(Lx = L) {
+    const syl = Lx.syl || {}, out = [];
+    for (const [key, c] of Object.entries(syl.courses || {})) { const pos = (syl.pos || {})[c.subj] || {};
+      (c.chapters || []).forEach(([name, count], idx) => {
+        const revs = (syl.revs || []).filter(r => lecNo(r.title, name)), hw = (syl.hw || []).filter(h => String(h.lec || h.title || '').includes(name));
+        let watched = Math.max(0, ...revs.map(r => lecNo(r.title, name)));
+        if (pos.course === key) watched = idx < pos.ci ? count : idx === pos.ci ? Math.max(watched, (+pos.lec || 1) - 1) : watched;
+        out.push({ key, subj: c.subj, cls: c.cls, name, count: +count || 0, watched: Math.min(+count || 0, watched), revised: revs.filter(r => r.done).length, hwDone: hw.filter(h => h.status === 'done').length, hwAll: hw.length });
+      }); }
+    return out;
+  }
+  M.books = books;
+  let openBook = '';
+  const byName = (ch, name) => (M.chName ? M.chName(ch) : '') === name;
+  function bookPage(b) {
+    const h = habit(), lecs = (L.lectures || []).filter(e => byName(e.ch, b.name) || String(e.topic || '').includes(b.name)),
+      cards = (L.cards || []).filter(c => byName(c.ch, b.name)), doubts = (L.doubts || []).filter(d => byName(d.ch, b.name) || String(d.t || '').includes(b.name)),
+      skills = (L.skills || []).filter(s => byName(s.ch, b.name)), miss = (h.mistakes || []).filter(m => String(m.topic || '').includes(b.name)),
+      sess = (h.sessions || []).filter(s => s.discovery && String(s.topic || s.win || '').includes(b.name));
+    const list = (title, items, f) => items.length ? `<h3>${title} · ${items.length}</h3><ul>${items.slice(0, 12).map(x => `<li class="kl-small">${f(x)}</li>`).join('')}</ul>` : '';
+    return `<section class="kl-card kl-stack"><button type="button" class="kl-ghost" data-a="kgbook" data-v="">← Back to the shelf</button>
+      <p class="kl-eyebrow">${esc(SUBJ_NAME[b.subj] || b.subj)} · CLASS ${esc(b.cls)}</p><h2>${esc(b.name)}</h2>
+      <p>Watched <b>${b.watched} of ${b.count}</b> lectures · revised ${b.revised} · homework ${b.hwDone} of ${b.hwAll} done</p>
+      ${list('Lecture notes', lecs, e => `<button type="button" class="kl-ghost" data-a="kgnotesopen" data-v="${esc(e.id)}">${esc(e.topic)}</button>${e.due ? ' · next review ' + esc(e.due) : ''}`)}
+      ${list('Session notes', sess, s => `${esc(s.date)} · ${esc(s.win)}: ${esc(String(s.discovery).slice(0, 160))}`)}
+      ${list('Skills', skills, s => `${esc(s.name)}${s.pct != null ? ' · ' + esc(s.pct) + '%' : ''}`)}
+      ${list('Cards', cards, c => `${esc(c.q)}${c.due ? ' · due ' + esc(c.due) : ''}`)}
+      ${list('Doubts', doubts, d => `${d.done ? '✓ ' : ''}${esc(d.t)}`)}
+      ${list('Mistakes', miss, m => `${esc(m.question || m.topic)}${m.fix ? ' → ' + esc(m.fix) : ''}`)}
+      ${!lecs.length && !cards.length && !doubts.length && !skills.length && !miss.length && !sess.length ? '<p class="kl-small">Nothing written for this chapter yet.</p>' : ''}</section>`;
+  }
+  M.SECTIONS.library = M.SECTIONS.library || []; if (!M.SECTIONS.library.some(t => t[0] === 'shelf')) M.SECTIONS.library.splice(1, 0, ['shelf', '📚 Bookshelf']);
+  M.PANELS.shelf = () => {
+    const all = books(), b = openBook && all.find(x => x.key + '|' + x.name === openBook); if (b) return bookPage(b);
+    const hue = { maths: '#6f8fd6', physics: '#d68a6f', chem: '#7fbf8a' };
+    return `<section class="kl-card kl-stack"><p class="kl-eyebrow">BOOKSHELF</p><h2>Your chapters</h2><p class="kl-small">Each spine fills as you watch its lectures. A ✓ means every lecture is watched. Open a book for everything you've written on it.</p>
+      ${Object.keys(SUBJ_NAME).map(s => { const bs = all.filter(x => x.subj === s); if (!bs.length) return '';
+        return `<h3>${SUBJ_NAME[s]}</h3><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end">${bs.map(x => { const p = x.count ? x.watched / x.count : 0;
+          return `<button type="button" data-a="kgbook" data-v="${esc(x.key + '|' + x.name)}" title="${esc(x.name)} · ${x.watched}/${x.count}" aria-label="${esc(x.name)}, ${x.watched} of ${x.count} lectures watched" style="width:30px;height:120px;padding:0;border:1px solid #0006;border-radius:3px;background:linear-gradient(to top, ${hue[s]} ${Math.round(p * 100)}%, #2b2540 ${Math.round(p * 100)}%);color:#fff;font-size:10px;writing-mode:vertical-rl;overflow:hidden;white-space:nowrap">${p >= 1 ? '✓ ' : ''}${esc(x.name.slice(0, 22))}</button>`; }).join('')}</div>`; }).join('')}</section>`;
+  };
+  M.ACTIONS.kgbook = b => { openBook = b.dataset.v || ''; M.render(); };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
