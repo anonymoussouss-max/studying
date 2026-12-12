@@ -4894,6 +4894,8 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     if(!values.task?.trim() || !values.topic?.trim())throw new Error('Choose a task and a topic.');
     // empty minutes = an open session that runs until you stop it; only the minutes you actually stay count
     const open=values.minutes===''||values.minutes==null;let minutes=open?600:Number(values.minutes),kind=values.kind||'study',hard=!!values.hard;
+    // (13 Dec 2026) after 10 PM study is closed: starting anyway asks once a night (window.__kgLateGate); resuming a session never asks
+    if(!comeback&&kind==='study'&&window.__kgLateGate&&!window.__kgLateGate('a study session'))throw new Error('Study is closed after 10 PM. The evening is yours.');
     if(!Number.isFinite(minutes)||minutes<5||minutes>600)throw new Error('Choose between 5 and 600 minutes, or leave it empty.');
     if(sleeping()) {minutes=Math.min(15,minutes);kind='review';hard=false;toast('Sleep guard: a short, light review tonight.');}
     const store=window.DeskStore;
@@ -15911,6 +15913,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   async function start(subj, only) {
     try {
     if (L().ws) { openChat(); return say('Your review block is already open.'); }
+    if (window.__kgLateGate && !window.__kgLateGate('an Iroha review block')) return say('Study is closed after 10 PM. The evening is yours.');
     const api = M.lecApi; if (!api) return say('The lecture notes are still loading. Try again in a moment.');
     const d = today(), items = [];
     for (const e of api.lecDue()) { if (only && !only.lecs.includes(e.id)) continue; // a planned revision block preloads exactly its items
@@ -23679,6 +23682,37 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { const s = document.createElement('style'); s.textContent = '.kg-sync-chip.kg-sync-warn{color:#c27c0e}'; document.head.appendChild(s); } catch (e) {}
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = chip(); } catch (e) {} return pl() + x; };
   window.KgSyncChip = { chip, ago };
+})();
+/* ---------- (13 Dec 2026) 10 PM shutdown. From 10 PM until the night lock at 1:30 AM, starting a study session or an Iroha review block
+   asks once a night and is noted (L.lateLog); sessions already running are never cut. A 10 PM card, a 1 AM "30 minutes to bed" card,
+   and the pinboard hands the evening over. localStorage 'kg-late-gate' = '0' turns the question off. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M) return;
+  const { L } = M;
+  const mins = t => t.getHours() * 60 + t.getMinutes();
+  const evening = (t = new Date()) => { const m = mins(t); return m >= 1320 || m < 90; };
+  const night = (t = new Date()) => window.kgLocalDay ? window.kgLocalDay(t.getTime(), true) : M.today();
+  function gate(what, t = new Date()) {
+    try { if (localStorage.getItem('kg-late-gate') === '0') return true; } catch (e) {}
+    if (!evening(t)) return true; const d = night(t); if (L.lateOk === d) return true;
+    if (typeof confirm === 'function' && !confirm(`It's after 10 PM, so study is closed for today and the evening is yours.\n\nStart ${what || 'studying'} anyway? It will be noted, and you won't be asked again tonight.`)) return false;
+    L.lateOk = d; L.lateLog = (L.lateLog || []).concat({ d, at: t.getTime(), what: String(what || 'study').slice(0, 60) }).slice(-60); try { M.save(); } catch (e) {}
+    return true; }
+  window.__kgLateGate = gate;
+  function toast(html, key, t = new Date()) { const k = 'kg-nudge-' + key, d = night(t);
+    try { if (localStorage.getItem(k) === d) return false; localStorage.setItem(k, d); } catch (e) {}
+    try { const el = document.createElement('div'); el.className = 'kg-nudge'; el.setAttribute('role', 'status'); el.innerHTML = html; document.body.appendChild(el); setTimeout(() => el.remove(), 9000); } catch (e) {}
+    return true; }
+  function tick(t = new Date()) { if (typeof document !== 'undefined' && document.hidden) return ''; const m = mins(t);
+    if (m >= 1320 && m < 1350) return toast('<b>🌙 It\'s 10 PM. Study is done for today.</b> Finish the question you\'re on; the evening is yours.', 'ten', t) ? 'ten' : '';
+    if (m >= 60 && m < 90) return toast('<b>🌙 30 minutes to bed.</b> Bedtime is 1:30.', 'bed', t) ? 'bed' : '';
+    return ''; }
+  try { const s = document.createElement('style'); s.textContent = '.kg-nudge{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,520px);padding:12px 16px;border-radius:14px;background:#1d2433;color:#f4efe6;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:15px;line-height:1.4}'; document.head.appendChild(s); } catch (e) {}
+  setInterval(tick, 60000); setTimeout(tick, 4000);
+  const eveLine = (t = new Date()) => evening(t) ? '<p class="kl-small">🌙 Study is done for today. The evening is yours: <a class="kl-ghost kg-visit" href="universe.html?arrive=1" target="_blank" rel="noopener">Our Little Universe ↗</a></p>' : '';
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = eveLine(); } catch (e) {} return x + pl(); }; }
+  window.KgEvening = { gate, evening, tick, eveLine };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
