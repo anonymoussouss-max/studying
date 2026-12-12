@@ -34,8 +34,8 @@ test('a check cannot start until the four proposed chapter rules are approved; a
   await d.M.ACTIONS.retstart({ dataset: { k: KEY, due: 's1,s2' } });
   assert.ok(!d.read().proof, 'nothing opens before approval');
   d.M.ACTIONS.retapprove(); const a = d.read().approvals.chapterRetention;
-  assert.strictEqual(a.by, 'you'); assert.strictEqual(a.rules.length, 4); assert.match(a.rules[0], /7 calendar days after the passed chapter proof\. Day 14 is a target/);
-  assert.match(a.rules[0], /Course Gu keep their separately approved 14-day schedule/); assert.match(a.rules[2], /8, 16, 24 or 32 minutes/);
+  assert.strictEqual(a.by, 'you'); assert.strictEqual(a.rules.length, 4); assert.match(a.rules[0], /3 independent successes on 3 different days, each gap longer than the one before/);
+  assert.match(a.rules[1], /chapter proof is passed and every essential skill is kept/); assert.match(a.rules[2], /8, 16, 24 or 32 minutes/);
   assert.ok(d.win.KgRetention.approved());
 });
 

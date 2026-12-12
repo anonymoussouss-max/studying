@@ -108,14 +108,32 @@ test('bank completion: a successful fresh replacement fulfils the original entry
   assert.strictEqual(P.bankDone(entry, [{ replaces: 'b1', kind: 'new-setup', ok: true, how: 'independent' }]), true);
   assert.strictEqual(P.bankDone(entry, [{ replaces: 'b1', kind: 'new-setup', ok: true, how: 'assisted' }]), false);
 });
-test('a recorded proof pass gives "Proof passed — retention pending" (90), and fresh later retention makes it Proven (100)', () => {
+test('a recorded proof pass gives "Proof passed — retention pending" (90); Proven (100) needs your approved kept rule (12 Dec 2026)', () => {
   const course = { subj: 'maths', cls: 11, chapters: [['Quadratic Equations', 11]], done: [11] };
   const L = { medals: {}, syl: { courses: { m11: course }, qs: [] } }, key = 'm11:Quadratic Equations';
   const st = Object.assign(K.blankStore(), { inv: { [key]: { status: 'verified', items: [] } }, skills: { [key]: { status: 'approved', list: need } }, passes: { [key]: { at: T0 } } });
   L.__now = T0 + 8 * DAY;
   let g = K.cultivation(L, null, st).subjects.maths.gu[0]; assert.strictEqual(g.level, 'proof'); assert.strictEqual(g.share, 90);
   st.ev = [{ id: 'e1', gu: key, skills: ['a'], how: 'independent', fresh: true, at: T0 + 8 * DAY }, { id: 'e2', gu: key, skill: 'b', how: 'independent', fresh: true, at: T0 + 8 * DAY }];
+  g = K.cultivation(L, null, st).subjects.maths.gu[0]; assert.strictEqual(g.level, 'proof', 'one later success per skill is not "kept"');
+  const day = n => T0 + n * DAY, rec = (id, sk, n) => ({ id, gu: key, skill: sk, how: 'independent', fresh: true, v: 'confident', at: day(n) });
+  st.ev = ['a', 'b'].flatMap(s => [rec(s + '1', s, -5), rec(s + '2', s, -3), rec(s + '3', s, 8)]); // gaps 2 then 11, the last after the proof
+  g = K.cultivation(L, null, st).subjects.maths.gu[0]; assert.strictEqual(g.level, 'proof', 'not before you approve the rules');
+  assert.strictEqual(g.retention.note, '2 of 2 skills kept');
+  st.approvals = { chapterRetention: { at: T0, by: 'you', rules: P.KEPT_RULES.map(r => r.join(': ')) } };
   g = K.cultivation(L, null, st).subjects.maths.gu[0]; assert.strictEqual(g.level, 'proven'); assert.strictEqual(g.share, 100);
+});
+test('kept: 3 successes on 3 days with a longer second gap; same-day repeats count once; assisted work never; overdue pauses it (rest days not counted)', () => {
+  const R = (d, extra) => Object.assign({ how: 'independent', fresh: true, v: 'confident', d }, extra);
+  assert.strictEqual(P.keptOf([R('2026-12-01'), R('2026-12-03'), R('2026-12-05')], '2026-12-06').kept, false, 'equal gaps');
+  const k = P.keptOf([R('2026-12-01'), R('2026-12-03'), R('2026-12-03'), R('2026-12-08')], '2026-12-09');
+  assert.strictEqual(k.kept, true); assert.strictEqual(k.days, 3); assert.ok(k.next > '2026-12-09', k.next);
+  assert.strictEqual(P.keptOf([R('2026-12-01'), R('2026-12-03', { how: 'assisted' }), R('2026-12-08')], '2026-12-09').kept, false, 'assisted never counts');
+  const late = P.keptOf([R('2026-11-01'), R('2026-11-03'), R('2026-11-08')], '2026-12-12');
+  assert.strictEqual(late.kept, false); assert.strictEqual(late.paused, true); assert.ok(late.overdue > 0);
+  assert.strictEqual(P.keptOf([R('2026-11-01'), R('2026-11-03'), R('2026-11-08')], '2026-12-12', () => true).kept, true, 'quiet days are never overdue');
+  const r = P.keptRule({ proofAt: Date.UTC(2026, 10, 20, 10), now: Date.UTC(2026, 11, 12, 10), need: [{ id: 'a' }, { id: 'b' }], evidence: [R('2026-11-01', { skill: 'a' }), R('2026-11-03', { skill: 'a' }), R('2026-11-08', { skill: 'a' })] });
+  assert.strictEqual(r.next[0], 'b', 'a skill with no success comes first'); assert.strictEqual(r.proven, false); assert.match(r.note, /0 of 2 skills kept · 1 paused/);
 });
 test('tombstones: a deleted photo is skipped by the integrity check, never reported missing, and survives a restore', async () => {
   const a = html.indexOf('  const sha = async s =>'), b = html.indexOf('  M.bkCheck = bkCheck;');

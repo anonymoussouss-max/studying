@@ -18105,6 +18105,8 @@ You entered 25</pre></div>
     const picked = (cid, c) => !c.confirmed && store.catalog && store.catalog[cid], chaptersOf = (cid, c) => (picked(cid, c) && store.catalog[cid].chapters) || c.chapters || [];
     for (const [cid, c] of Object.entries(syl.courses)) if (c.cls === 11 && !c.provisional) chaptersOf(cid, c).forEach(([name]) => { const k = cid + ':' + name, s = skillsOf(store, k); if (s) covers[k] = s; });
     const alloc = allocate(store.ev, covers);
+    // days that never count as overdue: Rest days and Gentle Return / Done for today
+    const SPq = typeof window !== 'undefined' && window.StudyPlan, QUIET = SPq && SPq.dayKind ? (d => { try { if (SPq.dayKind(d).t === 'rest') return true; return !!(SPq.gentleOf && SPq.schedOf && SPq.gentleOf(SPq.schedOf(L), d)); } catch (e) { return false; } }) : null;
     for (const [cid, c] of Object.entries(syl.courses)) {
       if (c.cls !== 11 || c.provisional) continue;
       const s = out.subjects[c.subj] = out.subjects[c.subj] || { gu: [], missing: [] };
@@ -18116,8 +18118,10 @@ You entered 25</pre></div>
         const acq = !lecDone ? 'not-obtained' : inv.scope !== 'verified' ? 'scope-unverified' : inv.attempted === inv.total ? 'obtained' : 'attempts-open';
         const legacy = legacyOf(name, key, medals, store), need = skillsOf(store, key), ref = refinement(need, alloc.credit[key]);
         const pass = (store.passes || {})[key], proofAt = pass ? pass.at : legacy.state === 'recognised' ? Date.parse(((medals[legacy.medalled[0]] || {}).d) || '') : NaN;
-        const ret = need && Number.isFinite(proofAt) && window.KgProof ? window.KgProof.retention({ proofAt, now: (L && L.__now) || Date.now(), need, evidence: (store.ev || []).filter(e => e.gu === key) }) : null;
-        const level = acq !== 'obtained' ? 'none' : ret && ret.proven ? 'proven' : pass || legacy.state === 'recognised' ? 'proof' : ref.defined && ref.shown.length === need.length ? 'learning' : 'obtained';
+        // your kept rule (12 Dec 2026): proven needs every essential skill kept, and only once you approved the rules in the desk
+        const KP = window.KgProof, keptOn = !!(KP && KP.keptApproved && KP.keptApproved(store));
+        const ret = need && Number.isFinite(proofAt) && KP ? (KP.keptRule ? KP.keptRule({ proofAt, now: (L && L.__now) || Date.now(), need, evidence: (store.ev || []).filter(e => e.gu === key), quiet: QUIET }) : KP.retention({ proofAt, now: (L && L.__now) || Date.now(), need, evidence: (store.ev || []).filter(e => e.gu === key) })) : null;
+        const level = acq !== 'obtained' ? 'none' : keptOn && ret && ret.proven ? 'proven' : pass || legacy.state === 'recognised' ? 'proof' : ref.defined && ref.shown.length === need.length ? 'learning' : 'obtained';
         const share = level === 'none' ? 0 : level === 'proven' ? SHARE.proven : level === 'proof' ? SHARE.proof : level === 'learning' ? SHARE.learning : SHARE.obtained + ref.share;
         s.gu.push({ id: key, key, planned, name, rank: RANK[name] || null, lectures: n, done, weight: n * (MULT[c.subj] || 1), inv, logged, acq, level, share,
           scope: inv.scope, assigned: inv.total, attempted: inv.attempted, modules: inv.modules,
@@ -18638,7 +18642,41 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
     return { opensDay: opens, dueDay: due, open: today >= opens, late, proven, covered: covered.map(k => k.id), uncovered: uncovered.map(k => k.id), next: today >= opens && !proven ? uncovered.slice(0, size).map(k => k.id) : [], evidenceItems: items.size,
       note: `${covered.length} of ${need.length} skills retained${late ? '; past the day-14 target, still open, nothing earned is lost' : ''}` };
   }
-  window.KgProof = { newSession, elapsed, step, restore, decide, chapterResult, parseMarks, appeal, resolve, eligible, replacementOk, bankDone, retention, RUBRIC, BASES, STATES };
+  /* -- kept (your rule, 12 Dec 2026): a Gu skill is kept after 3 independent successes on 3 different days, each gap longer than the
+     one before. Its next date replays those successes through Iroha's review bands; once that date has passed (Rest, Gentle Return
+     and Done-for-today days not counted) the skill is paused until passed again. Proven: proof passed, every essential skill kept,
+     and at least one success after the proof. Nothing counts until you approve these rules in the desk. -- */
+  const KEPT_RULES = [
+    ['Kept', 'A Gu skill is kept after 3 independent successes on 3 different days, each gap longer than the one before (for example days 1, 3 and 8). Only answers Iroha graded confident or hesitant count: in review blocks, in guided sessions graded Independent and in these checks, labelled Provisional AI assessment (Iroha). Hints, guesses and wrong answers never count, and you can remove any record.'],
+    ['Proven', 'A Gu becomes proven when its chapter proof is passed and every essential skill is kept, with at least one success after the proof. A kept skill whose next review date has passed stops counting as kept until you pass it again. Levels never drop.'],
+    ['Time', 'One fresh question per due skill, 1 to 4 a sitting, 8 minutes per question inside Mix-in time: 8, 16, 24 or 32 minutes, shown before you start.'],
+    ['Rest days', 'Rest, Gentle Return and Done-for-today days never count as overdue. On those days a check is voluntary and left out of that day\'s required workload; it is still there when you return.']];
+  const keptApproved = st => { const a = st && st.approvals && st.approvals.chapterRetention; return !!(a && Array.isArray(a.rules) && a.rules.join('\n') === KEPT_RULES.map(r => r.join(': ')).join('\n')); };
+  const pad2 = n => String(n).padStart(2, '0'), dOf = e => e.d || (x => x.getFullYear() + '-' + pad2(x.getMonth() + 1) + '-' + pad2(x.getDate()))(new Date(e.at));
+  const dGap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / DAY), dAdd = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * DAY).toISOString().slice(0, 10);
+  function keptOf(evs, today, quiet) {
+    const RC0 = window.KgReviewCore, RC = { days: dGap, addDays: dAdd, nextIvl: RC0 && RC0.nextIvl ? RC0.nextIvl : () => 7 }, byDay = new Map();
+    for (const e of evs || []) if (e && e.how === 'independent' && e.fresh) { const d = dOf(e); byDay.set(d, byDay.get(d) === 'hesitant' || e.v === 'hesitant' ? 'hesitant' : 'confident'); }
+    const days = [...byDay.keys()].sort(); let chain = null;
+    for (let i = 0; i < days.length && !chain; i++) for (let j = i + 1; j < days.length && !chain; j++) for (let k = j + 1; k < days.length; k++) if (RC.days(days[j], days[k]) > RC.days(days[i], days[j])) { chain = [days[i], days[j], days[k]]; break; }
+    let s = {}, next = '';
+    for (const d of days) { next = RC.addDays(d, RC.nextIvl(s, byDay.get(d), d)); s = { lastTested: d, last: 'ok' }; }
+    let overdue = 0; if (next && next < today) for (let d = RC.addDays(next, 1), n = 0; d <= today && n < 400; d = RC.addDays(d, 1), n++) if (!(quiet && quiet(d))) overdue++;
+    return { days: days.length, last: days[days.length - 1] || '', chain, next, overdue, kept: !!chain && !overdue, paused: !!chain && overdue > 0 };
+  }
+  function keptRule(o) {
+    const need = o.need || [], ev = o.evidence || [], today = o.today || dOf({ at: o.now }), p = Number.isFinite(o.proofAt) ? dOf({ at: o.proofAt }) : '';
+    const has = (e, id) => (e.skills || [e.skill]).includes(id);
+    const per = need.map(k => Object.assign({ id: k.id }, keptOf(ev.filter(e => has(e, k.id)), today, o.quiet)));
+    const after = !!p && ev.some(e => e.how === 'independent' && e.fresh && dOf(e) > p && need.some(k => has(e, k.id)));
+    const kept = per.filter(x => x.kept), proven = !!p && need.length > 0 && kept.length === need.length && after;
+    const due = per.filter(x => !x.days || (x.next && x.next <= today)), order = due.filter(x => !x.chain).concat(due.filter(x => x.chain));
+    const paused = per.filter(x => x.paused).length, wait = per.map(x => x.next).filter(n => n && n > today).sort()[0] || '';
+    return { rule: 'kept', skills: per, proven, covered: kept.map(x => x.id), uncovered: per.filter(x => !x.kept).map(x => x.id), open: !!p && today > p,
+      opensDay: Number.isFinite(o.proofAt) ? Math.floor(o.proofAt / DAY) + 1 : null, dueDay: null, late: false, wait, next: p && today > p ? order.slice(0, 4).map(x => x.id) : [],
+      evidenceItems: ev.filter(e => need.some(k => has(e, k.id))).length, note: `${kept.length} of ${need.length} skills kept${paused ? ' · ' + paused + ' paused (overdue)' : ''}` };
+  }
+  window.KgProof = { newSession, elapsed, step, restore, decide, chapterResult, parseMarks, appeal, resolve, eligible, replacementOk, bankDone, retention, keptOf, keptRule, keptApproved, KEPT_RULES, RUBRIC, BASES, STATES };
 
   /* -- evidence photos: stored with the attached notes; deletions leave a tombstone so no restore or sync brings them back. -- */
   const TOMB = 'kg-tomb-v1';
@@ -18690,7 +18728,8 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
     save(st, what); return st.proof; };
   /* -- chapter retention checks. The marking is the agreed proof marking; WHEN a check opens, HOW BIG it is, HOW LONG it runs and
      what rest days do are PROPOSED (CULTIVATION-REVIEW rev 3), so the check stays off until you approve these exact rules. -- */
-  const RET_RULES = [
+  const RET_RULES = KEPT_RULES; // your kept rule (12 Dec 2026) replaces the unapproved 7/14-day proposal below
+  const RET_RULES_OLD = [
     ['Timing', 'The check opens 7 calendar days after the passed chapter proof. Day 14 is a target, not a deadline: on day 15 or later the check stays available and every earned record is kept. (Course Gu keep their separately approved 14-day schedule.)'],
     ['Questions', 'One fresh question per due skill, 1 to 4 questions a sitting. If only one skill remains, it can be taken on its own. If more than four are due, the slip shows which skills this sitting covers and the rest stay available.'],
     ['Time', '8 minutes per question, inside Mix-in time: 8, 16, 24 or 32 minutes, shown before you start.'],
@@ -18726,16 +18765,17 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
       if (s && s.kind === 'retention') body = (r.late ? `<p class="kl-small">The day-14 target (${esc(DAYS(r.dueDay))}) has passed. The check is still open and everything already earned is kept.</p>` : '') + window.KgCultProof(g.key);
       else if (s) body = '<p class="kl-small">A photo proof is open for this chapter. Finish or close it under Checklist, skills and proof first.</p>';
       else if (g.level === 'proven') body = '';
-      else if (!retOk(st)) body = `<div class="kret-need"><p class="kl-small"><b>Before checks can start, these chapter rules need your decision.</b> Revised proposal, not yet approved:</p><ol class="kl-small">${RET_RULES.map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ol><p class="kl-small">Marking is already agreed: the closed-book photo rubric, slips pass, invalid reasoning is Not yet, unclear stays Pending, appeals stay open.</p><button class="kl-ghost" data-a="retapprove">Approve these four rules</button></div>`;
+      else if (!retOk(st)) body = `<div class="kret-need"><p class="kl-small"><b>Before checks can start, and before any Gu can become proven, these chapter rules need your decision.</b> Revised proposal, not yet approved:</p><ol class="kl-small">${RET_RULES.map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ol><p class="kl-small">Marking is already agreed: the closed-book photo rubric, slips pass, invalid reasoning is Not yet, unclear stays Pending, appeals stay open.</p><button class="kl-ghost" data-a="retapprove">Approve these four rules</button></div>`;
       else if (!r.open) body = `<p class="kl-small">Not due yet: the next check opens ${esc(DAYS(r.opensDay))}.</p>`;
       else if (r.next.length) { const n = r.next.length, rest = r.uncovered.filter(id => !r.next.includes(id)), q = quietDay();
         body = `<p class="kl-small"><b>${rest.length ? 'This sitting covers' : 'Due now'}:</b> ${r.next.map(id => esc(nm(id))).join(', ')}.${rest.length ? ` Still available for a later sitting: ${rest.map(id => esc(nm(id))).join(', ')}.` : ''}</p>
         ${r.late ? `<p class="kl-small">The day-14 target (${esc(DAYS(r.dueDay))}) has passed. The check is still open and everything already earned is kept.</p>` : ''}
         ${q ? `<p class="kl-small">Today is ${esc(q)}: this check is voluntary and not part of today's required workload. It will still be here when you return.</p>` : ''}
         <button class="kl-primary" data-a="retstart" data-k="${esc(g.key)}" data-due="${esc(r.next.join(','))}">Start retention check · ${n === 1 ? 'one fresh question' : n + ' fresh questions'} · ${retMin(n)} minutes</button>`; }
-      else body = '<p class="kl-small">Every skill is covered; one more fresh piece of retention evidence completes the chapter.</p>';
-      return `<div class="kret" id="kret-${esc(g.key)}"><p class="kl-small"><b>Retention</b> · ${esc(r.note)} · opens ${esc(DAYS(r.opensDay))}, target ${esc(DAYS(r.dueDay))}</p>
-        ${r.covered.length ? `<p class="kl-small">Retained: ${r.covered.map(id => esc(nm(id) + when(id))).join(', ')}</p>` : ''}
+      else body = r.rule === 'kept' ? '<p class="kl-small">Nothing is due right now' + (r.wait ? '; the next skill check is on ' + esc(r.wait) : '') + '. Iroha-checked reviews of linked lecture skills count too.</p>'
+        : '<p class="kl-small">Every skill is covered; one more fresh piece of retention evidence completes the chapter.</p>';
+      return `<div class="kret" id="kret-${esc(g.key)}"><p class="kl-small"><b>Retention</b> · ${esc(r.note)} ${r.dueDay != null ? ' · opens ' + esc(DAYS(r.opensDay)) + ', target ' + esc(DAYS(r.dueDay)) : ''}</p>
+        ${r.covered.length ? `<p class="kl-small">${r.rule === 'kept' ? 'Kept' : 'Retained'}: ${r.covered.map(id => esc(nm(id) + when(id))).join(', ')}</p>` : ''}
         ${last && !(s && s.kind === 'retention') ? retLine(last, g.skills) : ''}${body}</div>`;
     } };
   const A = M.ACTIONS, F = M.FORMS;
