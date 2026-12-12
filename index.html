@@ -22507,11 +22507,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
    Only the light changes: layout, furniture and behaviour stay the same. */
 (function(){
   var K='kd-time-mode',root=document.documentElement;
+  // (13 Dec 2026) after midnight (until 5 AM), night light dims a little more: a see-through layer that never blocks a tap. Day mode is never dimmed; 'kd-late-dim'='0' turns it off.
+  try{var ls=document.createElement('style');ls.textContent='#kd-late-veil{display:none;position:fixed;inset:0;background:rgba(6,4,14,.2);pointer-events:none;z-index:2147483000}html[data-kd-late] #kd-late-veil{display:block}';document.head.appendChild(ls)}catch(e){}
+  function veil(){try{if(document.body&&!document.getElementById('kd-late-veil')){var v=document.createElement('div');v.id='kd-late-veil';v.setAttribute('aria-hidden','true');document.body.appendChild(v)}}catch(e){}}
+  function lateOn(){try{return localStorage.getItem('kd-late-dim')!=='0'}catch(e){return true}}
+  function lateDim(n,d){var h=(d||new Date()).getHours();return !!n&&h<5&&lateOn()}
   function mode(){try{var m=localStorage.getItem(K);return m==='day'||m==='night'?m:'auto'}catch(e){return 'auto'}}
   function clockNight(d){var h=(d||new Date()).getHours();return h>=19||h<6}
   function apply(){
     var m=mode(),n=m==='night'||(m==='auto'&&clockNight());
     root.setAttribute('data-kd-time',n?'night':'day');root.setAttribute('data-kd-time-mode',m);
+    if(lateDim(n)){root.setAttribute('data-kd-late','1');veil()}else root.removeAttribute('data-kd-late');
     var b=document.getElementById('kd-time-btn');
     if(b){b.innerHTML='<span aria-hidden="true">'+(n?'\u263E':'\u2600')+'</span><span class="kd-w" aria-hidden="true"> '+(n?'Night':'Day')+(m==='auto'?' \u00B7 auto':'')+'</span>';
       b.setAttribute('aria-label','Light: '+(m==='auto'?'automatic, '+(n?'night':'day')+' now':m+', set by you')+'. Change light');
@@ -22525,7 +22531,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     mus.parentNode.insertBefore(b,mus);apply();return true;
   }
   apply();
-  window.KdTime={mode:mode,apply:apply,cycle:cycle,set:function(m){try{if(m==='auto')localStorage.removeItem(K);else localStorage.setItem(K,m)}catch(e){}apply()},clockNight:clockNight};
+  window.KdTime={mode:mode,apply:apply,cycle:cycle,set:function(m){try{if(m==='auto')localStorage.removeItem(K);else localStorage.setItem(K,m)}catch(e){}apply()},clockNight:clockNight,lateDim:lateDim};
   var tries=0;(function t(){if(!mount()&&++tries<40)setTimeout(t,250)})();
   setInterval(apply,300000);
   window.addEventListener('storage',function(e){if(e.key===K)apply()});
@@ -23933,7 +23939,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.',
     'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.',
     'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.',
-    'The day before a reserved exam time, the pinboard opens with when to leave, a light review, what to pack and your usual bedtime.'] }];
+    'The day before a reserved exam time, the pinboard opens with when to leave, a light review, what to pack and your usual bedtime.',
+    'After midnight the night colours dim a little more until 5 AM. Day mode is never dimmed.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
