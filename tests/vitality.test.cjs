@@ -127,3 +127,15 @@ test('approvals inbox: lists what waits for your tap, points to where you decide
   r = load(lec('2026-12-12'), { L, KP, cult: { approvals: { ok: 1 }, skills: { [GU]: { status: 'approved', list: [{ id: 'log', name: 'Logarithms' }] } }, ev: [], log: [] } });
   assert.strictEqual(r.win.KgApprovals.list().map(x => x.k + (x.k === 'links' ? ':' + x.t : '')).join(), 'links:1 lecture skill to link to Gu skills,chapters');
 });
+
+test('cloud chip: says when the desk was last saved, warns after a day or when the other device is newer, silent without sync', () => {
+  const at = Date.now(), chip = info => load(lec('2026-12-12'), { M: { syncInfo: () => info } }).win.KgSyncChip.chip(at);
+  assert.strictEqual(chip({ on: false }), '');
+  assert.match(chip({ on: true, auto: true, ts: at - 12 * 60000 }), /☁ Saved to the cloud 12 min ago\.<\/p>/);
+  assert.match(chip({ on: true, auto: true, ts: at - 3 * 864e5 }), /kg-sync-warn">☁ Saved to the cloud 3 days ago\. <button type="button" class="kl-ghost" data-tq="syncpush">Save now<\/button>/);
+  assert.match(chip({ on: true, auto: false, ts: at - 3600e3 }), /1 h ago · automatic saving is off\. <button/);
+  assert.match(chip({ on: true, auto: true, ts: at, newer: true }), /Your other device saved newer data\. <button type="button" class="kl-ghost" data-tq="syncpull">Load it here/);
+  assert.match(chip({ on: true, auto: true, ts: 0 }), /Not saved to the cloud yet/);
+  for (const w of ["M.save = function () { const r = save0.apply(this, arguments); clearTimeout(soon); soon = setTimeout(autoPush, 60000); return r; };",
+    "document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoPush(); });", "if (s.code && s.auto !== false && !busy && fingerprint() !== s.fp) push(false);"]) assert.ok(html.includes(w), w);
+});

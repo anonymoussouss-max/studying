@@ -8274,6 +8274,11 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function syncCard() { return remote ? `<section class="kl-card kl-gentle"><p class="kl-eyebrow">🔄 NEWER DATA ON YOUR OTHER DEVICE</p><p>Saved ${esc(new Date(remote.ts).toLocaleString())}.</p><button class="kl-primary" data-a="syncpull">Load it here</button></section>` : ''; }
   setInterval(() => { const s = sync(); if (s.code && s.auto !== false && fingerprint() !== s.fp) push(false); }, 4 * 60000);
   setTimeout(checkRemote, 6000);
+  // (13 Dec 2026) also save a minute after you stop changing things, and when you switch away or close the page, so the last session isn't left behind
+  const autoPush = () => { const s = sync(); if (s.code && s.auto !== false && !busy && fingerprint() !== s.fp) push(false); };
+  let soon = 0; const save0 = M.save; M.save = function () { const r = save0.apply(this, arguments); clearTimeout(soon); soon = setTimeout(autoPush, 60000); return r; };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoPush(); });
+  M.syncInfo = () => { const s = sync(); return { on: !!s.code, auto: s.auto !== false, ts: +s.ts || 0, newer: !!remote }; };
 
   /* ---------- 2. exam day and exam eve ---------- */
   function examCard() {
@@ -23659,6 +23664,21 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS.kgapprgo = b => M.go && M.go('study', String(b.dataset.v || 'cultivation'));
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const xs = listC(); if (xs.length) x = `<p class="kl-small">✋ ${xs.length} waiting for your tap: ${xs.slice(0, 2).map(i => esc(i.t)).join(' · ')}${xs.length > 2 ? ' · …' : ''} <button type="button" class="kl-ghost" data-tq="kgappr">Open</button></p>`; } catch (e) {} return pl() + x; }; }
   window.KgApprovals = { list, card };
+})();
+/* ---------- (13 Dec 2026) the pinboard says when the desk was last saved to the cloud, and when your other device has newer data ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+  const save = '<button type="button" class="kl-ghost" data-tq="syncpush">Save now</button>';
+  function chip(now = Date.now()) { const i = M.syncInfo ? M.syncInfo() : null; if (!i || !i.on) return '';
+    if (i.newer) return '<p class="kl-small kg-sync-chip kg-sync-warn">☁ Your other device saved newer data. <button type="button" class="kl-ghost" data-tq="syncpull">Load it here</button></p>';
+    if (!i.ts) return `<p class="kl-small kg-sync-chip kg-sync-warn">☁ Not saved to the cloud yet. ${save}</p>`;
+    const old = now - i.ts > 864e5;
+    return `<p class="kl-small kg-sync-chip${old ? ' kg-sync-warn' : ''}">☁ Saved to the cloud ${ago(now - i.ts)}${i.auto ? '' : ' · automatic saving is off'}.${old || !i.auto ? ' ' + save : ''}</p>`; }
+  try { const s = document.createElement('style'); s.textContent = '.kg-sync-chip.kg-sync-warn{color:#c27c0e}'; document.head.appendChild(s); } catch (e) {}
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = chip(); } catch (e) {} return pl() + x; };
+  window.KgSyncChip = { chip, ago };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
