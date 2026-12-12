@@ -6927,7 +6927,7 @@ window.KG_RECALL = {
     L.gotRun = ok ? (L.gotRun || 0) + 1 : 0; L.gotBest = Math.max(L.gotBest || 0, L.gotRun);
     if (q.kind === 'card') {
       const c = L.cards.find(x => x.id === q.id);
-      if (c) { c.st = ok ? Math.min(c.st + 1, INT.length - 1) : g === 'shaky' ? c.st : 0; c.due = add(d, ok ? INT[c.st] : 1); c.n = (c.n || 0) + 1; }
+      if (c) { c.st = ok ? Math.min(c.st + 1, INT.length - 1) : g === 'shaky' ? c.st : 0; c.due = add(d, ok ? INT[c.st] : 1); c.n = (c.n || 0) + 1; if (!ok && g !== 'shaky') c.miss = (c.miss || 0) + 1; } // misses: a card failed 5 times is offered for a rewrite (Library › Inbox)
       // a formula-sheet question has no card yet: a miss becomes one, so it comes back tomorrow
       else if (!ok && !L.cards.some(x => x.q === q.text)) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.back || '(check your formula sheet)', mine: answer, st: 0, due: add(d, 1), n: 0 });
     } else if (q.kind === 'miss') {
@@ -22794,6 +22794,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
           return `<button type="button" data-a="kgbook" data-v="${esc(x.key + '|' + x.name)}" title="${esc(x.name)} · ${x.watched}/${x.count}" aria-label="${esc(x.name)}, ${x.watched} of ${x.count} lectures watched" style="width:30px;height:120px;padding:0;border:1px solid #0006;border-radius:3px;background:linear-gradient(to top, ${hue[s]} ${Math.round(p * 100)}%, #2b2540 ${Math.round(p * 100)}%);color:#fff;font-size:10px;writing-mode:vertical-rl;overflow:hidden;white-space:nowrap">${p >= 1 ? '✓ ' : ''}${esc(x.name.slice(0, 22))}</button>`; }).join('')}</div>`; }).join('')}</section>`;
   };
   M.ACTIONS.kgbook = b => { openBook = b.dataset.v || ''; M.render(); };
+
+  // ---- cards you keep failing (5+ misses): rewrite them in your own words, or pause them for a while
+  let fixing = '';
+  const failing = () => (L.cards || []).filter(c => (c.miss || 0) >= 5 && !(c.paused && c.due > today()));
+  M.failingCards = failing;
+  const inbox2 = M.PANELS.inbox;
+  if (inbox2) M.PANELS.inbox = () => { const f = failing(); return inbox2() + (f.length ? `<section class="kl-card kl-stack"><p class="kl-eyebrow">KEEPS FAILING · ${f.length}</p><p class="kl-small">Missed 5 times or more. A card that keeps failing is usually too big or unclear: rewrite it smaller, or pause it for two weeks.</p>${f.map(c => fixing === c.id ? `<form data-f="kgleech" class="kl-stack"><input type="hidden" name="id" value="${esc(c.id)}"><label>Front<input name="q" required maxlength="300" value="${esc(c.q)}"></label><label>Back<input name="a" required maxlength="500" value="${esc(c.a)}"></label><div class="kl-row"><button>Save the rewrite</button><button type="button" class="kl-ghost" data-a="kgleech" data-v="cancel">Cancel</button></div></form>` : `<article class="kl-card"><p>${esc(c.q)}</p><p class="kl-small">${esc(c.a)} · missed ${c.miss} times</p><div class="kl-row"><button type="button" data-a="kgleech" data-v="fix:${esc(c.id)}">Rewrite</button><button type="button" class="kl-ghost" data-a="kgleech" data-v="pause:${esc(c.id)}">Pause 2 weeks</button></div></article>`).join('')}</section>` : ''); };
+  M.ACTIONS.kgleech = b => { const [op, id] = String(b.dataset.v).split(':'), c = (L.cards || []).find(x => x.id === id);
+    if (op === 'cancel') fixing = ''; else if (op === 'fix' && c) fixing = id; else if (op === 'pause' && c) { c.paused = true; c.due = M.add(today(), 14); }
+    M.save(); M.render(); };
+  M.FORMS.kgleech = v => { const c = (L.cards || []).find(x => x.id === v.id); if (!c) return; c.q = String(v.q).trim(); c.a = String(v.a).trim(); c.miss = 0; c.st = 0; c.due = M.add(today(), 1); delete c.paused; fixing = ''; M.save(); M.render(); };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)

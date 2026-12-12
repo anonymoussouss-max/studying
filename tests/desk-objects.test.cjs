@@ -5,7 +5,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').r
 const src = html.match(/<script id="kg-desk-objects-script">([\s\S]*?)<\/script>/)[1];
 function load(L, habit = {}) {
   const M = { L, PANELS: { today: () => '<section>today</section>', inbox: () => '<button type="button" data-a="kginb" data-v="done:a">Done</button>' }, SECTIONS: { library: [['inbox', 'Inbox']] }, ACTIONS: { kginb() {} }, FORMS: {},
-    esc: s => String(s), today: () => '2026-12-12', save() {}, render() {}, chName: id => ({ 'p-motion-in-a-straight-line': 'Motion in a Straight Line' })[id] || '' };
+    esc: s => String(s), today: () => '2026-12-12', add: (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }, save() {}, render() {}, chName: id => ({ 'p-motion-in-a-straight-line': 'Motion in a Straight Line' })[id] || '' };
   const ctx = { window: { MoonLab: M, __kgTableCtl: () => '<section>today</section>' }, localStorage: { getItem: () => JSON.stringify(habit) }, document: { addEventListener() {}, activeElement: null }, JSON, Math, String, Object, Array, console };
   vm.runInNewContext(src, ctx); M.table = ctx.window.__kgTableCtl; return M;
 }
@@ -35,4 +35,16 @@ test('the pinboard sits on Today: priorities, pinned inbox notes and due cards y
   assert.ok(!t.includes('later')); assert.match(t, /data-tqf="kgpins"/);
   M.ACTIONS.kginb({ dataset: { v: 'unpin:a' } }); assert.strictEqual(L.inbox[0].pin, false);
   assert.match(M.PANELS.inbox(), /data-v="pin:a">📌 Pin/);
+});
+
+test('a card missed 5 times is offered for a rewrite or a 2-week pause; a rewrite starts it fresh', () => {
+  assert.match(html, /c\.n = \(c\.n \|\| 0\) \+ 1; if \(!ok && g !== 'shaky'\) c\.miss = \(c\.miss \|\| 0\) \+ 1;/);
+  const L = { cards: [{ id: 'k1', q: 'Big messy card', a: 'everything', miss: 5, st: 0, due: '2026-12-12' }, { id: 'k2', q: 'fine', a: 'x', miss: 2, due: '2026-12-12' }], inbox: [] };
+  const M = load(L);
+  assert.match(M.PANELS.inbox(), /KEEPS FAILING · 1/);
+  M.ACTIONS.kgleech({ dataset: { v: 'fix:k1' } }); assert.match(M.PANELS.inbox(), /data-f="kgleech"/);
+  M.FORMS.kgleech({ id: 'k1', q: 'One small step', a: 'one fact' });
+  assert.strictEqual(L.cards[0].miss, 0); assert.strictEqual(L.cards[0].q, 'One small step');
+  L.cards[1].miss = 6; M.ACTIONS.kgleech({ dataset: { v: 'pause:k2' } });
+  assert.strictEqual(L.cards[1].paused, true); assert.ok(!/KEEPS FAILING/.test(M.PANELS.inbox()));
 });
