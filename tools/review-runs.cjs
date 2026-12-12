@@ -377,7 +377,7 @@ if (require.main === module) (async () => {
   process.env.OLU_ORIGINS = `http://localhost:${PORT},http://127.0.0.1:${PORT}`; process.env.OLU_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'olu-rv-')), 'room.json');
   process.env.OLU_PAGE = `http://localhost:${PORT}/universe.html`;
   const PS = require(path.join(ROOT, 'tools', 'pavilion-server.cjs')), O = require(path.join(ROOT, 'universe', 'core.js'));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   for (let n = FROM; n <= TO; n++) {
     const S = scenario(n);
     const data = { room: O.blank(), auth: { tokens: {}, invites: {} } }, server = PS.makeServer({ data, persist: false, tickMs: 2000 });

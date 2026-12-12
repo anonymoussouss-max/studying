@@ -64,7 +64,7 @@ async function run(browser, S, PORT) {
   const snap = pg => pg.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; }).catch(() => ({}));
   const evidence = async f => { const id = 'f' + findings.length; try { await p.screenshot({ path: path.join(ev, id + '.png') }); } catch (e) {} fs.writeFileSync(path.join(ev, id + '.json'), JSON.stringify({ finding: f, console: consoleLog.slice(-20), order: order.slice(-12), dialogs: dialogs.slice(-8) }, null, 1)); f.evidence = path.relative(OUT, path.join(ev, id)); };
   // a person's tap, done as a DOM click so a covering overlay doesn't swallow it; what covers the control is reported separately
-  const tap = async (sel, label) => { const r = await ev$(s => { const b = [...document.querySelectorAll(s)].find(x => x.getClientRects().length) || document.querySelector(s); if (!b) return 'none'; b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); if (q.width < 1 || q.height < 1) { b.click(); return ''; } const el = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+  const tap = async (sel, label) => { const r = await ev$(s => { const b = [...document.querySelectorAll(s)].find(x => x.getClientRects().length) || document.querySelector(s); if (!b) return 'none'; for (let a = b.parentElement; a; a = a.parentElement) if (a.tagName === 'DETAILS' && !a.open) a.open = true; b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); if (q.width < 1 || q.height < 1) { b.click(); return ''; } const el = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
       const cov = !el || el === b || b.contains(el) ? '' : ((el.closest('[id]') || {}).id || el.className || el.tagName); b.click(); return cov; }, sel).catch(() => 'none');
     if (r === 'none') return false; if (r && !/^kg-(news|one|keys)$/.test(r)) { const key = 'cov' + sel + r; if (!seen.has(key)) { seen.add(key); bad('S3', `${label || sel} is covered by #${r} where a person would tap it`); } } return true; };
   const night = () => ev$(() => !!window.MoonLab.isNight());
@@ -225,7 +225,7 @@ async function run(browser, S, PORT) {
   P.drill = async () => { if (await night()) { order.push('drill: night lock, skipped'); return ok(); } const r = await ev$(() => window.KgDrill.pick()); if (!r) return bad('S2', 'weekly drill empty with 12 misses that have causes');
     if (r.cause !== 'careless slip') bad('S2', 'weekly drill picked ' + r.cause + ', the seeded misses are mostly careless slips');
     await ev$(() => window.MoonLab.go('study', 'practice')); await settle(p, 700); const d0 = await dueState(), e0 = await evCount();
-    const cov = await ev$(() => { const b = document.querySelector('[data-a="kgdrilldone"]'); if (!b) return 'none'; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el === b || b.contains(el) ? '' : (el ? (el.id || el.className || el.tagName) + ' ' + (el.closest('[id]') || {}).id : 'offscreen'); });
+    const cov = await ev$(() => { const b = document.querySelector('[data-a="kgdrilldone"]'); if (!b) return 'none'; for (let a = b.parentElement; a; a = a.parentElement) if (a.tagName === 'DETAILS' && !a.open) a.open = true; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el === b || b.contains(el) ? '' : (el ? (el.id || el.className || el.tagName) + ' ' + (el.closest('[id]') || {}).id : 'offscreen'); });
     if (cov === 'none') bad('S2', 'no "Done this week" button on Practice'); else if (cov) { order.push('drill button covered by ' + cov); }
     await ev$(() => { const b = document.querySelector('[data-a="kgdrilldone"]'); if (b) b.click(); }); await settle(p, 400);
     if (JSON.stringify(await dueState()) !== JSON.stringify(d0) || await evCount() !== e0) bad('S1', 'marking the drill done changed review dates or evidence');
@@ -345,7 +345,7 @@ async function run(browser, S, PORT) {
 }
 
 (async () => {
-  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch();
+  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   for (let n = FROM; n <= TO; n++) { const S = scenario(n); let r;
     try { r = await run(browser, S, PORT); } catch (e) { r = { n, seed: S.seed, crashed: String(e.stack || e).slice(0, 600), findings: [] }; }
     fs.appendFileSync(path.join(OUT, 'new-runs.jsonl'), JSON.stringify(r) + '\n');
