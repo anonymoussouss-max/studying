@@ -22788,7 +22788,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     kginb: b => { const [op, id] = String(b.dataset.v).split(':'), i = L.inbox.find(x => x.id === id);
       if (op === 'cancel') sorting = ''; else if (!i) return;
       else if (op === 'card') sorting = id;
-      else if (op === 'doubt') { L.doubts = L.doubts || []; L.doubts.push({ id: M.uid(), ch: '', t: i.t, d: M.today(), done: false }); i.done = true; }
+      else if (op === 'doubt') { // (12 Dec 2026) a sorted doubt can name its chapter, so it shows on that chapter's Gu page
+        const H = window.KgGuHome, chs = H ? H.chapters() : [], ans = chs.length && typeof prompt === 'function' ? prompt('Which chapter is this doubt about? Leave empty to skip.\nNow studying: ' + chs.join(' · '), '') : '';
+        L.doubts = L.doubts || []; L.doubts.push({ id: M.uid(), ch: '', chName: H && ans ? H.match(ans) : '', t: i.t, d: M.today(), done: false }); i.done = true; }
       else if (op === 'done') i.done = true;
       else if (op === 'bin') L.inbox = L.inbox.filter(x => x.id !== id);
       L.inbox = L.inbox.filter(x => !x.done || x.at >= M.add(M.today(), -30)); M.save(); M.render(); }
@@ -22896,7 +22898,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const byName = (ch, name) => (M.chName ? M.chName(ch) : '') === name;
   function bookPage(b) {
     const h = habit(), lecs = (L.lectures || []).filter(e => byName(e.ch, b.name) || String(e.topic || '').includes(b.name)),
-      cards = (L.cards || []).filter(c => byName(c.ch, b.name)), doubts = (L.doubts || []).filter(d => byName(d.ch, b.name) || String(d.t || '').includes(b.name)),
+      cards = (L.cards || []).filter(c => byName(c.ch, b.name)), doubts = (L.doubts || []).filter(d => byName(d.ch, b.name) || d.chName === b.name || String(d.t || '').includes(b.name)),
       skills = (L.skills || []).filter(s => byName(s.ch, b.name)), miss = (h.mistakes || []).filter(m => String(m.topic || '').includes(b.name)),
       sess = (h.sessions || []).filter(s => s.discovery && String(s.topic || s.win || '').includes(b.name));
     const list = (title, items, f) => items.length ? `<h3>${title} · ${items.length}</h3><ul>${items.slice(0, 12).map(x => `<li class="kl-small">${f(x)}</li>`).join('')}</ul>` : '';
@@ -22911,6 +22913,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       ${list('Mistakes', miss, m => `${esc(m.question || m.topic)}${m.fix ? ' → ' + esc(m.fix) : ''}`)}
       ${!lecs.length && !cards.length && !doubts.length && !skills.length && !miss.length && !sess.length ? '<p class="kl-small">Nothing written for this chapter yet.</p>' : ''}</section>`;
   }
+  M.bookPage = bookPage;
   M.SECTIONS.library = M.SECTIONS.library || []; if (!M.SECTIONS.library.some(t => t[0] === 'shelf')) M.SECTIONS.library.splice(1, 0, ['shelf', '📚 Bookshelf']);
   // a spine fades with its Gu (12 Dec 2026)
   const vOf = x => window.KgVital ? window.KgVital.of(x.key + ':' + x.name) : null;
@@ -22922,7 +22925,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">BOOKSHELF</p><h2>Your chapters</h2><p class="kl-small">Each spine fills as you watch its lectures. A ✓ means every lecture is watched. Open a book for everything you've written on it.</p>
       ${Object.keys(SUBJ_NAME).map(s => { const bs = all.filter(x => x.subj === s); if (!bs.length) return '';
         return `<h3>${SUBJ_NAME[s]}</h3><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end">${bs.map(x => { const p = x.count ? x.watched / x.count : 0;
-          return `<button type="button" data-a="kgbook" data-v="${esc(x.key + '|' + x.name)}" title="${esc(x.name)} · ${x.watched}/${x.count}${vt(x)}" aria-label="${esc(x.name)}, ${x.watched} of ${x.count} lectures watched" style="${vf(x)}width:30px;height:120px;padding:0;border:1px solid #0006;border-radius:3px;background:linear-gradient(to top, ${hue[s]} ${Math.round(p * 100)}%, #2b2540 ${Math.round(p * 100)}%);color:#fff;font-size:10px;writing-mode:vertical-rl;overflow:hidden;white-space:nowrap">${p >= 1 ? '✓ ' : ''}${esc(x.name.slice(0, 22))}</button>`; }).join('')}</div>`; }).join('')}</section>`;
+          return `<button type="button" ${+x.cls === 11 ? `data-qsel="${esc(x.key + ':' + x.name)}"` : `data-a="kgbook" data-v="${esc(x.key + '|' + x.name)}"`} title="${esc(x.name)} · ${x.watched}/${x.count}${vt(x)}" aria-label="${esc(x.name)}, ${x.watched} of ${x.count} lectures watched" style="${vf(x)}width:30px;height:120px;padding:0;border:1px solid #0006;border-radius:3px;background:linear-gradient(to top, ${hue[s]} ${Math.round(p * 100)}%, #2b2540 ${Math.round(p * 100)}%);color:#fff;font-size:10px;writing-mode:vertical-rl;overflow:hidden;white-space:nowrap">${p >= 1 ? '✓ ' : ''}${esc(x.name.slice(0, 22))}</button>`; }).join('')}</div>`; }).join('')}</section>`;
   };
   M.ACTIONS.kgbook = b => { openBook = b.dataset.v || ''; M.render(); };
 
@@ -23239,6 +23242,40 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const f = Object.values(now()).filter(o => o.level).sort((a, b) => b.days - a.days);
       if (f.length) x = `<p class="kl-small">🥀 ${f.length} Gu need${f.length === 1 ? 's' : ''} feeding: ${f.slice(0, 3).map(o => `${esc(nameOf(o.gu))} (${o.label.toLowerCase()}, ${o.days} day${o.days === 1 ? '' : 's'})`).join(', ')}${f.length > 3 ? '…' : ''}</p>`; } catch (e) {} return pl() + x; }; }
   window.KgVital = { all, of, line, LV, over, revived, quote };
+})();
+/* ---------- Phase 5: the Gu page is the chapter's home: watched (not mastery), kept skills, vitality, what is due, next dates,
+   "needs work" signals from items that keep failing, and everything written on the chapter (the bookshelf's page). ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const { L, esc } = M, R = () => window.KgRevSync || {};
+  const quiet = d => { const SP = window.StudyPlan; try { return !!SP && (SP.dayKind(d).t === 'rest' || !!(SP.gentleOf && SP.schedOf && SP.gentleOf(SP.schedOf(L), d))); } catch (e) { return false; } };
+  const allChapters = () => Object.values((L.syl || {}).courses || {}).flatMap(c => (c.chapters || []).map(x => x[0]));
+  const chapters = () => [...new Set(Object.values(((L.syl || {}).pos) || {}).map(p => p && p.chapter).filter(Boolean))];
+  const match = s => { const q = String(s || '').trim().toLowerCase(), all = allChapters(); if (!q) return ''; return all.find(n => n.toLowerCase() === q) || all.find(n => n.toLowerCase().startsWith(q)) || all.find(n => n.toLowerCase().includes(q)) || ''; };
+  function kept(gu) { const st = R().readSt ? R().readSt() : {}, sk = (st.skills || {})[gu], KP = window.KgProof; if (!sk || sk.status !== 'approved' || !KP || !KP.keptOf) return null;
+    const d = M.today(), rows = (sk.list || []).map(x => { const evs = (st.ev || []).filter(e => e.gu === gu && (e.skills || [e.skill]).includes(x.id)); return { x, k: evs.length ? KP.keptOf(evs, d, quiet) : null }; });
+    return { n: rows.filter(r => r.k && r.k.kept).length, m: rows.length, rows }; }
+  // an item that keeps failing flags the Gu skills its lecture skill links to: a signal only, never a grade
+  function needsWork(gu) { const st = R().readSt ? R().readSt() : {}, sk = (st.skills || {})[gu]; if (!sk || !Array.isArray(sk.list)) return [];
+    const fails = [...(M.failingOther ? M.failingOther() : []), ...(M.failingCards ? M.failingCards().map(c => ({ k: 'card', id: c.id, t: c.q, n: c.miss })) : [])], out = new Map();
+    for (const f of fails) { const s = f.k === 'skill' ? (L.skills || []).find(y => y.id === f.id) : f.k === 'lecture' ? (L.skills || []).find(y => (y.lectures || []).includes(f.id)) : f.k === 'miss' ? (L.skills || []).find(y => y.id === ((L.attempts || []).find(a => a.id === f.id) || {}).sk) : null;
+      for (const id of (s && s.ess) || []) { const x = sk.list.find(z => z.id === id); if (x && !out.has(id)) out.set(id, { name: x.name, why: `${f.t} · missed ${f.n}×` }); } }
+    return [...out.values()]; }
+  function home(gu) {
+    const name = gu.split(':').slice(1).join(':'), key = gu.split(':')[0], b = (M.books ? M.books() : []).find(x => x.key === key && x.name === name);
+    const k = kept(gu), v = window.KgVital ? window.KgVital.of(gu) : null, nw = needsWork(gu);
+    const due = (window.KgDue ? window.KgDue.items() : []).filter(x => (x.gu || (R().guKeyOf && x.ch ? R().guKeyOf(x.ch) : '')) === gu);
+    const next = k ? k.rows.filter(r => r.k && r.k.next).map(r => `${esc(r.x.name)} · next ${esc(r.k.next)}${r.k.kept ? ' · kept' : r.k.paused ? ' · paused' : ''}`) : [];
+    const page = b && M.bookPage ? M.bookPage(b).replace(/^[\s\S]*?<h2>[\s\S]*?<\/h2>\s*<p>[\s\S]*?<\/p>/, '').replace(/<\/section>\s*$/, '') : '';
+    return `<section class="kl-card kl-stack" data-kg="guhome"><p class="kl-eyebrow">📖 CHAPTER HOME · ${esc(name)}</p>
+      <p>${b ? `Watched <b>${b.watched} of ${b.count}</b> lectures <span class="kl-small">(watching is not mastery)</span> · ` : ''}${k ? `Kept skills <b>${k.n} of ${k.m}</b>` : 'No approved skill list yet'} · ${v && v.level ? esc(window.KgVital.line(v)) : 'Healthy'}</p>
+      ${due.length ? `<p class="kl-small"><b>Due now:</b> ${due.map(x => esc(x.title)).join(' · ')}</p>` : '<p class="kl-small">Nothing of this chapter is due today.</p>'}
+      ${next.length ? `<p class="kl-small"><b>Gu skills:</b> ${next.join(' · ')}</p>` : ''}
+      ${nw.length ? `<p class="kl-small"><b>Needs work</b> (a signal only, never a grade): ${nw.map(x => `${esc(x.name)} (${esc(x.why)})`).join(' · ')}</p>` : ''}
+      ${page}</section>`; }
+  const cv = M.PANELS.cultivation; if (cv) M.PANELS.cultivation = () => { const h = cv(); let x = ''; try { const g = window.KgQuarters && window.KgQuarters.selected ? window.KgQuarters.selected() : ''; if (g) x = home(g); } catch (e) {} return h + x; };
+  window.KgGuHome = { home, kept, needsWork, chapters, match };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
