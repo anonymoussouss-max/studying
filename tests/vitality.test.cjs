@@ -231,3 +231,11 @@ test('text size: small, normal or large, saved on this device and applied to the
   assert.ok(html.includes("<script id=\"kg-text-size\">"), 'applied before anything draws');
   assert.ok(html.indexOf('<script id="kg-text-size">') < html.indexOf('<script id="kg-local-day">'));
 });
+
+test('pinboard limit: at most 5 desk lines in their order, the rest folded under "N more"', () => {
+  const r = load(lec('2026-12-12')), P = r.win.KgPinLimit, b = n => Array.from({ length: n }, (_, i) => `<p class="kl-small">line ${i + 1}</p>`);
+  assert.strictEqual(P.limit(b(5)), b(5).join(''), 'five or fewer stay as they are');
+  const h = P.limit(b(7));
+  assert.ok(h.startsWith(b(5).join('') + '<details class="kg-pin-more"><summary class="kl-small">2 more</summary><p class="kl-small">line 6</p><p class="kl-small">line 7</p></details>'));
+  assert.strictEqual(typeof r.win.KgDue.pinLine(), 'string', 'without a real DOM the lines pass through');
+});

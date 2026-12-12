@@ -23950,6 +23950,18 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const app = M.PANELS.app; if (app) M.PANELS.app = () => { let x = ''; try { x = card(); } catch (e) {} return x + app(); };
   window.KgText = { set, cur, card };
 })();
+/* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
+   approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
+(function () {
+  'use strict';
+  const KD = window.KgDue; if (!KD || !KD.pinLine) return;
+  const MAX = 5;
+  const limit = (blocks, n = MAX) => blocks.length <= n ? blocks.join('') : blocks.slice(0, n).join('') + `<details class="kg-pin-more"><summary class="kl-small">${blocks.length - n} more</summary>${blocks.slice(n).join('')}</details>`;
+  const pl = KD.pinLine; KD.pinLine = () => { const h = pl(); try { const t = document.createElement('template'); if (!t.content) return h; t.innerHTML = h;
+    const kids = [...t.content.childNodes].filter(x => x.nodeType === 1 || String(x.textContent || '').trim()); if (kids.length <= MAX || kids.some(x => x.nodeType !== 1)) return h;
+    return limit(kids.map(x => x.outerHTML)); } catch (e) { return h; } };
+  window.KgPinLimit = { limit, MAX };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
