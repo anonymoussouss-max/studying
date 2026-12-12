@@ -8,6 +8,7 @@
   const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
   const GE = typeof module === 'object' && module.exports ? require('./gu-effects.js') : g.OLU_GU;
   const CL = typeof module === 'object' && module.exports ? require('./close.js') : g.OLU_CLOSE;
+  const PA = typeof module === 'object' && module.exports ? require('./party.js') : g.OLU_PARTY;
   const TH = typeof module === 'object' && module.exports ? require('./think.js') : g.OLU_THINK;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
@@ -29,6 +30,8 @@
     ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1],
     ['hex', 'Bridge the Stars', 'play', ['stars', 'us', 'deep']], ['ultimate', 'Galaxy Grid', 'play', ['chaos', 'us', 'stars']], ['reversi', 'Eclipse', 'play', ['sleepy', 'us', 'deep']],
     ['comet', 'Comet Run', 'play', ['chaos', 'stars']], ['starlock', 'Starlock', 'play', ['us', 'chaos', 'deep']],
+    // light board games (universe/party.js)
+    ['drop4', 'Drop Four', 'play', ['chaos', 'us']], ['boxes', 'Box Claim', 'play', ['chaos', 'sleepy']], ['gallows', 'Letter Gallows', 'play', ['chaos', 'us']], ['memory', 'Twin Memory', 'play', ['sleepy', 'us']], ['fleet', 'Hidden Fleet', 'play', ['chaos', 'stars']],
     // growing closer (universe/close.js)
     ['tides', 'Three Tides', 'deep', ['deep', 'us', 'sleepy'], 0, 1], ['mirror', 'Mind Mirror', 'deep', ['us', 'her', 'chaos']], ['goodnews', 'Good News Relay', 'deep', ['us', 'stars']],
     ['jar', 'Thank-You Jar', 'deep', ['sleepy', 'us', 'her']], ['rtb', 'Rose, Thorn, Bud', 'deep', ['sleepy', 'deep'], 0, 1], ['wish', 'Two Truths and a Wish', 'deep', ['chaos', 'us']],
@@ -134,13 +137,14 @@
   const swap = r => { const t = r.A; r.A = r.B; r.B = t; r.turn = r.turn ? r.A : null; };
   // a replacement deal of the same match (redeal, something lighter, a rerolled die) keeps what was already used and the loadout
   const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guLast', 'moves', 'cload', 'gmode'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
-  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
+  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'drop4', 'boxes', 'gallows', 'memory', 'fleet', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
   const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
   const sealDone = (r, key) => !!r.open[key];
 
   const START = {
     // the thinking games (universe/think.js): whoever starts plays first; a rematch from the other side gives the first move back
     tides(r, rnd) { CL.start(r, rnd, 'tides', r.at); }, mirror(r, rnd) { CL.start(r, rnd, 'mirror', r.at); }, goodnews(r, rnd) { CL.start(r, rnd, 'goodnews', r.at); }, jar(r, rnd) { CL.start(r, rnd, 'jar', r.at); }, rtb(r, rnd) { CL.start(r, rnd, 'rtb', r.at); }, wish(r, rnd) { CL.start(r, rnd, 'wish', r.at); }, capsule(r, rnd) { CL.start(r, rnd, 'capsule', r.at); }, mixtape(r, rnd) { CL.start(r, rnd, 'mixtape', r.at); }, values(r, rnd) { CL.start(r, rnd, 'values', r.at); }, bingo(r, rnd) { CL.start(r, rnd, 'bingo', r.at); }, daily(r, rnd) { CL.start(r, rnd, 'daily', r.at); }, dream(r, rnd) { CL.start(r, rnd, 'dream', r.at); }, kind(r, rnd) { CL.start(r, rnd, 'kind', r.at); }, lore(r, rnd) { CL.start(r, rnd, 'lore', r.at); }, adventure(r, rnd) { CL.start(r, rnd, 'adventure', r.at); },
+    drop4(r, rnd) { PA.RULES.drop4.start(r, rnd); }, boxes(r, rnd) { PA.RULES.boxes.start(r, rnd); }, gallows(r, rnd) { PA.RULES.gallows.start(r, rnd); }, memory(r, rnd) { PA.RULES.memory.start(r, rnd); }, fleet(r, rnd) { PA.RULES.fleet.start(r, rnd); },
     hex(r) { TH.RULES.hex.start(r); }, ultimate(r) { TH.RULES.ultimate.start(r); }, reversi(r) { TH.RULES.reversi.start(r); }, comet(r) { TH.RULES.comet.start(r); }, starlock(r) { TH.RULES.starlock.start(r); },
     wavelength(r, rnd, S) { r.data.scale = fresh(S, rnd, 'scales'); r.priv[r.A].target = Math.round(5 + rnd() * 90); r.step = 'clue'; },
     dark(r, rnd, S) { r.priv[r.A].subject = fresh(S, rnd, 'dark'); r.data.strokes = []; r.data.guesses = []; r.step = 'draw'; },
@@ -315,6 +319,11 @@
     kind(r, m, a, S, now) { return CL.act('kind', r, m, a, S, now); },
     lore(r, m, a, S, now) { return CL.act('lore', r, m, a, S, now); },
     adventure(r, m, a, S, now) { return CL.act('adventure', r, m, a, S, now); },
+    drop4(r, m, a, S) { return PA.RULES.drop4.act(r, m, a, x => nameOf(S, x)); },
+    boxes(r, m, a, S) { return PA.RULES.boxes.act(r, m, a, x => nameOf(S, x)); },
+    gallows(r, m, a, S) { return PA.RULES.gallows.act(r, m, a, x => nameOf(S, x)); },
+    memory(r, m, a, S) { return PA.RULES.memory.act(r, m, a, x => nameOf(S, x)); },
+    fleet(r, m, a, S) { return PA.RULES.fleet.act(r, m, a, x => nameOf(S, x)); },
     hex(r, m, a, S) { return TH.RULES.hex.act(r, m, a, x => nameOf(S, x)); }, ultimate(r, m, a, S) { return TH.RULES.ultimate.act(r, m, a, x => nameOf(S, x)); },
     reversi(r, m, a, S) { return TH.RULES.reversi.act(r, m, a, x => nameOf(S, x)); }, comet(r, m, a, S) { return TH.RULES.comet.act(r, m, a, x => nameOf(S, x)); },
     starlock(r, m, a, S) { return TH.RULES.starlock.act(r, m, a, x => nameOf(S, x)); },
@@ -808,6 +817,6 @@
     return v;
   }
 
-  const API = { GE, TH, CL, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, TH, CL, PA, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
