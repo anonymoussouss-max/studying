@@ -30,3 +30,14 @@ test('cloud save comes a minute after the desk goes quiet, or after 3 minutes of
   let t = 100000; for (let i = 0; i < 11; i++) { fp = 'c' + i; t += 20000; soonTick(t); } assert.strictEqual(pushes, 2, 'saved after 3 minutes of steady changes');
   st.auto = false; fp = 'z'; assert.strictEqual(soonTick(t + 9e5), '', 'automatic saving off: never');
 });
+
+test('mood check-in waits: not after 10 PM and not over another dialog', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', process.env.KG_INDEX || 'index.html'), 'utf8');
+  const late = src.match(/const moodLate = (\(m = nowMin\(\)\) => [^;]+);/);
+  assert.ok(late, 'moodLate defined');
+  const f = new Function('nowMin', 'return ' + late[1])(() => 0);
+  assert.equal(f(21 * 60 + 55), false); assert.equal(f(22 * 60 + 5), true); assert.equal(f(5), true); assert.equal(f(300), false); assert.equal(f(9 * 60 + 30), false);
+  assert.match(src, /const moodBusy = \(\) => !!document\.querySelector\('#kg-news,#kg-one,#fy-pop,/);
+  assert.match(src, /setTimeout\(\(\) => moodTry\(0\), 4000\);/);
+  assert.doesNotMatch(src, /!isNight\(\) && !window\.__kgOnBreak && !window\.StudyPlan\?\.gentleOf\?\.\(L\.sched, today\(\)\)\) openMood\(\); \}, 4000\)/);
+});

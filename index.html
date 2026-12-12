@@ -7460,7 +7460,14 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     q.reminded = true; L.askNagAt = now; save(); I("Welcome back. That question's still open, whenever you're ready: " + q.text, { face: 'stern' });
   });
   render();
-  setTimeout(() => { tick(); const b = block(); if (!L.mood[today()] && b && b.kind !== 'sleep' && !document.body.classList.contains('habit-shh') && !isNight() && !window.__kgOnBreak && !window.StudyPlan?.gentleOf?.(L.sched, today())) openMood(); }, 4000);
+  // The check-in waits its turn: not after study ends at 10 PM (nothing left to push), and not on top of another open dialog
+  // (What's new, One at a time, a Fang Yuan line); it tries again every 30 s for up to 10 minutes.
+  const moodLate = (m = nowMin()) => m >= 22 * 60 || m < 300;
+  const moodBusy = () => !!document.querySelector('#kg-news,#kg-one,#fy-pop,[role="dialog"][aria-modal="true"]:not(#kl-mood)');
+  function moodTry(n) { tick(); const b = block(); if (L.mood[today()] || !b || b.kind === 'sleep' || document.body.classList.contains('habit-shh') || isNight() || moodLate() || window.__kgOnBreak || window.StudyPlan?.gentleOf?.(L.sched, today())) return;
+    if (moodBusy()) { if (n < 20) setTimeout(() => moodTry(n + 1), 30000); return; } openMood(); }
+  window.MoonLab.moodLate = moodLate; window.MoonLab.moodBusy = moodBusy;
+  setTimeout(() => moodTry(0), 4000);
   setInterval(tick, 60000);
   window.addEventListener('habit:change', () => { histCache = null; checkStickers(); });
 })();

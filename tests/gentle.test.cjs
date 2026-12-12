@@ -71,7 +71,7 @@ test('the rest of the mode is wired up: limit question, review pause, companions
   assert.match(html, /if \(gentle\) L\.srPause\.kind = 'gentle'/, 'reviews wait while it is on');
   assert.match(html, /L\.breakUntil && L\.srPause\.kind !== 'gentle'/, 'an old break never shifts reviews after gentle return');
   assert.match(html, /I'm using gentle return mode, my own choice and not a diagnosis/);
-  assert.match(html, /!window\.StudyPlan\?\.gentleOf\?\.\(L\.sched, today\(\)\)\) openMood\(\)/, 'no automatic mood pop-up');
+  assert.match(html, /\|\| window\.StudyPlan\?\.gentleOf\?\.\(L\.sched, today\(\)\)\) return;[\s\S]{0,140}openMood\(\); \}/, 'no automatic mood pop-up');
   assert.match(html, /window\.__kgQuiet\?\.\(t, o\)/, 'no study nudges after Done for today');
 });
 
