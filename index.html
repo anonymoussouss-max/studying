@@ -10827,7 +10827,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const e = L.lectures.find(x => x.id === id); if (!e) return;
     if (e.lastGraded === today()) { if (!opt.quiet) M.I?.(`${label(e)} already has its check today. The next one comes on its date.`, { face: 'study' }); return false; }
     // one rule (12 Dec 2026): the next date comes from Iroha's bands; a self-report counts as hesitant (Recalled it) or hinted (Needed help)
-    const RC = window.KgReviewCore, v = opt.v || (ok ? 'hesitant' : 'hinted'), prev = { lastTested: e.lastGraded || e.made || '', last: e.lastOk ? 'ok' : '' };
+    const RC = window.KgReviewCore, v = opt.v || (ok ? 'hesitant' : 'hinted'), prev = { lastTested: e.lastGraded || e.made || '', last: e.lastOk ? 'ok' : '', subj: e.subj || '' };
     e.reviews = (e.reviews || 0) + 1; if (!opt.noCharge) M.chargeReview?.('lecture', id);
     // how long since you last saw it matters for what a success means
     (L.revLog = L.revLog || []).push({ d: today(), src: 'lecture', ok: !!ok, gap: M.gap(today(), e.lastGraded || e.made || today()) }); if (L.revLog.length > 2000) L.revLog = L.revLog.slice(-2000);
@@ -15337,13 +15337,16 @@ window.KgReviewCore = (() => {
   const addDays = (d, n) => { const t = new Date((dnum(d) + n) * 86400000); return t.toISOString().slice(0, 10); };
   // Starting bands from Ayan's plan: wrong → next day, after hints → 1–3 days, hesitant → 3–7, confident → 7–14,
   // confident recall after a real gap → 14–60. The gap is the actual days since the skill was last tested, not its old interval.
+  // (12 Dec 2026) a per-subject factor you applied from your records stretches or shortens only the "recalled it" bands; wrong and hinted stay short
+  let F = {}; const subjKey = x => { const t = String(x || '').toLowerCase(); return t.startsWith('math') ? 'maths' : t.startsWith('phys') ? 'physics' : t.startsWith('chem') ? 'chem' : ''; };
+  const setFactors = m => { F = {}; for (const [a, b] of Object.entries(m || {})) if (subjKey(a) && +b >= 0.5 && +b <= 2 && +b !== 1) F[subjKey(a)] = +b; return Object.assign({}, F); };
   function nextIvl(s, v, today) {
-    const lt = s.lastTested ? String(s.lastTested).slice(0, 10) : '', el = lt && lt < today ? days(lt, today) : 0;
+    const lt = s.lastTested ? String(s.lastTested).slice(0, 10) : '', el = lt && lt < today ? days(lt, today) : 0, f = F[subjKey(s.subj)] || 1, k = n => f === 1 ? n : Math.max(2, Math.round(n * f));
     if (v === 'wrong') return 1;
     if (v === 'hinted' || v === 'guess') return el >= 7 ? 3 : el >= 3 ? 2 : 1;
-    if (v === 'hesitant') return clamp(Math.round(Math.max(el, 2) * 1.5), 3, 7);
-    if (s.last === 'ok' && el >= 7) return clamp(Math.round(el * 2.5), 14, 60);
-    return clamp(Math.round(Math.max(el, 4) * 2), 7, 14);
+    if (v === 'hesitant') return k(clamp(Math.round(Math.max(el, 2) * 1.5), 3, 7));
+    if (s.last === 'ok' && el >= 7) return k(clamp(Math.round(el * 2.5), 14, 60));
+    return k(clamp(Math.round(Math.max(el, 4) * 2), 7, 14));
   }
   const pctOf = s => s && s.pct != null && s.pct !== '' && Number.isFinite(+s.pct) ? +s.pct : s && s.strength === 'solid' ? 75 : s && s.strength === 'shaky' ? 45 : 50;
   const nextPct = (s, v) => clamp(Math.round(pctOf(s) * 0.55 + V[v].score * 0.45), 1, 99);
@@ -15527,8 +15530,8 @@ You may not delete notes or history, change cultivation progress, or touch accou
     return ws;
   };
   // one rule for older material (12 Dec 2026): missed questions and cards take Iroha's bands from when you last saw them; peek only looks
-  function again(x, v, d, peek) { const n = nextIvl({ lastTested: x.seen || x.lastSeen || '', last: x.seenOk ? 'ok' : '' }, v, d); if (!peek) { x.seen = d; x.seenOk = !!(V[v] && V[v].r === 'ok'); } return n; }
-  return { V, ERR, nextIvl, again, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
+  function again(x, v, d, peek) { const n = nextIvl({ lastTested: x.seen || x.lastSeen || '', last: x.seenOk ? 'ok' : '', subj: x.subj || '' }, v, d); if (!peek) { x.seen = d; x.seenOk = !!(V[v] && V[v].r === 'ok'); } return n; }
+  return { V, ERR, nextIvl, again, setFactors, subjKey, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -23233,7 +23236,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const lv = {}; for (const [gu, o] of Object.entries(v)) if (o.level) lv[gu] = o.level;
     const d = M.today(), st = R().readSt ? R().readSt() : { ev: [] };
     const back = Object.keys(prev.lv || {}).filter(gu => !lv[gu] && (st.ev || []).some(e => e.gu === gu && (e.d === d || (e.at && new Date(e.at).toISOString().slice(0, 10) === d))));
-    try { localStorage.setItem(KEY, JSON.stringify({ d, lv })); } catch (e) {}
+    // a short history of fades and revivals for the Sunday report
+    const log = (prev.log || []).concat(back.map(gu => ({ d, gu, k: 'revived' })), Object.keys(lv).filter(gu => !(prev.lv || {})[gu]).map(gu => ({ d, gu, k: 'faded' }))).slice(-120);
+    try { localStorage.setItem(KEY, JSON.stringify({ d, lv, log })); } catch (e) {}
     if (back.length) show(back[0]); return back; }
   function show(gu) { try { const q = quote(), el = document.createElement('div'); el.className = 'kg-revive'; el.setAttribute('role', 'status');
       el.innerHTML = `<b>🌱 ${esc(nameOf(gu))} revived.</b>${q ? ` <i>"${esc(q)}"</i> <span class="kl-small">· Fang Yuan</span>` : ''}`; document.body.appendChild(el); setTimeout(() => el.remove(), 6500); } catch (e) {} }
@@ -23289,6 +23294,79 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       if (r.t) h = `<p class="kl-small">🏔 ${esc(r.t)}${more ? ' · ' + esc(more) : ''}</p>`; } catch (e) {} rc = { at: Date.now(), h }; return h; };
   const pl = KD.pinLine; KD.pinLine = () => pl() + rankLine();
   window.KgPinRank = { rankLine };
+})();
+/* ---------- Phase 7: what your records say. Read-only: forgetting speed per subject (a factor you can Apply), minutes per Iroha-checked
+   success by guided-session method, when your own successes happen, and the Sunday cultivation report. Real records only. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.SECTIONS || !M.SECTIONS.study) return;
+  const { L, esc } = M, RC = () => window.KgReviewCore || null, R = () => window.KgRevSync || {};
+  const dAdd = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+  const dGap = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  const SUBJ = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' }, MIN_N = 8;
+  const key = x => { const t = String(x || '').toLowerCase(); return t.startsWith('math') ? 'maths' : t.startsWith('phys') ? 'physics' : t.startsWith('chem') ? 'chem' : ''; };
+  const subjOf = (Lx, e) => { const s = (Lx.skills || []).find(x => x.id === e.sk); return key((s && s.subj) || ({ m: 'maths', p: 'physics', c: 'chem' })[String(e.ch || '').charAt(0)] || ''); };
+  // reviews that came after a gap: recalled ("ok") or not ("hint", "miss"), per subject
+  function forget(Lx) { const by = {};
+    for (const e of Lx.log || []) { if (!e || !e.sk || !e.previousDate || !(e.previousDate < e.d) || !['ok', 'hint', 'miss'].includes(e.result)) continue;
+      const s = subjOf(Lx, e); if (s) (by[s] = by[s] || []).push({ gap: dGap(e.previousDate, e.d), ok: e.result === 'ok' }); }
+    return Object.keys(SUBJ).map(s => { const a = by[s] || [], n = a.length, ok = a.filter(x => x.ok).length, rate = n ? ok / n : 0, g = a.map(x => x.gap).sort((p, q) => p - q);
+      return { s, n, ok, rate, med: n ? g[Math.floor(n / 2)] : 0, enough: n >= MIN_N, f: n < MIN_N ? 1 : rate >= .9 ? 1.2 : rate >= .8 ? 1 : rate >= .7 ? .85 : .7 }; }); }
+  const ACT = { worked: 'Worked example', predict: 'Predict & explain', recall: 'Recall', blurt: 'Blurt', explain: 'Explain', solve: 'Solve', compare: 'Compare', represent: 'Switch representation', synth: 'Synthesis', diagnose: 'Diagnose' };
+  // guided sessions: minutes spent per method, and how many ended in an Iroha-checked independent answer
+  function yieldBy(Lx) { const by = {};
+    for (const f of Lx.flowLog || []) { if (!f || !f.act) continue; const o = by[f.act] = by[f.act] || { act: f.act, name: ACT[f.act] || f.act, n: 0, mins: 0, wins: 0 };
+      o.n++; o.mins += +f.mins || 0; if (f.ev === 'indep' && f.by && !f.supported) o.wins++; }
+    return Object.values(by).map(o => Object.assign(o, { per: o.wins ? Math.round(o.mins / o.wins) : null })).sort((a, b) => (a.per == null) - (b.per == null) || (a.per || 0) - (b.per || 0) || b.n - a.n); }
+  const SLOTS = [[0, 9, 'Early morning (before 9)'], [9, 12, 'Morning (9 to 12)'], [12, 17, 'Afternoon (12 to 5)'], [17, 22, 'Evening (5 to 10 PM)']];
+  // Iroha-checked successes on your own, by the hour they happened; nothing after 10 PM is ever suggested
+  function slots(st) { const c = SLOTS.map(s => ({ t: s[2], n: 0 })); let late = 0, tot = 0;
+    for (const e of (st.ev || [])) { if (!e || !e.at || e.how !== 'independent') continue; const h = new Date(e.at).getHours(), i = SLOTS.findIndex(s => h >= s[0] && h < s[1]); if (i < 0) late++; else { c[i].n++; tot++; } }
+    return { c, tot, late, best: tot >= 5 ? c.slice().sort((a, b) => b.n - a.n)[0] : null }; }
+  function upcoming(Lx, today) { const end = dAdd(today, 7), inR = d => !!d && d > today && d <= end, c = { lecture: 0, skill: 0, miss: 0, card: 0, gu: 0 };
+    for (const e of Lx.lectures || []) if (inR(e.due)) c.lecture++;
+    for (const s of Lx.skills || []) if (!s.paused && inR(s.next)) c.skill++;
+    for (const x of Lx.attempts || []) if (!x.ok && inR(x.due)) c.miss++;
+    for (const x of Lx.cards || []) if (inR(x.due)) c.card++;
+    const st = R().readSt ? R().readSt() : {}, H = window.KgGuHome;
+    for (const gu of Object.keys(st.skills || {})) { const k = H ? H.kept(gu) : null; if (k) c.gu += k.rows.filter(r => r.k && inR(r.k.next)).length; }
+    return c; }
+  const nameOf = gu => String(gu).split(':').slice(1).join(':') + ' Gu';
+  // the week Monday to Sunday: Gu that grew (checked successes), faded, revived; kept skills now; what comes due next week
+  function week(today) { const dow = new Date(today + 'T12:00:00').getDay(), w0 = dAdd(today, -((dow + 6) % 7)), w1 = dAdd(w0, 6), st = R().readSt ? R().readSt() : {};
+    const grew = {}; for (const e of st.ev || []) if (e && e.d >= w0 && e.d <= w1) grew[e.gu] = (grew[e.gu] || 0) + 1;
+    let vl = []; try { vl = (JSON.parse(localStorage.getItem('kg-vit-v1') || '{}').log || []).filter(x => x && x.d >= w0 && x.d <= w1); } catch (e) {}
+    const V = window.KgVital ? window.KgVital.all() : {}, H = window.KgGuHome;
+    const kept = Object.keys(st.skills || {}).map(gu => ({ gu, k: H ? H.kept(gu) : null })).filter(x => x.k);
+    return { w0, w1, grew, faded: Object.values(V).filter(o => o.level), fadedNew: [...new Set(vl.filter(x => x.k === 'faded').map(x => x.gu))], revived: [...new Set(vl.filter(x => x.k === 'revived').map(x => x.gu))], kept, next: upcoming(L, today) }; }
+  const pct = x => Math.round(x * 100) + '%', cur = s => +((L.ivlF || {})[s]) || 1;
+  function panel() {
+    try { RC() && RC().setFactors && RC().setFactors(L.ivlF || {}); } catch (e) {}
+    const today = M.today(), fs = forget(L), ys = yieldBy(L), st = R().readSt ? R().readSt() : {}, sl = slots(st), w = week(today), sun = new Date(today + 'T12:00:00').getDay() === 0;
+    const fRow = o => { const now = cur(o.s), say = !o.enough ? `not enough reviews after a gap yet (${o.n} of ${MIN_N})` : `${o.n} reviews after a gap · ${pct(o.rate)} recalled · usual gap ${o.med} day${o.med === 1 ? '' : 's'} → ${o.f > 1 ? 'you can wait longer' : o.f < 1 ? 'come back sooner' : 'keep the intervals'} (×${o.f})`;
+      const btn = o.enough && o.f !== now ? ` <button type="button" class="kl-ghost" data-a="kgivlf" data-v="${o.s}:${o.f}">Apply ×${o.f}</button>` : '';
+      return `<li><b>${SUBJ[o.s]}</b> · ${esc(say)}${now !== 1 ? ` <span class="kl-small">· applied ×${now}</span> <button type="button" class="kl-ghost" data-a="kgivlf" data-v="${o.s}:1">Reset to ×1</button>` : ''}${btn}</li>`; };
+    const nx = w.next, nxt = [[nx.lecture, 'lecture check'], [nx.skill, 'skill'], [nx.miss, 'missed question'], [nx.card, 'card'], [nx.gu, 'Gu check']].filter(x => x[0]).map(x => `${x[0]} ${x[1]}${x[0] === 1 ? '' : 's'}`);
+    const g = Object.entries(w.grew).sort((a, b) => b[1] - a[1]);
+    return `<section class="kl-card kl-stack" data-kg="records"><p class="kl-eyebrow">📜 WHAT YOUR RECORDS SAY</p><p class="kl-small">Read from your own records. Nothing here changes your plan unless you press Apply.</p>
+      <h3>How fast you forget, by subject</h3><ul class="kl-list">${fs.map(fRow).join('')}</ul><p class="kl-small">Apply stretches or shortens only the "recalled it" gaps for that subject's new dates. Wrong and hinted answers still come back in 1 to 3 days, and dates already set stay.</p>
+      <h3>Minutes per Iroha-checked success, by method</h3>${ys.length ? `<ul class="kl-list">${ys.map(o => `<li><b>${esc(o.name)}</b> · ${o.per != null ? `${o.per} min per success` : 'no checked success yet'} <span class="kl-small">(${o.wins} of ${o.n} session${o.n === 1 ? '' : 's'}, ${o.mins} min)</span></li>`).join('')}</ul>` : '<p class="kl-small">No guided sessions recorded yet.</p>'}
+      <h3>When your own successes happen</h3>${sl.tot || sl.late ? `<ul class="kl-list">${sl.c.map(c => `<li>${esc(c.t)} · ${c.n}</li>`).join('')}</ul><p class="kl-small">${sl.best ? `Your best slot for hard revision so far: <b>${esc(sl.best.t)}</b>.` : `Needs 5 checked successes before 10 PM to suggest a slot (${sl.tot} so far).`}${sl.late ? ` ${sl.late} came after 10 PM; that time is never suggested.` : ''}</p>` : '<p class="kl-small">No Iroha-checked successes recorded yet.</p>'}
+      <h3>${sun ? '🌙 Sunday cultivation report' : 'This week in cultivation so far'} · ${esc(w.w0)} to ${esc(w.w1)}</h3>
+      <ul class="kl-list"><li><b>Grew:</b> ${g.length ? g.map(([gu, n]) => `${esc(nameOf(gu))} (${n} checked success${n === 1 ? '' : 'es'})`).join(' · ') : 'no checked successes this week'}</li>
+      <li><b>Fading now:</b> ${w.faded.length ? w.faded.map(o => `${esc(nameOf(o.gu))} (${esc(String(o.label || '').toLowerCase())}, ${o.days} day${o.days === 1 ? '' : 's'})`).join(' · ') : 'none'}${w.fadedNew.length ? ` <span class="kl-small">· started fading this week: ${w.fadedNew.map(gu => esc(nameOf(gu))).join(', ')}</span>` : ''}</li>
+      <li><b>Revived:</b> ${w.revived.length ? w.revived.map(gu => esc(nameOf(gu))).join(' · ') : 'none this week'}</li>
+      <li><b>Kept skills:</b> ${w.kept.length ? w.kept.map(x => `${esc(nameOf(x.gu))} ${x.k.n} of ${x.k.m}`).join(' · ') : 'no approved skill lists yet'}</li>
+      <li><b>Due in the next 7 days:</b> ${nxt.length ? nxt.join(', ') : 'nothing scheduled'}</li></ul></section>`; }
+  M.PANELS.records = panel;
+  if (!M.SECTIONS.study.some(t => t[0] === 'records')) M.SECTIONS.study.push(['records', '📜 Records']);
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgivlf = b => { const [s, f] = String(b.dataset.v || '').split(':'); if (!SUBJ[s] || !(+f >= 0.5 && +f <= 2)) return; L.ivlF = L.ivlF || {}; if (+f === 1) delete L.ivlF[s]; else L.ivlF[s] = +f;
+    try { RC() && RC().setFactors && RC().setFactors(L.ivlF); } catch (e) {} M.save(); M.render(); };
+  try { RC() && RC().setFactors && RC().setFactors(L.ivlF || {}); } catch (e) {}
+  // Sundays: the pinboard points at the report
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => pl() + (new Date(M.today() + 'T12:00:00').getDay() === 0 ? '<p class="kl-small">📜 Your Sunday cultivation report is ready: Study › Records.</p>' : ''); }
+  window.KgRecords = { forget, yieldBy, slots, week, upcoming, panel };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)

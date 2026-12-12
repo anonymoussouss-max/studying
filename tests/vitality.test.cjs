@@ -73,3 +73,40 @@ test('Today: the pinboard shows the Gu that need feeding with their art, and the
   for (const w of ["(e.kind === 'review' || e.kind === 'guided')).length; } catch (e) {}", 'return { min, cnt, pyq, rec, boss, sp, score: Math.round(min / 6 + cnt * 40 + pyq * 3 + rec * 4 + boss * 50) };',
     "${line('Spaced successes, Iroha-checked (shown, not scored)', r.cur.sp || 0, r.last.sp || 0)}", 'rankNow: () => identity(read()), guOf: k => allGu(read().v).find(x => x.key === k) || null,']) assert.ok(html.includes(w), w);
 });
+
+test('records: an applied subject factor changes only the "recalled it" gaps of that subject; wrong and hinted stay short; reset restores', () => {
+  const core = [...html.matchAll(/<script id="kg-review-core"[^>]*>([\s\S]*?)<\/script>/g)][0][1], w = {};
+  vm.runInNewContext(core, { window: w, Math, String, Object, Array, Number, Date, JSON, RegExp, Set, Map, console });
+  const C = w.KgReviewCore, s = subj => ({ lastTested: '2026-12-02', last: 'ok', subj }), at = (subj, v) => C.nextIvl(s(subj), v, '2026-12-12');
+  assert.strictEqual([at('Maths', 'confident'), at('Maths', 'hesitant'), at('Physics', 'confident')].join(), '25,7,25');
+  C.setFactors({ maths: 1.2, physics: 9 });
+  assert.strictEqual([at('Maths', 'confident'), at('Maths', 'hesitant'), at('Maths', 'wrong'), at('Maths', 'hinted'), at('Physics', 'confident'), at('', 'confident')].join(), '30,8,1,3,25,25', 'physics ×9 is out of range and ignored');
+  assert.strictEqual(C.again({ seen: '2026-12-02', seenOk: true, subj: 'Maths' }, 'confident', '2026-12-12', true), 30);
+  C.setFactors({}); assert.strictEqual(at('Maths', 'confident'), 25);
+});
+
+test('records: forgetting speed needs 8 reviews after a gap; method yield; best slot never after 10 PM; the Sunday report reads real records only', () => {
+  const log = [];
+  for (let i = 0; i < 10; i++) log.push({ d: '2026-12-1' + (i % 9), sk: 's1', result: i < 9 ? 'ok' : 'miss', previousDate: '2026-12-01', ch: 'm-basic-mathematics' });
+  for (let i = 0; i < 3; i++) log.push({ d: '2026-12-05', sk: 'p1', result: 'ok', previousDate: '2026-12-01', ch: 'p-motion-in-a-straight-line' });
+  const at = (day, h) => new Date(2026, 11, day, h, 0).getTime(), ev = [9, 9, 10, 10, 11].map((d, i) => ({ id: 'e' + i, gu: GU, skill: i < 3 ? 'log' : 'exp', d: '2026-12-' + String(d).padStart(2, '0'), at: at(d, 10), how: 'independent' }));
+  ev.push({ id: 'e9', gu: GU, skill: 'log', d: '2026-12-11', at: at(11, 23), how: 'independent' });
+  const cult = { skills: { [GU]: { status: 'approved', list: [{ id: 'log', name: 'Logarithms' }, { id: 'exp', name: 'Exponentials' }] } }, ev, log: [] };
+  const store = { 'kg-vit-v1': JSON.stringify({ d: '2026-12-12', lv: {}, log: [{ d: '2026-12-10', gu: GU, k: 'revived' }, { d: '2026-11-30', gu: 'p11:Units', k: 'revived' }] }) };
+  const L = { log, skills: [{ id: 's1', subj: 'Maths', next: '2026-12-16' }, { id: 's2', next: '2026-12-30' }], lectures: [{ due: '2026-12-14' }], attempts: [{ ok: false, due: '2026-12-14' }, { ok: true, due: '2026-12-14' }], cards: [],
+    flowLog: [{ act: 'worked', mins: 30, ev: 'indep', by: 'anthropic' }, { act: 'worked', mins: 30, ev: 'hint' }, { act: 'recall', mins: 10 }] };
+  const { M, win } = load(lec('2026-12-13'), { L, cult, store, keptOf: () => ({ kept: true, next: '2026-12-15' }), M: { SECTIONS: { study: [] }, today: () => '2026-12-13' } });
+  assert.strictEqual(win.KgRecords.forget(M.L).map(o => [o.s, o.n, o.f, o.enough].join(':')).join('|'), 'maths:10:1.2:true|physics:3:1:false|chem:0:1:false');
+  assert.ok(M.SECTIONS.study.some(t => t[0] === 'records'));
+  let p = M.PANELS.records();
+  for (const w of ['📜 WHAT YOUR RECORDS SAY', '<b>Maths</b> · 10 reviews after a gap · 90% recalled · usual gap 13 days → you can wait longer (×1.2) <button type="button" class="kl-ghost" data-a="kgivlf" data-v="maths:1.2">Apply ×1.2</button>',
+    '<b>Physics</b> · not enough reviews after a gap yet (3 of 8)', '<b>Worked example</b> · 60 min per success <span class="kl-small">(1 of 2 sessions, 60 min)</span>', '<b>Recall</b> · no checked success yet',
+    'Morning (9 to 12) · 5', 'Your best slot for hard revision so far: <b>Morning (9 to 12)</b>. 1 came after 10 PM; that time is never suggested.',
+    '🌙 Sunday cultivation report · 2026-12-07 to 2026-12-13', '<b>Grew:</b> Basic Mathematics Gu (6 checked successes)', '<b>Fading now:</b> none', '<b>Revived:</b> Basic Mathematics Gu</li>',
+    '<b>Kept skills:</b> Basic Mathematics Gu 2 of 2', '<b>Due in the next 7 days:</b> 1 lecture check, 1 skill, 1 missed question, 2 Gu checks']) assert.ok(p.includes(w), w);
+  M.ACTIONS.kgivlf({ dataset: { v: 'maths:1.2' } }); assert.strictEqual(JSON.stringify(M.L.ivlF), '{"maths":1.2}');
+  assert.ok(load(lec('2026-12-13'), { cult: { skills: {}, ev: [ev[5]], log: [] }, M: { SECTIONS: { study: [] } } }).M.PANELS.records().includes('Needs 5 checked successes before 10 PM to suggest a slot (0 so far). 1 came after 10 PM; that time is never suggested.'), 'a late-only record is not reported as none');
+  p = M.PANELS.records(); assert.ok(p.includes('applied ×1.2</span> <button type="button" class="kl-ghost" data-a="kgivlf" data-v="maths:1">Reset to ×1</button>') && !p.includes('Apply ×1.2'));
+  M.ACTIONS.kgivlf({ dataset: { v: 'maths:1' } }); assert.strictEqual(JSON.stringify(M.L.ivlF), '{}');
+  assert.match(win.KgDue.pinLine(), /📜 Your Sunday cultivation report is ready: Study › Records\./);
+});
