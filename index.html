@@ -22707,4 +22707,110 @@ html body.kt-on #kg-main #moon-lab .klib-full .klib-chips :is(span,b){background
 /* form fields on day parchment: the plaster backdrop is dark here, so fields take the light field colour, never dark ink on dark */
 html:not([data-kd-time="night"]):has(>body.kt-on) body #kg-main#kg-main :is(#habit-desk,#moon-lab) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){background:var(--g-field)!important;color:var(--g-ink)!important}
 </style>
+<script>
+/* The wake-up core (12 Dec 2026). When the laptop starts (the desk helper opens ?wake), or on Ctrl+Alt+Shift+F8, a moon-gold sigil
+   gathers on a dark screen, then the day is read out: focus, next block, reviews due, rank, what keeps the chain. Original art,
+   drawn on a canvas; nothing leaves the laptop. Voice uses the browser's own speech, and can be turned off. */
+(function () {
+  'use strict';
+  const VK = 'kg-wake-voice', SN = ['Initial', 'Middle', 'Upper', 'Peak'];
+  const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  function facts() {
+    const now = new Date(), h = now.getHours(), f = {};
+    f.greet = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    f.date = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + hm(h * 60 + now.getMinutes());
+    try { f.focus = (document.querySelector('#hb-day-map h2') || {}).textContent || ''; } catch (_) {}
+    try { const SP = window.StudyPlan, d = (SP.studyDate && SP.studyDate()) || now.toISOString().slice(0, 10), M = window.MoonLab;
+      const short = !!(M && M.days && (M.days()[d] || {}).shortDay), rows = window.StudySchedule ? window.StudySchedule(short, new Date(d + 'T12:00:00').getDay()) : [];
+      const m = h * 60 + now.getMinutes(), t = (m < 240 ? m + 1440 : m) - 630;
+      const cur = rows.find(x => x.start <= t && t < x.end && x.kind !== 'sleep'), nx = rows.find(x => x.start > t && x.kind === 'study');
+      const tt = s => String(s || '').replace(/\s*\([^)]*\)/g, '').trim(); if (cur) f.now = tt(cur.title) + ' · until ' + hm(cur.end + 630);
+      if (nx && !(cur && tt(cur.title) === tt(nx.title))) f.next = tt(nx.title) + ' · ' + hm(nx.start + 630);
+      const p = SP.dayProgress && SP.dayProgress(null, d); if (p && p.text) f.chain = p.text;
+    } catch (_) {}
+    try { const n = +(window.__kgSrDue && window.__kgSrDue()) || 0; f.reviews = n ? 'Spaced reviews due today: ' + n : 'No spaced reviews due today'; } catch (_) {}
+    try { const st = window.KgCult.readStore(localStorage), best = (st.earned || []).map(e => /^r(\d+)-(\w+)$/.exec(e.gate || '')).filter(Boolean)
+        .map(x => ({ r: +x[1], s: ['initial', 'middle', 'upper', 'peak'].indexOf(x[2]) })).filter(x => x.s >= 0).sort((a, b) => b.r - a.r || b.s - a.s)[0];
+      f.rank = best ? 'Cultivation · Rank ' + best.r + ' · ' + SN[best.s] : 'Cultivation · the path begins'; } catch (_) {}
+    return f;
+  }
+  let open = false;
+  function wake() {
+    if (open) return; open = true;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, f = facts();
+    const el = document.createElement('div'); el.id = 'kg-wake'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Wake-up');
+    el.innerHTML = `<style>
+#kg-wake{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(ellipse at 50% 42%,#2a0d14 0%,#0d0508 55%,#030102 100%);color:#f3e3c4;font-family:var(--head,Georgia),serif;overflow:hidden;opacity:0;transition:opacity .6s}
+#kg-wake.on{opacity:1}#kg-wake.off{opacity:0;transition:opacity .5s}
+#kg-wake canvas{position:absolute;inset:0;width:100%;height:100%}
+#kg-wake .kw-txt{position:absolute;left:0;right:0;bottom:7vh;text-align:center;padding:0 6vw;pointer-events:none}
+#kg-wake .kw-l{opacity:0;transform:translateY(8px);transition:opacity .7s,transform .7s;margin:.35rem 0;letter-spacing:.02em;text-shadow:0 0 14px #000}
+#kg-wake .kw-l.in{opacity:1;transform:none}
+#kg-wake .kw-g{font-size:clamp(1.6rem,3.4vw,2.6rem);color:#ffe2a6}#kg-wake .kw-d{font-size:.95rem;opacity:.75;letter-spacing:.18em;text-transform:uppercase}
+#kg-wake .kw-f{font-size:clamp(1.1rem,2vw,1.45rem)}#kg-wake .kw-s{font-size:1rem;color:#e9c99a}
+#kg-wake .kw-btns{position:absolute;top:18px;right:20px;display:flex;gap:8px}
+#kg-wake button{background:#ffffff10;border:1px solid #e9c99a55;color:#f3e3c4;border-radius:999px;padding:.45rem 1rem;font:inherit;font-size:.85rem;cursor:pointer}
+#kg-wake button:hover{background:#ffffff22}#kg-wake .kw-go{position:absolute;left:50%;bottom:2.5vh;transform:translateX(-50%);opacity:0;transition:opacity .8s}#kg-wake .kw-go.in{opacity:1}
+</style><canvas aria-hidden="true"></canvas><div class="kw-btns"><button type="button" data-kw="voice"></button><button type="button" data-kw="close">Enter the desk ↵</button></div>
+<div class="kw-txt"></div><button type="button" class="kw-go" data-kw="close">Begin</button>`;
+    document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+    const vb = el.querySelector('[data-kw=voice]'), voiceOn = () => localStorage.getItem(VK) !== '0';
+    const setV = () => { vb.textContent = voiceOn() ? '🔊 Voice on' : '🔇 Voice off'; }; setV();
+    // ---- the sigil: three runic rings, a crescent, and motes of light that gather from the edges ----
+    const cv = el.querySelector('canvas'), x = cv.getContext('2d'); let W, H, R, dpr;
+    const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = cv.width = innerWidth * dpr; H = cv.height = innerHeight * dpr; R = Math.min(W, H) * 0.24; };
+    size(); addEventListener('resize', size);
+    const N = reduce ? 160 : 900, P = [];
+    for (let i = 0; i < N; i++) { const ring = i % 3, a = Math.random() * Math.PI * 2;
+      P.push({ ring, a, sp: (ring === 1 ? -1 : 1) * (0.0012 + Math.random() * 0.0035), r: 0.55 + ring * 0.28 + (Math.random() - 0.5) * 0.12, tilt: [0.32, 0.18, 0.42][ring],
+        far: 2.4 + Math.random() * 2, sz: 0.6 + Math.random() * 1.8, hue: Math.random() < 0.18 ? 'c' : 'g', ph: Math.random() * 6.28 }); }
+    const t0 = performance.now(); let raf = 0, spin = 0;
+    const ease = k => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
+    function frame(now) {
+      const t = (now - t0) / 1000, gather = reduce ? 1 : ease(t / 2.2), cx = W / 2, cy = H * 0.4, pulse = 1 + 0.035 * Math.sin(t * 1.6);
+      spin += reduce ? 0 : 0.004;
+      x.clearRect(0, 0, W, H); x.globalCompositeOperation = 'lighter';
+      // core glow
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 0.75 * pulse); g.addColorStop(0, `rgba(255,214,150,${0.55 * gather})`); g.addColorStop(0.35, `rgba(214,70,60,${0.28 * gather})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 0.75 * pulse, 0, 7); x.fill();
+      // runic rings: dashed arcs with tick marks, each turning its own way
+      for (let k = 0; k < 3; k++) { const rr = R * (0.62 + k * 0.27) * pulse, rot = spin * (k === 1 ? -1.3 : 1 + k * 0.4);
+        x.save(); x.translate(cx, cy); x.rotate(rot); x.strokeStyle = `rgba(233,201,154,${(0.5 - k * 0.12) * gather})`; x.lineWidth = (k === 0 ? 2 : 1.2) * dpr;
+        x.setLineDash(k === 1 ? [3 * dpr, 9 * dpr] : [R * 0.5, R * 0.08]); x.beginPath(); x.arc(0, 0, rr, 0, Math.PI * 2 * gather); x.stroke(); x.setLineDash([]);
+        const ticks = 12 + k * 12; for (let i = 0; i < ticks * gather; i++) { const a = i / ticks * Math.PI * 2, l = (i % 3 ? 5 : 11) * dpr; x.beginPath(); x.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); x.lineTo(Math.cos(a) * (rr + l), Math.sin(a) * (rr + l)); x.stroke(); }
+        x.restore(); }
+      // the crescent
+      x.save(); x.translate(cx, cy); x.globalCompositeOperation = 'source-over'; x.fillStyle = `rgba(255,236,200,${0.85 * gather})`; x.shadowColor = '#ffd79a'; x.shadowBlur = 30 * dpr;
+      x.beginPath(); x.arc(0, 0, R * 0.22, 0, Math.PI * 2); x.fill(); x.shadowBlur = 0; x.fillStyle = '#1a070c'; x.beginPath(); x.arc(R * 0.09, -R * 0.05, R * 0.2, 0, Math.PI * 2); x.fill(); x.restore();
+      x.globalCompositeOperation = 'lighter';
+      // motes
+      for (const p of P) { p.a += p.sp * (reduce ? 0 : 1); const rr = R * (p.r + (1 - gather) * p.far) * pulse, tw = 0.55 + 0.45 * Math.sin(t * 2 + p.ph);
+        const px = cx + Math.cos(p.a + spin * 0.3) * rr, py = cy + Math.sin(p.a + spin * 0.3) * rr * (1 - p.tilt * (1 - gather * 0.2));
+        x.fillStyle = p.hue === 'c' ? `rgba(230,90,80,${0.8 * tw})` : `rgba(255,215,150,${0.75 * tw})`; x.beginPath(); x.arc(px, py, p.sz * dpr, 0, 7); x.fill(); }
+      x.globalCompositeOperation = 'source-over'; raf = requestAnimationFrame(frame); }
+    raf = requestAnimationFrame(frame);
+    // ---- the day, line by line ----
+    const lines = [['kw-g', `${f.greet}, Ayan.`], ['kw-d', f.date], ['kw-f', f.focus], ['kw-s', f.now ? 'Now · ' + f.now : f.next ? 'Next · ' + f.next : ''], ['kw-s', f.now && f.next ? 'Then · ' + f.next : ''],
+      ['kw-s', f.reviews], ['kw-s', f.rank], ['kw-s', f.chain ? 'Today · ' + f.chain : '']].filter(l => l[1]);
+    const box = el.querySelector('.kw-txt'), timers = [];
+    lines.forEach((l, i) => { const p = document.createElement('p'); p.className = 'kw-l ' + l[0]; p.textContent = l[1]; box.appendChild(p); timers.push(setTimeout(() => p.classList.add('in'), (reduce ? 200 : 1900) + i * 650)); });
+    timers.push(setTimeout(() => el.querySelector('.kw-go').classList.add('in'), (reduce ? 400 : 1900) + lines.length * 650));
+    const say = () => { try { if (!voiceOn() || !window.speechSynthesis) return; speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance([`${f.greet}, Ayan.`, f.focus, f.now ? 'Right now: ' + f.now.replace(' · until ', ', until ') : f.next ? 'Next: ' + f.next.replace(' · ', ', at ') : '', f.reviews].filter(Boolean).join(' '));
+      const v = speechSynthesis.getVoices().find(v => /female|zira|aria|jenny|samantha/i.test(v.name)); if (v) u.voice = v; u.rate = 0.98; u.pitch = 1.05; speechSynthesis.speak(u); } catch (_) {} };
+    timers.push(setTimeout(say, reduce ? 300 : 2000));
+    const close = () => { if (!open) return; open = false; timers.forEach(clearTimeout); try { speechSynthesis.cancel(); } catch (_) {} el.classList.add('off');
+      setTimeout(() => { cancelAnimationFrame(raf); removeEventListener('resize', size); removeEventListener('keydown', key, true); el.remove(); }, 520); };
+    const key = e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); close(); } };
+    addEventListener('keydown', key, true);
+    el.addEventListener('click', e => { const b = e.target.closest('[data-kw]'); if (!b) return; if (b.dataset.kw === 'voice') { localStorage.setItem(VK, voiceOn() ? '0' : '1'); setV(); if (voiceOn()) say(); else speechSynthesis.cancel(); } else close(); });
+    el.querySelector('[data-kw=close]').focus();
+  }
+  window.__kgWake = wake;
+  addEventListener('keydown', e => { if (e.key === 'F8' && e.ctrlKey && e.altKey && e.shiftKey) { e.preventDefault(); wake(); } }, true);
+  // opened as …/?wake (the helper does this at login; a query, because the desk's router rewrites the hash): wake once the day map has drawn
+  const fromHash = () => { if (!/[?&]wake\b/.test(location.search)) return; history.replaceState(null, '', location.pathname + location.hash); setTimeout(wake, 900); };
+  if (document.readyState === 'complete') fromHash(); else addEventListener('load', fromHash);
+})();
+</script>
 </body></html>

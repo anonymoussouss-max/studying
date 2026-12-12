@@ -5,7 +5,7 @@
 # Notifications come from the desk itself (Settings → Laptop notifications), so nothing here reads your data. At login the helper opens the desk
 # minimised, so its notifications keep coming all day.
 # Built only from what ships with Windows (PowerShell and .NET): nothing to download.
-param([switch]$Test)
+param([switch]$Test, [switch]$Quiet)
 
 $ErrorActionPreference = 'Stop'
 $DeskUrl = 'https://anonymoussouss-max.github.io/studying/'
@@ -92,6 +92,13 @@ function Open-Desk([switch]$Chat) {
   }
 }
 
+# the wake-up core (12 Dec 2026): the desk full screen with its sigil and the day read out; Ctrl+Alt+J, the tray menu, or at login
+function Wake-Desk {
+  $h = [KdWin]::Find($Title)
+  if ($h -ne [IntPtr]::Zero) { [KdWin]::Front($h); Start-Sleep -Milliseconds 250; [System.Windows.Forms.SendKeys]::SendWait('^%+{F8}'); return }
+  if ($Browser) { Start-Process -FilePath $Browser -ArgumentList "--app=$($DeskUrl)?wake=1", '--start-maximized' }
+}
+
 function Toggle-Desk {
   $h = [KdWin]::Find($Title)
   if ([KdWin]::IsFront($h)) { [KdWin]::Hide($h) } else { Open-Desk -Chat }
@@ -121,6 +128,7 @@ $tray.Text = 'Kaguya Desk · Ctrl+Alt+K'
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $null = $menu.Items.Add('Open the desk', $null, { Open-Desk })
 $null = $menu.Items.Add('Talk to Iroha and Kaguya (Ctrl+Alt+K)', $null, { Open-Desk -Chat })
+$null = $menu.Items.Add('Wake-up core (Ctrl+Alt+J)', $null, { Wake-Desk })
 $null = $menu.Items.Add('-')
 $null = $menu.Items.Add('Quit the helper', $null, { $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() })
 $tray.ContextMenuStrip = $menu
@@ -129,13 +137,17 @@ $tray.Visible = $true
 
 $hot = New-Object KdHotkeyWindow 0x0003, 0x4B   # Ctrl (2) + Alt (1) + K
 $hot.add_Pressed({ Toggle-Desk })
+$wakeKey = New-Object KdHotkeyWindow 0x0003, 0x4A   # Ctrl + Alt + J
+$wakeKey.add_Pressed({ Wake-Desk })
 if ($hot.Ok) { $tray.ShowBalloonTip(4000, 'Kaguya Desk', 'Ctrl+Alt+K brings the desk up with the chat open. Press it again to go back.', 'Info') }
 else { $tray.ShowBalloonTip(6000, 'Kaguya Desk', 'Ctrl+Alt+K is taken by another app. Click this tray icon to open the desk instead.', 'Warning') }
 
-# the desk's notifications (next block, 5 minutes left, reviews due) only come while it runs: open it minimised if it isn't open
+# at login the desk wakes up full screen with the wake-up core (it also keeps the notifications running); -Quiet opens it hidden instead
 if ([KdWin]::Find($Title) -eq [IntPtr]::Zero -and $Browser) {
-  Start-Process -FilePath $Browser -ArgumentList "--app=$DeskUrl"
-  for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $h = [KdWin]::Find($Title); if ($h -ne [IntPtr]::Zero) { [KdWin]::Hide($h); break } }
+  if ($Quiet) {
+    Start-Process -FilePath $Browser -ArgumentList "--app=$DeskUrl"
+    for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $h = [KdWin]::Find($Title); if ($h -ne [IntPtr]::Zero) { [KdWin]::Hide($h); break } }
+  } else { Wake-Desk }
 }
 
 [System.Windows.Forms.Application]::Run()
