@@ -8234,8 +8234,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   async function pull() {
     try {
       const rem = remote || await fetchRemote(); if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
-      if (!confirm(`Replace this device's desk with the copy from ${new Date(rem.ts).toLocaleString()}?`)) return;
-      for (const k of KEYS) { if (k in rem.storage) localStorage.setItem(k, rem.storage[k]); }
+      if (!confirm(`Load the desk from ${new Date(rem.ts).toLocaleString()}? Reviews done on this device since the last sync are kept and merged in.`)) return;
+      // review results merge item by item (window.KgSyncMerge); everything else is replaced as before
+      const SM = window.KgSyncMerge, since = SM && sync().ts ? SM.dayOf(sync().ts) : '';
+      for (const k of KEYS) { if (!(k in rem.storage)) continue; let v = rem.storage[k];
+        try { if (SM && k === 'kg-lab-v1') v = SM.lab(localStorage.getItem(k), v, since); else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }
+        localStorage.setItem(k, v); }
       setSync({ ts: rem.ts, fp: fingerprint() }); location.reload();
     } catch (e) { syncMsg = 'Could not load: ' + e.message; M.render(); }
   }
@@ -15314,6 +15318,39 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   M.render?.();
 })();
 
+</script>
+<script id="kg-sync-merge">
+/* (12 Dec 2026) Loading the other device's copy used to replace this device's study record wholesale, so reviews done here since the last
+   sync were lost. These pure merges keep them: the other copy is the base; for lectures, skills, missed questions and cards seen on both,
+   this device's version wins only when it was reviewed later; items made here since the last sync are added; review logs and cultivation
+   evidence are joined, and evidence removed on either side stays removed. */
+window.KgSyncMerge = (() => {
+  'use strict';
+  const P = s => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
+  const dayOf = x => typeof x === 'number' ? new Date(x).toISOString().slice(0, 10) : String(x || '').slice(0, 10);
+  const STAMP = { lectures: x => [dayOf(x.lastGraded), 0], skills: x => [dayOf(x.lastTested), (x.att && +x.att.t) || 0], attempts: x => [dayOf(x.seen || x.lastSeen), 0], cards: x => [dayOf(x.seen || x.lastSeen), 0] };
+  const later = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[0] !== '' && a[1] > b[1]);
+  const made = x => dayOf(x.made || x.d || x.at || '');
+  const logKey = e => e.att ? 'a:' + e.att : [e.d, e.t, e.sk || e.id || '', e.result != null ? e.result : e.ok].join('|');
+  function lab(localStr, remoteStr, sinceDay) {
+    const loc = P(localStr), rem = P(remoteStr); if (!loc || !rem) return remoteStr;
+    const out = Object.assign({}, rem), since = String(sinceDay || '');
+    for (const k of Object.keys(STAMP)) { if (!Array.isArray(loc[k])) continue; const base = Array.isArray(rem[k]) ? rem[k].slice() : [], at = new Map(base.map((x, i) => [x && x.id, i]));
+      for (const x of loc[k]) { if (!x || !x.id) continue; const i = at.get(x.id);
+        if (i == null) { if (made(x) >= since) base.push(x); } else if (later(STAMP[k](x), STAMP[k](base[i]))) base[i] = x; }
+      out[k] = base; }
+    for (const [k, key] of [['log', logKey], ['flowLog', e => 'f:' + e.id]]) { if (!Array.isArray(loc[k])) continue; const base = Array.isArray(rem[k]) ? rem[k].slice() : [], have = new Set(base.map(key));
+      for (const e of loc[k]) if (e && !have.has(key(e)) && dayOf(e.d) >= since) base.push(e);
+      out[k] = base; }
+    return JSON.stringify(out); }
+  function cult(localStr, remoteStr) {
+    const loc = P(localStr), rem = P(remoteStr); if (!loc || !rem) return remoteStr;
+    const gone = o => new Set((o.log || []).filter(x => x && x.op === 'evidence-removed').map(x => x.id)), gl = gone(loc), gr = gone(rem), ids = new Set((rem.ev || []).map(e => e.id));
+    const lk = x => [x.at, x.op, x.id].join('|'), lh = new Set((rem.log || []).map(lk));
+    return JSON.stringify(Object.assign({}, rem, { ev: (rem.ev || []).filter(e => !gl.has(e.id)).concat((loc.ev || []).filter(e => e && !ids.has(e.id) && !gr.has(e.id))),
+      log: (rem.log || []).concat((loc.log || []).filter(x => x && !lh.has(lk(x)))).slice(-500) })); }
+  return { lab, cult, dayOf };
+})();
 </script>
 <script id="kg-review-core">
 /* Review blocks run by Iroha (8 Dec 2026). The rules live here, apart from the page, so the tests can drive them.
