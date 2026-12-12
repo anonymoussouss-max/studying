@@ -10345,6 +10345,65 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
 })();
 
 </script>
+<script id="kg-lecfind-script">
+/* Lecture names and the lecture finder's search (12 Dec 2026). Pure: no page, no storage.
+   clean() makes one tidy name from a lecture's parts: "Chemistry · Chemistry · Basic Concepts · lecture 8 of 21 ·" reads
+   "Chemistry · Basic Concepts · lecture 8 of 21". search() matches every word of the query, so "chem lec 9" finds
+   "Chemistry · Basic Concepts - lecture 9" and a lone number matches a whole number only (9 never finds 19). */
+(function () {
+  'use strict';
+  const fold = s => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  // "lec9", "lec. 9", "l 9", "lecture-9" all become "lecture 9"; "lec" alone becomes "lecture"
+  const words = s => fold(s).replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:lec|lect|lecture|l)\s*(\d{1,3})\b/g, 'lecture $1').replace(/\blec(?:t)?\b/g, 'lecture').trim().split(' ').filter(Boolean);
+  const key = s => words(s).join(' ');
+  function clean(parts) {
+    const out = [], seen = new Set();
+    for (const p of [].concat(parts)) for (const raw of String(p ?? '').split(/\s*[·•]\s*/)) {
+      const x = raw.replace(/^[\s\-–—,:;|]+|[\s\-–—,:;|]+$/g, '').replace(/\s+/g, ' ');
+      const k = key(x); if (!k || seen.has(k)) continue; seen.add(k); out.push(x);
+    }
+    return out.join(' · ');
+  }
+  // the lecture's number, from "lecture 9", "Lec 18", "lec 21 BMS" or "L7"; null when it has none
+  function lecNo(text) { const m = /\b(?:lec(?:t|ture)?|l)\s*[.#:\-]?\s*(\d{1,3})\b/i.exec(String(text || '')); return m ? +m[1] : null; }
+  const ALIAS = { chem: 'chemistry', phy: 'physics', phys: 'physics', math: 'maths', mathematics: 'maths', bio: 'biology' };
+  // how well one item matches: 0 means some word of the query is missing
+  function score(item, q) {
+    const qs = words(q); if (!qs.length) return 1;
+    const t = words(item.title), all = t.concat(words(item.extra || '')), n = item.no ?? lecNo(item.title);
+    let s = 0;
+    for (const w of qs) {
+      if (/^\d+$/.test(w)) { if (n === +w) s += 8; else if (t.includes(w)) s += 4; else if (all.includes(w)) s += 1; else return 0; continue; }
+      const a = ALIAS[w];
+      if (t.includes(w) || (a && t.includes(a))) s += 4;
+      else if (t.some(x => x.startsWith(w))) s += 3;
+      else if (all.some(x => x.startsWith(w) || (a && x.startsWith(a)))) s += 1;
+      else if (w.length >= 3 && fold(item.title + ' ' + (item.extra || '')).includes(w)) s += 1;
+      else return 0;
+    }
+    return s;
+  }
+  // items: [{ id, title, extra, no }]; best matches first, ties keep the given order
+  function search(items, q) {
+    return items.map((it, i) => ({ it, i, s: score(it, q) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.it);
+  }
+  // reading order inside a subject: by chapter, then by lecture number, then the newest first
+  function order(a, b) {
+    return String(a.group || '').localeCompare(String(b.group || ''), undefined, { numeric: true, sensitivity: 'base' })
+      || (a.no ?? 1e9) - (b.no ?? 1e9) || String(b.made || '').localeCompare(String(a.made || ''));
+  }
+  // two entries that look like the same lecture logged twice: same subject and lecture number, and one chapter word in common
+  function twins(items) {
+    const by = {}, out = new Set();
+    for (const it of items) if (it.no != null) (by[it.subj + '|' + it.no] = by[it.subj + '|' + it.no] || []).push(it);
+    for (const k in by) { const g = by[k]; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      const a = new Set(words(g[i].group || g[i].title).filter(w => w.length > 3 && w !== 'lecture')), b = words(g[j].group || g[j].title).filter(w => w.length > 3 && w !== 'lecture');
+      if (b.some(w => a.has(w))) { out.add(g[i].id); out.add(g[j].id); } } }
+    return out;
+  }
+  window.KgLecFind = { clean, lecNo, score, search, order, twins, words };
+})();
+</script>
 <script id="kg-lectures-script">
 /* ===== Lecture log: after each lecture Iroha asks what you studied, keeps the PDF or note photos on this device,
    and checks it with a fresh problem after about 3, 10, 30 and 60 days; its skills also return in Mix In. ===== */
@@ -10380,7 +10439,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     replace: async pairs => idb('readwrite', s => { s.clear(); for (const [k, v] of pairs) s.put(v, k); return null; })
   };
 
-  const label = e => [e.subj, e.ch ? chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
+  const label = e => window.KgLecFind ? KgLecFind.clean([e.subj, e.ch ? chName(e.ch) : '', e.topic]) : [e.subj, e.ch ? chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
   const hasNotesFor = ch => !!ch && L.lectures.some(e => e.ch === ch && e.files?.length);
   let busy = '';
 
@@ -10510,8 +10569,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <form data-f="kglens" class="kl-stack">${['Maths', 'Physics', 'Chemistry'].map(s => `<label>${s} <input name="${s}" value="${esc((L.lecLens[s] || []).join(', '))}" inputmode="numeric" aria-label="${s} lecture lengths in minutes"></label>
         <p class="kl-small">${(L.lecLens[s] || []).length >= 3 ? `Recorded median ${hm(median(L.lecLens[s]))} from ${Math.min(15, L.lecLens[s].length)} lectures (for flexible estimates)` : 'Keep recording lecture lengths for personalised estimates; the Normal timetable stays fixed.'}</p>`).join('')}
         <button>Save lengths</button></form></section>`;
-    return `<section class="kl-card"><p class="kl-eyebrow">LECTURE NOTES</p><h2>Your lectures, on a spaced schedule</h2><p>Each lecture comes back as a fresh problem after about 3 days, then further apart each time you get it; any problem you solve on its chapter on your own counts. Files stay on this device.</p><button data-a="kglecnew">+ Log a lecture</button></section>` + lensCard
-      + (list.length ? list.map(e => `<section class="kl-card kl-mini kg-lecrow"><div><b>${esc(label(e))}</b><small>${e.astro ? 'Astrophysics course notes' : e.due ? (M.onBreak?.() ? 'Revisions paused for your break' : `Next revision ${e.due <= today() ? 'today' : esc(e.due)}`) : 'Done: all 4 checks'} · ${e.files?.length || 0} file${e.files?.length === 1 ? '' : 's'}${progressText(e)}</small></div>
+    return `<section class="kl-card"><p class="kl-eyebrow">LECTURE NOTES</p><h2>Your lectures, on a spaced schedule</h2><p>Each lecture comes back as a fresh problem after about 3 days, then further apart each time you get it; any problem you solve on its chapter on your own counts. Files stay on this device.</p><div class="kl-row"><button data-a="kglecscroll">📜 Find a lecture / add notes</button><button data-a="kglecnew">+ Log a lecture</button></div></section>` + lensCard
+      + (list.length ? list.map(e => `<section class="kl-card kl-mini kg-lecrow"><div><b>${esc(label(e))}</b><small>${e.astro ? 'Astrophysics course notes' : e.due ? (M.onBreak?.() ? 'Revisions paused for your break' : `Next revision ${e.due <= today() ? 'today' : esc(e.due)}`) : e.notesOnly && !e.stage ? 'Notes only, not on the revision schedule' : 'Done: all 4 checks'} · ${e.files?.length || 0} file${e.files?.length === 1 ? '' : 's'}${progressText(e)}</small></div>
         <div class="kl-row"><button data-a="kgnotesopen" data-v="${esc(e.id)}">View notes / PDF</button><button data-a="kgnotesattach" data-v="${esc(e.id)}">Attach PDF / photos</button><button data-a="kglecrev" data-v="${e.id}">Revise now</button><button class="kl-ghost" data-a="kglecdel" data-v="${e.id}">Delete</button></div></section>`).join('')
         : '<section class="kl-card kl-mini"><p class="kl-small">Nothing yet. After your next lecture, Iroha will ask you to log it.</p></section>');
   };
@@ -10620,7 +10679,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       }).join('');
       detail+='</section>';
     }
-    return `<section class="kl-card"><p class="kl-eyebrow">YOUR NOTE SHELF</p><h2>Every saved lecture</h2><p>Each block uses the same title as spaced revision. Completed reviews stay here too.</p><form data-f="kgnotesfilter" class="kl-row"><input name="query" value="${esc(noteQuery)}" placeholder="Search Lec 17, chapter or topic" aria-label="Search saved notes"><select name="subject" aria-label="Filter by subject"><option value="">All subjects</option>${['Maths','Physics','Chemistry'].map(x=>`<option ${x===noteSubject?'selected':''}>${x}</option>`).join('')}</select><button>Search</button><button type="button" data-a="kgnotesclear">Clear</button></form><p class="kl-small">${list.length} of ${all.length} saved lectures. Files stay in this browser; use Full backup to keep a copy.</p><button data-a="kglecnew">+ Save a lecture</button></section>`+detail+(list.length?list.map(e=>`<section class="kl-card kl-mini"><h3>${esc(label(e))}</h3><p class="kl-small">${esc(e.made)} · ${e.files?.length||0} attachments · ${e.due?'Review '+esc(e.due):'Review cycle complete'}</p><div class="kl-row"><button class="kl-primary" data-a="kgnotesopen" data-v="${esc(e.id)}">View notes / PDF</button><button data-a="kgnotesattach" data-v="${esc(e.id)}">Attach PDF / photos</button><button data-a="kglecrev" data-v="${esc(e.id)}">Revise</button></div></section>`).join(''):'<section class="kl-card"><p>No lectures match. Clear the filters or save your first lecture.</p></section>');
+    return `<section class="kl-card"><p class="kl-eyebrow">YOUR NOTE SHELF</p><h2>Every saved lecture</h2><p>Each block uses the same title as spaced revision. Completed reviews stay here too.</p><form data-f="kgnotesfilter" class="kl-row"><input name="query" value="${esc(noteQuery)}" placeholder="Search Lec 17, chapter or topic" aria-label="Search saved notes"><select name="subject" aria-label="Filter by subject"><option value="">All subjects</option>${['Maths','Physics','Chemistry'].map(x=>`<option ${x===noteSubject?'selected':''}>${x}</option>`).join('')}</select><button>Search</button><button type="button" data-a="kgnotesclear">Clear</button></form><p class="kl-small">${list.length} of ${all.length} saved lectures. Files stay in this browser; use Full backup to keep a copy.</p><div class="kl-row"><button data-a="kglecscroll">📜 Lecture scroll</button><button data-a="kglecnew">+ Save a lecture</button></div></section>`+detail+(list.length?list.map(e=>`<section class="kl-card kl-mini"><h3>${esc(label(e))}</h3><p class="kl-small">${esc(e.made)} · ${e.files?.length||0} attachments · ${e.due?'Review '+esc(e.due):'Review cycle complete'}</p><div class="kl-row"><button class="kl-primary" data-a="kgnotesopen" data-v="${esc(e.id)}">View notes / PDF</button><button data-a="kgnotesattach" data-v="${esc(e.id)}">Attach PDF / photos</button><button data-a="kglecrev" data-v="${esc(e.id)}">Revise</button></div></section>`).join(''):'<section class="kl-card"><p>No lectures match. Clear the filters or save your first lecture.</p></section>');
   };
   M.FORMS.kgnotesfilter=v=>{noteQuery=String(v.query||'').trim();noteSubject=String(v.subject||'');M.render();};
   M.ACTIONS.kgnotesclear=()=>{noteQuery='';noteSubject='';M.render();};
@@ -10798,30 +10857,138 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if (v !== 'x') grade(e.id, v === '1');
     });
   }
-  // a picker over every lecture, usable from the chat dock mid-session
-  M.lecPicker = () => {
+  // The lecture scroll (12 Dec 2026): find any lecture by subject, chapter, number or words from your notes, open or add its
+  // notes, revise it, or pick it for a guided session. Notes for a lecture you never logged (a missed session) go in from here
+  // too, with no session and no 60-character minimum. Arrow keys move, Enter opens, Esc closes.
+  const LF = window.KgLecFind;
+  // the heading a lecture sits under: its chapter, else the first part of its name before the lecture number ("Basic Concepts")
+  const lecGroup = e => { if (e.ch) return chName(e.ch) || e.ch; const sk = LF.words(e.subj).join(' ');
+    const first = LF.clean([e.topic]).split(' · ').find(x => LF.words(x).join(' ') !== sk) || '';
+    const m = /\b(?:lec(?:t|ture)?|l)\s*[.#:\-]?\s*\d{1,3}\b/i.exec(first); const g = (m ? first.slice(0, m.index) : first).replace(/[\s\-–—,:;·|]+$/, '').trim(); return g || 'Other lectures'; };
+  const finderItems = () => L.lectures.filter(e => !e.astro).map(e => ({ id: e.id, e, subj: e.subj || 'Other', title: label(e), extra: [e.details, e.gapq].filter(Boolean).join(' ').slice(0, 1500), no: LF.lecNo(e.topic) ?? LF.lecNo(label(e)), group: lecGroup(e), made: e.made }));
+  const dueText = e => e.due ? (M.onBreak?.() ? 'revisions paused' : e.due <= today() ? 'due today' : 'next ' + e.due) : e.notesOnly && !e.stage ? 'not on the revision schedule' : 'all revisions done';
+  let finderState = { subj: '', q: '' };
+  M.lecPicker = (opt = {}) => {
     document.getElementById('kg-lecpick')?.remove();
-    const box = document.createElement('div'); box.id = 'kg-lecpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lectures');
-    const rows = q => L.lectures.filter(e => !e.astro && (!q || label(e).toLowerCase().includes(q))).sort((a, b) => b.made.localeCompare(a.made)).slice(0, 60)
-      .map(e => `<li><span><b>${esc(label(e))}</b><small>${e.astro ? 'Astrophysics course notes' : e.due ? (e.due <= today() ? 'due today' : 'next ' + esc(e.due)) : 'all revisions done'} · ${e.files?.length || 0} file${e.files?.length === 1 ? '' : 's'}</small></span><span class="kg-lp-btns"><button data-lp="open" data-v="${esc(e.id)}">Notes</button><button data-lp="rev" data-v="${esc(e.id)}">Revise</button></span></li>`).join('') || '<li><small>No lectures match.</small></li>';
-    box.innerHTML = `<div class="kg-lp-head"><b>Your lectures</b><button data-lp="close" aria-label="Close">×</button></div><input type="search" placeholder="Search by subject, chapter or topic" aria-label="Search lectures"><ul>${rows('')}</ul>`;
+    const pick = typeof opt.pick === 'function' ? opt.pick : null;
+    const box = document.createElement('div'); box.id = 'kg-lecpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'false'); box.setAttribute('aria-label', 'Lecture scroll');
+    const st = { subj: finderState.subj, q: opt.q ?? finderState.q, open: '', adding: !!opt.add, cur: -1 };
+    const subjects = ['Maths', 'Physics', 'Chemistry'];
+    function listHTML() {
+      const items = finderItems(), twin = LF.twins(items), counts = {};
+      for (const it of items) counts[it.subj] = (counts[it.subj] || 0) + 1;
+      const pool = items.filter(it => !st.subj || it.subj === st.subj);
+      const found = st.q ? LF.search(pool, st.q) : pool.slice().sort((a, b) => subjects.indexOf(a.subj) - subjects.indexOf(b.subj) || LF.order(a, b));
+      const chips = `<div class="kg-lp-chips" role="group" aria-label="Subject">${['', ...subjects].map(s => `<button type="button" data-lp="subj" data-v="${s}" aria-pressed="${st.subj === s}">${s || 'All'} <small>${s ? counts[s] || 0 : items.length}</small></button>`).join('')}</div>`;
+      const due = st.q ? [] : found.filter(it => it.e.due && it.e.due <= today() && !M.onBreak?.());
+      // under a heading, a row drops the subject and chapter the heading already says
+      const shortT = it => { const sk = LF.words(it.subj).join(' '), gk = LF.words(it.group).join(' '), parts = LF.clean([it.title]).split(' · ').filter(x => { const k = LF.words(x).join(' '); return k !== sk && k !== gk; }); return parts.join(' · ') || LF.clean([it.title]); };
+      const row = (it, tag) => { const e = it.e, n = e.files?.length || 0, open = st.open === e.id, full = st.q || tag;
+        return `<li class="kg-lp-row${open ? ' open' : ''}" data-id="${esc(e.id)}"${tag ? ` data-tag="${tag}"` : ''}><div class="kg-lp-main" data-lp="${pick ? 'use' : 'open'}" data-v="${esc(e.id)}" tabindex="-1"><span class="kg-lp-no">${it.no != null ? 'L' + it.no : '·'}</span><span class="kg-lp-t"><b${full ? '' : ` title="${esc(LF.clean([it.title]))}"`}>${esc(full ? LF.clean([it.title]) : shortT(it))}</b><small>${esc(dueText(e))} · ${n ? n + ' file' + (n === 1 ? '' : 's') : 'no files'} · ${e.details ? 'notes written' : 'no written notes'}${e.made ? ' · logged ' + esc(e.made) : ''}${twin.has(e.id) ? ' · <i>logged twice?</i>' : ''}</small></span></div>
+          <span class="kg-lp-btns">${pick ? `<button type="button" class="kg-lp-use" data-lp="use" data-v="${esc(e.id)}">Use</button>` : ''}<button type="button" data-lp="open" data-v="${esc(e.id)}">Notes</button><button type="button" data-lp="edit" data-v="${esc(e.id)}" aria-expanded="${open}">✎ Add notes</button>${pick ? '' : `<button type="button" data-lp="rev" data-v="${esc(e.id)}">Revise</button>`}</span>
+          ${open ? `<form class="kg-lp-edit" data-lpf="edit" data-v="${esc(e.id)}"><label>Your notes for this lecture<textarea name="details" rows="6" maxlength="1500" placeholder="Main ideas, formulas, examples, what confused you. No session needed.">${esc(e.details || '')}</textarea></label><div class="kg-lp-erow"><button type="submit" class="kg-lp-use">Save notes</button><button type="button" data-lp="attach" data-v="${esc(e.id)}">📎 Attach PDF / photos</button><button type="button" data-lp="edit" data-v="${esc(e.id)}">Cancel</button><small data-lp-status role="status"></small></div></form>` : ''}</li>`; };
+      let body = '', last = '';
+      if (due.length) body += `<li class="kg-lp-h">Due now</li>` + due.map(it => row(it, 'due')).join('');
+      for (const it of found) {
+        const h = st.q ? '' : (st.subj ? '' : it.subj + ' · ') + it.group, hk = LF.words(h).join(' ');
+        if (!st.q && hk !== last) { body += `<li class="kg-lp-h">${esc(h)}</li>`; last = hk; }
+        body += row(it);
+      }
+      if (!found.length) body = `<li class="kg-lp-none"><p>${items.length ? `No lecture matches "${esc(st.q)}"${st.subj ? ' in ' + esc(st.subj) : ''}.` : 'No lectures yet.'}</p><button type="button" data-lp="add">+ Add notes for a lecture that isn't here</button></li>`;
+      return { chips, body, n: found.length, all: pool.length };
+    }
+    const addForm = () => `<form class="kg-lp-add" data-lpf="add"><p class="kg-lp-addh">Notes for a lecture you haven't logged</p><p class="kl-small">For a missed or unlogged session: no session to run, no minimum length.</p>
+      <div class="kg-lp-erow"><select name="subj" aria-label="Subject">${subjects.map(s => `<option ${s === (st.subj || 'Maths') ? 'selected' : ''}>${s}</option>`).join('')}</select><select name="ch" aria-label="Chapter">${chapterOptions('', 'Chapter (optional)')}</select></div>
+      <input name="topic" required maxlength="120" placeholder="Lecture, e.g. Basic Concepts lecture 9" aria-label="Lecture name" value="${esc(st.q && !finderItems().length ? st.q : '')}">
+      <label class="kl-small">Lecture date <input name="made" type="date" max="${today()}" value="${today()}"></label>
+      <textarea name="details" rows="5" maxlength="1500" placeholder="Your notes: main ideas, formulas, examples, what confused you" aria-label="Your notes"></textarea>
+      <label class="kl-small">PDF or photos (optional) <input type="file" name="files" accept="application/pdf,.pdf,text/html,.html,.htm,image/*" multiple></label>
+      <label class="kl-check kl-small"><input type="checkbox" name="sched" checked> Put it on the spaced revision schedule</label>
+      <div class="kg-lp-erow"><button type="submit" class="kg-lp-use">Save these notes</button><button type="button" data-lp="addclose">Cancel</button><small data-lp-status role="status"></small></div></form>`;
+    function paint(keepFocus) {
+      const r = listHTML();
+      box.querySelector('.kg-lp-chips').outerHTML = r.chips;
+      box.querySelector('.kg-lp-count').textContent = st.q ? `${r.n} of ${r.all} match` : `${r.all} lecture${r.all === 1 ? '' : 's'}`;
+      box.querySelector('.kg-lp-addwrap').innerHTML = st.adding ? addForm() : '';
+      ul.innerHTML = r.body; st.cur = -1;
+      if (keepFocus) keepFocus.focus();
+    }
+    box.innerHTML = `<div class="kg-lp-head"><b>📜 Lecture scroll</b><span class="kg-lp-count"></span><button type="button" data-lp="close" aria-label="Close">×</button></div>
+      ${pick ? '<p class="kg-lp-pickh">Pick the lecture for this session.</p>' : ''}
+      <div class="kg-lp-search"><input type="search" placeholder="Search: chem lec 9, kinematics, BMS 21, or words from your notes" aria-label="Search lectures" autocomplete="off" value="${esc(st.q)}"></div>
+      <div class="kg-lp-chips"></div><div class="kg-lp-tools"><button type="button" data-lp="add">+ Notes for a missed lecture</button></div><div class="kg-lp-addwrap"></div><ul role="list"></ul>`;
     document.body.appendChild(box);
-    const ul = box.querySelector('ul'), inp = box.querySelector('input'); inp.focus();
-    inp.addEventListener('input', () => { ul.innerHTML = rows(inp.value.trim().toLowerCase()); });
+    const ul = box.querySelector('ul'), inp = box.querySelector('input[type=search]');
+    paint(); inp.focus();
+    inp.addEventListener('input', () => { st.q = finderState.q = inp.value.trim(); paint(); });
+    const rows = () => [...ul.querySelectorAll('.kg-lp-main')];
+    const move = d => { const r = rows(); if (!r.length) return; st.cur = Math.max(0, Math.min(r.length - 1, st.cur + d)); r.forEach((x, i) => x.closest('li').classList.toggle('cur', i === st.cur)); r[st.cur].focus(); r[st.cur].scrollIntoView({ block: 'nearest' }); };
+    box.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') { ev.preventDefault(); box.remove(); return; }
+      if (ev.target.closest('form')) return;
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); move(1); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (st.cur <= 0) { st.cur = -1; rows().forEach(x => x.closest('li').classList.remove('cur')); inp.focus(); } else move(-1); }
+      else if (ev.key === 'Enter' && (ev.target === inp || ev.target.classList.contains('kg-lp-main'))) { ev.preventDefault(); const r = rows(); const el = ev.target === inp ? r[0] : ev.target; el?.click(); }
+    });
+    const find = id => L.lectures.find(x => x.id === id);
     box.addEventListener('click', ev => {
       const b = ev.target.closest('[data-lp]'); if (!b) return;
-      if (b.dataset.lp === 'close') return box.remove();
-      const fake = { dataset: { v: b.dataset.v } };
-      if (b.dataset.lp === 'open') M.ACTIONS.kgnotesopen?.(fake); else { box.remove(); revise(b.dataset.v); }
+      const k = b.dataset.lp, id = b.dataset.v;
+      if (k === 'close') return box.remove();
+      if (k === 'subj') { st.subj = finderState.subj = b.dataset.v; return paint(); }
+      if (k === 'add') { st.adding = true; paint(); return box.querySelector('.kg-lp-add input[name=topic]')?.focus(); }
+      if (k === 'addclose') { st.adding = false; return paint(inp); }
+      if (k === 'edit') { st.open = st.open === id ? '' : id; paint(); return box.querySelector('.kg-lp-edit textarea')?.focus(); }
+      if (k === 'attach') { const e = find(id), s = box.querySelector('[data-lp-status]'); if (e) M.pickNotes(e, { status: s, done: () => paint() }); return; }
+      if (k === 'use') { box.remove(); return pick?.(id); }
+      if (k === 'open') { box.remove(); return M.ACTIONS.kgnotesopen?.({ dataset: { v: id } }); }
+      if (k === 'rev') { box.remove(); return revise(id); }
     });
-    box.addEventListener('keydown', ev => { if (ev.key === 'Escape') box.remove(); });
+    box.addEventListener('submit', async ev => {
+      ev.preventDefault(); const f = ev.target, s = f.querySelector('[data-lp-status]');
+      if (f.dataset.lpf === 'edit') {
+        const e = find(f.dataset.v); if (!e) return;
+        e.details = String(f.details.value || '').trim().slice(0, 1500); e.notesAt = today(); save(); refreshPlan();
+        st.open = ''; paint(inp); M.notify?.(`Notes saved for ${LF.clean([label(e)])}.`); return;
+      }
+      if (f.dataset.lpf === 'add') {
+        const topic = String(f.topic.value || '').trim().slice(0, 120); if (!topic) return f.topic.focus();
+        const made = /^\d{4}-\d{2}-\d{2}$/.test(f.made.value) && f.made.value <= today() ? f.made.value : today(), sched = f.sched.checked;
+        const firstDue = add(made, GAPS[0]) > today() ? add(made, GAPS[0]) : today();
+        const e = { id: 'lec' + Date.now().toString(36), subj: f.subj.value, ch: f.ch.value || '', topic, details: String(f.details.value || '').trim().slice(0, 1500), gapq: '', made, stage: 0, due: sched ? firstDue : null, files: [], reviews: 0, notesOnly: true };
+        const picked = [...(f.files?.files || [])].slice(0, 30);
+        if (picked.length) { if (s) s.textContent = 'Saving attachments…'; const r = await M.saveNotesFiles(e, picked); if (r.errors.length && s) s.textContent = r.errors.join('; '); }
+        L.lectures.push(e); save(); refreshPlan(); M.render?.();
+        if (e.files.length) setTimeout(() => readNotes(e).catch(() => {}), 1500);
+        st.adding = false; st.q = finderState.q = ''; inp.value = ''; paint(inp);
+        M.notify?.(`Saved notes for ${LF.clean([label(e)])}${sched ? `, first revision ${e.due === today() ? 'today' : e.due}` : ', kept off the revision schedule'}.`);
+      }
+    });
+    return box;
   };
-  if (!document.getElementById('kg-lecpick-css')) { const s = document.createElement('style'); s.id = 'kg-lecpick-css'; s.textContent = `#kg-lecpick{position:fixed;z-index:10050;right:24px;top:80px;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 120px);display:flex;flex-direction:column;background:#151230;color:#efe6d3;border:1px solid rgba(239,230,211,.18);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.55);font-family:"M PLUS Rounded 1c",system-ui,sans-serif}
-#kg-lecpick .kg-lp-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 6px}#kg-lecpick .kg-lp-head button{background:none;border:0;color:inherit;font-size:22px;cursor:pointer}
-#kg-lecpick input{margin:4px 14px 8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(239,230,211,.2);background:rgba(0,0,0,.25);color:inherit}
-#kg-lecpick ul{list-style:none;margin:0;padding:0 8px 10px;overflow:auto}#kg-lecpick li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 6px;border-top:1px solid rgba(239,230,211,.08)}
-#kg-lecpick li b{display:block;font-size:13.5px}#kg-lecpick li small{opacity:.7;font-size:11.5px}#kg-lecpick .kg-lp-btns{display:flex;gap:4px;flex:none}
-#kg-lecpick .kg-lp-btns button{border:1px solid rgba(239,230,211,.25);background:none;color:inherit;border-radius:999px;padding:4px 10px;font:700 12px inherit;cursor:pointer}#kg-lecpick .kg-lp-btns button:hover{background:rgba(239,230,211,.1)}`; document.head.appendChild(s); }
+  if (!document.getElementById('kg-lecpick-css')) { const s = document.createElement('style'); s.id = 'kg-lecpick-css'; s.textContent = `#kg-lecpick{position:fixed;z-index:10050;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,calc(100vw - 24px));height:min(780px,calc(100vh - 48px));display:flex;flex-direction:column;color:#efe6d3;font-family:"M PLUS Rounded 1c",system-ui,sans-serif;background:linear-gradient(180deg,#221a33,#171327 14%,#171327 86%,#221a33);border:1px solid rgba(217,188,121,.45);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.65),inset 0 0 0 4px rgba(217,188,121,.06)}
+#kg-lecpick::before,#kg-lecpick::after{content:"";position:absolute;left:-8px;right:-8px;height:12px;border-radius:8px;background:linear-gradient(180deg,#e2c789,#9c7a3c);box-shadow:0 2px 6px #0008}#kg-lecpick::before{top:-7px}#kg-lecpick::after{bottom:-7px}
+#kg-lecpick .kg-lp-head{display:flex;gap:10px;align-items:baseline;padding:16px 18px 4px}#kg-lecpick .kg-lp-head b{font:800 18px "Shippori Mincho B1",serif;letter-spacing:.04em}#kg-lecpick .kg-lp-count{flex:1;font-size:12.5px;opacity:.65}
+#kg-lecpick .kg-lp-head button{background:none;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
+#kg-lecpick .kg-lp-pickh{margin:0 18px 4px;font-size:13px;color:#d9bc79}
+#kg-lecpick .kg-lp-search{padding:6px 16px}#kg-lecpick .kg-lp-search input{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid rgba(217,188,121,.45);background:rgba(0,0,0,.3);color:inherit;font:15px inherit}#kg-lecpick .kg-lp-search input:focus{outline:2px solid #d9bc79;outline-offset:1px}
+#kg-lecpick .kg-lp-chips{display:flex;gap:6px;flex-wrap:wrap;padding:4px 16px 2px}#kg-lecpick .kg-lp-chips button{border:1px solid rgba(239,230,211,.22);background:none;color:inherit;border-radius:999px;padding:6px 12px;font:700 13px inherit;cursor:pointer}#kg-lecpick .kg-lp-chips button[aria-pressed=true]{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}#kg-lecpick .kg-lp-chips small{opacity:.7;font-weight:600}
+#kg-lecpick .kg-lp-tools{padding:6px 16px 0}#kg-lecpick .kg-lp-tools button,#kg-lecpick .kg-lp-none button{border:1px dashed rgba(217,188,121,.55);background:none;color:#e9d39f;border-radius:10px;padding:7px 12px;font:700 13px inherit;cursor:pointer}
+#kg-lecpick ul{list-style:none;margin:8px 0 12px;padding:0 10px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+#kg-lecpick .kg-lp-h{position:sticky;top:0;z-index:1;padding:8px 8px 4px;font:800 11.5px "M PLUS Rounded 1c",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#d9bc79;background:#171327}
+#kg-lecpick .kg-lp-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 8px;border-top:1px solid rgba(239,230,211,.07);border-radius:10px}#kg-lecpick .kg-lp-row:hover,#kg-lecpick .kg-lp-row.cur{background:rgba(217,188,121,.08)}
+#kg-lecpick .kg-lp-main{flex:1 1 260px;min-width:0;display:flex;gap:10px;align-items:center;cursor:pointer;outline:0}#kg-lecpick .kg-lp-main:focus-visible{box-shadow:0 0 0 2px #d9bc79;border-radius:8px}
+#kg-lecpick .kg-lp-no{flex:none;min-width:38px;text-align:center;padding:3px 6px;border-radius:8px;background:rgba(217,188,121,.14);color:#e9d39f;font:800 12.5px inherit}
+#kg-lecpick .kg-lp-t{min-width:0}#kg-lecpick .kg-lp-t b{display:block;font-size:14px;line-height:1.35;overflow-wrap:anywhere}#kg-lecpick .kg-lp-t small{display:block;margin-top:2px;opacity:.7;font-size:12px}#kg-lecpick .kg-lp-t i{color:#f0b38a;font-style:normal}
+#kg-lecpick .kg-lp-btns{display:flex;gap:4px;flex:none;flex-wrap:wrap}#kg-lecpick button.kg-lp-use.kg-lp-use{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}
+#kg-lecpick .kg-lp-btns button,#kg-lecpick .kg-lp-erow button{border:1px solid rgba(239,230,211,.25);background:none;color:inherit;border-radius:999px;padding:6px 11px;font:700 12.5px inherit;cursor:pointer}#kg-lecpick .kg-lp-btns button:hover{background:rgba(239,230,211,.1)}
+#kg-lecpick form{flex:1 1 100%;display:flex;flex-direction:column;gap:8px;margin:4px 0 6px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(217,188,121,.25)}
+#kg-lecpick .kg-lp-add{margin:8px 16px 0}#kg-lecpick .kg-lp-addh{margin:0;font-weight:800}#kg-lecpick form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px}#kg-lecpick form .kl-check{flex-direction:row;align-items:center}
+#kg-lecpick form textarea,#kg-lecpick form input:not([type=checkbox]):not([type=file]),#kg-lecpick form select{box-sizing:border-box;width:100%;padding:8px 10px;border-radius:9px;border:1px solid rgba(239,230,211,.2);background:rgba(0,0,0,.3);color:inherit;font:14px/1.5 inherit}
+#kg-lecpick .kg-lp-erow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#kg-lecpick .kg-lp-erow select{flex:1 1 160px;width:auto}#kg-lecpick .kg-lp-erow small{opacity:.8}
+#kg-lecpick .kg-lp-none{padding:18px 8px;text-align:center}#kg-lecpick .kg-lp-none p{opacity:.8}
+@media (max-width:560px){#kg-lecpick{top:auto;bottom:0;left:0;transform:none;width:100vw;height:88vh;border-radius:16px 16px 0 0}#kg-lecpick::after{display:none}#kg-lecpick .kg-lp-btns{margin-left:48px}}
+.kg-lecbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid rgba(239,230,211,.22);background:rgba(0,0,0,.2);color:inherit;font:inherit;cursor:pointer}.kg-lecbtn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`; document.head.appendChild(s); }
   // any problem solved on your own on a chapter counts for that chapter's most-due skill
   window.__kgLecSatisfy = (ch, lec) => {
     if (!SP()?.creditTarget) return; const id = SP().creditTarget(L.skills, { ch, lec });
@@ -10875,6 +11042,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     kglecok: b => grade(b.dataset.v, true),
     kglecshaky: b => grade(b.dataset.v, false),
     kglecskip: () => { L.lecPending = null; save(); M.render(); },
+    kglecscroll: () => M.lecPicker(),
     kglecnew: () => { L.lecPending = { subj: 'Maths', date: today() }; save(); M.go('today'); },
     kglecdel: b => { const e = L.lectures.find(x => x.id === b.dataset.v); if (!e || !confirm(`Delete ${label(e)} and its saved files?`)) return; (e.files || []).forEach(delFile); L.lectures = L.lectures.filter(x => x !== e); save(); M.render(); }
   });
@@ -11099,7 +11267,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   const clock = t => { const m = (t + 630) % 1440; return new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   const pretty = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const dow = () => new Date(today() + 'T12:00:00').getDay();
-  const lecLabel = e => [e.subj, e.ch ? M.chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
+  const lecLabel = e => window.KgLecFind ? KgLecFind.clean([e.subj, e.ch ? M.chName(e.ch) : '', e.topic]) : [e.subj, e.ch ? M.chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
   const dueLec = subj => (L.lectures || []).filter(e => e.due && e.due <= today() && (!subj || e.subj === subj)).sort((a, b) => a.due.localeCompare(b.due));
   const schedule = () => window.StudySchedule ? window.StudySchedule(!!M.days()[today()]?.shortDay, dow()) : [];
   const method = id => window.StudyPlan?.hours?.() === 12
@@ -11425,7 +11593,7 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
   if (L.flow) L.flow = window.FlowKit.restore(L.flow); // a reload mid-check: usable again, work kept
   const blank = o => Object.assign({ id: M.uid(), act: '', subj: 'Maths', topic: '', goal: '', lec: '', miss: '', dispute: '', disputed: '', stretch: '', opener: '', warm: '', rc1: '', rc2: '', rc3: '', rcfb: '', since: '', rq: '', ra: '', cardId: '', energy: 'ordinary', ref: '', cmp: null, src: '', parking: false, mins: 25, step: 'goal', attempt: '', kq: '', ka: '', fb: '', right: '', gap: '', fix: '', repair: '', rfb: '', fixed: false, made: today(), started: 0, desk: false, busy: '', requireVerification: true, verified: false, verificationSource: '', supported: false, transfer: false, example: '', exampleWhy: '' }, o || {});
   const lecture = id => (L.lectures || []).find(e => e.id === id);
-  const lecLabel = e => [e.subj, e.ch ? M.chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
+  const lecLabel = e => window.KgLecFind ? KgLecFind.clean([e.subj, e.ch ? M.chName(e.ch) : '', e.topic]) : [e.subj, e.ch ? M.chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
   // a check counts only when it came back with an explicit Gap verdict. A malformed reply, a "busy" line or anything else is not graded.
   const graded = f => f.graded !== false && /\S/.test(f.gap || '');
   const noGap = f => graded(f) && /^\W*none\s*(?:[.!,:;\-—]|$)/i.test(f.gap.trim());
@@ -11578,7 +11746,7 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
   const busyBtn = (f, who, label) => f.busy === who ? `${who === 'kaguya' ? 'Kaguya' : 'Iroha'} is reading…` : label;
   // the skill a session's result is credited to: chosen here, else the lecture's only skill. Several skills and no choice means no credit.
   const skillOpts = (f, all) => { const list = (L.skills || []).filter(s => all || !f.lec || (s.lectures || []).includes(f.lec) || s.id === f.skillId);
-    return `<option value="">${f.lec && list.length > 1 ? 'Pick one so it gets credit' : 'None'}</option>` + list.slice(0, 80).map(s => `<option value="${esc(s.id)}" data-lec="${esc((s.lectures || []).join(' '))}" ${s.id === f.skillId ? 'selected' : ''}>${esc(s.name)}${s.ch ? ' · ' + esc(chLabel(s.ch)) : ''}</option>`).join(''); };
+    return `<option value="">${f.lec && list.length > 1 ? 'Pick one so it gets credit' : 'None'}</option>` + list.slice(0, 80).map(s => `<option value="${esc(s.id)}" data-lec="${esc((s.lectures || []).join(' '))}" ${s.id === f.skillId ? 'selected' : ''}>${esc(window.KgLecFind ? KgLecFind.clean([s.name, s.ch ? chLabel(s.ch) : '']) : s.name + (s.ch ? ' · ' + chLabel(s.ch) : ''))}</option>`).join(''); };
   const chLabel = ch => (typeof M.chName === 'function' ? M.chName(ch) : '') || ch;
   const skillPick = f => (L.skills || []).length ? `<label>Skill that gets credit <select name="sk" data-flowsk>${skillOpts(f, true)}</select></label><p class="kl-small kg-flow-hint">When a lecture has several skills, pick the one you're practising. Without a pick, only a lecture with a single skill gets credit.</p>` : '';
   const creditName = f => { const id = window.StudyPlan.creditTarget(L.skills || [], { sk: f.skillId, lec: f.lec }); return id ? (L.skills || []).find(s => s.id === id)?.name || '' : ''; };
@@ -11616,7 +11784,8 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
       <label class="kg-flow-mins">Minutes <input name="mins" type="number" min="5" max="90" value="${f.mins || 25}"></label></div>
       <div class="kl-row"><button class="kl-primary">Ask Iroha to choose</button></div>
       <details class="kg-flow-more"><summary class="kl-small">Optional: lecture, goals, recall, stopping and energy</summary><div class="kl-stack">
-      <label>From a lecture (optional) <select name="lec"><option value="">None</option>${lecs.map(e => `<option value="${e.id}" ${e.id === f.lec ? 'selected' : ''}>${esc(lecLabel(e))}${e.due && e.due <= today() ? ' · due' : ''}</option>`).join('')}</select></label></div>
+      <div class="kl-stack kg-flow-lec"><span>From a lecture (optional)</span><button type="button" class="kg-lecbtn" data-a="flowlecpick">📜 <span>${f.lec && lecture(f.lec) ? esc(lecLabel(lecture(f.lec))) : 'Find a lecture in the scroll…'}</span></button>${f.lec ? '<button type="button" class="kl-ghost" data-a="flowlecclear">No lecture</button>' : ''}
+      <select name="lec" hidden aria-hidden="true" tabindex="-1"><option value="">None</option>${(f.lec && !lecs.some(e => e.id === f.lec) && lecture(f.lec) ? [lecture(f.lec)] : []).concat(lecs).map(e => `<option value="${e.id}" ${e.id === f.lec ? 'selected' : ''}>${esc(lecLabel(e))}</option>`).join('')}</select></div></div>
       ${skillPick(f)}
       <fieldset class="kg-flow-open"><legend class="kl-small">How new is it to you?</legend>
         <label class="kl-check"><input type="radio" name="novelty" value="new" ${f.novelty === 'new' ? 'checked' : ''}> New: I haven't learned it yet</label>
@@ -11982,7 +12151,13 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
     flowto: b => { const f = L.flow; if (!f || f.busy) return; f.step = b.dataset.v; save(); M.render(); },
     flowleave: () => { if (L.flow) L.flow.leftAt = Date.now(); save(); M.go('today'); },
     flowdrop: () => { if (!confirm('Discard this session? What you wrote here will be deleted. The desk timer keeps running until you end it on Today.')) return; L.flow = null; save(); M.render(); },
-    flownew: () => M.flowStart({})
+    flownew: () => M.flowStart({}),
+    // the guided session's lecture comes from the lecture scroll; the hidden select keeps the form and the skill filter working
+    flowlecpick: b => { const form = b.closest('form'); M.lecPicker?.({ pick: id => { const sel = form?.querySelector('select[name=lec]'), e = lecture(id); if (!sel || !e) return;
+      if (![...sel.options].some(o => o.value === id)) { const o = document.createElement('option'); o.value = id; o.textContent = lecLabel(e); sel.appendChild(o); }
+      sel.value = id; sel.dispatchEvent(new Event('change', { bubbles: true })); b.querySelector('span').textContent = lecLabel(e);
+      const tp = form.querySelector('input[name=topic]'), sj = form.querySelector('select[name=subj]'); if (tp && !tp.value.trim()) tp.value = e.topic || ''; if (sj && [...sj.options].some(o => o.value === e.subj)) sj.value = e.subj; } }); },
+    flowlecclear: b => { const form = b.closest('form'), sel = form?.querySelector('select[name=lec]'); if (sel) { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); } if (L.flow) { L.flow.lec = ''; save(); } const t = form?.querySelector('.kg-lecbtn span'); if (t) t.textContent = 'Find a lecture in the scroll…'; b.remove(); }
   });
   document.addEventListener('change', e => { const t = e.target; if (t.name !== 'lec' || !t.closest?.('[data-f="flowgoal"]')) return; const s = t.form?.querySelector('[data-flowsk]'); if (!s) return;
     const lec = t.value, opts = [...s.options].filter(o => o.value); for (const o of opts) o.hidden = !!lec && !o.dataset.lec.split(' ').includes(lec);
@@ -13990,10 +14165,14 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     let arr; try { arr = JSON.parse(value); } catch (e) { return; } if (!Array.isArray(arr)) return;
     const via = window.__kgLastVia, now = Date.now();
     for (const x of arr) {
-      const g = sig(x.role, x.content); seen.add(g); if (m[g]) continue;
+      const shown = x.role !== 'user' && window.kgMathText ? sig(x.role, window.kgMathText(String(x.content || ''))) : '';
+      const g = sig(x.role, x.content); seen.add(g); if (shown) seen.add(shown);
+      if (shown && shown !== g && !m[shown] && m[g]) m[shown] = m[g];
+      if (m[g]) continue;
       // the label goes only on the reply that model actually wrote, never on a canned line saved around the same time
       const fromThis = via && now - via.at < 60000 && (via.who === 'iroha') === (s === 'i') && norm(via.reply) === norm(x.content);
       m[g] = { t: fresh ? now : 0, via: x.role !== 'user' && fresh && fromThis ? viaLabel(via) : '' };
+      if (shown && shown !== g) m[shown] = m[g];
     }
     for (const g of Object.keys(m)) if (!seen.has(g)) delete m[g];
     try { ORIG.call(localStorage, MK, JSON.stringify(meta)); } catch (e) {}
@@ -14003,12 +14182,18 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
   Storage.prototype.setItem = function (k, v) { if (this === localStorage && (k === 'ame-chat' || k === 'iroha-chat')) stamp(k, v, true); return ORIG.apply(this, arguments); };
   const dayName = t => { const d = new Date(t), today = new Date(); const diff = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); };
   const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll('.kg-msg-tools,.kgd-ts').forEach(n => n.remove()); return c.textContent; };
+  // a message's saved time, found by its shown text; your own lines can carry a "📄 file: " or "📷 " label that isn't saved
+  const infoOf = (m, role, text) => m[sig(role, text)] || (role === 'user' && m[sig(role, String(text).replace(/^\s*(?:📄[^:\n]{0,200}:\s*|📷\s*)/u, ''))]) || null;
+  const live = new WeakMap(); let booted = false;
   function decorate(w) {
     const box = WHO[w].msgs; if (!box) return; const m = meta[WHO[w].short];
     box.querySelectorAll('.kgd-day').forEach(n => n.remove());
     let last = null, first = true;
     for (const el of box.querySelectorAll('.ame-msg:not(.kg-typing)')) {
-      const role = el.classList.contains('user') ? 'user' : 'assistant', info = m[sig(role, textOf(el))] || { t: 0 };
+      const role = el.classList.contains('user') ? 'user' : 'assistant';
+      let info = infoOf(m, role, textOf(el)) || { t: 0 };
+      // shown after the page loaded but not matched to a saved time: it was said just now
+      if (!info.t && booted) { if (!live.has(el)) live.set(el, Date.now()); info = { t: live.get(el), via: '' }; }
       const day = info.t ? dayName(info.t) : 'Earlier';
       if (day !== last) { const sep = document.createElement('div'); sep.className = 'kgd-day'; sep.setAttribute('role', 'separator'); sep.setAttribute('aria-label', day === 'Earlier' ? 'Earlier messages, time not recorded' : day); sep.textContent = day === 'Earlier' ? 'Earlier (time not recorded)' : day; el.before(sep); last = day; }
       first = false;
@@ -14029,6 +14214,7 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     }).observe(box, { childList: true });
     decorate(w);
   }
+  booted = true;
 
   /* ---------- one chat: both conversations in a single timeline (12 Dec 2026) ----------
      Each companion keeps her own conversation and memory; this shows them together, in the order they were said.
@@ -14039,7 +14225,7 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     const atEnd = allLog.scrollHeight - allLog.scrollTop - allLog.clientHeight < 80, items = [];
     // each chat is already in order; a message never sorts above the one before it in its own chat (two identical lines share one saved time)
     for (const w of ['iroha', 'kaguya']) { const box = WHO[w].msgs; if (!box) continue; let i = 0, hi = 0;
-      for (const el of box.querySelectorAll('.ame-msg')) { const ts = el.querySelector('.kgd-ts'), typing = el.classList.contains('kg-typing'); let t = typing ? Date.now() : ts ? Date.parse(ts.dateTime) || 0 : 0; if (t) { t = Math.max(t, hi); hi = t; } items.push({ el, w, i: i++, t }); } }
+      for (const el of box.querySelectorAll('.ame-msg')) { const ts = el.querySelector('.kgd-ts'), typing = el.classList.contains('kg-typing'); let t = typing ? Date.now() : ts ? Date.parse(ts.dateTime) || 0 : 0; if (t) { t = Math.max(t, hi); hi = t; } else if (hi) t = hi; items.push({ el, w, i: i++, t }); } }
     items.sort((a, b) => (a.t ? 1 : 0) - (b.t ? 1 : 0) || a.t - b.t || (a.w === b.w ? a.i - b.i : a.w === 'iroha' ? -1 : 1));
     const frag = document.createDocumentFragment(); let last = null; allSrc = [];
     for (const it of items) {
@@ -14182,6 +14368,9 @@ body.kg-dock-open #kg-mode .kg-ml{display:none}body.kg-dock-open #kg-mode .kg-ms
 #kg-dock .ame-msg.ame{padding-left:12px!important;border-left:2px solid rgba(111,179,173,.45)!important}
 #kg-dock .kgd-pane[data-who=kaguya] .ame-msg.ame,#kg-dock .ame-msg.ame[data-who=kaguya]{border-left-color:rgba(233,162,189,.5)!important}
 #kg-dock .ame-msg.ame[data-name]::before{content:attr(data-name);display:block;font:800 11px "Shippori Mincho B1",serif;letter-spacing:.1em;text-transform:uppercase;color:var(--rose);margin-bottom:2px}
+/* typing dots in the panel: the "..." text stays hidden and the dots sit on their own line under the name, never on top of it */
+#kg-dock#kg-dock .ame-msg.kg-typing{color:transparent!important;font-size:0!important;line-height:0!important;min-height:0;min-width:52px}
+#kg-dock .ame-msg.kg-typing::after{position:static;display:block;margin:8px 0 6px 2px}
 #kg-dock #iroha-messages .ame-msg.user{background:rgba(111,179,173,.16)!important;color:#f6f1e6!important}#kg-dock #ame-messages .ame-msg.user{background:rgba(233,162,189,.16)!important;color:#f6f1e6!important}
 #kg-dock #iroha-messages .ame-msg,#kg-dock #ame-messages .ame-msg{color:var(--ivory)!important}
 #kg-dock .ame-msg.user{margin-left:auto!important;max-width:86%!important;width:fit-content;padding:9px 13px!important;border-radius:16px 16px 4px 16px!important;background:rgba(111,179,173,.16)!important;color:#f6f1e6!important}
@@ -15639,7 +15828,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
       if (prev) prev.skipped = true;
       const q = { id: 'q' + (ws.qs.length + 1) + '-' + Math.random().toString(36).slice(2, 6), n: ws.qs.length + 1, sk: s.id, text: c.q, page: c.page, at: Date.now(), turn: ctx.turn, ans: '', v: '' };
       ws.qs.push(q);
-      return log('ask', `asked Q${q.n} on ${s.name}${q.page ? ' (' + q.page + ')' : ''}${prev ? ` · Q${prev.n} left ungraded` : ''}`, [], { q: { kind: 'ask', id: q.id, skipped: prev ? prev.id : '' } });
+      return log('ask', `asked Q${q.n} on ${(window.KgLecFind ? KgLecFind.clean([s.name]) : s.name)}${q.page ? ' (' + q.page + ')' : ''}${prev ? ` · Q${prev.n} left ungraded` : ''}`, [], { q: { kind: 'ask', id: q.id, skipped: prev ? prev.id : '' } });
     },
     grade(o, ctx) {
       const ws = L().ws, c = C.checkGrade(ws, o, ctx.turn, ctx.answer); need(!c.err, c.err);
@@ -15888,10 +16077,10 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const done = ws.qs.filter(q => q.v).length, open = ws.qs.find(q => !q.v && !q.skipped), pct = Math.min(100, Math.round(100 * done / ws.plan));
     const a = active(), mins = a && ws.sess === a.id ? Math.round((elapsed(a) - (ws.sess0 || 0)) / 60000) : null;
     const obj = ws.sk.map(sk).filter(Boolean).map(s => { const g = ws.qs.filter(q => q.sk === s.id && q.v), last = g[g.length - 1], ok = last && (C.V[last.v] || {}).r === 'ok';
-      const t = C.tested(s) || !!last; return `<li><span>${last ? (ok ? '✓' : '△') : '○'} ${esc(s.name)}</span>${bar(t ? C.pctOf(s) : 0)}<small>${t ? C.pctOf(s) + '%' : 'untested'}</small></li>`; }).join('');
+      const t = C.tested(s) || !!last; return `<li><span>${last ? (ok ? '✓' : '△') : '○'} ${esc((window.KgLecFind ? KgLecFind.clean([s.name]) : s.name))}</span>${bar(t ? C.pctOf(s) : 0)}<small>${t ? C.pctOf(s) + '%' : 'untested'}</small></li>`; }).join('');
     const ch = ilog().filter(x => x.ws === ws.id && x.op !== 'ask').slice(-10).reverse();
     return `<section class="kws" data-kg="ws" aria-label="Spaced Repetition Classroom"><p class="kws-k">🏫 SPACED REPETITION CLASSROOM · IN SESSION</p><h3>${esc(ws.title)}</h3>
-      <p class="kws-s">Question ${Math.max(1, Math.min(ws.plan, done + (open ? 1 : 0)))} of ${ws.plan} · ${pct}% completed${mins != null && !window.kgVeil?.() ? ' · ' + mins + ' min active' : ''} · ${pdfLine(ws)}</p>${bar(pct)}
+      <p class="kws-s">${open ? `Question ${Math.min(ws.plan, done + 1)} of ${ws.plan} · ${done} answered (${pct}%)` : `${done} of ${ws.plan} answered (${pct}%)`}${mins != null && !window.kgVeil?.() ? ' · ' + mins + ' min active' : ''} · ${pdfLine(ws)}</p>${bar(pct)}
       ${open ? `<p class="kws-q"><b>Iroha asked${open.page ? ' (' + esc(open.page) + ')' : ''}:</b> ${esc(window.kgMathText ? window.kgMathText(open.text.slice(0, 260)) : open.text.slice(0, 260))}</p>` : ''}
       <p class="kws-k">OBJECTIVES · RETENTION</p><ul class="kws-o">${obj}</ul><p class="kws-f">Provisional AI assessment (Iroha)</p>
       <div class="kws-row"><button type="button" class="kws-p" data-ws="open">Open chatbox</button><button type="button" data-ws="finish">Finish and see the report</button></div>
