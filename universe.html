@@ -214,6 +214,17 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 .steps{display:flex;flex-wrap:wrap;gap:.25rem;list-style:none;padding:0;margin:.2rem 0 .5rem;counter-reset:st}.steps li{counter-increment:st;font-size:.72rem;padding:.15rem .5rem;border-radius:999px;border:1px solid rgb(190 140 130 / .35);color:#8a6070}.steps li::before{content:counter(st) ". "}.steps li.done{opacity:.55}.steps li.now{background:#7d3b52;border-color:#7d3b52;color:#fff}
 .guest.twist{border-left:3px solid #e48d9b;padding-left:.5rem}.sides{font-size:.95rem}
 .reveal2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+/* growing-closer games (12 Dec 2026) */
+.cl-card{font-family:var(--head);font-size:1.12rem;line-height:1.4;margin:.3rem 0 .6rem}
+.cl-step{font-size:.8rem;opacity:.75;margin:0}
+.cl-pair{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.4rem 0}@media (max-width:560px){.cl-pair{grid-template-columns:1fr}}
+.cl-ans{background:#fffaf2;border:1px solid #e3d3b5;border-radius:12px;padding:.55rem .7rem;white-space:pre-wrap;word-break:break-word}.cl-ans h4{margin:0 0 .25rem;font-size:.8rem;opacity:.75}
+.cl-ans .resp{margin-top:.4rem;font-size:.88rem;border-top:1px dashed #e3d3b5;padding-top:.35rem}
+.cl-ans .same{background:#ffe7a8;border-radius:6px;padding:0 .25rem}
+.cl-in{display:flex;flex-direction:column;gap:.4rem}.cl-in textarea,.cl-in input[type=text]{width:100%}
+.cl-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.3rem}.cl-picks label{display:flex;gap:.4rem;align-items:center;padding:.35rem .5rem;border:1px solid #e3d3b5;border-radius:10px;background:#fffaf2}
+.cl-meter{height:10px;border-radius:999px;background:#f0e3cf;overflow:hidden;margin:.3rem 0}.cl-meter i{display:block;height:100%;background:linear-gradient(90deg,#f2b65c,#e98aa0)}
+.cl-letter{border:1px solid #e3d3b5;border-radius:12px;padding:.6rem .8rem;margin:.4rem 0;background:#fffaf2;white-space:pre-wrap}.cl-letter.sealed{background:#f6ead6;text-align:center}
 /* the thinking games (12 Dec 2026) */
 .tg-top{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.2rem 0 .4rem}.tg-top .pill b{font-weight:700}
 .tg-a{color:#b7791f}.tg-b{color:#4a67c4}
@@ -522,7 +533,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   <div id="replybar" hidden></div>
   <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/think.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -740,6 +751,54 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   const box = (k, ph, rows) => rows ? `<textarea data-k="${k}" placeholder="${esc(ph)}"></textarea>` : `<input type="text" data-k="${k}" placeholder="${esc(ph)}">`;
   const btn = (doo, label, extra, pri) => `<button ${pri ? 'class="pri" ' : ''}data-do="${doo}"${extra || ''}>${label}</button>`;
   const waitFor = m => `<p class="small">Waiting for ${who(null, m)}…</p>`;
+  // ----- growing-closer games (universe/close.js): one view for all fifteen -----
+  function closeView(r, I) { const d = r.data, c = O.CL.CFG[r.game], P_ = P(), CH = O.CL.CHIPS[c.chips] || O.CL.CHIPS.listen;
+    const say = (m, x) => { if (!x) return ''; if (x.picks) { const theirs = (s => s)(x.picks); return '<ul class="list">' + theirs.map(k => `<li>${esc(d.opts[k])}</li>`).join('') + '</ul>'; }
+      const lab = c.fields && c.fields.length > 1; return x.f.map((v, j) => v ? (lab ? `<b>${esc(c.fields[j].split(':')[0])}:</b> ` : '') + esc(v) : '').filter(Boolean).join('\n'); };
+    const sameMark = s => { if (!s.a[I] || !s.a[P_] || !s.a[I].picks) return ''; const both = s.a[I].picks.filter(k => s.a[P_].picks.includes(k)); return both.length ? `<p class="small">You share: <span class="same">${both.map(k => esc(d.opts[k])).join(', ')}</span></p>` : '<p class="small">No overlap this time — a good thing to ask about.</p>'; };
+    const respLine = x => x ? (x.score != null ? 'Rated: ' + O.CL.SCORE[x.score] : [x.chip, x.text].filter(Boolean).map(esc).join(' · ') || '…') : '';
+    const pairHtml = (s, showResp) => `<div class="cl-pair">${[I, P_].map(m => `<div class="cl-ans"><h4>${m === I ? 'You' : esc(nm(m))}</h4>${say(m, s.a[m]) || '<i class="small">nothing</i>'}${showResp && s.r[m] ? `<div class="resp">${respLine(s.r[m])}</div>` : ''}</div>`).join('')}</div>`;
+    const meter = c.kind === 'mirror' ? `<p class="small">How well we know each other: ${d.meter} point${d.meter === 1 ? '' : 's'}</p><div class="cl-meter"><i style="width:${Math.min(100, d.meter * 100 / 8)}%"></i></div>` : '';
+    const history = d.shown && d.shown.length > (r.step === 'respond' ? 1 : 0) ? `<details><summary>Earlier cards (${d.shown.length - (r.step === 'respond' ? 1 : 0)})</summary>${d.shown.slice(0, r.step === 'respond' ? -1 : undefined).map(s => `<p class="small"><b>${esc(s.p)}</b></p>${pairHtml(s, true)}`).join('')}</details>` : '';
+    const exitRow = r.step === 'done' ? `<div class="row">${btn('end', 'Finish', '', 1)}</div>` : `<div class="row">${r.step === 'answer' ? btn('pass', 'Pass this card') : ''}${btn('finish', 'Wrap up here')}</div>`;
+    // Time Capsule
+    if (c.kind === 'capsule') { const mine = (V.capsules || []).filter(x => x.from === I), toMe = (V.capsules || []).filter(x => x.to === I), day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+      const box2 = r.step === 'write' && !d.in[I] ? `<div class="cl-in"><textarea data-k="cf0" rows="7" placeholder="Dear ${esc(nm(P_))}…"></textarea><div class="row" role="radiogroup" aria-label="Opens in">${[7, 30, 100, 365].map((k, j) => `<label><input type="radio" name="cdays" value="${k}" ${j === 1 ? 'checked' : ''}> ${k} days</label>`).join(' ')}</div>${btn('seal', 'Seal the letter', ' data-text="cf0" data-cdays="1"', 1)}</div>`
+        : r.step === 'write' ? `<p class="sealed">Your letter is sealed for ${d.in[I]} days.</p>${d.in[P_] ? '' : waitFor(P_)}` : '';
+      const list = (a, from) => a.length ? a.slice().reverse().map(x => x.sealed ? `<div class="cl-letter sealed">✉ A letter from ${esc(nm(x.from))} · opens ${day(x.opens)}</div>` : `<div class="cl-letter"><p class="small">${from ? 'To ' + esc(nm(x.to)) : 'From ' + esc(nm(x.from))} · written ${day(x.at)}${x.opens > Date.now() ? ' · opens ' + day(x.opens) : ''}</p>${esc(x.text)}</div>`).join('') : '<p class="small">None yet.</p>';
+      return box2 + `<h3>Letters to you</h3>${list(toMe, false)}<details><summary>Letters you wrote (${mine.length})</summary>${list(mine, true)}</details>` + exitRow; }
+    // Two Truths and a Wish
+    if (c.kind === 'wish') { const teller = d.tell % 2 === 0 ? r.A : r.B, last = d.rounds[d.rounds.length - 1];
+      const past = d.rounds.filter(x => x.why).map(x => `<div class="cl-ans"><h4>${x.teller === I ? 'You' : esc(nm(x.teller))}</h4><ol class="list">${x.lines.map((l, j) => `<li>${esc(l)}${j === x.wish ? ' <b>← the wish</b>' : ''}${j === x.guess ? ' <span class="small">(guessed)</span>' : ''}</li>`).join('')}</ol><div class="resp">Why: ${esc(x.why)}</div></div>`).join('');
+      let h = '';
+      if (r.step === 'write') h = teller === I ? `<p>Write two true things about yourself and one you wish were true. Mark the wish.</p><div class="cl-in">${[0, 1, 2].map(j => `<label class="row"><input type="radio" name="cwish" value="${j}" ${j ? '' : 'checked'} aria-label="This one is the wish"> <input type="text" data-k="cf${j}" placeholder="Statement ${j + 1}"></label>`).join('')}<p class="small">Tick the circle beside the wish. ${esc(nm(P_))} won’t see which.</p>${btn('write', 'Done', ' data-cfields="3" data-cwish="1"', 1)}</div>` : waitFor(teller);
+      else if (r.step === 'guess') h = teller === I ? waitFor(P_) : `<p>Which one is ${esc(nm(teller))}’s wish?</p><div class="stack">${d.lines.map((l, j) => btn('guess', esc(l), ` data-i="${j}"`)).join('')}</div>`;
+      else if (r.step === 'why') h = `<p>${last.guess === last.wish ? 'Found it!' : 'Not quite.'} The wish was: <b>${esc(last.lines[last.wish])}</b></p>` + (last.teller === I ? `<div class="row">${box('cwhy', 'Why you wish it (or say it out loud)')}${btn('why', 'Share', ' data-cresp="1" data-cwhyb="1"', 1)}</div>` : waitFor(last.teller));
+      return h + (past ? `<div class="stack">${past}</div>` : '') + exitRow; }
+    let h = '';
+    if (c.tiers) h += `<p class="cl-step">${d.i < 2 ? 'Tide 1 · Breeze' : d.i < 4 ? 'Tide 2 · Current' : d.wentDeep && d.i < d.cards.length - 1 ? 'Tide 3 · Deep' : 'Closing'}</p>`;
+    else if (d.cards && d.cards.length > 1 && r.step !== 'done') h += `<p class="cl-step">Card ${Math.min(d.i + 1, d.cards.length)} of ${d.cards.length}</p>`;
+    h += meter;
+    if (r.step === 'choose') return h + `<p>Pick one challenge to do together on your call:</p><div class="stack">${d.options.map((o, j) => btn('choose', esc(o), ` data-i="${j}"`)).join('')}</div>` + exitRow;
+    if (r.step === 'go') return h + `<p class="cl-card">${esc(d.challenge)}</p><p class="small">Get on a call, then press Begin. A seven-minute timer starts.</p>${btn('begin', 'Begin · 7 minutes', '', 1)}` + exitRow;
+    if (r.step === 'gate') { const mine = d.gate[I]; return h + `<p class="cl-card">Go deeper?</p><p>The next two cards are the deepest. They come only if you both choose them; otherwise you finish with a light closing card. Nobody sees who chose what.</p>`
+      + (mine ? `<p class="sealed">You chose. ${d.gate[P_] ? '' : 'Waiting for ' + esc(nm(P_)) + '…'}</p>` : `<div class="row">${btn('gate', 'Go deeper', ' data-w="deeper"', 1)}${btn('gate', 'Stay in the current', ' data-w="stay"')}</div>`) + exitRow; }
+    if (r.step === 'answer') { const prompt = d.cards[d.i], role = c.kind === 'mirror' ? O.CL.roleOf(r, I) : null, subj = c.kind === 'mirror' ? (role === 'subject' ? I : P_) : null;
+      h += `<p class="cl-card">${c.kind === 'mirror' ? (role === 'subject' ? esc(prompt).replace(/\bI\b/g, 'you').replace(/\bmy\b/g, 'your').replace(/\bam\b/g, 'are') + ' <span class="small">(about you)</span>' : esc(prompt).replace(/\bI\b/g, esc(nm(subj))).replace(/\bmy\b/g, esc(nm(subj)) + '’s').replace(/\bam\b/g, 'is') + ' <span class="small">(your guess)</span>') : esc(prompt)}</p>`;
+      if (c.adventure && r.timer && r.timer.until > Date.now()) h += `<p class="small">Adventure: ${esc(d.challenge)}. Write your best moment when you’re done.</p>`;
+      if (d.in[I]) h += `<p class="sealed">Your answer is in.${d.in[P_] ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>${btn('withdraw', 'Take it back')}`;
+      else if (c.multi) h += `<div class="cl-picks">${d.opts.map((o, j) => `<label><input type="checkbox" name="cpick" value="${j}"> ${esc(o)}</label>`).join('')}</div><p class="small">${c.multi.exact ? 'Pick exactly ' + c.multi.max + '.' : 'Tick all that apply, or none.'}</p>${btn('answer', 'Done', ' data-cpicks="1"', 1)}`;
+      else { const fl = c.kind === 'mirror' ? [role === 'subject' ? 'Your answer' : 'Your guess'] : c.fields; h += `<div class="cl-in">${fl.map((l, j) => `<textarea data-k="cf${j}" rows="${fl.length > 1 ? 2 : 3}" placeholder="${esc(l)}"></textarea>`).join('')}${btn('answer', 'Done', ` data-cfields="${fl.length}"`, 1)}</div>`; }
+      if (!d.in[I] && d.in[P_]) h += `<p class="small">${esc(nm(P_))}’s answer is in.</p>`;
+      return h + history + exitRow; }
+    if (r.step === 'respond') { const s = d.shown[d.shown.length - 1]; h += `<p class="cl-card">${esc(s.p)}</p>` + pairHtml(s, true) + (c.multi && !c.multi.n ? sameMark(s) : '');
+      if (s.r[I]) h += `<p class="small">You responded.${s.r[P_] ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>`;
+      else if (c.kind === 'mirror' && O.CL.roleOf(r, I) === 'guesser') h += `<p>How close was your guess?</p><div class="row">${O.CL.SCORE.map((x, j) => btn('respond', x, ` data-i="${j}"`)).join('')}</div>`;
+      else if (c.kind === 'mirror') h += `<div class="row">${box('cresp', 'A line of context (optional)')}${btn('respond', 'Add', ' data-cresp="1"', 1)}</div>`;
+      else h += `<p class="small">Respond to ${esc(nm(P_))}:</p><div class="chips">${CH.map((x, j) => btn('respond', esc(x), ` data-i="${j}" data-cresp="1"`)).join('')}</div><div class="row">${box('cresp', 'Or in your own words (optional with a chip)')}${btn('respond', 'Send', ' data-cresp="1"', 1)}</div>`;
+      return h + history + exitRow; }
+    // done
+    return h + `<p><b>All done.</b>${d.wentDeep ? ' You went all the way to the deep tide together.' : ''}</p>` + (d.shown || []).map(s => `<p class="small"><b>${esc(s.p)}</b></p>${pairHtml(s, true)}`).join('') + exitRow; }
   // thinking games: whose move it is (or the result) on top; resign while playing, Finish when done
   const tgTop = (r, I, mine) => `<div class="tg-top"><span class="pill">${mine}</span>${r.step === 'done' ? `<b>${esc(r.data.result || 'Game over')}</b>` : r.turn ? `<span class="pill">${r.turn === I ? '<b>Your move</b>' : esc(nm(r.turn)) + '’s move'}</span>` : ''}</div>`;
   const tgFoot = (r, I) => r.step === 'done' ? `<div class="row">${btn('end', 'Finish', '', 1)}</div>` : r.turn && r.turn !== I && r.step === 'play' ? `${waitFor(r.turn)}<div class="row">${btn('resign', 'Resign')}</div>` : `<div class="row">${btn('resign', 'Resign')}</div>`;
@@ -881,6 +940,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       if (r.step === 'add') return h + `<p class="small">Prompt: ${esc(CT.C.tuesday[d.details.length % CT.C.tuesday.length])}</p>` + (r.turn === I ? `<div class="row">${box('det', 'Add a little detail')}${btn('detail', 'Add', ' data-text="det"', 1)}</div>` : waitFor(r.turn)) + btn('finish', 'That’s our day');
       if (r.step === 'guess') return h + (r.seal.want && r.seal.want[I] ? '<p class="sealed">Your guess is in.</p>' : `<p>Which detail does ${esc(nm(P_))} most want to come true?</p><div class="chips">${d.details.map((x, i) => btn('guess', i + 1, ` data-i="${i}"`)).join('')}</div>`);
       return h + `<p>You guessed #${o[I] + 1}; ${esc(nm(P_))} guessed #${o[P_] + 1}.</p>${btn('end', 'Finish', '', 1)}`; },
+    tides: (r, I) => closeView(r, I), mirror: (r, I) => closeView(r, I), goodnews: (r, I) => closeView(r, I), jar: (r, I) => closeView(r, I), rtb: (r, I) => closeView(r, I), wish: (r, I) => closeView(r, I), capsule: (r, I) => closeView(r, I), mixtape: (r, I) => closeView(r, I), values: (r, I) => closeView(r, I), bingo: (r, I) => closeView(r, I), daily: (r, I) => closeView(r, I), dream: (r, I) => closeView(r, I), kind: (r, I) => closeView(r, I), lore: (r, I) => closeView(r, I), adventure: (r, I) => closeView(r, I),
     // ----- the thinking games: a shared top line, then each board -----
     hex(r, I) { const d = r.data, n = d.n, mine = r.step === 'play' && r.turn === I, W = 1, H = 0.866;
       let svg = '', cx = (rw, c) => 1 + c * W + rw * W / 2, cy = rw => 1 + rw * H;
@@ -1004,6 +1064,11 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (d.star) { if (!ui.placing) return toast('Tap the sky to place your star first'); o.x = ui.placing[0]; o.y = ui.placing[1]; o.text = val('star'); if (!o.text.trim()) return toast('Add a sentence'); clear('star'); ui.placing = null; }
     if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); const tt = document.querySelector('input[name="bkt"]:checked'), ii = document.querySelector('input[name="bki"]:checked'); o.tone = tt ? tt.value : null; o.inv = ii ? ii.value : null; }
     if (d.do === 'helper') o.who = d.who;
+    if (d.cfields) { o.fields = [...Array(+d.cfields).keys()].map(k => val('cf' + k)); if (!o.fields.some(x => x.trim())) return toast('Write something first, or pass'); }
+    if (d.cpicks) o.picks = [...document.querySelectorAll('#table input[name=cpick]:checked')].map(x => +x.value);
+    if (d.cwish) { const c = document.querySelector('#table input[name=cwish]:checked'); o.i = c ? +c.value : 0; }
+    if (d.cdays) { const c = document.querySelector('#table input[name=cdays]:checked'); o.days = c ? +c.value : 30; }
+    if (d.cresp) o.text = val(d.cwhyb ? 'cwhy' : 'cresp');
     act('play', o);
   }
   document.addEventListener('click', e => { const s = e.target.closest('svg[data-sky]'); if (!s || !R() || R().turn !== ME()) return; const b = s.getBoundingClientRect(); ui.placing = [Math.round((e.clientX - b.left) / b.width * 100), Math.round((e.clientY - b.top) / b.height * 100)]; renderTable(); });
