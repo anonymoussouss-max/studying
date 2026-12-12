@@ -247,3 +247,11 @@ test('revive this Gu: the most faded Gu with overdue lecture checks gets one pin
   assert.match(r.win.KgDue.pinLine(), /🌱 Revive Basic Mathematics Gu[^:]*: 1 overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="lec:l1">Revive this Gu<\/button>/);
   assert.strictEqual(load(lec('2026-12-30')).win.KgRevive.pick(), null, 'nothing overdue: no line');
 });
+
+test('simple mode: a switch in Appearance hides Records, ranks and the Rocket tabs; off by default; nothing is deleted', () => {
+  const r = load(lec('2026-12-12')), S = r.win.KgSimple;
+  assert.strictEqual(S.on(), false); assert.strictEqual(S.HIDE.join(), 'rocket,project,records');
+  r.M.ACTIONS.kgsimple(); assert.strictEqual(r.store['kg-simple'], '1'); assert.strictEqual(S.on(), true); assert.match(S.card(), /data-a="kgsimple" checked/);
+  r.M.ACTIONS.kgsimple(); assert.strictEqual(S.on(), false);
+  for (const w of ["const simple = window.KgSimple && window.KgSimple.on() ? window.KgSimple.HIDE.filter(id => id !== tab) : [];", "const k2 = kids.filter(x => !/^\\s*🏔/.test(x.textContent || ''));"]) assert.ok(html.includes(w), w);
+});

@@ -23782,7 +23782,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function apply(section, tab) {
     if (section !== 'study') return; try { if (localStorage.getItem('kg-tabgroups') === '0') return; } catch (e) {}
     const lab = document.getElementById('moon-lab'), nav = lab && lab.querySelector(':scope>.kl-tabs'); if (!nav || nav.dataset.kgGrouped) return;
-    const ids = [...nav.querySelectorAll('button[data-v]')].map(b => b.dataset.v), cur = ids.includes(tab) ? tab : ids[0]; if (ids.length < 6) return;
+    const simple = window.KgSimple && window.KgSimple.on() ? window.KgSimple.HIDE.filter(id => id !== tab) : [];
+    for (const b of nav.querySelectorAll('button[data-v]')) if (simple.includes(b.dataset.v)) b.hidden = true;
+    const ids = [...nav.querySelectorAll('button[data-v]')].map(b => b.dataset.v).filter(id => !simple.includes(id)), cur = ids.includes(tab) ? tab : ids[0]; if (ids.length < 6) return;
     const g0 = groupOf(cur); try { const l = last(); l[g0] = cur; localStorage.setItem(LS, JSON.stringify(l)); } catch (e) {}
     nav.dataset.kgGrouped = '1';
     for (const b of nav.querySelectorAll('button[data-v]')) if (groupOf(b.dataset.v) !== g0) b.hidden = true;
@@ -23897,7 +23899,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Due page › One at a time: lecture checks and skills, one per screen, with big buttons.',
     'Course library: search what the teacher said and jump to that moment.',
     'Due page: the next 14 days of reviews as small bars, with exams marked.',
-    'Settings › Appearance & app: text size, small, normal or large.'] }];
+    'Settings › Appearance & app: text size, small, normal or large, and Simple mode, which hides Records, ranks and the Rocket tabs.',
+    'The pinboard shows at most 5 desk lines, and a fading Gu gets a Revive this Gu button.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -23950,6 +23953,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const app = M.PANELS.app; if (app) M.PANELS.app = () => { let x = ''; try { x = card(); } catch (e) {} return x + app(); };
   window.KgText = { set, cur, card };
 })();
+/* ---------- (13 Dec 2026) Simple mode: hides the Records, Rocket path and Rocket project tabs and the pinboard rank line until you
+   want them (Settings › Appearance & app). A hidden tab you open some other way still shows while you're on it. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const HIDE = ['rocket', 'project', 'records'], on = () => { try { return localStorage.getItem('kg-simple') === '1'; } catch (e) { return false; } };
+  const card = () => `<section class="kl-card kl-mini" data-kg="simple"><p class="kl-eyebrow">🍃 SIMPLE MODE</p><label class="kl-check"><input type="checkbox" data-a="kgsimple" ${on() ? 'checked' : ''}> Hide Records, ranks and the Rocket tabs until I want them</label><p class="kl-small">Nothing is deleted. Untick to bring them back.</p></section>`;
+  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgsimple = () => { try { localStorage.setItem('kg-simple', on() ? '0' : '1'); } catch (e) {} M.render && M.render(); };
+  const app = M.PANELS.app; if (app) M.PANELS.app = () => { const h = app(); let x = ''; try { x = card(); } catch (e) {} const i = h.indexOf('</section>'); return h.includes('data-kg="textsize"') && i >= 0 ? h.slice(0, i + 10) + x + h.slice(i + 10) : x + h; };
+  window.KgSimple = { on, HIDE, card };
+})();
 /* ---------- (13 Dec 2026) Revive this Gu: the most faded Gu with overdue lecture checks or skills gets one pinboard line. Its button
    starts an Iroha review block preloaded with exactly those items (the same data-ws="start" data-only hand-off a planned revision
    block uses). Only Iroha-checked answers there count, as everywhere. ---------- */
@@ -23974,7 +23988,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const MAX = 5;
   const limit = (blocks, n = MAX) => blocks.length <= n ? blocks.join('') : blocks.slice(0, n).join('') + `<details class="kg-pin-more"><summary class="kl-small">${blocks.length - n} more</summary>${blocks.slice(n).join('')}</details>`;
   const pl = KD.pinLine; KD.pinLine = () => { const h = pl(); try { const t = document.createElement('template'); if (!t.content) return h; t.innerHTML = h;
-    const kids = [...t.content.childNodes].filter(x => x.nodeType === 1 || String(x.textContent || '').trim()); if (kids.length <= MAX || kids.some(x => x.nodeType !== 1)) return h;
+    let kids = [...t.content.childNodes].filter(x => x.nodeType === 1 || String(x.textContent || '').trim()); if (kids.some(x => x.nodeType !== 1)) return h;
+    if (window.KgSimple && window.KgSimple.on()) { const k2 = kids.filter(x => !/^\s*🏔/.test(x.textContent || '')); if (k2.length !== kids.length) { kids = k2; if (kids.length <= MAX) return kids.map(x => x.outerHTML).join(''); } }
+    if (kids.length <= MAX) return h;
     return limit(kids.map(x => x.outerHTML)); } catch (e) { return h; } };
   window.KgPinLimit = { limit, MAX };
 })();
