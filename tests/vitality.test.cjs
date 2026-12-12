@@ -314,3 +314,13 @@ test('Fang Yuan line of the week: Mondays only, one real line from the popup cli
   assert.ok(!r.win.KgDue.pinLine().includes('Fang Yuan'), 'the stub day is a Saturday');
   r.win.__fyQuotes = []; assert.strictEqual(F.pick('2026-12-14'), '', 'no clips, no line: nothing is made up');
 });
+
+test('exam-eve card: the day before a reserved exam time, with when to leave, a light review, what to pack and the usual bedtime', () => {
+  const sched = { exams: [{ id: 'ex1', name: 'Diploma exams', from: '2026-12-01', end: '2026-12-20', days: [{ d: '2026-12-13', at: 540, len: 180, travel: 45 }, { d: '2026-12-18', at: 840, len: 180 }] }] };
+  const r = load(lec('2026-11-20'), { L: { sched } }), E = r.win.KgExamEve;
+  assert.strictEqual(JSON.stringify(E.eve('2026-12-12')), JSON.stringify({ name: 'Diploma exams', at: 540, leave: 495 }));
+  const h = r.win.KgDue.pinLine();
+  assert.match(h, /^<p class="kl-small">🎓 <b>Diploma exams tomorrow at 9:00 AM<\/b> · leave by 8:15 AM\. Tonight: a light review only \(BMS 17\), nothing new\./);
+  assert.match(h, /Bedtime as always: 1:30 AM\./);
+  assert.strictEqual(E.eve('2026-12-17').leave, 795, 'travel defaults to 45 minutes'); assert.strictEqual(E.card('2026-12-14'), '', 'no exam tomorrow: nothing');
+});

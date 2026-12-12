@@ -23915,7 +23915,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.',
     'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.',
     'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.',
-    'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.'] }];
+    'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.',
+    'The day before a reserved exam time, the pinboard opens with when to leave, a light review, what to pack and your usual bedtime.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -24071,6 +24072,22 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function pick(d = M.today()) { if (new Date(d + 'T12:00:00').getDay() !== 1) return ''; const ls = lines(); return ls.length ? ls[hash(d) % ls.length] : ''; }
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const q = pick(); if (q) x = `<p class="kl-small">蝉 <i>“${M.esc(q)}”</i> · Fang Yuan</p>`; } catch (e) {} return pl() + x; };
   window.KgFyWeek = { pick, lines };
+})();
+/* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
+   the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const esc = M.esc, add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const clock = m => { const h = Math.floor(m / 60) % 24, mm = Math.round(m % 60); return (h % 12 || 12) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  function eve(d = M.today()) { const t = add(d, 1), ex = (((M.L || {}).sched || {}).exams) || [];
+    for (const x of ex) for (const dd of (x && x.days) || []) if (dd && dd.d === t && +dd.at > 0) {
+      const tr = dd.travel != null && dd.travel !== '' && isFinite(+dd.travel) ? Math.max(0, +dd.travel) : 45; return { name: (x && x.name) || 'Diploma exam', at: +dd.at, leave: Math.max(0, +dd.at - tr) }; }
+    return null; }
+  function card(d) { const e = eve(d); if (!e) return ''; let rv = []; try { rv = (KD.items() || []).slice(0, 3).map(i => i.short || i.title).filter(Boolean); } catch (x) {}
+    return `<p class="kl-small">🎓 <b>${esc(e.name)} tomorrow at ${clock(e.at)}</b> · leave by ${clock(e.leave)}. Tonight: ${rv.length ? 'a light review only (' + rv.map(esc).join(', ') + ')' : 'no review needed'}, nothing new. Pack: admit card or ID, pens, pencil and eraser, water, and anything the exam allows. Bedtime as always: 1:30 AM.</p>`; }
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = card(); } catch (e) {} return x + pl(); };
+  window.KgExamEve = { eve, card };
 })();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */
