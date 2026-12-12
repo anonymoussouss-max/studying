@@ -6928,13 +6928,13 @@ window.KG_RECALL = {
     L.gotRun = ok ? (L.gotRun || 0) + 1 : 0; L.gotBest = Math.max(L.gotBest || 0, L.gotRun);
     if (q.kind === 'card') {
       const c = L.cards.find(x => x.id === q.id);
-      if (c) { c.st = ok ? Math.min(c.st + 1, INT.length - 1) : g === 'shaky' ? c.st : 0; c.due = add(d, ok ? INT[c.st] : 1); c.n = (c.n || 0) + 1; if (!ok && g !== 'shaky') c.miss = (c.miss || 0) + 1; } // misses: a card failed 5 times is offered for a rewrite (Library › Inbox)
+      if (c) { c.st = ok ? Math.min(c.st + 1, INT.length - 1) : g === 'shaky' ? c.st : 0; c.due = add(d, window.KgReviewCore ? window.KgReviewCore.again(c, ok ? 'hesitant' : g === 'shaky' ? 'hinted' : 'wrong', d) : ok ? INT[c.st] : 1); c.n = (c.n || 0) + 1; if (!ok && g !== 'shaky') c.miss = (c.miss || 0) + 1; } // misses: a card failed 5 times is offered for a rewrite (Library › Inbox)
       // a formula-sheet question has no card yet: a miss becomes one, so it comes back tomorrow
       else if (!ok && !L.cards.some(x => x.q === q.text)) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.back || '(check your formula sheet)', mine: answer, st: 0, due: add(d, 1), n: 0 });
     } else if (q.kind === 'miss') {
-      // a logged miss on its spaced schedule: 1, 3, 7, 14, 30 days, then retired
+      // a logged miss on Iroha's bands (one rule, 12 Dec 2026), retired after 5 successes
       const x = (L.attempts || []).find(a => a.id === q.id), INTM = [1, 3, 7, 14, 30];
-      if (x) { x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? add(d, 3650) : add(d, INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
+      if (x) { x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? add(d, 3650) : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : g === 'shaky' ? 'hinted' : 'wrong', d) : INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
     } else if (!ok) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.a || q.answer || q.back || '(check your notes for the answer)', mine: answer, st: 0, due: add(d, 1), n: 0 }); // never store your wrong attempt as the card's answer
     L.ask = { q: null, at: Date.now() };
     I(ok ? pick(['Correct.', 'Next.', 'Correct. Next one soon.', 'Fine.']) : g === 'shaky' ? "Shaky is worth knowing. It's in your deck for tomorrow." : "Missed, which is useful data. It comes back tomorrow; read the solution once tonight.", { face: ok ? 'approve' : 'stern' });
@@ -7135,7 +7135,7 @@ window.KG_RECALL = {
         : `<h3>No question waiting.</h3><p class="kl-small">Mark chapters 🌙 in the tracker and Iroha builds questions from them.</p><button class="kl-primary" data-a="ask">Ask me one now</button>`}</article>
       <div class="kl-grid2"><div class="kl-card"><h3>Your deck <small>${window.__kgOnBreak ? 'paused for your break' : `${due} due`} · ${L.cards.length} cards</small></h3>
         <form data-f="card" class="kl-stack"><select name="ch" aria-label="Chapter">${chapterOptions('', 'Any chapter')}</select><input name="q" required maxlength="300" placeholder="Question (e.g. Range of a projectile on level ground?)"><input name="a" maxlength="500" placeholder="Answer (e.g. R = u² sin 2θ / g)"><button>Add card</button></form>
-        <p class="kl-small">Reviews come back after 1, 2, 4, 8, 16, 32 and 60 days. Shaky or missed questions from Iroha join the deck automatically.</p></div>
+        <p class="kl-small">Reviews come back sooner when you miss and further apart when you get them. Shaky or missed questions from Iroha join the deck automatically.</p></div>
         <div class="kl-card"><h3>Coming up</h3>${L.cards.slice().sort((a, b) => a.due.localeCompare(b.due)).slice(0, 8).map(c => `<div class="kl-li"><span>${esc(c.q.slice(0, 80))}<small>due ${esc(c.due)} · stage ${c.st}</small></span><button class="kl-ghost" data-a="delcard" data-id="${c.id}" aria-label="Delete card">×</button></div>`).join('') || '<p class="kl-small">No cards yet.</p>'}</div></div>`;
   }
   
@@ -7669,7 +7669,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   M.PANELS.recall = () => {
     const d = today(), due = window.__kgOnBreak ? [] : L.attempts.filter(x => !x.ok && x.due && x.due <= d), open = L.attempts.filter(x => !x.ok && x.due).length;
     return recallBase() + `<div class="kl-grid2"><section class="kl-card"><h3>Log a miss <small>once, and it feeds everything</small></h3><form data-f="miss" class="kl-stack"><select name="ch" aria-label="Chapter">${chapterOptions('', 'Chapter')}</select><input name="q" required maxlength="240" placeholder="The question, or where it's from"><select name="cause" aria-label="Cause">${causeOptions()}</select><input name="fix" maxlength="200" placeholder="The fix, in one line"><button class="kl-primary">Log it</button></form></section>
-      <section class="kl-card"><h3>Misses <small>${due.length} due · ${open} on the schedule</small></h3>${due.slice(0, 6).map(x => `<div class="kl-li"><span>${esc((x.q || '').slice(0, 90))}<small>${esc(chName(x.ch) || 'no chapter')}${x.cause ? ' · ' + esc(x.cause) : ''}</small></span><button class="kl-ghost" data-a="missdel" data-v="${esc(x.id)}">Delete</button></div>`).join('') || '<p class="kl-small">Nothing due. Misses return after 1, 3, 7, 14 and 30 days.</p>'}${due.length ? '<button data-a="ask">Review the next one</button>' : ''}</section></div>`;
+      <section class="kl-card"><h3>Misses <small>${due.length} due · ${open} on the schedule</small></h3>${due.slice(0, 6).map(x => `<div class="kl-li"><span>${esc((x.q || '').slice(0, 90))}<small>${esc(chName(x.ch) || 'no chapter')}${x.cause ? ' · ' + esc(x.cause) : ''}</small></span><button class="kl-ghost" data-a="missdel" data-v="${esc(x.id)}">Delete</button></div>`).join('') || '<p class="kl-small">Nothing due. Misses come back on the one rule: sooner when you miss, further apart when you get them.</p>'}${due.length ? '<button data-a="ask">Review the next one</button>' : ''}</section></div>`;
   };
 
   /* ---------- Tools page: photo-check, Teach Kaguya, formula sheets ---------- */
@@ -10126,7 +10126,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   // [id, name, evidence, what it is, how to do it here, button label, who, prompt]. Evidence follows Dunlosky et al. (2013) and later retrieval/spacing research.
   const METHODS = [
     ['recall', 'Retrieval practice (active recall)', 'Strong evidence', 'Pull the idea out of your memory instead of reading it again. The effort of remembering is what makes it stick.', 'Close the book and answer a question cold. Iroha\'s recall questions and the 20-minute revision blocks are built on this.', 'Quiz me now', 'iroha', "Quiz me with retrieval practice: ask me 5 short questions, one at a time, on what I studied most recently. Don't give the answer until I've tried. After each one, tell me if I'm right and the one thing I missed."],
-    ['spaced', 'Spaced repetition', 'Strong evidence', 'Review the same thing over growing gaps: 1 day, 2, 4, 8 and so on. Forgetting a little before each review makes the memory stronger.', 'Cards you miss in Recall come back on a spaced schedule automatically. Your logged misses come back after 1, 3, 7, 14 and 30 days.', 'Open Recall', 'go', 'study:recall'],
+    ['spaced', 'Spaced repetition', 'Strong evidence', 'Review the same thing over growing gaps: 1 day, 2, 4, 8 and so on. Forgetting a little before each review makes the memory stronger.', 'Cards you miss in Recall come back on a spaced schedule automatically. Your logged misses come back sooner when you miss and further apart when you get them.', 'Open Recall', 'go', 'study:recall'],
     ['relearn', 'Successive relearning', 'Strong evidence from real courses', 'Recall each item until you get it right once, then do the same set again in later sessions. In class studies this raised exam scores by about a letter grade.', 'Iroha keeps putting your misses back in the line until every one is right. Repeat the same set in 2 days and again in a week.', 'Relearn a set', 'iroha', "Successive relearning: ask me the topic first. Then ask me 8 short recall questions on it, one at a time. Any question I miss goes back to the end of the line, and we keep going until I've answered every one correctly once. Don't give the answer until I've tried. At the end, list the 8 questions and which ones I missed, so I can repeat this exact set in 2 days and again in a week."],
     ['pfail', 'Productive failure (try before you are taught)', 'Strong evidence for understanding concepts', 'Struggle with a problem on a new topic before the lecture teaches it. You will probably fail, and that is the point: your attempts show you exactly what the lecture needs to explain.', 'Before a lecture, spend 10–15 minutes on one problem from it. Then watch the lecture looking for the idea you were missing.', 'Try before the lecture', 'iroha', "Productive failure: ask me which topic my next lecture is on. Then give me one hard but approachable JEE problem on it that I haven't been taught to solve yet. I'll attempt it for 10-15 minutes and send you every idea I try, even wrong ones. Don't give hints or the method while I try. When I send my attempts, tell me which of my ideas came closest to the real method and what to look for in the lecture. Then tell me to go watch it."],
     ['interleave', 'Interleaving', 'Good evidence, especially for maths and physics', 'Mix different problem types in one sitting instead of doing ten of the same kind. You learn to spot which method a problem needs.', 'After you\'ve learned a few chapters, do mixed sets instead of chapter-wise ones.', 'Give me a mixed set', 'iroha', "Give me an interleaved practice set: 5 JEE-style questions from 5 different chapters I've studied, mixed in random order, one at a time. Don't tell me the chapter. After I answer, tell me which idea it needed."],
@@ -10378,7 +10378,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
         <div class="kl-row"><input name="skills" maxlength="300" placeholder="Skills this lecture teaches, 1–3, comma-separated" aria-label="Skills this lecture teaches"><button type="button" class="kl-ghost" data-a="sksuggest">Suggest with Iroha</button></div>
         <textarea name="details" required minlength="60" maxlength="1500" rows="4" placeholder="In detail: the main ideas, formulas and examples, and anything that confused you." aria-label="What you studied, in detail"></textarea>
         <label class="kl-small">Lecture PDF or photos of your notes <input type="file" name="files" accept="application/pdf,.pdf,image/*" multiple></label>
-        <p class="kl-small" data-k="hint">Iroha keeps them on this device and brings the lecture back as a fresh problem after about 3, 10, 30 and 60 days.</p>
+        <p class="kl-small" data-k="hint">Iroha keeps them on this device and brings the lecture back as a fresh problem after about 3 days, then further apart each time you get it.</p>
         <div class="kl-row"><button class="kl-primary" ${busy ? 'disabled' : ''}>${busy || 'Save lecture'}</button><button type="button" class="kl-ghost" data-a="kglecskip">Not now</button></div>
       </form></section>`;
   }
@@ -10442,7 +10442,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function recallMark(id, ok) {
     const x = (L.attempts || []).find(a => a.id === id); const d = today(); if (!x || x.ok || !x.due || x.due>d || x.lastSeen===d) return;
     const budgetMinutes=5; // a due miss is older material, queued today or not
-    x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? '' : add(d, INTR[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1;
+    x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? '' : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : 'wrong', d) : INTR[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1;
     x.lastSeen=d; L.log.push({ d, t: 'recall', ok, ch: x.ch || '', miss:id, budgetMinutes }); save(); M.render();
   }
   function dueCard() {
@@ -10489,7 +10489,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <form data-f="kglens" class="kl-stack">${['Maths', 'Physics', 'Chemistry'].map(s => `<label>${s} <input name="${s}" value="${esc((L.lecLens[s] || []).join(', '))}" inputmode="numeric" aria-label="${s} lecture lengths in minutes"></label>
         <p class="kl-small">${(L.lecLens[s] || []).length >= 3 ? `Recorded median ${hm(median(L.lecLens[s]))} from ${Math.min(15, L.lecLens[s].length)} lectures (for flexible estimates)` : 'Keep recording lecture lengths for personalised estimates; the Normal timetable stays fixed.'}</p>`).join('')}
         <button>Save lengths</button></form></section>`;
-    return `<section class="kl-card"><p class="kl-eyebrow">LECTURE NOTES</p><h2>Your lectures, on a spaced schedule</h2><p>Each lecture comes back as a fresh problem after about 3, 10, 30 and 60 days; any problem you solve on its chapter on your own counts. Files stay on this device.</p><button data-a="kglecnew">+ Log a lecture</button></section>` + lensCard
+    return `<section class="kl-card"><p class="kl-eyebrow">LECTURE NOTES</p><h2>Your lectures, on a spaced schedule</h2><p>Each lecture comes back as a fresh problem after about 3 days, then further apart each time you get it; any problem you solve on its chapter on your own counts. Files stay on this device.</p><button data-a="kglecnew">+ Log a lecture</button></section>` + lensCard
       + (list.length ? list.map(e => `<section class="kl-card kl-mini kg-lecrow"><div><b>${esc(label(e))}</b><small>${e.astro ? 'Astrophysics course notes' : e.due ? (M.onBreak?.() ? 'Revisions paused for your break' : `Next revision ${e.due <= today() ? 'today' : esc(e.due)}`) : 'Done: all 4 checks'} · ${e.files?.length || 0} file${e.files?.length === 1 ? '' : 's'}${progressText(e)}</small></div>
         <div class="kl-row"><button data-a="kgnotesopen" data-v="${esc(e.id)}">View notes / PDF</button><button data-a="kgnotesattach" data-v="${esc(e.id)}">Attach PDF / photos</button><button data-a="kglecrev" data-v="${e.id}">Revise now</button><button class="kl-ghost" data-a="kglecdel" data-v="${e.id}">Delete</button></div></section>`).join('')
         : '<section class="kl-card kl-mini"><p class="kl-small">Nothing yet. After your next lecture, Iroha will ask you to log it.</p></section>');
@@ -10645,7 +10645,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const names = String(v.skills || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 3);
     if (names.length) L.skills = (L.skills || []).concat(names.map((n, i) => ({ id: 'sk-' + e.id + '-' + i, name: n.slice(0, 120), subj: e.subj, ch: e.ch, lectures: [e.id], made: e.made, lastTested: null, last: null, strength: 'new' })));
     syncSkills(); save(); refreshPlan(); M.render();
-    M.I(`Logged: ${label(e)}. First check in ${GAPS[0]} days with a fresh problem, then around day 10, 30 and 60 while you keep getting it on your own. Its skills also come back in Mix In, inside your daily older-material allowance.${e.files.length ? ` ${e.files.length} file${e.files.length === 1 ? '' : 's'} kept.` : ''}`, { face: 'approve' });
+    M.I(`Logged: ${label(e)}. First check in ${GAPS[0]} days with a fresh problem, then further apart each time you get it on your own (4 passes and it's done). Its skills also come back in Mix In, inside your daily older-material allowance.${e.files.length ? ` ${e.files.length} file${e.files.length === 1 ? '' : 's'} kept.` : ''}`, { face: 'approve' });
     // scanned pages and photos are read into text now, in the background, so tomorrow's revision is ready
     setTimeout(() => readNotes(e).then(() => names.length ? 0 : autoSkills(e)).catch(() => {}), 1500);
   };
@@ -10809,13 +10809,16 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function grade(id, ok, opt = {}) {
     const e = L.lectures.find(x => x.id === id); if (!e) return;
     if (e.lastGraded === today()) { if (!opt.quiet) M.I?.(`${label(e)} already has its check today. The next one comes on its date.`, { face: 'study' }); return false; }
+    // one rule (12 Dec 2026): the next date comes from Iroha's bands; a self-report counts as hesitant (Recalled it) or hinted (Needed help)
+    const RC = window.KgReviewCore, v = opt.v || (ok ? 'hesitant' : 'hinted'), prev = { lastTested: e.lastGraded || e.made || '', last: e.lastOk ? 'ok' : '' };
     e.reviews = (e.reviews || 0) + 1; if (!opt.noCharge) M.chargeReview?.('lecture', id);
     // how long since you last saw it matters for what a success means
     (L.revLog = L.revLog || []).push({ d: today(), src: 'lecture', ok: !!ok, gap: M.gap(today(), e.lastGraded || e.made || today()) }); if (L.revLog.length > 2000) L.revLog = L.revLog.slice(-2000);
     e.lastGraded = today();
-    if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage < GAPS.length ? add(today(), GAPS[e.stage] - GAPS[e.stage - 1]) : ''; }
+    if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage >= GAPS.length ? '' : add(today(), RC ? RC.nextIvl(prev, v, today()) : GAPS[e.stage] - GAPS[e.stage - 1]); }
     // needed a hint or missed a step: go back one step as well, so one repaired pass cannot skip the last long check
-    else { e.stage = Math.max(0, (Number.isFinite(+e.stage) ? +e.stage : 0) - 1); e.due = add(today(), 2); }
+    else { e.stage = Math.max(0, (Number.isFinite(+e.stage) ? +e.stage : 0) - 1); e.due = RC ? add(today(), RC.nextIvl(prev, v, today())) : add(today(), 2); }
+    e.lastOk = !!ok;
     // the check covered this lecture's skills too: an overdue skill of it must not come back as due the moment the lecture leaves the list
     const d0 = today();
     for (const s of (L.skills || [])) {
@@ -10930,7 +10933,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const all = due ? due.total : n + lec.length + skDue.length;
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-    return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
+    return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">One rule for everything since 12 Dec 2026: the next date comes from how the last answer went and how long it had been (wrong: tomorrow; needed help: 1 to 3 days; recalled it yourself: 3 to 7; sure, checked by Iroha: 1 to 2 weeks, then up to 2 months). Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
@@ -11810,7 +11813,7 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
   const INTM = [1, 3, 7, 14, 30];
   function saveStep(f, A) {
     const e = f.lec && lecture(f.lec), gap = hasGap(f), [ev, evText] = evidence(f), x = missOf(f);
-    const missNext = ev === 'indep' ? ((x?.st || 0) + 1 >= 5 ? 'it retires from the notebook: you have it.' : `it moves on, next review in ${INTM[Math.min((x?.st || 0) + 1, 4)]} days.`) : ev === 'help' ? 'it comes back tomorrow, to check the repair stuck.' : ev === 'ungraded' ? "it comes back tomorrow unchanged, since this session isn't graded." : 'it starts again tomorrow.';
+    const missNext = ev === 'indep' ? ((x?.st || 0) + 1 >= 5 ? 'it retires from the notebook: you have it.' : `it moves on, next review in ${x && window.KgReviewCore ? window.KgReviewCore.again(x, 'confident', today(), true) : INTM[Math.min((x?.st || 0) + 1, 4)]} days.`) : ev === 'help' ? 'it comes back tomorrow, to check the repair stuck.' : ev === 'ungraded' ? "it comes back tomorrow unchanged, since this session isn't graded." : 'it starts again tomorrow.';
     return `<p class="kl-eyebrow">SAVE</p><h2>${esc(A.name)}: ${esc(f.topic)}</h2>
       <p class="kg-flow-ev ${ev}"><b>Evidence</b> ${esc(evText)}</p>
       <div class="learning-session-support"><p class="kl-small">AI feedback is a suggestion. To record a checked result, compare the reasoning and answer with a trusted key, textbook or teacher. Leaving this unchecked saves your work without certifying it.</p>
@@ -11914,8 +11917,8 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
       // a mistake repaired here follows the notebook's own schedule: independent moves it on, help or no repair brings it back tomorrow
       if (x && ev !== 'ungraded') {
         x.reviews = (x.reviews || 0) + 1;
-        if (ev === 'indep') { x.st = (x.st || 0) + 1; x.due = x.st >= 5 ? '' : M.add(d, INTM[Math.min(x.st, 4)]); }
-        else { if (ev === 'notyet') x.st = 0; x.due = M.add(d, 1); }
+        if (ev === 'indep') { x.st = (x.st || 0) + 1; x.due = x.st >= 5 ? '' : M.add(d, window.KgReviewCore ? window.KgReviewCore.again(x, 'confident', d) : INTM[Math.min(x.st, 4)]); }
+        else { if (ev === 'notyet') x.st = 0; x.due = M.add(d, 1); x.seen = d; x.seenOk = false; }
         if ((ev === 'indep' || ev === 'help') && f.fix && !/^\W*none\s*(?:[.!,:;\-—]|$)/i.test(f.fix)) x.fix = f.fix.slice(0, 200);
         if (ev !== 'ungraded') (L.revLog = L.revLog || []).push({ d, src: 'miss', ok: ev === 'indep', help: ev === 'help', gap: (x.lastSeen || x.d) ? M.gap?.(d, x.lastSeen || x.d) ?? null : null });
         x.lastSeen = d;
@@ -15501,7 +15504,9 @@ You may not delete notes or history, change cultivation progress, or touch accou
     ws.items.forEach(it => { if (it && !Array.isArray(it.skills)) it.skills = []; }); if (ws.id != null) ws.id = String(ws.id);
     return ws;
   };
-  return { V, ERR, nextIvl, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
+  // one rule for older material (12 Dec 2026): missed questions and cards take Iroha's bands from when you last saw them; peek only looks
+  function again(x, v, d, peek) { const n = nextIvl({ lastTested: x.seen || x.lastSeen || '', last: x.seenOk ? 'ok' : '' }, v, d); if (!peek) { x.seen = d; x.seenOk = !!(V[v] && V[v].r === 'ok'); } return n; }
+  return { V, ERR, nextIvl, again, pctOf, nextPct, schedule, checkAsk, checkGrade, lectureOutcome, undoPlan, parseActs, note, tail, norm, tested, CMD_RE, report, RULES, addDays, days, proseQuestion };
 })();
 </script>
 <script id="kg-iroha-workspace">
@@ -15696,7 +15701,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
         const e = (L().lectures || []).find(x => x.id === it.lec); if (!e) continue;
         const out = C.lectureOutcome(it, ws.qs); outcomes.push({ title: it.title, out });
         if (!e.due || e.due > today() || out === 'incomplete' || !M.lecApi) continue;
-        u.push(['lectures', e.id, copy(e)]); M.lecApi.grade(e.id, out === 'pass', { noCharge: true, quiet: true });
+        u.push(['lectures', e.id, copy(e)]); M.lecApi.grade(e.id, out === 'pass', { noCharge: true, quiet: true, v: (vs => out === 'pass' ? (vs.length && vs.every(x => x === 'confident') ? 'confident' : 'hesitant') : vs.includes('wrong') ? 'wrong' : 'hinted')(ws.qs.filter(q => q.v && !q.skipped && (it.skills || []).includes(q.sk)).map(q => q.v)) });
       }
     // the review log and the budget ledger entries this finish added are tagged, so Undo can take exactly those back
     for (const x of L().revLog || []) if (!rev0.has(x)) x.wsf = entryId;
