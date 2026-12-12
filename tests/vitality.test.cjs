@@ -183,3 +183,19 @@ test('weekly drill: the most common miss cause of the last 4 weeks becomes one 2
   assert.strictEqual(D.pick('2026-12-14').done, false, 'a new week brings it back');
   r.store['ame-habit-v1'] = '{}'; r.M.L.attempts = r.M.L.attempts.slice(0, 2); assert.strictEqual(D.pick('2026-12-12'), null, 'fewer than 3 misses: no drill');
 });
+
+test('one at a time: lecture checks then skills, one per screen; the buttons call the list\'s own actions; skip records nothing', () => {
+  const all = { d: '2026-12-12', lectures: [{ id: 'e2', subj: 'Maths', topic: 'B', due: '2026-12-11' }, { id: 'e1', subj: 'Physics', topic: 'A', due: '2026-12-09' }],
+    skills: [{ id: 's1', subj: 'Maths', name: 'Logs', next: '2026-12-10' }], misses: [{}], cards: [{}, {}] };
+  const r = load(all), O = r.win.KgOne, calls = [];
+  for (const k of ['kglecok', 'kglecshaky', 'kglecrev', 'skrec', 'skskip', 'kgsrgo']) r.M.ACTIONS[k] = b => calls.push(k + ':' + (b && b.dataset ? b.dataset.v + '/' + (b.dataset.k || '') : ''));
+  const qu = O.queue();
+  assert.strictEqual(qu.items.map(x => x.k + ':' + x.id).join(), 'lec:e1,lec:e2,skill:s1'); assert.strictEqual(qu.extra, 3);
+  assert.match(O.screen(qu.items[0], 0, 3, 3), /1 OF 3 · LECTURE CHECK<\/p><h2>Physics · A<\/h2>[\s\S]*data-kgone="ok">Recalled it[\s\S]*data-kgone="help">Needed help[\s\S]*data-kgone="iroha">Revise with Iroha[\s\S]*data-kgone="skip">Skip for now[\s\S]*never count toward a Gu/);
+  assert.match(O.screen(qu.items[2], 2, 3, 3), /3 OF 3 · SKILL<\/p><h2>Maths · Logs<\/h2>[\s\S]*data-kgone="later">Not today/);
+  assert.match(O.screen(null, 3, 3, 3), /3 questions or cards are due too[\s\S]*data-kgone="srgo">Start the question session \(3\)/);
+  O.open(); O.act('ok'); O.act('skip'); O.act('help');
+  assert.strictEqual(calls.join(), 'kglecok:e1/,skrec:s1/hint', 'skip records nothing');
+  O.act('srgo'); assert.strictEqual(calls.slice(-1)[0], 'kgsrgo:', 'the end hands over to the question session');
+  O.open(); O.act('iroha'); assert.strictEqual(calls.slice(-1)[0], 'kglecrev:e1/');
+});
