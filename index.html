@@ -20328,17 +20328,29 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
     const bm = tasks.find(t => t.type === 'lecture' && t.cont && t.ref), rv = tasks.find(t => t.type === 'revision' && / · resume at /.test(t.title));
     const mark = bm ? `${SUBJN[bm.subj] || ''} · ${esc(bm.ref.chapter || '')} lecture ${esc(String(bm.ref.lec || ''))}${bm.ref.at ? ' from ' + esc(bm.ref.at) : ''}` : rv ? `${SUBJN[rv.subj] || ''} · ${esc(short(rv.title))} · resume at ${esc(rv.title.split(' · resume at ')[1].split(' · ')[0])}` : '';
     // the session form opens with the bookmark already filled in (the same hand-off a Gu's guided session uses)
-    const pt = bm ? [bm.subj, `${bm.ref.chapter || ''} · lecture ${bm.ref.lec || ''}${bm.ref.at ? ' from ' + bm.ref.at : ''}`] : rv ? [rv.subj, short(rv.title) + ' · resume at ' + rv.title.split(' · resume at ')[1].split(' · ')[0]] : tasks[0] ? [tasks[0].subj, short(tasks[0].title)] : null;
+    let pt = bm ? [bm.subj, `${bm.ref.chapter || ''} · lecture ${bm.ref.lec || ''}${bm.ref.at ? ' from ' + bm.ref.at : ''}`] : rv ? [rv.subj, short(rv.title) + ' · resume at ' + rv.title.split(' · resume at ')[1].split(' · ')[0]] : tasks[0] ? [tasks[0].subj, short(tasks[0].title)] : null;
+    // (13 Dec 2026) the next thing: the study block running now or the next one, with its time and first item
+    const n0 = new Date(); let now0 = n0.getHours() * 60 + n0.getMinutes(); if (now0 < 240) now0 += 1440;
+    const blkRow = rows.find(r => r.kind === 'study' && !r.past && r.e > now0) || null;
+    if (!bm && !rv && blkRow && SUBJN[blkRow.subj]) pt = [blkRow.subj, bare(blkRow.title)];
     if (pt && SUBJN[pt[0]]) go = (l, quiet) => `<button class="${quiet ? 'kqp-ghost' : 'kqp-go'}" data-qtable="1" data-qpre-s="${SUBJN[pt[0]]}" data-qpre-t="${esc(pt[1])}">${l}</button>`;
     if (kind.t === 'rest' || prog.rest) return { k: 'rest', line: `Rest day · nothing is owed today${mark ? ' · your place is kept: ' + mark : ''}`, b: plan('See today’s plan', true) };
     const n = new Date(); let now = n.getHours() * 60 + n.getMinutes(); if (now < 240) now += 1440;
     const ahead = rows.filter(r => r.kind === 'study' && !r.past && r.e > now);
     if (prog.counts) return { k: 'done', line: `Today counts · the day’s study is done${mark ? ' · next time: ' + mark : ''}`, b: plan('See today’s plan', true) };
     if (!ahead.length && rows.some(r => r.kind === 'study')) return { k: 'done', line: `Today’s study blocks are over${prog.need && !window.kgVeil?.() ? ' · ' + (prog.got || 0) + ' of ' + prog.need + ' min logged' : ''}${mark ? ' · next time: ' + mark : ''}`, b: plan('See today’s plan', true) + go(mark ? 'Resume study anyway' : 'Study anyway', 1) };
-    if (mark) return { k: 'bookmark', line: 'Pick up here · ' + mark, b: go('Resume study') + plan() };
+    const blk = blockLine(blkRow, now);
+    if (mark) return { k: 'bookmark', line: 'Pick up here · ' + mark + (blk ? `<br><span class="kqp-blk">${blk}</span>` : ''), b: go('Resume study') + plan() };
     const nx = tasks[0], row = ahead[0];
+    if (blk) return { k: 'block', line: blk, b: go(blkRow.s <= now ? 'Start this block' : 'Start now') + plan() };
     return { k: 'nobookmark', line: `No bookmark saved yet · next: ${esc(short(nx ? nx.title : row ? row.title : 'a fresh session'))}`, b: go('Begin studying') + plan() };
   }
+  const clock = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const inDur = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  const bare = t => short(t).replace(/\s*\([^)]*\)\s*$/, '');
+  function blockLine(r, now) { if (!r) return ''; const sub = SUBJN[r.subj] || 'Study', t = esc(bare(r.title));
+    return r.s <= now ? `Now · ${sub} block until ${clock(r.e)} · ${t}` : `Next · ${sub} block at ${clock(r.s)} (in ${inDur(r.s - now)}) · ${t}`; }
+  window.__kqpBlockLine = blockLine;
   const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
   // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
   const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
