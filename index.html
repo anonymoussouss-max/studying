@@ -6906,7 +6906,8 @@ window.KG_RECALL = {
         window.MoonLab.go('study', 'srs');
         render();
         I(lec.length ? 'Lecture checks are due below. Use Revise with Iroha or press Recalled it.' : 'Skills are due below. Press Recalled it or Needed help.', { face: 'study' });
-      } else {
+      } else if (window.KgDue && window.KgDue.count()) { window.MoonLab.go('study', 'srs'); render(); } // only Gu checks are due: the one list shows them
+      else {
         I('Nothing is due right now.', { face: 'study' });
       }
     } catch (err) {
@@ -14939,7 +14940,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   'use strict';
   function settings(input) {
     const s = input || {};
-    return { theme: ['observatory', 'paper', 'sage'].includes(s.theme) ? s.theme : 'observatory', reviewMinutes: [10, 15, 20].includes(Number(s.reviewMinutes)) ? Number(s.reviewMinutes) : 15 };
+    return { theme: ['observatory', 'paper', 'sage'].includes(s.theme) ? s.theme : 'observatory', reviewMinutes: [10, 15, 20, 30, 45, 60].includes(Number(s.reviewMinutes)) ? Number(s.reviewMinutes) : 15 };
   }
   function evidence(logs) {
     const out = { independent: 0, delayed: 0, transfer: 0, supported: 0, unverified: 0 };
@@ -14997,7 +14998,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     return `<section class="kl-card learning-settings"><p class="kl-eyebrow">YOUR STUDY DESK</p><h2>Readable, with room to think</h2>
       <form data-f="learningprefs" class="kl-stack"><div class="learning-settings-grid">
         <label>Desk palette <select name="theme"><option value="observatory" ${p.theme === 'observatory' ? 'selected' : ''}>Observatory · dark blue</option><option value="paper" ${p.theme === 'paper' ? 'selected' : ''}>Paper &amp; Teal · light</option><option value="sage" ${p.theme === 'sage' ? 'selected' : ''}>Sage Lab · dark green</option></select></label>
-        <label>Older-material practice per day <select name="reviewMinutes">${[10,15,20].map(n => `<option value="${n}" ${p.reviewMinutes === n ? 'selected' : ''}>Up to ${n} minutes</option>`).join('')}</select></label></div>
+        <label>Older-material practice per day <select name="reviewMinutes">${[10,15,20,30,45,60].map(n => `<option value="${n}" ${p.reviewMinutes === n ? 'selected' : ''}>Up to ${n} minutes</option>`).join('')}</select></label></div>
         <p class="kl-small">This is part of your usual practice, not extra time on your timetable. Suggestions use five-minute estimates; a hard problem can take longer. Stop at the budget. Unfinished items stay visible for another day.</p>
         <div class="kl-row"><button class="kl-primary">Save desk preferences</button><span id="learning-settings-status" role="status" class="kl-small"></span></div></form></section>${oldApp ? oldApp() : ''}`;
   };
@@ -22789,7 +22790,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return `<section class="kl-card kg-pinboard" aria-label="Pinboard"><details ${L.pinsOpen === false ? '' : 'open'} data-kgpin-fold><summary class="kl-eyebrow">📌 PINBOARD</summary>
       <form data-tqf="kgpins" class="kl-row" style="flex-wrap:wrap;gap:.4em">${[0, 1, 2].map(i => `<input name="p${i}" maxlength="80" placeholder="Priority ${i + 1}" value="${esc(pr[i] || '')}" style="flex:1 1 10em">`).join('')}<button>Pin</button></form>
       ${pinned.length ? `<div class="kl-row" style="flex-wrap:wrap;gap:.4em">${pinned.map(i => `<p class="kl-small" style="background:#f7e7a1;color:#3b2f12;padding:.4em .6em;border-radius:4px;max-width:16em">${esc(i.t)} <button type="button" class="kl-ghost" data-tq="kginb" data-v="unpin:${esc(i.id)}" aria-label="Unpin">✕</button></p>`).join('')}</div>` : ''}
-      ${warmup()}${catchup(due)}${due.length ? `<p class="kl-small">Due now · ${due.length} card${due.length === 1 ? '' : 's'}</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${due.slice(0, 3).map(c => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`).join('')}<button type="button" data-srs="1">🔁 Review them</button></div>` : '<p class="kl-small">No cards due right now.</p>'}
+      ${window.KgDue ? window.KgDue.pinLine() : ''}${warmup()}${catchup(due)}${due.length ? `<p class="kl-small">Due now · ${due.length} card${due.length === 1 ? '' : 's'}</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${due.slice(0, 3).map(c => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`).join('')}<button type="button" data-srs="1">🔁 Review them</button></div>` : '<p class="kl-small">No cards due right now.</p>'}
     </details></section>`;
   }
   M.pinboard = pinboard;
@@ -23015,7 +23016,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     kglinkedit: b => { const s = (L.skills || []).find(x => x.id === b.dataset.v); if (!s) return; s.essWas = s.ess || []; delete s.ess; delete s.essLater; save(); M.render(); },
     kgevdel: b => { if (!confirm('Remove this evidence from the Gu? Iroha\'s session history keeps the answer, but it no longer counts for the Gu.')) return; window.KgRevSync.remove(b.dataset.v); M.render(); }
   });
-  const srs = M.PANELS.srs; if (srs) M.PANELS.srs = () => { let x = ''; try { x = linkCard(); } catch (e) {} return x + srs(); };
+  const srs = M.PANELS.srs; if (srs) M.PANELS.srs = () => { let x = ''; try { x = (window.KgDue ? window.KgDue.card() : '') + linkCard(); } catch (e) {} return x + srs(); };
 
   // ---- each Gu's review evidence, with Remove ----
   function evidenceCard(gu) { const st = readSt(), list = listOf(st, gu) || [], name = id => (list.find(x => x.id === id) || { name: id }).name;
@@ -23023,6 +23024,66 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return `<section class="kl-card kl-stack kg-gu-ev"><p class="kl-eyebrow">REVIEW EVIDENCE · ${ev.length}</p><p class="kl-small">${AI}. Remove anything that wasn't really your own work.</p>
       ${ev.slice(0, 30).map(e => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><span class="kl-small">${esc(e.d || '')} · <b>${esc(name(e.skill))}</b> · ${esc(e.v || '')} · from ${esc((e.src && e.src.name) || '')}</span><button type="button" class="kl-ghost" data-a="kgevdel" data-v="${esc(e.id)}">Remove</button></div>`).join('')}</section>`; }
   const cv = M.PANELS.cultivation; if (cv) M.PANELS.cultivation = () => { const h = cv(); let x = ''; try { const k = window.KgQuarters && window.KgQuarters.selected ? window.KgQuarters.selected() : ''; x = k ? evidenceCard(k) : ''; } catch (e) {} return h + x; };
+})();
+/* ---------- Phase 2: one due list. Lecture checks, skills, missed questions, cards and Gu skill checks in one order: how overdue each
+   is for its interval, weighted by subject as cultivation weighs them (Maths 9, Physics 5.5, Chemistry 5), nearer exams first;
+   "wrong last time" and Gu at the brink rise. Re-solves and homework stay in your blocks and are listed apart. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const { L, esc } = M, RS = () => window.KgRevSync || {};
+  const W = { maths: 9, physics: 5.5, chem: 5 }, NAME = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' }, MIN = { lecture: 10, skill: 5, gu: 8, miss: 5, card: 2 };
+  const gap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+  const subjOf = x => { const s = String(x.subj || '').toLowerCase(), c = String(x.ch || ''); return /^math/.test(s) || /^m-/.test(c) ? 'maths' : /^phys/.test(s) || /^p-/.test(c) ? 'physics' : /^chem/.test(s) || /^c-/.test(c) ? 'chem' : ''; };
+  const quiet = d => { const SP = window.StudyPlan; try { return !!SP && (SP.dayKind(d).t === 'rest' || !!(SP.gentleOf && SP.schedOf && SP.gentleOf(SP.schedOf(L), d))); } catch (e) { return false; } };
+  // Gu skills with at least one success whose next date has come (your kept rule replays them; overdue days skip rest days)
+  function guItems(d) {
+    const R = RS(), KP = window.KgProof; if (!R.readSt || !KP || !KP.keptOf) return [];
+    const st = R.readSt(), out = [], courses = (L.syl || {}).courses || {};
+    for (const [gu, sk] of Object.entries(st.skills || {})) { if (!sk || sk.status !== 'approved' || !Array.isArray(sk.list)) continue;
+      const c = courses[gu.split(':')[0]] || {};
+      for (const x of sk.list) { const evs = (st.ev || []).filter(e => e.gu === gu && (e.skills || [e.skill]).includes(x.id)); if (!evs.length) continue;
+        const k = KP.keptOf(evs, d, quiet); if (!k.next || k.next > d) continue;
+        const via = (L.skills || []).filter(s => (s.ess || []).includes(x.id) && (s.lectures || []).length).sort((a, b) => String(a.lastTested || '').localeCompare(String(b.lastTested || '')))[0];
+        out.push({ type: 'gu', id: gu + '|' + x.id, gu, subj: c.subj || '', title: 'Gu check · ' + x.name, due: k.next, ivl: Math.max(1, gap(k.last || k.next, k.next)), lec: via ? via.lectures[0] : '', overdue: k.overdue }); } }
+    return out;
+  }
+  const examNear = (subj, d) => (((L.sched || {}).exams) || []).some(e => e && e.from && gap(d, e.from) >= 0 && gap(d, e.from) <= 14 && new RegExp(NAME[subj] ? NAME[subj].slice(0, 4) : '^$', 'i').test((e.subj || '') + ' ' + (e.name || '')));
+  function score(x, d) { const subj = subjOf(x), over = x.type === 'gu' && Number.isFinite(x.overdue) ? x.overdue : Math.max(0, gap(x.due, d));
+    const p = (over + 1) / Math.max(1, x.ivl) * (W[subj] || 5) * (examNear(subj, d) ? 1.5 : 1) * (x.wrong ? 1.5 : 1) * (x.type === 'gu' && over >= 21 ? 2 : 1);
+    return { subj, overdueDays: over, minutes: MIN[x.type] || 5, priority: Math.round(p * 100) / 100 }; }
+  function items(all) {
+    all = all || (window.__kgDueAll ? window.__kgDueAll() : null); if (!all || !all.d) return [];
+    const d = all.d, out = [];
+    for (const e of all.lectures || []) out.push({ type: 'lecture', id: e.id, ch: e.ch, subj: e.subj, title: (e.topic || 'Lecture') + ' · lecture check', due: e.due, ivl: Math.max(1, gap(e.lastRev || e.made || e.due, e.due)), lec: e.id, wrong: e.lastGraded === 'miss' || e.lastGraded === 'shaky' });
+    for (const s of all.skills || []) out.push({ type: 'skill', id: s.id, ch: s.ch, subj: s.subj, title: s.name, due: s.next, ivl: Math.max(1, +s.ivl || gap(s.lastTested || s.made || s.next, s.next)), lec: (s.lectures || [])[0] || '', wrong: s.last === 'miss' });
+    for (const x of all.misses || []) out.push({ type: 'miss', id: x.id, ch: x.ch, subj: x.subj, title: 'Missed question' + ((x.q || x.text) ? ': ' + String(x.q || x.text).slice(0, 60) : ''), due: x.due, ivl: Math.max(1, gap(x.lastSeen || x.d || x.due, x.due)), wrong: true });
+    for (const c of all.cards || []) out.push({ type: 'card', id: c.id, ch: c.ch, title: 'Card: ' + String(c.q || '').slice(0, 60), due: c.due, ivl: Math.max(1, +c.ivl || 1), wrong: (c.miss || 0) > 0 });
+    for (const g of all.gu || guItems(d)) out.push(g);
+    return out.map(x => Object.assign(x, score(x, d))).sort((a, b) => b.priority - a.priority || String(a.due).localeCompare(String(b.due)));
+  }
+  const budget = () => (n => Number.isFinite(n) && n > 0 ? Math.min(60, Math.max(5, Math.round(n / 5) * 5)) : 15)(Number((L.deskSettings || {}).reviewMinutes));
+  const spent = d => [...(L.log || []), ...(L.reviewLedger || [])].filter(e => e.d === d).reduce((n, e) => n + (Number.isFinite(e.budgetMinutes) && e.budgetMinutes > 0 ? e.budgetMinutes : 0), 0);
+  function groupOf(x) { const R = RS(), gu = x.gu || (R.guKeyOf && x.ch ? R.guKeyOf(x.ch) : '');
+    return gu ? [gu, gu.split(':').slice(1).join(':') + ' Gu'] : x.ch ? ['ch:' + x.ch, (M.chName && M.chName(x.ch)) || x.ch] : ['s:' + (x.subj || ''), NAME[x.subj] || 'Other']; }
+  function card() {
+    if (window.__kgOnBreak) return ''; const list = items(); if (!list.length) return '';
+    const d = M.today(), left = Math.max(0, budget() - spent(d)); let used = 0, cut = -1;
+    list.forEach((x, i) => { used += x.minutes; if (cut < 0 && used > left) cut = i; });
+    const groups = [], by = new Map();
+    list.forEach((x, i) => { const [k, name] = groupOf(x); if (!by.has(k)) { by.set(k, { name, rows: [] }); groups.push(by.get(k)); } by.get(k).rows.push([i, x]); });
+    const btn = x => x.lec ? `<button type="button" class="kl-ghost" data-a="kglecrev" data-v="${esc(x.lec)}">Revise with Iroha</button>` : x.type === 'miss' || x.type === 'card' ? '<button type="button" class="kl-ghost" data-a="kgsrgo">Start reviews</button>' : '';
+    const S = L.syl || {}, rv = (S.revs || []).filter(r => r && !r.done).length, hw = (S.hw || []).filter(h => h && h.status !== 'done').length;
+    return `<section class="kl-card kl-stack kg-order"><p class="kl-eyebrow">📋 TODAY'S ORDER · ${list.length} DUE</p>
+      <p class="kl-small">Most urgent first: how overdue each one is for its interval, weighted by subject and nearer exams. ${left > 0 ? `Your review time today (${left} of ${budget()} min left) covers the first ${cut < 0 ? list.length : cut}.` : 'Today\'s review time is used up: the rest can wait, or go into a revision block.'}</p>
+      ${groups.map(g => `<div><p class="kl-small"><b>${esc(g.name)}</b></p>${g.rows.map(([i, x]) => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em${cut >= 0 && i >= cut ? ';opacity:.6' : ''}"><span class="kl-small">${i + 1}. ${esc(x.title)} · ${x.overdueDays ? x.overdueDays + ' day' + (x.overdueDays === 1 ? '' : 's') + ' overdue' : 'due today'} · ~${x.minutes} min</span>${btn(x)}</div>`).join('')}</div>`).join('')}
+      ${rv || hw ? `<p class="kl-small">Also waiting in your planned blocks, not in this list: ${rv ? rv + ' re-solve set' + (rv === 1 ? '' : 's') : ''}${rv && hw ? ' and ' : ''}${hw ? hw + ' homework' : ''}.</p>` : ''}</section>`;
+  }
+  const pinLine = () => { if (window.__kgOnBreak) return ''; const list = items(); if (!list.length) return '';
+    return `<p class="kl-small">🔁 ${list.length} review${list.length === 1 ? '' : 's'} due · first: ${esc(list[0].title)} <button type="button" class="kl-ghost" data-srs="1">Open</button></p>`; };
+  window.KgDue = { items, guItems, card, pinLine, count: () => items().length, score };
+  // the header's count and the Spaced reviews button include Gu checks
+  const base = window.__kgSrDue; window.__kgSrDue = () => (base ? base() : 0) + (window.__kgOnBreak ? 0 : guItems(M.today()).length);
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
