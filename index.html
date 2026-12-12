@@ -8245,7 +8245,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const c = sync().code; if (!c || busy) return; busy = true;
     try {
       const rem = await fetchRemote();
-      if (rem && rem.ts > (sync().ts || 0) && rem.device !== device() && !force) { remote = rem; syncMsg = 'Your other device saved newer data. Load it here first.'; return; }
+      // (13 Dec 2026) the cloud copy must be the one this device last saved or loaded; anything else came from the other device since
+      // (also when two devices saved at the same moment and this one's clock ran ahead), so load and merge it first instead of overwriting it
+      if (rem && rem.ts !== (sync().ts || 0) && rem.device !== device() && !force) { remote = rem; syncMsg = 'Your other device saved newer data. Load it here first.'; return; }
       const ts = Date.now(), data = await gz(JSON.stringify({ ts, device: device(), storage: snapshot() }));
       const r = await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: c, data }) });
       const j = await r.json().catch(() => ({}));
@@ -8254,6 +8256,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     } catch (e) { syncMsg = 'Sync failed: ' + e.message; } finally { busy = false; if (M.tab === 'sync' || M.section === 'today') M.render(); }
   }
   async function pull() {
+      // two devices saving at the same moment: a few seconds later, check the cloud still holds this copy; if the other one landed after, say so
+      setTimeout(checkRemote, 5000);
     try {
       // always ask the cloud: a copy remembered from an earlier check would miss what the other device saved since
       let rem; try { rem = await fetchRemote(); } catch (e) { rem = remote; if (!rem) throw e; } if (!rem) { syncMsg = 'Nothing saved under this code yet.'; return M.render(); }
@@ -8261,9 +8265,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       // review results merge item by item (window.KgSyncMerge); everything else is replaced as before
       const SM = window.KgSyncMerge, since = SM && sync().ts ? SM.dayOf(sync().ts) : '';
       for (const k of KEYS) { if (!(k in rem.storage)) continue; let v = rem.storage[k];
-        try { if (SM && k === 'kg-lab-v1') { v = SM.lab(localStorage.getItem(k), v, since, sync().ids); if (SM.idsOf) setSync({ ids: SM.idsOf(v) }); } else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }
+        try { if (SM && k === 'kg-lab-v1') { v = SM.lab(localStorage.getItem(k), v, since, sync().ids); if (SM.idsOf) setSync({ ids: SM.idsOf(v) }); } else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v);
+          else if (SM && SM.habit && k === 'ame-habit-v1') v = SM.habit(localStorage.getItem(k), v, sync().pulled || 0); else if (SM && SM.desk && k === 'desk-needy-v1') v = SM.desk(localStorage.getItem(k), v, since); } catch (e) { v = rem.storage[k]; }
         localStorage.setItem(k, v); }
-      setSync({ ts: rem.ts, fp: fingerprint() });
+      setSync({ ts: rem.ts, fp: fingerprint(), pulled: Date.now() }); // this device's own clock: the other device's may run ahead
       // until the reload, nothing still in memory may write over the copy just loaded (an open study flow saves on beforeunload, a running timer on pagehide)
       const setItem = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage && KEYS.includes(k)) return; return setItem.call(this, k, v); };
       location.reload();
@@ -8271,7 +8276,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   async function checkRemote() {
     if (!sync().code) return;
-    try { const rem = await fetchRemote(); if (rem && rem.ts > (sync().ts || 0) && rem.device !== device()) { remote = rem; M.render(); } } catch (e) {}
+    try { const rem = await fetchRemote(); if (rem && rem.ts !== (sync().ts || 0) && rem.device !== device()) { remote = rem; M.render(); } } catch (e) {}
   }
   M.PANELS.sync = () => {
     const s = sync();
@@ -15577,7 +15582,27 @@ window.KgSyncMerge = (() => {
     const lk = x => [x.at, x.op, x.id].join('|'), lh = new Set((rem.log || []).map(lk));
     return JSON.stringify(Object.assign({}, rem, { ev: (rem.ev || []).filter(e => !gl.has(e.id)).concat((loc.ev || []).filter(e => e && !ids.has(e.id) && !gr.has(e.id))),
       log: (rem.log || []).concat((loc.log || []).filter(x => x && !lh.has(lk(x)))).slice(-500) })); }
-  return { lab, cult, dayOf, idsOf };
+  // (13 Dec 2026) desk sessions, misses and rest days logged on this device since it last loaded the other device's copy are kept when
+  // that copy loads again (a save of them may have been overwritten by a save at the same moment); a timer running here keeps running.
+  // Nothing the other device holds is dropped. With no load yet (sinceTs 0), every session only here is kept: never lost.
+  function habit(localStr, remoteStr, sinceTs) {
+    const loc = P(localStr), rem = P(remoteStr); if (!loc || !rem) return remoteStr;
+    const out = Object.assign({}, rem), ts = +sinceTs || 0, since = ts ? dayOf(ts) : '';
+    const add = (k, keep) => { if (!Array.isArray(loc[k])) return; const base = Array.isArray(rem[k]) ? rem[k].slice() : [], ids = new Set(base.map(x => x && x.id));
+      for (const x of loc[k]) if (x && x.id && !ids.has(x.id) && keep(x)) base.push(x); out[k] = base; };
+    add('sessions', x => !ts || (+x.endedAt || 0) >= ts || String(x.date || '') >= since);
+    add('mistakes', x => !ts || String(x.created || '') >= since);
+    if (Array.isArray(loc.rests)) out.rests = [...new Set((Array.isArray(rem.rests) ? rem.rests : []).concat(loc.rests.filter(d => String(d) >= since)))].sort();
+    if (loc.active && !rem.active) out.active = loc.active;
+    return JSON.stringify(out); }
+  // the day plans: blocks ticked on either device stay ticked (the larger minutes count), for days since the last sync
+  function desk(localStr, remoteStr, sinceDay) {
+    const loc = P(localStr), rem = P(remoteStr); if (!loc || !rem || !loc.days) return remoteStr;
+    const out = Object.assign({}, rem, { days: Object.assign({}, rem.days || {}) }), since = String(sinceDay || '');
+    for (const [d, x] of Object.entries(loc.days)) { if (!x || d < since) continue; const r = out.days[d]; if (!r) { out.days[d] = x; continue; }
+      const c = Object.assign({}, r.completed || {}); for (const [b, m] of Object.entries(x.completed || {})) if (!(+c[b] >= +m)) c[b] = m; out.days[d] = Object.assign({}, r, { completed: c }); }
+    return JSON.stringify(out); }
+  return { lab, cult, habit, desk, dayOf, idsOf };
 })();
 </script>
 <script id="kg-review-core">
