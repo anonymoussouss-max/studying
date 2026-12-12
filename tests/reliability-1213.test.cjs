@@ -13,3 +13,14 @@ test('the check after a save sits in push(), right after a successful save (not 
   const a = html.indexOf('  async function push(force) {'), b = html.indexOf('  async function pull() {'), x = html.indexOf('setTimeout(checkRemote, 5000);');
   assert.ok(a > 0 && a < x && x < b, 'push < check < pull'); assert.ok(html.indexOf("syncMsg = 'Synced at '") < x);
 });
+
+test('cloud save comes a minute after the desk goes quiet, or after 3 minutes of steady changes, whoever saves', () => {
+  const src = html.match(/  let seenFp = '', changedAt = 0, dirtySince = 0;\n  function soonTick\(now = Date\.now\(\)\) \{[\s\S]*?return 'wait'; \}/)[0];
+  let fp = 'a', pushes = 0; const st = { code: 'c', auto: true, fp: 'a' };
+  const soonTick = new Function('sync', 'fingerprint', 'push', 'busy', src + '\nreturn soonTick;')(() => st, () => fp, () => { pushes++; st.fp = fp; }, false);
+  assert.strictEqual(soonTick(0), '', 'nothing changed');
+  fp = 'b'; assert.strictEqual(soonTick(1000), 'wait'); assert.strictEqual(soonTick(40000), 'wait'); assert.strictEqual(soonTick(61000), 'push', 'quiet for a minute'); assert.strictEqual(pushes, 1);
+  // a change every 20 s never goes quiet: it still saves within 3 minutes
+  let t = 100000; for (let i = 0; i < 11; i++) { fp = 'c' + i; t += 20000; soonTick(t); } assert.strictEqual(pushes, 2, 'saved after 3 minutes of steady changes');
+  st.auto = false; fp = 'z'; assert.strictEqual(soonTick(t + 9e5), '', 'automatic saving off: never');
+});

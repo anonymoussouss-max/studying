@@ -8295,9 +8295,18 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   setTimeout(checkRemote, 6000);
   // (13 Dec 2026) also save a minute after you stop changing things, and when you switch away or close the page, so the last session isn't left behind
   const autoPush = () => { const s = sync(); if (s.code && s.auto !== false && !busy && fingerprint() !== s.fp) push(false); };
-  let soon = 0; const save0 = M.save; M.save = function () { const r = save0.apply(this, arguments); clearTimeout(soon); soon = setTimeout(autoPush, 60000); return r; };
+  // (13 Dec 2026 reliability pass) watch the saved data itself rather than M.save: most of the desk saves through its own save(), and a
+  // module saving every few seconds kept pushing a M.save timer back forever. Saves once the desk has been quiet for a minute, or after
+  // 3 minutes of steady changes.
+  let seenFp = '', changedAt = 0, dirtySince = 0;
+  function soonTick(now = Date.now()) { const s = sync(); if (!s.code || s.auto === false || busy) return '';
+    const fp = fingerprint(); if (fp === s.fp) { seenFp = fp; dirtySince = 0; return ''; }
+    if (fp !== seenFp) { seenFp = fp; changedAt = now; if (!dirtySince) dirtySince = now; }
+    if (now - changedAt >= 60000 || now - dirtySince >= 180000) { dirtySince = 0; push(false); return 'push'; } return 'wait'; }
+  setInterval(() => soonTick(), 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoPush(); });
   M.syncInfo = () => { const s = sync(); return { on: !!s.code, auto: s.auto !== false, ts: +s.ts || 0, newer: !!remote }; };
+  M.syncSoonTick = soonTick;
 
   /* ---------- 2. exam day and exam eve ---------- */
   function examCard() {
