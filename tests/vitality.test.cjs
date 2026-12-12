@@ -166,3 +166,20 @@ test('study tab groups: Learn, Practice, Review, Grow; each group goes to its re
   assert.match(row, /data-v="cultivation" data-kg-group="grow">⛰ Grow<small> · 2/, 'a remembered tab that is gone falls back to the first');
   assert.strictEqual(T.groupRow(['session', 'cultivation'], 'session', {}).includes('Practice'), false, 'empty groups are left out');
 });
+
+test('weekly drill: the most common miss cause of the last 4 weeks becomes one 20-minute drill; done hides it for the week', () => {
+  const at = (d, cause, ok = false, ch) => ({ d, ok, cause, ch });
+  const L = { attempts: [at('2026-12-10', 'knowledge gap', false, 'm-basic-mathematics'), at('2026-12-09', 'knowledge gap', false, 'm-basic-mathematics'),
+    at('2026-12-01', 'careless slip'), at('2026-11-10', 'careless slip'), at('2026-11-12', 'careless slip'), at('2026-12-11', 'misread', true)] };
+  const r = load(lec('2026-12-12'), { L }), D = r.win.KgDrill;
+  r.store['ame-habit-v1'] = JSON.stringify({ mistakes: [{ cause: 'careless slip', created: '2026-12-05' }] });
+  const p = D.pick('2026-12-12');
+  assert.deepStrictEqual([p.cause, p.n, p.tot, p.wk, p.done], ['knowledge gap', 2, 4, '2026-12-07', false], 'older than 4 weeks and right answers are left out; a tie goes to the knowledge gap');
+  assert.match(D.card('2026-12-12'), /Re-learn, then 5 basics<\/b> · your most common miss lately is <b>knowledge gap<\/b> \(2 of 4 in 4 weeks\)[\s\S]*Re-read the key idea of Basic Mathematics[\s\S]*data-a="kgdrilldone"[\s\S]*never counts toward a Gu/);
+  assert.match(r.win.KgDue.pinLine(), /🎯 This week's drill: knowledge gap · 20 min <button type="button" class="kl-ghost" data-tq="kgdrillgo">Open/);
+  r.M.ACTIONS.kgdrilldone();
+  assert.strictEqual(r.M.L.drills['2026-12-07'].cause, 'knowledge gap');
+  assert.match(D.card('2026-12-12'), /✓ Done for this week: Re-learn, then 5 basics/); assert.ok(!r.win.KgDue.pinLine().includes('drill'));
+  assert.strictEqual(D.pick('2026-12-14').done, false, 'a new week brings it back');
+  r.store['ame-habit-v1'] = '{}'; r.M.L.attempts = r.M.L.attempts.slice(0, 2); assert.strictEqual(D.pick('2026-12-12'), null, 'fewer than 3 misses: no drill');
+});

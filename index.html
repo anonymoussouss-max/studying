@@ -23759,6 +23759,39 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     + '@media (max-width:520px){#moon-lab>.kg-tabgroups>button{flex:1 1 40%;font-size:14px}}'; document.head.appendChild(s); } catch (e) {}
   window.KgTabGroups = { GROUPS, groupOf, groupRow, apply };
 })();
+/* ---------- (13 Dec 2026) Weekly drill from your misses. The most common cause in the last 4 weeks (misses Iroha logged and
+   misses you logged) becomes one 20-minute drill, on Practice and the pinboard. It's practice only: it schedules nothing and
+   never counts toward a Gu. "Done this week" hides it until Monday. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const { L, esc } = M;
+  const DRILL = {
+    'knowledge gap': ['Re-learn, then 5 basics', 'Re-read the key idea of {ch} in your notes or the lecture, then solve 5 basic questions on it without notes. Check each one.'],
+    'careless slip': ['Slow checks', 'Solve 10 short questions slowly. After each one, do a final sign, unit and arithmetic check before moving on. Count the slips you caught.'],
+    'misread': ['Read the question', 'For 10 questions, only underline what is asked and write the target quantity, without solving. Then solve 3 of them.'],
+    'time pressure': ['Timed set with a skip point', 'Set a 20-minute timer for 8 questions. Choose a skip point (90 seconds) before you start and keep to it. Note which ones you skipped.'] };
+  const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const monOf = iso => add(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
+  function pick(d = M.today()) {
+    const from = add(d, -27), c = {}, ch = {}, order = Object.keys(DRILL);
+    for (const a of L.attempts || []) if (a && !a.ok && DRILL[a.cause] && a.d >= from && a.d <= d) { c[a.cause] = (c[a.cause] || 0) + 1; if (a.cause === 'knowledge gap' && a.ch) ch[a.ch] = (ch[a.ch] || 0) + 1; }
+    try { const h = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}'); for (const m of h.mistakes || []) if (m && DRILL[m.cause] && m.created >= from && m.created <= d) c[m.cause] = (c[m.cause] || 0) + 1; } catch (e) {}
+    const tot = Object.values(c).reduce((n, x) => n + x, 0); if (tot < 3) return null;
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1] || order.indexOf(a[0]) - order.indexOf(b[0]))[0], tc = Object.entries(ch).sort((a, b) => b[1] - a[1])[0];
+    const chN = (tc && M.chName ? M.chName(tc[0]) : '') || 'the chapter you miss most', wk = monOf(d);
+    return { cause: top[0], n: top[1], tot, name: DRILL[top[0]][0], how: DRILL[top[0]][1].replace('{ch}', chN), wk, done: ((L.drills || {})[wk] || {}).cause === top[0] }; }
+  function card(d) { const p = pick(d); if (!p) return '';
+    return `<section class="kl-card kl-mini" data-kg="drill"><p class="kl-eyebrow">🎯 THIS WEEK'S DRILL · 20 MIN</p>${p.done ? `<p>✓ Done for this week: ${esc(p.name)}.</p>`
+      : `<p><b>${esc(p.name)}</b> · your most common miss lately is <b>${esc(p.cause)}</b> (${p.n} of ${p.tot} in 4 weeks).</p><p class="kl-small">${esc(p.how)}</p><button type="button" class="kl-ghost" data-a="kgdrilldone">Done this week</button>`}
+      <p class="kl-small">Practice only: it schedules nothing and never counts toward a Gu.</p></section>`; }
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgdrilldone = () => { const p = pick(); if (!p) return; L.drills = L.drills || {}; L.drills[p.wk] = { cause: p.cause, at: Date.now() }; for (const k of Object.keys(L.drills)) if (k < add(p.wk, -364)) delete L.drills[k]; M.save(); M.render(); };
+  M.ACTIONS.kgdrillgo = () => M.go && M.go('study', 'practice');
+  const pr = M.PANELS.practice; if (pr) M.PANELS.practice = () => { let x = ''; try { x = card(); } catch (e) {} return x + pr(); };
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const p = pick(); if (p && !p.done) x = `<p class="kl-small">🎯 This week's drill: ${esc(p.cause)} · 20 min <button type="button" class="kl-ghost" data-tq="kgdrillgo">Open</button></p>`; } catch (e) {} return pl() + x; }; }
+  window.KgDrill = { pick, card, DRILL };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
