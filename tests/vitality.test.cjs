@@ -11,7 +11,7 @@ function load(all, o = {}) {
   const el = () => ({ setAttribute() {}, remove() {}, className: '', innerHTML: '', textContent: '' });
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' }, KgReviewCore: { V: {} },
-    KgQuarters: Object.assign({ selected: () => o.sel || '' }, o.Q || {}), KgProof: { keptOf: o.keptOf || (() => ({})) }, StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
+    KgQuarters: Object.assign({ selected: () => o.sel || '' }, o.Q || {}), KgProof: Object.assign({ keptOf: o.keptOf || (() => ({})) }, o.KP || {}), StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
   const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
   Object.assign(M, o.M || {}); vm.runInNewContext(src, ctx); return { M, win, shown, store };
 }
@@ -109,4 +109,21 @@ test('records: forgetting speed needs 8 reviews after a gap; method yield; best 
   p = M.PANELS.records(); assert.ok(p.includes('applied ×1.2</span> <button type="button" class="kl-ghost" data-a="kgivlf" data-v="maths:1">Reset to ×1</button>') && !p.includes('Apply ×1.2'));
   M.ACTIONS.kgivlf({ dataset: { v: 'maths:1' } }); assert.strictEqual(JSON.stringify(M.L.ivlF), '{}');
   assert.match(win.KgDue.pinLine(), /📜 Your Sunday cultivation report is ready: Study › Records\./);
+});
+
+test('approvals inbox: lists what waits for your tap, points to where you decide, and approves nothing', () => {
+  const L = { syl: Object.assign({}, syl, { pos: { m11: { chapter: 'Basic Mathematics' } } }), lectures: [{ id: 'l1', ch: 'm-basic-mathematics' }],
+    skills: [{ id: 's1', name: 'Logs', ch: 'm-sets', lectures: ['l1'] }, { id: 's2', name: 'Log rules', ch: 'm-basic-mathematics', lectures: ['l1'] }] };
+  const KP = { keptApproved: st => !!(st.approvals && st.approvals.ok), KEPT_RULES: [['Kept', '3 successes on 3 different days'], ['Proven', 'proof passed']] };
+  const Q = { rankNow: () => ({ rank: { t: 'Rank 1 · initial · ready to accept' } }) };
+  let r = load(lec('2026-12-12'), { L, KP, Q, cult: { skills: { [GU]: { status: 'draft', list: [] } }, ev: [], log: [] } });
+  const before = r.store['kg-cult-v1'];
+  assert.strictEqual(r.win.KgApprovals.list().map(x => x.k).join(), 'kept,list,chapters,rank');
+  const c = r.M.PANELS.cultivation();
+  for (const w of ['✋ WAITING FOR YOUR TAP · 4', '<b>Kept:</b> 3 successes on 3 different days', 'data-a="retapprove">Approve these four rules', 'data-qsel="m11:Basic Mathematics">Open its Gu',
+    '1 skill filed under the wrong chapter or duplicated', 'data-v="revision">Open the chapter check', 'Rank 1 · initial: ready to accept', '<gu page>']) assert.ok(c.includes(w), w);
+  assert.match(r.win.KgDue.pinLine(), /✋ 4 waiting for your tap: The kept-skill rule · Basic Mathematics Gu: its essential-skill list · … <button type="button" class="kl-ghost" data-tq="kgappr">Open<\/button>/);
+  assert.strictEqual(r.store['kg-cult-v1'], before, 'showing the inbox changes nothing');
+  r = load(lec('2026-12-12'), { L, KP, cult: { approvals: { ok: 1 }, skills: { [GU]: { status: 'approved', list: [{ id: 'log', name: 'Logarithms' }] } }, ev: [], log: [] } });
+  assert.strictEqual(r.win.KgApprovals.list().map(x => x.k + (x.k === 'links' ? ':' + x.t : '')).join(), 'links:1 lecture skill to link to Gu skills,chapters');
 });
