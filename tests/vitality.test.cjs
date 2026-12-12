@@ -299,3 +299,8 @@ test('easy first day back: after 2+ missed days, today keeps the 20 most urgent 
   r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 20);
   assert.strictEqual(B.check('2026-12-12'), null, '20 or fewer due: nothing moves');
 });
+
+test('hint cost: the review block says a hinted answer comes back sooner but is not evidence, matching the grading', () => {
+  assert.ok(html.includes("<p class=\"kws-f\">💡 Hints are fine to ask for. A hinted answer brings that question back sooner, but it doesn't count as evidence for your Gu.</p>"));
+  assert.ok(html.includes("hinted: { r: 'hint', score: 45, label: 'right after real hints' }"), 'hinted answers are graded hint, never ok');
+});
