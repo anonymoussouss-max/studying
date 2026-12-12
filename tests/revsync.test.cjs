@@ -126,3 +126,50 @@ test('the review block, guided sessions and the skill undo are wired to the Gu e
   for (const w of ['window.KgRevSync?.fromGrade?.({ sk: s.id, qid: q.id, v, ess: String(o.ess || \'\')', '{ att, gu, q: { kind: \'grade\'', 'window.KgRevSync?.undo?.(e.gu)',
     "window.KgRevSync?.fromFlow?.({ sk: skillId, qid: f.id, ev, att: result.att", 'window.KgRevSync?.undoAtt?.(att)', 'selected: () => sel', 'gu: guLinks(s) }))']) assert.ok(html.includes(w), w);
 });
+
+// ---- Phase 2: one due list ----
+function load2(L, cult, all, keptOf) {
+  const store = { 'kg-cult-v1': JSON.stringify(cult) };
+  const M = { L, PANELS: { revision: () => '', srs: () => '<section>due list</section>', cultivation: () => '' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
+    today: () => '2026-12-12', chName: id => ({ 'm-basic-mathematics': 'Basic Mathematics', 'c-mole': 'Mole Concept' })[id] || '', onBreak: () => false };
+  const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 1, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+    KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' },
+    KgReviewCore: { V: {} }, KgQuarters: { selected: () => '' }, KgProof: { keptOf } };
+  const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, document: { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, getElementById: () => null, activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
+  vm.runInNewContext(src, ctx); return { M, win };
+}
+const due0 = () => ({ d: '2026-12-12', lectures: [{ id: 'l1', ch: 'c-mole', subj: 'Chemistry', topic: 'Mole 3', due: '2026-12-10', lastRev: '2026-12-07' }],
+  skills: [{ id: 's1', ch: 'm-basic-mathematics', subj: 'Maths', name: 'BMS 17', next: '2026-12-10', ivl: 3, lectures: ['l9'] }], misses: [], cards: [] });
+
+test('one order for everything due: overdue for its interval x subject weight; wrong last time and a near exam rise', () => {
+  const L = { syl: syl1, skills: [] }, all = due0(), { win } = load2(L, cult1(), all, () => ({}));
+  assert.strictEqual(win.KgDue.items().map(x => x.type + ':' + x.priority).join(), 'skill:9,lecture:5', 'Maths 9 before Chemistry 5 at the same lateness');
+  all.lectures[0].lastGraded = 'miss'; assert.strictEqual(win.KgDue.items()[0].type, 'skill', 'x1.5 is not enough yet');
+  L.sched = { exams: [{ name: 'Chemistry unit test', from: '2026-12-20', end: '2026-12-20' }] }; assert.strictEqual(win.KgDue.items()[0].type, 'lecture', 'an exam in 8 days lifts it');
+  L.sched.exams[0].from = '2027-01-20'; assert.strictEqual(win.KgDue.items()[0].type, 'skill', 'a far exam does not');
+});
+
+test('a Gu skill whose next date has come joins the list, revised through a linked lecture skill; the header count includes it', () => {
+  const cult = cult1(); cult.ev = [{ id: 'rv:q1:log', gu: GU, skill: 'log', how: 'independent', fresh: true, d: '2026-12-01' }];
+  const L = { syl: syl1, skills: [{ id: 's1', name: 'BMS 17', ch: 'm-basic-mathematics', ess: ['log'], lectures: ['l17'], lastTested: '2026-12-01' }] };
+  const all = { d: '2026-12-12', lectures: [], skills: [], misses: [], cards: [] };
+  const { win } = load2(L, cult, all, (evs, d) => ({ next: '2026-12-08', last: '2026-12-01', overdue: 4, chain: null, days: evs.length }));
+  const g = win.KgDue.items()[0];
+  assert.strictEqual([g.type, g.id, g.title, g.lec, g.overdueDays, g.minutes].join('|'), 'gu|' + GU + '|log|Gu check · Logarithm inequalities with a variable base|l17|4|8');
+  assert.strictEqual(win.__kgSrDue(), 2, 'the old count plus one Gu check');
+  const { win: w2 } = load2(L, cult, all, () => ({ next: '2026-12-20', last: '2026-12-01' })); assert.strictEqual(w2.KgDue.items().length, 0, 'not before its date');
+});
+
+test('the Due page opens with the order, grouped by Gu, marking what fits in today\'s review time, and lists re-solves and homework apart', () => {
+  const L = { syl: Object.assign({}, syl1, { revs: [{ title: 'r', done: false }], hw: [{ status: 'open' }, { status: 'done' }] }), skills: [], deskSettings: { reviewMinutes: 10 }, log: [{ d: '2026-12-12', budgetMinutes: 5 }] };
+  const { M, win } = load2(L, cult1(), due0(), () => ({})), page = M.PANELS.srs();
+  for (const w of ["TODAY'S ORDER · 2 DUE", '<b>Basic Mathematics Gu</b>', '<b>Mole Concept</b>', '1. BMS 17 · 2 days overdue · ~5 min', 'data-a="kglecrev" data-v="l9"', '(5 of 10 min left) covers the first 1', 'opacity:.6', '1 re-solve set and 1 homework', '<section>due list</section>'])
+    assert.ok(page.includes(w), w);
+  assert.ok(page.indexOf("TODAY'S ORDER") < page.indexOf('due list'));
+  assert.match(win.KgDue.pinLine(), /2 reviews due · first: BMS 17 <button type="button" class="kl-ghost" data-srs="1">Open/);
+});
+
+test('review time can be 30, 45 or 60 minutes; the Spaced reviews button opens the list when only Gu checks are due', () => {
+  for (const w of ['[10, 15, 20, 30, 45, 60].includes(Number(s.reviewMinutes))', '<select name="reviewMinutes">${[10,15,20,30,45,60].map(n =>', "} else if (window.KgDue && window.KgDue.count()) { window.MoonLab.go('study', 'srs'); render(); }", "${window.KgDue ? window.KgDue.pinLine() : ''}${warmup()}"])
+    assert.ok(html.includes(w), w);
+});
