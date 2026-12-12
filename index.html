@@ -7963,7 +7963,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       <div class="kl-row"><button data-a="watch">👁 Screen watch: start or stop</button><span class="kl-small">Iroha glances at the tab you share every few minutes.</span></div></section>
     <section class="kl-card kl-stack"><h3>Calm extras</h3>${box('ambient', 'Ambient sound during study blocks (soft hush, rain or lab hum)')}
       <label>Volume<input type="range" min="0" max="0.6" step="0.05" data-a="cvol" value="${L.cset.vol}"></label>
-      ${box('sky', 'Sky colour follows the time of day (subtle)')}${box('notify', 'Notify me when a block starts (while this tab is in the background)')}</section>
+      ${box('sky', 'Sky colour follows the time of day (subtle)')}${box('notify', 'Notify me when a block starts and 5 minutes before a study block ends (while the desk is in the background)')}</section>
     <section class="kl-card"><h3>Gentle reminders</h3><form data-f="care" class="kl-stack"><label>Medicine times (24-hour, comma separated)<input name="meds" value="${esc(L.cset.meds)}" placeholder="e.g. 10:45, 22:30"></label><label>Water reminder every … minutes (0 = off)<input name="water" inputmode="numeric" value="${L.cset.water || 0}"></label><button>Save reminders</button></form><p class="kl-small">Just reminders from Kaguya, never medical advice.</p></section>`;
   };
   M.PANELS.support = () => `<section class="kl-card"><h3>Your support card</h3><p class="kl-small">Shown in Comfort and whenever you check in as "not okay".</p><form data-f="support" class="kl-stack">
@@ -8058,10 +8058,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (bosses) lines.push(['k', `${bosses} boss${bosses > 1 ? 'es' : ''} down this week. you're a menace.`]);
     return lines.length ? [pick(lines)] : null;
   }
+  let endWarned = '';
   function notify(title, body) { try { if (L.cset.notify && window.Notification && Notification.permission === 'granted' && document.hidden) { if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, { body, silent: true, icon: 'icon-192.png' })); else new Notification(title, { body, silent: true }); } } catch (e) {} }
   function tick() {
     const d = today(), m = nowMin(), hm = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), b = M.block(), study = b && b.kind === 'study' && !window.__kgOnBreak;
     notes(); skyTick(); ambientTick();
+    // a study block about to end (12 Dec 2026): one notification five minutes before, while the desk is in the background
+    if (study) { const tOff = (m < 240 ? m + 1440 : m) - 630; if (b.end - tOff === 5 && endWarned !== d + b.id) { endWarned = d + b.id; notify('5 minutes left', b.title + ' · Kaguya Desk'); } }
     document.getElementById('ame-widget')?.classList.toggle('kg-with', !!(study && L.cset.studyWithMe && !M.isNight()));
     // medicine and water: short, gentle, allowed even during blocks
     for (const t of String(L.cset.meds || '').split(',').map(s => s.trim()).filter(Boolean)) if (t === hm && remDone[d + t] !== true) { remDone[d + t] = true; K(`medicine time, No.1 (${t}). water too 🌙`, { force: 1 }); notify('Medicine time', `It's ${t}. Water too.`); }
@@ -13958,6 +13961,9 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
 #kg-dock .kgd-log .ame-msg.user{align-self:flex-end}
 #kg-dock .kgd-one .kgd-to{flex:0 1 auto;margin:0 auto;padding:6px 14px;font-size:13px;color:#fff}`;
   document.head.appendChild(allCss);
+
+  /* ---------- the laptop helper (tools/desk-helper) brings this window forward and presses Ctrl+Alt+Shift+F9: open the chat, ready to type ---------- */
+  addEventListener('keydown', e => { if (e.key === 'F9' && e.ctrlKey && e.altKey && e.shiftKey) { e.preventDefault(); show(); setTimeout(() => { try { WHO.iroha.input?.focus(); } catch (_) {} }, 150); } }, true);
 
   /* ---------- one box for both (12 Dec 2026): Iroha's box is the one box. A message that starts with "Kaguya" goes to Kaguya,
      one that starts with "Iroha" goes to Iroha, "you both" asks both; anything else goes to whoever you talked to last. ---------- */
