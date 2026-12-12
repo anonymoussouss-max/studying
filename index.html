@@ -22735,10 +22735,28 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return `<section class="kl-card kg-pinboard" aria-label="Pinboard"><details ${L.pinsOpen === false ? '' : 'open'} data-kgpin-fold><summary class="kl-eyebrow">📌 PINBOARD</summary>
       <form data-tqf="kgpins" class="kl-row" style="flex-wrap:wrap;gap:.4em">${[0, 1, 2].map(i => `<input name="p${i}" maxlength="80" placeholder="Priority ${i + 1}" value="${esc(pr[i] || '')}" style="flex:1 1 10em">`).join('')}<button>Pin</button></form>
       ${pinned.length ? `<div class="kl-row" style="flex-wrap:wrap;gap:.4em">${pinned.map(i => `<p class="kl-small" style="background:#f7e7a1;color:#3b2f12;padding:.4em .6em;border-radius:4px;max-width:16em">${esc(i.t)} <button type="button" class="kl-ghost" data-tq="kginb" data-v="unpin:${esc(i.id)}" aria-label="Unpin">✕</button></p>`).join('')}</div>` : ''}
-      ${due.length ? `<p class="kl-small">Due now · ${due.length} card${due.length === 1 ? '' : 's'}</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${due.slice(0, 3).map(c => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`).join('')}<button type="button" data-srs="1">🔁 Review them</button></div>` : '<p class="kl-small">No cards due right now.</p>'}
+      ${warmup()}${catchup(due)}${due.length ? `<p class="kl-small">Due now · ${due.length} card${due.length === 1 ? '' : 's'}</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${due.slice(0, 3).map(c => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`).join('')}<button type="button" data-srs="1">🔁 Review them</button></div>` : '<p class="kl-small">No cards due right now.</p>'}
     </details></section>`;
   }
   M.pinboard = pinboard;
+  // warm-up: two quick cards (or a recall prompt) from the chapter you're in, before its next lecture
+  function warmup() { const pos = ((L.syl || {}).pos) || {}, out = [];
+    for (const p of Object.values(pos)) { if (!p || !p.chapter) continue;
+      const cs = (L.cards || []).filter(c => (M.chName ? M.chName(c.ch) : '') === p.chapter && !(c.due && c.due <= today())).slice(-2);
+      const prev = (L.lectures || []).filter(e => String(e.topic || '').includes(p.chapter) || (M.chName ? M.chName(e.ch) : '') === p.chapter).slice(-1)[0];
+      if (cs.length) out.push(...cs.map(c => `<details class="kl-small" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`));
+      else if (prev) out.push(`<p class="kl-small" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em">From memory: the main idea of ${esc(prev.topic)}?</p>`);
+    }
+    return out.length ? `<p class="kl-small">Warm-up before your next lecture · 2 minutes</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${out.slice(0, 4).join('')}</div>` : ''; }
+  // catch-up: after missed days, spread the overdue wall over the next days (at most CAP a day), oldest first
+  const CAP = 20;
+  function spreadPlan(cards, d, cap = CAP) { const due = cards.filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due)), moves = [];
+    due.slice(cap).forEach((c, i) => moves.push([c, M.add(d, 1 + Math.floor(i / cap))])); return moves; }
+  M.spreadPlan = spreadPlan;
+  function catchup(due) { if (due.length <= CAP) return ''; const d = today(), days = Math.ceil(due.length / CAP), fc = [];
+    for (let i = 0; i < 14; i++) { const x = M.add(d, i); fc.push((L.cards || []).filter(c => c.due && (i ? c.due === x : c.due <= x)).length); }
+    return `<p class="kl-small">Backlog: <b>${due.length}</b> cards due. <button type="button" data-tq="kgspread">Spread over ${days} days (${CAP} a day)</button></p><p class="kl-small" aria-label="Cards due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
+  M.ACTIONS.kgspread = () => { const moves = spreadPlan(L.cards || [], today()); for (const [c, x] of moves) c.due = x; M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} cards over the next days. Today keeps ${CAP}.`); };
   // the Today table (Habit desk) draws its controls through __kgTableCtl: the pinboard goes just above them
   const ctl = window.__kgTableCtl;
   if (ctl) window.__kgTableCtl = (...a) => (M.onBreak?.() ? '' : pinboard()) + (ctl(...a) || '');
