@@ -15,69 +15,6 @@
   }
   if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
 })();
-</script><script>
-// Force reload if SW version mismatch OR classroom missing - ensures users get latest index.html
-(function () {
-  'use strict';
-  const EXPECTED_SW_VERSION = 'kaguya-desk-q9';
-  const CLASSROOM_SELECTOR = '[data-kg="srs-classroom"]';
-
-  function forceReload(reason) {
-    console.log('[SW] ' + reason + ' - forcing reload');
-    if ('caches' in window) caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
-    localStorage.clear();
-    sessionStorage.clear();
-    location.reload();
-  }
-
-  // 1. Immediate version check via SW registration (if available)
-  if ('serviceWorker' in navigator) {
-    // Check version on load without waiting for ready
-    navigator.serviceWorker.getRegistrations().then(regs => {
-      regs.forEach(reg => {
-        if (reg.active && reg.active.scriptURL) {
-          const swUrl = new URL(reg.active.scriptURL);
-          const cachedVersion = swUrl.searchParams.get('_sw') || reg.active.scriptURL.match(/_sw=([^&]+)/)?.[1] || '';
-          if (cachedVersion && cachedVersion !== EXPECTED_SW_VERSION) {
-            forceReload('SW version mismatch: ' + cachedVersion + ' -> ' + EXPECTED_SW_VERSION);
-          }
-        }
-      });
-    }).catch(() => {});
-
-    // Listen for SW update messages
-    navigator.serviceWorker.addEventListener('message', e => {
-      if (e.data?.type === 'SW_UPDATED' && e.data.version !== EXPECTED_SW_VERSION) {
-        forceReload('SW update message: ' + e.data.version);
-      }
-    });
-  }
-
-  // 2. DOM-based check: wait for Spaced Reviews tab content, verify classroom exists
-  function checkClassroomPresent() {
-    // Check if we're on the Spaced Reviews tab
-    const srsTab = document.querySelector('[data-kg="srs"], [data-kg="srs"] section');
-    if (!srsTab) return; // not on srs tab yet
-
-    // Look for classroom section
-    const classroom = document.querySelector(CLASSROOM_SELECTOR);
-    if (!classroom) {
-      // Check if we've passed the "Older skills to mix in" section (last section before classroom)
-      const mixIn = document.querySelector('[data-kg="srs"] section:last-of-type, .kl-card:last-of-type');
-      if (mixIn && (mixIn.textContent?.includes('Older skills to mix in') || mixIn.textContent?.includes('REVISION NOTES') || mixIn.textContent?.includes('activity log'))) {
-        forceReload('Classroom section missing after render');
-      }
-    }
-  }
-
-  // Observe DOM for Spaced Reviews content
-  const observer = new MutationObserver(() => checkClassroomPresent());
-  observer.observe(document.body, { childList: true, subtree: true });
-
-  // Also check after a delay in case tab was already rendered
-  setTimeout(checkClassroomPresent, 2000);
-  setTimeout(checkClassroomPresent, 5000);
-})();
 </script><style id="kd-who-style">html.kd-choose body>*:not(#kd-who){visibility:hidden!important}html.kd-choose body{overflow:hidden}#kd-who{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#0f0d18;color:#efe6d6;font-family:Georgia,'Times New Roman',serif}#kd-who .kd-who-card{text-align:center;padding:32px 28px;max-width:420px}#kd-who h1{font-weight:400;font-size:34px;margin:0 0 8px}#kd-who p{margin:0 0 24px;opacity:.75;font-size:15px}#kd-who .kd-who-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}#kd-who button{font:inherit;font-size:20px;min-width:150px;padding:14px 22px;border-radius:12px;border:1px solid #6d5a44;background:#1d1828;color:#efe6d6;cursor:pointer}#kd-who button:hover{background:#2a2236}#kd-who button:focus-visible{outline:3px solid #c9a76a;outline-offset:3px}</style><title>Kaguya Desk</title>
 <meta name="description" content="Kaguya Desk — a late study day under the moon. Wake 10:30, sleep 1:00. Kaguya notices if you leave; Iroha notices if you slack."><meta name="theme-color" content="#0f0d24">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%2315122e%22%2F%3E%3Cpath%20d%3D%22M20%206a10%2010%200%201%200%206%2017A8%208%200%200%201%2020%206z%22%20fill%3D%22%23f5d27a%22%2F%3E%3Ccircle%20cx%3D%2224.5%22%20cy%3D%229%22%20r%3D%221.6%22%20fill%3D%22%23ff6fae%22%2F%3E%3C%2Fsvg%3E">
@@ -2398,7 +2335,7 @@ window.__KG_BUILTIN = {
   const BACKEND = "https://ame-bkend321.vercel.app/api/chat";
 
   const KAGUYA_NOTE = "[not typed by me: answer as Kaguya, in your own voice.]";
-  const IROHA_NOTE = "[not typed by me: answer as Iroha, in your own natural voice: warm under the reserve, conversational, a bit wry, never clipped or robotic. Respond to what I actually said first.]";
+  const IROHA_NOTE = "[not typed by me: answer as Iroha, in your own natural voice: warm under the reserve, conversational, a bit wry, never clipped or robotic. Respond to what I actually said first. Notes in square brackets and PDF parts are added by the desk, not pasted by me: use them as context, never call my message mixed up or refuse because of them; answer my own words.]";
 
   const GIFS = Object.assign({}, window.__KG.kaguya);
   const gif = document.getElementById("ame-gif");
@@ -3445,13 +3382,6 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   // one line per part (its pages and first heading), so Iroha can pick questions from the whole PDF, not just the parts she has in full
   const pdfMap = () => ipdf.map || (ipdf.map = ipdf.parts.map((p, i) => `part ${i + 1} (pages ${p.from}-${p.to}): ${(p.text.split("\n").map(s => s.replace(/^\[page \d+\]\s*/, "").trim()).find(s => s.length > 3) || "").slice(0, 80)}`).join("\n").slice(0, 1500));
   async function iSend(preset, image, tag) {
-    // If user is answering the pending spaced repetition question in chat, mark for auto-grading
-    if (typeof L !== 'undefined' && L.ask && L.ask.q && !window.__kgPendingSrGrade) {
-      const txt = (preset || document.getElementById('i-input')?.value || '').trim();
-      // Heuristic: if text mentions the question topic or looks like a solution (contains numbers, workings)
-      // For now, be conservative: only auto-grade if user explicitly sends an answer with workings
-      if (txt.length > 20 && (txt.includes('=') || txt.includes('therefore') || txt.includes('so '))) window.__kgPendingSrGrade = 'auto';
-    }
     const usePaste = !image && !!pasted && !iSending;
     const text = (preset || iinput.value).trim() || (usePaste ? "Look at this image and help me with it." : ""); if (!text || iSending) return;
     const typed = !preset || !!image || (!!iinput.value.trim() && preset === iinput.value.trim());
@@ -3947,10 +3877,12 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   let lastChime = 0;
   async function chimeIn(from, userText, reply) {
     const to = from === "kaguya" ? "iroha" : "kaguya", fromName = from === "kaguya" ? "Kaguya" : "Iroha";
-    if (muted || Date.now() < busyUntil || window.__kgGentle && to === "iroha" || Math.random() > .4 || Date.now() - lastChime < 8 * 60000) return;
+    const room = from === "iroha" && !!window.KgIroha?.ws?.(); // the Spaced Repetition Classroom is open
+    if (room) { if (muted || Date.now() < busyUntil || !/\[Desk · Iroha /.test(String(reply)) || Math.random() > .5 || Date.now() - lastChime < 3 * 60000) return; }
+    else if (muted || Date.now() < busyUntil || window.__kgGentle && to === "iroha" || Math.random() > .4 || Date.now() - lastChime < 8 * 60000) return;
     lastChime = Date.now();
     const own = (to === "iroha" ? iconv : conversation).slice(-10).map(m => ({ role: m.role, content: m.content }));
-    own.push({ role: "user", content: `[site event, not typed by me: I just told ${fromName}: "${String(userText).slice(0, 400)}". ${fromName} replied: "${String(reply).slice(0, 500)}". Jump in with ONE short line reacting to what ${fromName} said, in character, talking to me and/or ${fromName}.]\n\n${to === "iroha" ? IROHA_NOTE : KAGUYA_NOTE}` });
+    own.push({ role: "user", content: room ? `[site event, not typed by me: you're sitting in on Dr. Iroha's Spaced Repetition Classroom as my classmate. I answered: "${String(userText).slice(0, 400)}". Iroha replied: "${String(reply).slice(0, 500)}". Add ONE short comment in character: cheer me on, tease lightly or react to the result. Never give answers, hints or grades; that's Iroha's class.]` : `[site event, not typed by me: I just told ${fromName}: "${String(userText).slice(0, 400)}". ${fromName} replied: "${String(reply).slice(0, 500)}". Jump in with ONE short line reacting to what ${fromName} said, in character, talking to me and/or ${fromName}.]\n\n${to === "iroha" ? IROHA_NOTE : KAGUYA_NOTE}` });
     while (own.length && own[0].role !== "user") own.shift();
     const r = await postChat(own, ameContext(), to, 20000);
     if (!r.reply) return;
@@ -4013,10 +3945,9 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     if (from === 'iroha' && window.__kgPendingSrGrade) {
       const replyLower = (reply || '').toLowerCase();
       let g = null;
-      if (window.__kgPendingSrGrade === 'auto') {
-        if (replyLower.includes('got it') || replyLower.includes('correct') || replyLower.includes('right')) g = 'got';
-        else if (replyLower.includes('shaky') || replyLower.includes('partly')) g = 'shaky';
-        else if (replyLower.includes('missed') || replyLower.includes('wrong') || replyLower.includes('incorrect')) g = 'miss';
+      if (window.__kgPendingSrGrade === 'auto') { // she was asked to say got, shaky or miss first; anything else is left for me to mark
+        const w = (String(reply || '').replace(/^[^a-z]+/i, '').match(/^(got|shaky|miss(?:ed)?)\b/i) || [])[1];
+        g = !w ? null : /^got/i.test(w) ? 'got' : /^shaky/i.test(w) ? 'shaky' : 'miss';
       } else g = window.__kgPendingSrGrade;
       window.__kgPendingSrGrade = null;
       if (g) window.__kgSrGrade?.(g);
@@ -7334,6 +7265,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (a === 'ask') return askNow(false);
     if (a === 'reveal') { L.ask.rev = true; save(); return render(); }
     if (a === 'grade') return grade(b.dataset.g);
+    if (a === 'askai' && !window.__kgSrGrade) window.__kgSrGrade = g => { if (L.ask && L.ask.q && !L.ask.graded && ['got', 'shaky', 'miss'].includes(g)) grade(g); };
     if (a === 'askai') { const q = L.ask.q, ans = document.getElementById('kl-ans')?.value.trim(); if (!q) return; window.__kgPendingSrGrade = 'auto'; window.__irohaAsk?.(`Recall check. Question: ${q.text}\nMy answer from memory: ${ans || '(blank)'}\nTell me exactly what is missing or wrong. Be strict. Grade it as got, shaky, or miss and say that word first.`); return; }
     if (a === 'delcard') { L.cards = L.cards.filter(c => c.id !== id); save(); return render(); }
     if (a === 'dask') { const x = L.doubts.find(x => x.id === id); if (x) window.__irohaAsk?.(`Doubt${x.ch ? ' (' + chName(x.ch) + ')' : ''}: ${x.t}\nExplain it properly, step by step, then give me one question to check I understood.`); return; }
@@ -10884,37 +10816,11 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const all = due ? due.total : n + lec.length + skDue.length;
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-    // Spaced Repetition Classroom section
-    const ws = (window.MoonLab?.L?.ws || null);
-    const wsActive = !!ws;
-    const openQ = ws ? ws.qs?.find(q => !q.v && !q.skipped) : null;
-    const graded = ws ? ws.qs?.filter(q => q.v).length || 0 : 0;
-    const plan = ws ? ws.plan || 0 : 0;
-    const pct = ws && plan ? Math.min(100, Math.round(100 * graded / plan)) : 0;
-    const classroomHTML = `<section class="kl-card kl-srs-classroom" data-kg="srs-classroom" style="border-color:rgba(127,227,255,.45)">
-      <p class="kl-eyebrow">🏫 SPACED REPETITION CLASSROOM</p>
-      <h3>${wsActive ? 'Session in progress' : 'Ready when you are'}</h3>
-      <p class="kl-small">${(window.__kgSrDue?.() || 0)} due today${wsActive ? ` · Q${graded + 1} of ${plan} (${pct}%)` : ''}</p>
-      <div class="kl-row" style="margin-bottom:12px">
-        ${wsActive ? `<button type="button" class="kl-primary" data-srs="continue">Continue with Iroha</button><button type="button" class="kl-ghost" data-srs="finish">Finish session</button>` : `<button type="button" class="kl-primary" data-srs="start"${(window.__kgSrDue?.() || 0) ? '' : ' disabled'}>Start session</button>`}
-        <button type="button" class="kl-primary" data-srs="chat" style="background:none;color:#d9bc79;border-color:#d9bc79">Open chatbox</button>
-      </div>
-      ${wsActive && openQ ? `<div class="kl-li" style="background:rgba(127,227,255,.08);border-left:3px solid #7fe3ff;padding:8px 12px;border-radius:6px"><b>Iroha asked:</b> ${esc(openQ.text.slice(0, 300))}</div>` : ''}
-      <div id="kg-srs-chatbox" class="kg-srs-chatbox" style="display:none;margin-top:12px;padding:12px;border:1px solid rgba(127,227,255,.3);border-radius:10px;background:rgba(18,20,26,.9);flex-direction:column;gap:8px">
-        <div class="kg-srs-chat-log" aria-live="polite" style="max-height:300px;overflow:auto;padding:8px;background:rgba(0,0,0,.2);border-radius:8px;flex:1;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.5"></div>
-        <form class="kg-srs-chat-form" style="display:flex;gap:8px">
-          <textarea placeholder="Your answer or question for Iroha…" rows="2" maxlength="3000" style="flex:1;min-height:44px;resize:vertical;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid rgba(214,190,130,.4);background:rgba(0,0,0,.3);color:inherit"></textarea>
-          <button type="submit" class="kl-primary" style="padding:8px 16px">Send</button>
-        </form>
-        <p class="kl-small" style="margin:2px 0 0;font-size:11.5px;color:#a7a08f">Iroha grades your answers. Kaguya chimes in occasionally. All grades are logged with Undo.</p>
-      </div>
-    </section>`;
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">Missed questions come back after 1, 3, 7, 14 and 30 days, deck cards after 1, 2, 4, 8, 16, 32 and 60, lecture checks after about 3, 10, 30 and 60. Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
-      ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}
-      ${classroomHTML}`;
+      ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
   };
   if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }
   M.ACTIONS.kgsrgo = () => M.srStart?.();
@@ -13690,6 +13596,7 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     </header>
     <div class="kgd-who" aria-live="off"><img class="kgd-face" alt="" draggable="false"><div class="kgd-id"><b class="kgd-name"></b><span class="kgd-sub"></span><span class="kgd-state"></span></div><p class="kgd-aside" hidden></p></div>
     <div id="kgd-body" class="kgd-body" role="tabpanel">
+      <section class="kgd-pane kgd-all" data-who="all" aria-label="Chat with Iroha and Kaguya"><div class="kgd-log" role="log" aria-live="polite" tabindex="0"></div></section>
       <section class="kgd-pane" data-who="iroha" aria-label="Chat with Iroha"><h3 class="kgd-panename">Iroha</h3></section>
       <section class="kgd-pane" data-who="kaguya" aria-label="Chat with Kaguya"><h3 class="kgd-panename">Kaguya</h3></section>
     </div>
@@ -13979,6 +13886,42 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     }).observe(box, { childList: true });
     decorate(w);
   }
+
+  /* ---------- one chat: both conversations in a single timeline (12 Dec 2026) ----------
+     Each companion keeps her own conversation and memory; this shows them together, in the order they were said.
+     Messages saved before times were recorded come first. Buttons on a message act on the original. */
+  const allLog = q('.kgd-log'); let allSrc = [], allQ = 0;
+  function renderAll() {
+    if (!allLog) return;
+    const atEnd = allLog.scrollHeight - allLog.scrollTop - allLog.clientHeight < 80, items = [];
+    for (const w of ['iroha', 'kaguya']) { const box = WHO[w].msgs; if (!box) continue; let i = 0;
+      for (const el of box.querySelectorAll('.ame-msg')) { const ts = el.querySelector('.kgd-ts'), typing = el.classList.contains('kg-typing'); items.push({ el, w, i: i++, t: typing ? Date.now() : ts ? Date.parse(ts.dateTime) || 0 : 0 }); } }
+    items.sort((a, b) => (a.t ? 1 : 0) - (b.t ? 1 : 0) || a.t - b.t || (a.w === b.w ? a.i - b.i : a.w === 'iroha' ? -1 : 1));
+    const frag = document.createDocumentFragment(); let last = null; allSrc = [];
+    for (const it of items) {
+      const day = it.t ? dayName(it.t) : 'Earlier';
+      if (day !== last) { const sep = document.createElement('div'); sep.className = 'kgd-day'; sep.setAttribute('role', 'separator'); sep.textContent = day === 'Earlier' ? 'Earlier (time not recorded)' : day; frag.appendChild(sep); last = day; }
+      const c = it.el.cloneNode(true); c.removeAttribute('id'); c.dataset.ix = String(allSrc.length); allSrc.push(it.el);
+      if (!c.classList.contains('user')) { if (!c.dataset.who) c.dataset.who = it.w; if (!c.dataset.name) c.dataset.name = c.dataset.who === 'kaguya' ? 'Kaguya' : 'Iroha'; }
+      frag.appendChild(c);
+    }
+    allLog.replaceChildren(frag);
+    if (atEnd || !allLog.dataset.seen) { allLog.scrollTop = allLog.scrollHeight; allLog.dataset.seen = '1'; }
+  }
+  const allSoon = () => { clearTimeout(allQ); allQ = setTimeout(renderAll, 60); };
+  for (const w of ['iroha', 'kaguya']) { const box = WHO[w].msgs; if (box) new MutationObserver(allSoon).observe(box, { childList: true, subtree: true, characterData: true }); }
+  allLog?.addEventListener('click', e => { const btn = e.target.closest('button'), m = e.target.closest('.ame-msg[data-ix]'); if (!btn || !m) return; const o = allSrc[+m.dataset.ix]; if (!o) return; const k = [...m.querySelectorAll('button')].indexOf(btn), ob = o.querySelectorAll('button')[k]; if (ob) { e.preventDefault(); ob.click(); } });
+  renderAll();
+  const allCss = document.createElement('style');
+  allCss.textContent = `#kg-dock#kg-dock #iroha-messages,#kg-dock#kg-dock #ame-messages,#kg-dock#kg-dock .kgd-panename{display:none!important}
+#kg-dock#kg-dock .kgd-pane[data-who=all]{display:flex!important;flex:1 1 auto;min-height:0;flex-direction:column;padding:12px 16px 6px!important}
+#kg-dock#kg-dock .kgd-pane[data-who=iroha],#kg-dock#kg-dock .kgd-pane[data-who=kaguya]{flex:0 0 auto!important;min-height:0!important;padding:0!important;border-top:0!important}
+#kg-dock#kg-dock[data-tab=both] .kgd-pane[data-who=iroha],#kg-dock#kg-dock[data-tab=both] .kgd-pane[data-who=kaguya]{display:none!important}
+#kg-dock#kg-dock .kgd-pane[data-who] #iroha-chat,#kg-dock#kg-dock .kgd-pane[data-who] #ame-chat{flex:0 0 auto!important}
+#kg-dock .kgd-log{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:12px;padding:4px 2px 8px;overscroll-behavior:contain}
+#kg-dock .kgd-log .ame-msg.user{align-self:flex-end}
+#kg-dock .kgd-tabs::before{content:"To";align-self:center;font:700 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-right:6px}`;
+  document.head.appendChild(allCss);
 
   /* ---------- what they say on their own shows in the header while the panel is open ---------- */
   for (const w of ['iroha', 'kaguya']) {
@@ -15336,7 +15279,7 @@ window.KgReviewCore = (() => {
     }
     return '';
   }
-  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. At most one follow-up per question: if I answered and your follow-up was answered too, settle it now with a grade - never leave a question I answered ungraded, and do not ask another follow-up. A correct reason in my own words counts as sound reasoning; do not require my exact wording. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
+  const RULES = `How to run it: one question at a time, on the weakest skill not yet shown in this block; a different problem each time you retest. The block has two questions for each review that's due: every due lecture or skill gets two different questions (for example one concept question and one problem), never the same problem twice. Follow-ups and hints on the same problem are not new questions. When I answer, first work out WHY: formula (forgotten formula), algebra (a slip), interpretation (misread the question), approach (could not choose a method) or concept (a real gap). If I'm wrong, don't give the solution straight away: ask one targeted follow-up or give one hint; teach only a concept gap, citing the document and page, then test it with a different problem. At most one follow-up per question: if I answered and your follow-up was answered too, settle it now with a grade - never leave a question I answered ungraded, and do not ask another follow-up. A correct reason in my own words counts as sound reasoning; do not require my exact wording. When I send complete working (typed or a photo) and the answer is right, grade it straight away: written steps are my reasoning, so don't ask me to explain them again or to write out a case the working already covers. Ask a follow-up only if a step is really missing or unreadable, and then only one. A right answer without sound reasoning is a guess. Grade a question once, when it's settled, and only after I've answered it: confident (right on my own, sound reasoning), hesitant (right on my own but unsure), hinted (right after real hints), guess, wrong. The desk sets the next review dates from your grades; you can only bring a review earlier. After the planned questions, or when the time runs out, finish with a two or three sentence assessment.
 Desk actions: write each on its own line, with exact values. They apply at once, go in a log with Undo, and are hidden from me. The desk refuses a grade without a real open question, an answer from me, and this block's id. Nothing written only in chat counts: a question or a verdict that is not an ask or grade action does not exist for the desk.
 
 <<act {"op":"ask","block":"<block id>","skill":"<skill id>","q":"<the question>","page":"<A p. 12, or empty>"}>>  (every new question, in the same reply)
@@ -15553,7 +15496,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const ids = must.concat(extra).map(sk).filter(Boolean).sort((a, b) => C.pctOf(a) - C.pctOf(b)).slice(0, Math.max(10, must.length)).map(s => s.id);
     const subjs = use.map(i => i.subj).filter(Boolean), subjName = subjs.sort((a, b) => subjs.filter(x => x === b).length - subjs.filter(x => x === a).length)[0] || 'Mixed';
     const ws = { id: uid(), kind: 'review', d, start: Date.now(), title: use.length === 1 ? use[0].title : `${use[0].title} and ${use.length - 1} more`, subjName, items: use, sk: ids,
-      plan: Math.max(3, Math.min(10, Math.round(ids.length * 1.5))), qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '' };
+      plan: Math.max(2, Math.min(20, 2 * (use.filter(i => i.lec).length + ids.filter(id => extra.includes(id)).length))), qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '' };
     L().ws = ws; log('start', 'opened a review block: ' + ws.title, [], { noUndo: true }); M.save(); M.render(); paint(true);
     const H = window.HabitDesk, a0 = active();
     if (H && !H.hasActive()) { try { H.startFree({ subject: subjName, topic: 'Review block · ' + ws.title, minutes: ws.plan * 6 }); const a = active(); if (a) { ws.sess = a.id; ws.ownSession = true; ws.sess0 = 0; } } catch (e) {} }
@@ -15730,11 +15673,11 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const obj = ws.sk.map(sk).filter(Boolean).map(s => { const g = ws.qs.filter(q => q.sk === s.id && q.v), last = g[g.length - 1], ok = last && (C.V[last.v] || {}).r === 'ok';
       const t = C.tested(s) || !!last; return `<li><span>${last ? (ok ? '✓' : '△') : '○'} ${esc(s.name)}</span>${bar(t ? C.pctOf(s) : 0)}<small>${t ? C.pctOf(s) + '%' : 'untested'}</small></li>`; }).join('');
     const ch = ilog().filter(x => x.ws === ws.id && x.op !== 'ask').slice(-10).reverse();
-    return `<section class="kws" data-kg="ws" aria-label="Review block"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3>
+    return `<section class="kws" data-kg="ws" aria-label="Spaced Repetition Classroom"><p class="kws-k">🏫 SPACED REPETITION CLASSROOM · IN SESSION</p><h3>${esc(ws.title)}</h3>
       <p class="kws-s">Question ${Math.max(1, Math.min(ws.plan, done + (open ? 1 : 0)))} of ${ws.plan} · ${pct}% completed${mins != null ? ' · ' + mins + ' min active' : ''} · ${pdfLine(ws)}</p>${bar(pct)}
       ${open ? `<p class="kws-q"><b>Iroha asked${open.page ? ' (' + esc(open.page) + ')' : ''}:</b> ${esc(window.kgMathText ? window.kgMathText(open.text.slice(0, 260)) : open.text.slice(0, 260))}</p>` : ''}
       <p class="kws-k">OBJECTIVES · RETENTION</p><ul class="kws-o">${obj}</ul><p class="kws-f">Provisional AI assessment (Iroha)</p>
-      <div class="kws-row"><button type="button" class="kws-p" data-ws="open">Talk to Iroha</button><button type="button" data-ws="finish">Finish and see the report</button></div>
+      <div class="kws-row"><button type="button" class="kws-p" data-ws="open">Open chatbox</button><button type="button" data-ws="finish">Finish and see the report</button></div>
       ${ch.length ? `<details class="kws-d"><summary>Iroha's changes in this block (${ch.length})</summary>${ch.map(entryHTML).join('')}</details>` : ''}</section>`;
   }
   const OUT = { pass: 'passed', fail: 'comes back sooner', incomplete: 'incomplete, still due' };
@@ -15746,40 +15689,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const baseSrs = M.PANELS && M.PANELS.srs;
   if (baseSrs) M.PANELS.srs = () => {
     const ws = norm(L().ws), last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {}
-    let live = ''; if (ws) try { live = card(ws); } catch (e) { console.error('[review block card]', e); live = `<section class="kws"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3><div class="kws-row"><button type="button" class="kws-p" data-ws="open">Talk to Iroha</button><button type="button" data-ws="finish">Finish and see the report</button></div></section>`; }
-    const head = ws ? live : `<section class="kws"><p class="kws-k">REVIEW BLOCK WITH IROHA</p><h3>Let Iroha run your review</h3>
-      <p class="kws-s">${n ? n + ' due today. ' : 'Nothing due right now. '}She quizzes you from your lecture PDFs, weakest skills first, and diagnoses each mistake. The desk records the evidence and sets the next dates. Everything she changes is logged, with Undo.</p>
-      <div class="kws-row"><button type="button" class="kws-p" data-ws="start"${n ? '' : ' disabled'}>Start a review block</button></div></section>`;
+    let live = ''; if (ws) try { live = card(ws); } catch (e) { console.error('[review block card]', e); live = `<section class="kws"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3><div class="kws-row"><button type="button" class="kws-p" data-ws="open">Open chatbox</button><button type="button" data-ws="finish">Finish and see the report</button></div></section>`; }
+    const head = ws ? live : `<section class="kws" data-kg="srs-classroom" aria-label="Spaced Repetition Classroom"><p class="kws-k">🏫 SPACED REPETITION CLASSROOM</p><h3>${n ? 'Ready when you are' : 'Nothing due right now'}</h3>
+      <p class="kws-s">${n ? n + ' due today. ' : ''}Dr. Iroha runs the class: two questions for each review that's due, from your lecture PDFs, weakest skills first, and she diagnoses each mistake. Kaguya sits in now and then. The desk records the evidence and sets the next dates; everything Iroha changes is logged, with Undo.</p>
+      <div class="kws-row"><button type="button" class="kws-p" data-ws="start"${n ? '' : ' disabled'}>Start session</button><button type="button" data-ws="open">Open chatbox</button></div></section>`;
 
-    // ---- Dedicated Spaced Repetition Classroom: Iroha (teacher) + Kaguya (classmate) ----
-    const classroomHTML = () => {
-      const due = window.__kgSrDue?.() || 0;
-      const wsActive = !!ws;
-      const openQ = ws ? ws.qs.find(q => !q.v && !q.skipped) : null;
-      const graded = ws ? ws.qs.filter(q => q.v).length : 0;
-      const plan = ws ? ws.plan : 0;
-      const pct = ws && plan ? Math.min(100, Math.round(100 * graded / plan)) : 0;
-      return `<section class="kws kg-srs-classroom" data-kg="srs-classroom">
-        <p class="kws-k">🏫 SPACED REPETITION CLASSROOM</p>
-        <h3>${wsActive ? 'Session in progress' : 'Ready when you are'}</h3>
-        <p class="kws-s">${due} due today${wsActive ? ` · Q${graded + 1} of ${plan} (${pct}%)` : ''}</p>
-        <div class="kws-row" style="margin-bottom:12px">
-          ${wsActive ? `<button type="button" class="kws-p" data-srs="continue">Continue with Iroha</button><button type="button" data-srs="finish">Finish session</button>` : `<button type="button" class="kws-p" data-srs="start"${due ? '' : ' disabled'}>Start session</button>`}
-          <button type="button" class="kws-p" data-srs="chat" style="background:none;color:#d9bc79;border-color:#d9bc79">Open chatbox</button>
-        </div>
-        ${wsActive && openQ ? `<div class="kws-q"><b>Iroha asked:</b> ${esc(window.kgMathText ? window.kgMathText(openQ.text.slice(0, 300)) : openQ.text.slice(0, 300))}</div>` : ''}
-        <div id="kg-srs-chatbox" class="kg-srs-chatbox" style="display:none">
-          <div class="kg-srs-chat-log" aria-live="polite"></div>
-          <form class="kg-srs-chat-form">
-            <textarea placeholder="Your answer or question for Iroha…" rows="2" maxlength="3000"></textarea>
-            <button type="submit" class="kws-p">Send</button>
-          </form>
-          <p class="kws-f">Iroha grades your answers. Kaguya chimes in occasionally. All grades are logged with Undo.</p>
-        </div>
-      </section>`;
-    };
-
-    return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML() + classroomHTML();
+    return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML();
   };
   let lastHTML = '';
   function paint(force) { try { paint0(force); } catch (e) { console.error('[review block]', e); } }
@@ -15801,80 +15716,6 @@ You may not delete notes or history, change cultivation progress, or touch accou
     else if (k === 'undo') undo(b.dataset.v);
   });
 
-  // ---- Spaced Repetition Classroom chatbox handlers ----
-  let srsChatOpen = false, srsChatLog = [];
-  function srsChatRender() {
-    const boxes = [...document.querySelectorAll('.kg-srs-chatbox')];
-    const logs = [...document.querySelectorAll('.kg-srs-chat-log')];
-    if (!boxes.length || !logs.length) return;
-    if (srsChatOpen) {
-      boxes.forEach(box => box.style.display = 'block');
-      const ws = norm(L().ws);
-      if (ws && !srsChatLog.length) {
-
-
-        const openQ = ws.qs.find(q => !q.v && !q.skipped);
-        if (openQ) {
-          srsChatLog.push({ who: 'iroha', text: `Welcome to the Spaced Repetition Classroom! 📚\n\nToday's question (Q${openQ.n} of ${ws.plan}):\n${openQ.text}${openQ.page ? ` (from ${openQ.page})` : ''}\n\nYour turn — show me your working!` });
-        } else if (ws.qs.filter(q => q.v).length >= ws.plan) {
-          srsChatLog.push({ who: 'iroha', text: `All ${ws.plan} questions done! Ready for your assessment and the finish line.` });
-        } else {
-          srsChatLog.push({ who: 'iroha', text: `Welcome back! Your review block "${ws.title}" is in progress. ${ws.qs.filter(q => q.v).length} of ${ws.plan} graded.` });
-        }
-      }
-      const html = srsChatLog.map(m => `<div class="kg-srs-msg ${m.who}">${m.who === 'you' ? 'You' : m.who === 'iroha' ? '🧪 Dr. Iroha' : '🌙 Kaguya'}: ${esc(window.kgMathText ? window.kgMathText(m.text) : m.text)}</div>`).join('');
-      logs.forEach(log => { log.innerHTML = html; log.scrollTop = log.scrollHeight; });
-    } else {
-      boxes.forEach(box => box.style.display = 'none');
-    }
-  }
-  async function srsChatSend(text) {
-    const ws = norm(L().ws);
-    if (!ws) return;
-    srsChatLog.push({ who: 'you', text });
-    srsChatRender();
-
-
-    const classroomNote = `\n\n[not typed by me: SPACED REPETITION CLASSROOM. You are Dr. Iroha, the teacher. Grade the student's answer to the current question. Kaguya (🌙) may chime in occasionally with encouragement or a light comment. If the student's message answers the open question, output the grade action line. If they ask a follow-up, respond as a teacher. Keep the classroom atmosphere warm but rigorous.]`;
-    try {
-      const r = await window.__kgAsk?.('iroha', text + classroomNote, undefined, true);
-      if (r?.reply) {
-        srsChatLog.push({ who: 'iroha', text: r.reply });
-
-
-        if (Math.random() < 0.3 && !r.reply.includes('[Kaguya]')) {
-          const kaguyaLines = [
-            "You've got this! 🌙",
-            "Iroha's tough but fair. Keep going!",
-            "*takes notes* This is good stuff.",
-            "Wait, I want to know the answer too!",
-            "Dr. Iroha, can I have a gold star too? 🌙"
-          ];
-          setTimeout(() => {
-            srsChatLog.push({ who: 'kaguya', text: kaguyaLines[Math.floor(Math.random() * kaguyaLines.length)] });
-            srsChatRender();
-          }, 1500 + Math.random() * 2000);
-        }
-      }
-    } catch (e) {
-      srsChatLog.push({ who: 'iroha', text: "Something went wrong. Let me try again — what's your answer?" });
-    }
-    srsChatRender();
-  }
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('[data-srs]'); if (!b) return; e.preventDefault(); const k = b.dataset.srs;
-    const ws = norm(L().ws);
-    if (k === 'start') { start(); }
-    else if (k === 'continue') { openChat(); }
-    else if (k === 'chat') { openChat(); }
-    else if (k === 'finish') { try { finish('', 'you'); say('Review block finished. The report is on the card.'); } catch (x) { say(String(x.message || x)); } }
-  });
-  document.addEventListener('submit', e => {
-    const f = e.target.closest && e.target.closest('.kg-srs-chat-form'); if (!f) return; e.preventDefault();
-    const ta = f.querySelector('textarea'); const text = ta.value.trim(); if (!text) return;
-    ta.value = ''; srsChatSend(text);
-  });
-
   addEventListener('habit:change', () => setTimeout(paint, 60)); addEventListener('moonlab:render', () => setTimeout(paint, 60));
   setInterval(paint, 3000); setTimeout(() => { paint(true); if (L().ws) attachPdf(); }, 2500);
   window.KgIroha = { start, finish: s => finish(s, 'you'), undo, ops: Object.freeze(Object.keys(OPS)), ws: () => L().ws };
@@ -15890,6 +15731,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
   .kws-e.undone span{text-decoration:line-through;opacity:.6}.kws-e button{padding:3px 10px;font-size:12px}.kws-n{white-space:pre-wrap;font-size:13px;margin:6px 0}.kws-c{margin:0;padding-left:18px}
   body.habit-shh #hb-content>.hb-stack>#kg-ws-live:not(.hb-break){display:block!important;text-align:left}
   @media (max-width:520px){.kws{padding:14px}.kws-o li{grid-template-columns:minmax(0,1fr) 60px 34px}}
+  html body.kt-on:not(.kt-p-home) #kg-main#kg-main #moon-lab#moon-lab .kws{background:var(--g-paper)!important;border:1px solid var(--g-line)!important;color:var(--g-ink)!important;box-shadow:0 10px 24px rgba(97,60,39,.08)!important;background-image:none!important}
+  html body.kt-on:not(.kt-p-home) #moon-lab#moon-lab .kws :is(h3,p,li,summary,small,span,b,.kws-s,.kws-f,.kws-n){color:var(--g-ink)!important}
+  html body.kt-on:not(.kt-p-home) #moon-lab#moon-lab .kws .kws-k{color:var(--g-walnut)!important}
+  html body.kt-on:not(.kt-p-home) #moon-lab#moon-lab .kws button{color:var(--g-ink)!important;border-color:var(--g-line)!important;background:none!important}
+  html body.kt-on:not(.kt-p-home) #moon-lab#moon-lab .kws button.kws-p{background:var(--g-celadon)!important;border-color:var(--g-celadon-d)!important;color:var(--g-on)!important}
+  html body.kt-on:not(.kt-p-home) #moon-lab#moon-lab .kws .kws-q{background:rgba(97,60,39,.06)!important}
   /* Spaced Repetition Classroom chatbox */
   .kg-srs-classroom{border-color:rgba(127,227,255,.45)!important}
   .kg-srs-chatbox{margin-top:12px;padding:12px;border:1px solid rgba(127,227,255,.3);border-radius:10px;background:rgba(18,20,26,.9);display:flex;flex-direction:column;gap:8px}
@@ -22587,7 +22434,6 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   addEventListener('resize', render);
 })();
 </script>
-<script src="electron-integration.js"></script>
 <script src="universe/desk.js"></script>
 <script src="universe/desk-chat.js"></script>
 <script src="universe/planner.js"></script>
