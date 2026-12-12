@@ -95,3 +95,14 @@ test('Load from cloud and the habit backup restore are not undone by the page sa
   const orig = proto.setItem; proto.setItem = function (k, v) { if (this === ls && KEYS.includes(k)) return; return orig.call(this, k, v); };
   ls.setItem('kg-lab-v1', 'stale'); ls.setItem('other', 'x'); assert.deepStrictEqual(store, { other: 'x' });
 });
+
+test('a damaged side record no longer makes the whole backup unrestorable', () => {
+  const src = html.slice(html.indexOf('  async function buildFull() {'), html.indexOf('  async function fullBackup() {'));
+  assert.match(src, /if \(k !== 'kg-lab-v1' && REC\.includes\(k\) && recBad\(\{ \[k\]: v \}, false\)\) damaged\[k\] = v; else data\[k\] = v;/, 'damaged records go to "damaged", not into the records');
+  assert.match(src, /Object\.keys\(damaged\)\.length \? \{ damaged \} : \{\}/, 'the damaged text is kept in the file');
+  // recBad itself: a damaged quarters record is what used to refuse the whole restore
+  const recSrc = html.slice(html.indexOf("  const REC = ['kg-lab-v1'"), html.indexOf('  const lnotesBad'));
+  const recBad = new Function(recSrc + '; return recBad;')();
+  assert.strictEqual(recBad({ 'kg-lab-v1': '{}', 'kg-quarters-v1': '{broken' }, true), 'kg-quarters-v1');
+  assert.strictEqual(recBad({ 'kg-lab-v1': '{}' }, true), '', 'without the damaged record the backup restores');
+});
