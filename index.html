@@ -23906,6 +23906,34 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     + '#kg-news ul{margin:6px 0 12px;padding-left:18px;display:grid;gap:5px;line-height:1.4}#kg-news button{min-height:44px;width:100%;border-radius:12px;border:0;background:#ff6fae;color:#1d1238;font-weight:700;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
   window.KgNews = { NEWS, show, ok };
 })();
+/* ---------- (13 Dec 2026) Review load strip: the next 14 days of due reviews (lecture checks, skills, misses, cards) as small bars at
+   the top of the Due page, overdue counted on today, exam days in pink, and one line when a spike is coming. Read-only. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const { L, esc } = M;
+  const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const wd = (iso, o) => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', o);
+  function load(d = M.today(), days = 14) {
+    const keys = Array.from({ length: days }, (_, k) => add(d, k)), n = {}; keys.forEach(k => { n[k] = 0; });
+    const put = x => { if (!x) return; const k = x < d ? d : x; if (k in n) n[k]++; };
+    for (const e of L.lectures || []) if (e && !e.astro && e.due) put(e.due);
+    for (const s of L.skills || []) if (s && s.next) put(s.snooze && s.snooze > s.next ? s.snooze : s.next);
+    for (const a of L.attempts || []) if (a && !a.ok && a.due) put(a.due);
+    for (const c of L.cards || []) if (c && c.due) put(c.due);
+    const ex = (((L.sched || {}).exams) || []).filter(e => e && e.from && e.from >= d && e.from <= keys[days - 1]);
+    return keys.map(k => ({ d: k, n: n[k], exam: ex.filter(e => e.from === k).map(e => String(e.name || e.subj || 'Exam')) })); }
+  function strip(d) { const xs = load(d), tot = xs.reduce((s, x) => s + x.n, 0); if (!tot && !xs.some(x => x.exam.length)) return '';
+    const max = Math.max(1, ...xs.map(x => x.n)), avg = tot / xs.length, spike = xs.find((x, i) => i > 1 && x.n >= Math.max(8, avg * 2)), exs = xs.filter(x => x.exam.length);
+    const col = (x, i) => `<span class="kg-ls-d${x.exam.length ? ' kg-ls-ex' : ''}" title="${esc(wd(x.d, { weekday: 'long', day: 'numeric', month: 'short' }))}: ${x.n} due${x.exam.length ? ' · exam: ' + esc(x.exam.join(', ')) : ''}"><b>${x.n || ''}</b><i style="height:${x.n ? Math.max(3, Math.round(x.n / max * 52)) : 1}px"></i><small>${i ? esc(wd(x.d, { weekday: 'narrow' })) : 'Today'}</small></span>`;
+    return `<section class="kl-card kl-mini" data-kg="loadstrip"><p class="kl-eyebrow">📈 REVIEWS DUE · NEXT 14 DAYS · ${tot}</p><div class="kg-ls" role="img" aria-label="Reviews due per day for 14 days: ${xs.map(x => x.n).join(', ')}">${xs.map(col).join('')}</div>
+      ${spike ? `<p class="kl-small">${spike.n} reviews land on ${esc(wd(spike.d, { weekday: 'long', day: 'numeric', month: 'short' }))}. A few extra before then keeps that day light.</p>` : ''}${exs.length ? `<p class="kl-small">🎓 ${exs.map(x => esc(x.exam.join(', ')) + ' on ' + esc(wd(x.d, { weekday: 'short', day: 'numeric', month: 'short' }))).join(' · ')}</p>` : ''}</section>`; }
+  const sr = M.PANELS.srs; if (sr) M.PANELS.srs = () => { let x = ''; try { x = strip(); } catch (e) {} return x + sr(); };
+  try { const s = document.createElement('style'); s.textContent = '.kg-ls{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px;align-items:end;margin:6px 0 4px}'
+    + '.kg-ls-d{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:84px;font-size:11px;line-height:1.2}.kg-ls-d i{display:block;width:100%;background:#8f7cff;border-radius:4px 4px 0 0}'
+    + '.kg-ls-ex i{background:#ff6fae}.kg-ls-ex small{color:#ff6fae;font-weight:700}.kg-ls-d b{font-weight:600;min-height:13px}.kg-ls-d small{opacity:.75;margin-top:2px}'; document.head.appendChild(s); } catch (e) {}
+  window.KgLoad = { load, strip };
+})();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)
 (function () {
