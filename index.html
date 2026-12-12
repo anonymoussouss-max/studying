@@ -20944,7 +20944,7 @@ ${String(text).slice(0, 16000)}`;
           <dt>Current module</dt><dd>${cm ? esc(cm.name) : '—'}</dd>
           <dt>${rs ? 'Resume lecture' : 'Next lecture'}</dt><dd>${r ? `${esc(r.name)} <button class="kl-primary" data-lib="play" data-c="${esc(c.id)}" data-l="${esc(r.id)}">${rs ? 'Resume' : 'Play'}</button>` : 'No playable lecture is on disk yet.'}</dd>
           <dt>Pending assessment</dt><dd>${pi >= 0 ? `${esc(c.modules[pi].name)} <button class="kl-ghost" data-lib="asm" data-c="${esc(c.id)}" data-m="${pi}">Take test</button>` : 'None pending'}</dd></dl></nav>`; })()}
-      ${cguPanel(c, s)}
+      ${cguPanel(c, s)}${subBox(c)}
       <p class="kl-small">Chapter Gu link: none. No reliable mapping to your syllabus chapters, so this course is left unassigned.</p>
       ${c.modules.map((m, mi) => { const open = r && m.lectures.some(l => l.id === r.id) || (!r && mi === 0), start = n; n += m.lectures.length;
         const done = m.lectures.filter(l => lecState(s.lec[lk(c.id, l.id)]) === 'completed').length;
@@ -21181,7 +21181,9 @@ ${String(src.text || '')}`; };
     const p = store().lec[lk(c.id, l.id)];
     vid.removeAttribute('src'); [...vid.querySelectorAll('track')].forEach(t => t.remove());
     try { vid.src = await mediaURL(l.video); } catch (e) { stage.insertAdjacentHTML('beforeend', '<p class="klib-miss">The video file could not be opened from the library.</p>'); return; }
-    vid.addEventListener('loadedmetadata', function once() { vid.removeEventListener('loadedmetadata', once); if (p && !p.done && p.pos > 5 && p.pos < vid.duration - 5) vid.currentTime = p.pos; }, { once: true });
+    vid.addEventListener('loadedmetadata', function once() { vid.removeEventListener('loadedmetadata', once);
+      if (seekTo && seekTo.c === c.id && seekTo.l === l.id) { vid.currentTime = Math.max(0, Math.min(seekTo.t, (vid.duration || seekTo.t + 1) - 1)); seekTo = null; }
+      else if (p && !p.done && p.pos > 5 && p.pos < vid.duration - 5) vid.currentTime = p.pos; }, { once: true });
     const s = store(); s.last = { c: c.id, l: l.id }; put(s);
     if (l.subs.length && l.subs[0].lang === 'en') setTrack(0);
   }
@@ -21267,6 +21269,33 @@ ${String(src.text || '')}`; };
     box.innerHTML = v ? noteHTML(v, k) : `<p class="kl-small">No study notes for this lecture yet.</p><div class="kl-row" style="flex-wrap:wrap"><button class="kl-ghost" data-lib="play" data-c="${esc(cid)}" data-l="${esc(lid)}">Open the lecture</button><button class="kl-ghost" data-lib="revnote" data-c="${esc(cid)}" data-l="${esc(lid)}">Make notes now</button></div>`; }
   addEventListener('moonlab:render', () => setTimeout(fillRevNotes, 40));
 
+  // ---- (13 Dec 2026) search what was said: a course's subtitle files, read from the library the same way the player reads them.
+  // A hit opens that lecture at that moment (seekTo, used once). Searching reads files only; it marks nothing watched. ----
+  let subQ = { c: '', q: '', busy: false, done: 0, of: 0, hits: [] }, seekTo = null; const cueCache = new Map();
+  const hms = s => { s = Math.max(0, Math.floor(+s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  function cuesOf(raw) { const out = [];
+    for (const b of String(raw || '').replace(/\r/g, '').split(/\n\s*\n/)) { const m = b.match(/(?:(\d+):)?(\d{1,2}):(\d{2})[.,]\d{1,3}\s*-->/); if (!m) continue;
+      const text = b.split('\n').filter(x => !/-->/.test(x) && !/^\s*\d+\s*$/.test(x) && !/^WEBVTT/.test(x)).join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (text) out.push([(+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]), text]); }
+    return out; }
+  const subMark = (x, q) => { const i = x.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(x.slice(0, 160)); const a = Math.max(0, i - 60), z = i + q.length;
+    return (a ? '…' : '') + esc(x.slice(a, i)) + '<mark>' + esc(x.slice(i, z)) + '</mark>' + esc(x.slice(z, z + 80)) + (z + 80 < x.length ? '…' : ''); };
+  const subLecs = c => lecturesOf(c).filter(l => l.ok && l.subs && l.subs.length);
+  function subRes(c) { const m = subQ.c === c.id ? subQ : null; if (!m || !m.q) return '';
+    const n = m.hits.length, head = m.busy ? `<p class="kl-small">Searching… ${m.done} of ${m.of} lectures</p>` : `<p class="kl-small">${n ? n + (n >= 40 ? '+' : '') + ' moment' + (n === 1 ? '' : 's') : 'Nothing found'} for “${esc(m.q)}”.</p>`;
+    return head + (n ? `<ul class="klib-subhits">${m.hits.map(h => `<li><button class="kl-ghost" data-lib="play" data-c="${esc(c.id)}" data-l="${esc(h.l)}" data-t="${h.t}">▶ ${hms(h.t)}</button> <b>${esc(h.name)}</b> <span class="kl-small">${subMark(h.x, m.q)}</span></li>`).join('')}</ul>` : ''); }
+  function subBox(c) { const n = subLecs(c).length; if (!n) return ''; const m = subQ.c === c.id ? subQ : null;
+    return `<section class="klib-subsearch"><form data-libf="subsearch" data-c="${esc(c.id)}" class="kl-row" role="search"><input name="q" minlength="2" maxlength="80" required value="${m ? esc(m.q) : ''}" placeholder="Search what the teacher said (${n} lecture${n === 1 ? '' : 's'} with subtitles)" aria-label="Search this course's subtitles"><button>Search</button></form><div id="klib-subres" aria-live="polite">${subRes(c)}</div></section>`; }
+  async function subSearch(c, q) { q = String(q || '').trim().slice(0, 80); if (!c || q.length < 2) return; const ql = q.toLowerCase(), ls = subLecs(c);
+    const me = subQ = { c: c.id, q, busy: true, done: 0, of: ls.length, hits: [] }; const paint = () => { const b = document.getElementById('klib-subres'); if (b) b.innerHTML = subRes(c); }; paint();
+    for (const l of ls) { const sb = l.subs.find(x => x.lang === 'en') || l.subs[0]; let cues = cueCache.get(sb.path);
+      if (!cues) { try { cues = cuesOf(await textOf(sb.path)); } catch (e) { cues = []; } cueCache.set(sb.path, cues); }
+      if (subQ !== me) return;
+      for (const [t, x] of cues) if (x.toLowerCase().includes(ql)) { me.hits.push({ l: l.id, name: l.name, t, x }); if (me.hits.length >= 40) break; }
+      me.done++; if (me.hits.length >= 40) break; if (me.done % 4 === 0) paint(); }
+    me.busy = false; paint(); }
+  window.__klibSub = { cuesOf, hms, subMark };
+  try { const st = document.createElement('style'); st.textContent = '.klib-subsearch{margin:10px 0}.klib-subsearch input{flex:1;min-width:0}.klib-subhits{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}.klib-subhits li{line-height:1.45}.klib-subhits mark{background:#ffd76a;color:#1d1238;border-radius:3px;padding:0 2px}'; document.head.appendChild(st); } catch (e) {}
   // ---- controls ----
   let shelfRet = null;
   const go = () => { if (onCourses()) M.render(); else M.go('library', 'courses'); };
@@ -21305,6 +21334,8 @@ ${String(src.text || '')}`; };
       // back from a lecture: land on that lecture's row, its module open
       if (from) setTimeout(() => { const b = document.querySelector(`#moon-lab .klib-full li [data-lib="play"][data-l="${CSS.escape(from)}"]`) || document.querySelector(`#moon-lab .klib-full [data-lib="play"][data-l="${CSS.escape(from)}"]`); if (!b) return; const m = b.closest('details'); if (m) m.open = true; b.closest('li')?.classList.add('klib-back'); b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); }, 90);
       return out; }
+    if (d.lib === 'play' && d.t != null && d.t !== '' && t.getAttribute('aria-disabled') !== 'true') { seekTo = { c: d.c, l: d.l, t: +d.t || 0 };
+      if (cur && cur.c === d.c && cur.l === d.l && vid.isConnected) { vid.currentTime = seekTo.t; seekTo = null; vid.play().catch(() => {}); } }
     if (d.lib === 'play') { if (t.getAttribute('aria-disabled') === 'true') return; view = { c: d.c, l: d.l }; go(); return requestAnimationFrame(() => scrollTo(0, 0)); }
     if (d.lib === 'done') { const s = store(), p = s.lec[lk(d.c, d.l)] || { pos: 0 }; p.done = !p.done; p.at = Date.now(); s.lec[lk(d.c, d.l)] = p; const due = p.done ? checkDue(s, d.c) : null; put(s); if (due) announce(due); return M.render(); }
     if (d.lib === 'file') { const w = window.open('', '_blank'); try { const u = await mediaURL(d.p); if (w) w.location = u; else location.assign(u); } catch (x) { if (w) w.close(); alert('That file is missing from the library folder.'); } return; }
@@ -21317,6 +21348,7 @@ ${String(src.text || '')}`; };
   });
   document.addEventListener('submit', e => {
     const f = e.target.closest && e.target.closest('form[data-libf]'); if (!f) return; e.preventDefault();
+    if (f.dataset.libf === 'subsearch') return subSearch(course(f.dataset.c), f.q && f.q.value);
     if (f.dataset.libf === 'snote') { const k = f.dataset.k, md = String(f.t.value || '').trim().slice(0, 8000); if (!md) return alert('The notes are empty. Cancel keeps the old ones.');
       return noteGet(k).then(v => notePut(k, Object.assign({}, v || { by: 'you' }, { md, at: Date.now(), edited: true }))).then(() => { fillNotes(); fillRevNotes(); }); }
     if (f.dataset.libf === 'url') { const b = String(f.base.value || '').trim(); if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(b)) return alert('Use a server on this computer, e.g. http://127.0.0.1:8770/'); const s = store(); s.src = { kind: 'url', base: b }; put(s); handle = null; index = null; phase = 'loading'; M.render(); return load(false); }
