@@ -122,3 +122,21 @@ test('warm-up: the last lecture\'s own skills first, plus one skill from an earl
   assert.ok(!t.includes('Slope of v-t?') && !t.includes('Other lecture'));
   assert.match(t, /title="A self-check: it doesn't count as evidence"/);
 });
+
+test('(13 Dec 2026) a lecture moved by catch-up takes its own due skills along, so today keeps the 20 it promised', () => {
+  // each lecture check hides its due skills while it is due; moving the lecture must not leave them due today
+  const L = { lectures: [], skills: [], attempts: [], cards: [], inbox: [] }, items = [];
+  for (let i = 0; i < 30; i++) { L.lectures.push({ id: 'l' + i, due: '2026-12-05' }); items.push({ type: 'lecture', id: 'l' + i });
+    L.skills.push({ id: 's' + i, next: '2026-12-06', lectures: ['l' + i] }); } // hidden from the due list while l<i> is due
+  L.skills.push({ id: 'snoozed', next: '2026-12-01', snooze: '2026-12-20', lectures: ['l29'] });
+  const M = load3(L, { KgDue: { items: () => items, pinLine: () => '' } });
+  const moves = M.spreadAll('2026-12-12');
+  assert.strictEqual(moves.filter(m => !m[0].hidden).length, 10);
+  for (let i = 20; i < 30; i++) assert.ok(moves.some(([x, d]) => x.type === 'skill' && x.id === 's' + i && d === '2026-12-13'), 's' + i + ' moves with l' + i);
+  assert.ok(!moves.some(([x]) => x.id === 's0' || x.id === 'snoozed'), 'skills of lectures kept today, and snoozed ones, stay put');
+  M.ACTIONS.kgspread();
+  const dueLec = new Set(L.lectures.filter(e => e.due <= '2026-12-12').map(e => e.id));
+  assert.strictEqual(dueLec.size, 20);
+  assert.strictEqual(L.skills.filter(s => s.next <= '2026-12-12' && !(s.snooze > '2026-12-12') && !s.lectures.some(id => dueLec.has(id))).length, 0, 'no skill surfaces today');
+  assert.strictEqual(L.skills.filter(s => s.next === '2026-12-13').length, 10);
+});
