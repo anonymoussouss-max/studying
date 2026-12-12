@@ -23964,6 +23964,32 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const app = M.PANELS.app; if (app) M.PANELS.app = () => { const h = app(); let x = ''; try { x = card(); } catch (e) {} const i = h.indexOf('</section>'); return h.includes('data-kg="textsize"') && i >= 0 ? h.slice(0, i + 10) + x + h.slice(i + 10) : x + h; };
   window.KgSimple = { on, HIDE, card };
 })();
+/* ---------- (13 Dec 2026) Planned vs done and subject balance, on Records: this week so far and the 3 weeks before, then the last
+   28 days by subject against the provisional PCM-first shares. Today is never included (kg-veil keeps today's minutes hidden). ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.PANELS.records) return;
+  const { L, esc } = M;
+  const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const monOf = iso => add(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
+  const done = d => { try { return Math.round(+(window.HabitDesk && window.HabitDesk.minutes ? window.HabitDesk.minutes(d) : 0) || 0); } catch (e) { return 0; } };
+  const plan = d => Math.round((+(L.planLog || {})[d] || 0) * 60), hrs = m => (Math.round(m / 6) / 10) + ' h';
+  function weeks(d = M.today()) { const out = [];
+    for (let k = 3; k >= 0; k--) { const start = add(monOf(d), -7 * k); let P = 0, A = 0; for (let i = 0; i < 7; i++) { const x = add(start, i); if (x >= d) break; P += plan(x); A += done(x); } out.push({ start, P, A }); }
+    return out; }
+  const TARGET = { Maths: 45, Physics: 30, Chemistry: 25 };
+  function balance(d = M.today()) { const from = add(d, -28), by = { Maths: 0, Physics: 0, Chemistry: 0 };
+    try { const h = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}'); for (const s of h.sessions || []) { if (!s || !(s.date >= from && s.date < d)) continue; const k = /^math/i.test(s.subject || '') ? 'Maths' : /^phys/i.test(s.subject || '') ? 'Physics' : /^chem/i.test(s.subject || '') ? 'Chemistry' : ''; if (k) by[k] += +s.minutes || 0; } } catch (e) {}
+    const tot = by.Maths + by.Physics + by.Chemistry; return { by, tot, pct: k => tot ? Math.round(by[k] / tot * 100) : 0 }; }
+  function card(d) { const w = weeks(d), b = balance(d); if (!w.some(x => x.P || x.A) && !b.tot) return '';
+    const max = Math.max(1, ...w.map(x => Math.max(x.P, x.A)));
+    const row = x => `<li><span>${x.start === monOf(d || M.today()) ? 'This week so far' : 'Week of ' + esc(new Date(x.start + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span> <b>${hrs(x.A)}</b> of ${hrs(x.P)} planned${x.P ? ` (${Math.round(x.A / x.P * 100)}%)` : ''}<span class="kg-pvd"><i class="kg-pvd-p" style="width:${Math.round(x.P / max * 100)}%"></i><i class="kg-pvd-a" style="width:${Math.round(x.A / max * 100)}%"></i></span></li>`;
+    return `<section class="kl-card kl-mini" data-kg="pvd"><p class="kl-eyebrow">📊 PLANNED VS DONE · TODAY NOT INCLUDED</p><ul class="kl-list">${w.map(row).join('')}</ul>
+      ${b.tot >= 60 ? `<p class="kl-small"><b>Subject balance, last 28 days:</b> ${Object.keys(TARGET).map(k => `${k} ${b.pct(k)}%`).join(' · ')}. PCM-first shares (provisional): ${Object.values(TARGET).join(' / ')}.</p>` : ''}</section>`; }
+  const rec = M.PANELS.records; M.PANELS.records = () => { let x = ''; try { x = card(); } catch (e) {} return rec() + x; };
+  try { const s = document.createElement('style'); s.textContent = '.kg-pvd{display:block;position:relative;height:8px;margin:3px 0 6px;background:rgba(255,255,255,.06);border-radius:4px}.kg-pvd i{position:absolute;left:0;top:0;height:100%;border-radius:4px}.kg-pvd-p{background:rgba(143,124,255,.35)}.kg-pvd-a{background:#8f7cff}'; document.head.appendChild(s); } catch (e) {}
+  window.KgPvd = { weeks, balance, card };
+})();
 /* ---------- (13 Dec 2026) Revive this Gu: the most faded Gu with overdue lecture checks or skills gets one pinboard line. Its button
    starts an Iroha review block preloaded with exactly those items (the same data-ws="start" data-only hand-off a planned revision
    block uses). Only Iroha-checked answers there count, as everywhere. ---------- */
