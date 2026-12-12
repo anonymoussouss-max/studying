@@ -6788,7 +6788,9 @@ window.KG_RECALL = {
     const st = hist().statuses, end = add(start, n - 1); let min = 0, cnt = 0, pyq = 0, rec = 0, boss = 0;
     for (let i = 0; i < n; i++) { const d = add(start, i); min += mins(d); if (st[d] === 'study') cnt++; }
     for (const e of L.log) { if (e.d < start || e.d > end) continue; if (e.t === 'pyq' && e.ok) pyq += e.n || 1; else if (e.t === 'recall' && e.ok) rec++; else if (e.t === 'boss') boss++; }
-    return { min, cnt, pyq, rec, boss, score: Math.round(min / 6 + cnt * 40 + pyq * 3 + rec * 4 + boss * 50) };
+    // (12 Dec 2026) spaced successes: Iroha-checked review and guided-session evidence this week. Shown next to the hours, not scored.
+    let sp = 0; try { sp = ((JSON.parse(localStorage.getItem('kg-cult-v1') || '{}') || {}).ev || []).filter(e => e && e.d >= start && e.d <= end && (e.kind === 'review' || e.kind === 'guided')).length; } catch (e) {}
+    return { min, cnt, pyq, rec, boss, sp, score: Math.round(min / 6 + cnt * 40 + pyq * 3 + rec * 4 + boss * 50) };
   }
   function rank() {
     const d = today(), w0 = C.monday(d), n = gap(d, w0) + 1, cur = wk(w0, n), last = wk(add(w0, -7), n), weeks = [];
@@ -7195,7 +7197,7 @@ function pDoubts() {
         <div class="kl-stack"><label>This week ${bar(r.cur.score, 'now')}</label><label>Last week, same point: ${r.last.score} ${bar(r.last.score, 'then')}</label><label>Your best full week: ${r.best} ${bar(r.best, 'best')}</label></div>
         <button class="kl-primary" data-a="verdict">Ask for their verdict</button></div>
       <div class="kl-card"><h3>Where the points come from</h3><table class="kl-table"><thead><tr><th></th><th>This week</th><th>Last week</th></tr></thead><tbody>
-        ${line('Study minutes (1 pt / 6 min)', Math.round(r.cur.min), Math.round(r.last.min))}${line('Counted days (40 pts)', r.cur.cnt, r.last.cnt)}${line('Correct questions (3 pts)', r.cur.pyq, r.last.pyq)}${line('Recall "Got it" (4 pts)', r.cur.rec, r.last.rec)}${line('Bosses beaten (50 pts)', r.cur.boss, r.last.boss)}</tbody></table>
+        ${line('Study minutes (1 pt / 6 min)', Math.round(r.cur.min), Math.round(r.last.min))}${line('Counted days (40 pts)', r.cur.cnt, r.last.cnt)}${line('Correct questions (3 pts)', r.cur.pyq, r.last.pyq)}${line('Spaced successes, Iroha-checked (shown, not scored)', r.cur.sp || 0, r.last.sp || 0)}${line('Recall "Got it" (4 pts)', r.cur.rec, r.last.rec)}${line('Bosses beaten (50 pts)', r.cur.boss, r.last.boss)}</tbody></table>
         <p class="kl-small">You only compete with yourself: this week against last week at the same weekday.</p></div></div>
       <div class="kl-card"><h3>Last 12 weeks</h3><div class="kl-weeks">${r.weeks.slice().reverse().map(w => `<span title="${esc(w.start)}: ${w.score} pts"><i style="height:${Math.max(3, Math.round(w.score * 100 / mx))}%"></i></span>`).join('')}<span class="now" title="This week so far: ${r.cur.score}"><i style="height:${Math.max(3, Math.round(r.cur.score * 100 / mx))}%"></i></span></div></div>`;
   }
@@ -19974,7 +19976,7 @@ const f = M && M.L && M.L.flow; if (f && f.step && f.step !== 'goal') return (se
 return (sesCache = { kind: 'none', label: 'Begin studying' });
 }
   function toTable() { const s = sessionState(); if (s.kind === 'timer' && M.ACTIONS.go) return M.ACTIONS.go({ dataset: { v: 'resume' } }); M.go('study', 'session'); }
-  window.KgQuarters = { selected: () => sel, PLACES, MENU, plates, nooks, look, prefs, KEY, guSVG, stateOf, REGION, acqText, refineText, nextStep, identity, current, sessionState, cabinet: () => cabinetView(prefs()),
+  window.KgQuarters = { selected: () => sel, rankNow: () => identity(read()), guOf: k => allGu(read().v).find(x => x.key === k) || null, PLACES, MENU, plates, nooks, look, prefs, KEY, guSVG, stateOf, REGION, acqText, refineText, nextStep, identity, current, sessionState, cabinet: () => cabinetView(prefs()),
     targets: () => PLACES.flatMap(p => (p.go || []).map(x => x[1])).concat(MENU.map(x => x[1])) };
   if (!M || !M.PANELS || !K) return;
   const base = M.PANELS.cultivation;
@@ -23223,6 +23225,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const of = gu => now()[gu] || null;
   const line = v => v && v.level ? `${v.label} · ${v.days} day${v.days === 1 ? '' : 's'} overdue · ${v.items.length} check${v.items.length === 1 ? '' : 's'} to revive` : '';
   const nameOf = gu => String(gu).split(':').slice(1).join(':') + ' Gu';
+  const art = gu => { try { const Q = window.KgQuarters, g = Q && Q.guOf ? Q.guOf(gu) : null; return g ? `<svg viewBox="-80 -62 160 100" width="30" height="20" aria-hidden="true" style="vertical-align:middle">${Q.guSVG(g, 'pin' + Math.abs([...String(gu)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)))}</svg>` : ''; } catch (e) { return ''; } };
   // the revival moment: a Gu that was fading is healthy again after a pass today (Iroha-checked evidence on it), with one real Fang Yuan line
   function quote() { const Q = (window.__fyQuotes || []).filter(q => q[1] === 'Fang Yuan'), lines = Q.flatMap(q => (q[2] || []).map(c => String(c[2] || '').trim())).filter(t => /[.!?]$/.test(t) && t.length < 140);
     return lines.length ? lines[Math.floor(Math.random() * lines.length)] : ''; }
@@ -23240,7 +23243,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       if (v && v.level) x = `<section class="kl-card kl-stack" data-kg="vital"><p class="kl-eyebrow">🥀 ${esc(line(v).toUpperCase())}</p><p class="kl-small">It never dies and its level never drops. Pass these on your own with Iroha and it revives; until then its overdue Gu skills don't count as kept.</p>${v.items.slice(0, 8).map(i => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><span class="kl-small">${esc(i.title)} · ${i.overdueDays} day${i.overdueDays === 1 ? '' : 's'} overdue</span>${i.lec ? `<button type="button" class="kl-ghost" data-a="kglecrev" data-v="${esc(i.lec)}">Revise with Iroha</button>` : ''}</div>`).join('')}</section>`; } catch (e) {} return h + x; };
   // the pinboard: which Gu need feeding
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const f = Object.values(now()).filter(o => o.level).sort((a, b) => b.days - a.days);
-      if (f.length) x = `<p class="kl-small">🥀 ${f.length} Gu need${f.length === 1 ? 's' : ''} feeding: ${f.slice(0, 3).map(o => `${esc(nameOf(o.gu))} (${o.label.toLowerCase()}, ${o.days} day${o.days === 1 ? '' : 's'})`).join(', ')}${f.length > 3 ? '…' : ''}</p>`; } catch (e) {} return pl() + x; }; }
+      if (f.length) x = `<p class="kl-small">🥀 ${f.length} Gu need${f.length === 1 ? 's' : ''} feeding: ${f.slice(0, 3).map(o => `${art(o.gu)}${esc(nameOf(o.gu))} (${o.label.toLowerCase()}, ${o.days} day${o.days === 1 ? '' : 's'})`).join(', ')}${f.length > 3 ? '…' : ''}</p>`; } catch (e) {} return pl() + x; }; }
   window.KgVital = { all, of, line, LV, over, revived, quote };
 })();
 /* ---------- Phase 5: the Gu page is the chapter's home: watched (not mastery), kept skills, vitality, what is due, next dates,
@@ -23276,6 +23279,16 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       ${page}</section>`; }
   const cv = M.PANELS.cultivation; if (cv) M.PANELS.cultivation = () => { const h = cv(); let x = ''; try { const g = window.KgQuarters && window.KgQuarters.selected ? window.KgQuarters.selected() : ''; if (g) x = home(g); } catch (e) {} return h + x; };
   window.KgGuHome = { home, kept, needsWork, chapters, match };
+})();
+/* ---------- Phase 6: the pinboard also shows where your rank stands and the next gate, from the agreed gates only ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const { esc } = M; let rc = { at: 0, h: '' };
+  const rankLine = () => { if (Date.now() - rc.at < 5000) return rc.h; let h = ''; try { const Q = window.KgQuarters, r = Q && Q.rankNow ? (Q.rankNow() || {}).rank || {} : {}, more = r.next || r.why || '';
+      if (r.t) h = `<p class="kl-small">🏔 ${esc(r.t)}${more ? ' · ' + esc(more) : ''}</p>`; } catch (e) {} rc = { at: Date.now(), h }; return h; };
+  const pl = KD.pinLine; KD.pinLine = () => pl() + rankLine();
+  window.KgPinRank = { rankLine };
 })();
 </script><script id="kd-spots-script">
 // objects in each place painting are live: positioned in artwork pixels on a layer sized exactly like the backdrop (cover; desktop anchored bottom, phone top)

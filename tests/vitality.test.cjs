@@ -11,7 +11,7 @@ function load(all, o = {}) {
   const el = () => ({ setAttribute() {}, remove() {}, className: '', innerHTML: '', textContent: '' });
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' }, KgReviewCore: { V: {} },
-    KgQuarters: { selected: () => o.sel || '' }, KgProof: { keptOf: o.keptOf || (() => ({})) }, StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
+    KgQuarters: Object.assign({ selected: () => o.sel || '' }, o.Q || {}), KgProof: { keptOf: o.keptOf || (() => ({})) }, StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
   const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
   Object.assign(M, o.M || {}); vm.runInNewContext(src, ctx); return { M, win, shown, store };
 }
@@ -63,4 +63,13 @@ test('the Gu page is the chapter home: watched (not mastery), kept skills, vital
   assert.strictEqual(win.KgGuHome.match('basic'), 'Basic Mathematics'); assert.strictEqual(win.KgGuHome.match('optics'), '');
   for (const w of ["prompt('Which chapter is this doubt about? Leave empty to skip.\\nNow studying: ' + chs.join(' · '), '')", 'd.chName === b.name', '${+x.cls === 11 ? `data-qsel="${esc(x.key + \':\' + x.name)}"` : `data-a="kgbook"'])
     assert.ok(html.includes(w), w);
+});
+
+test('Today: the pinboard shows the Gu that need feeding with their art, and the next rank gate from the agreed gates; the weekly rank shows spaced successes, unscored', () => {
+  const Q = { rankNow: () => ({ rank: { t: 'Placed below Rank 1 Initial', next: 'next gate: Rank 1 Initial, 2 chapters proven' } }), guOf: k => ({ key: k }), guSVG: () => '<g id="art"/>' };
+  const p = load(lec('2026-12-03'), { Q }).win.KgDue.pinLine();
+  assert.match(p, /🥀 1 Gu needs feeding: <svg viewBox="-80 -62 160 100" width="30" height="20" aria-hidden="true" style="vertical-align:middle"><g id="art"\/><\/svg>Basic Mathematics Gu \(withering, 9 days\)/);
+  assert.match(p, /🏔 Placed below Rank 1 Initial · next gate: Rank 1 Initial, 2 chapters proven/);
+  for (const w of ["(e.kind === 'review' || e.kind === 'guided')).length; } catch (e) {}", 'return { min, cnt, pyq, rec, boss, sp, score: Math.round(min / 6 + cnt * 40 + pyq * 3 + rec * 4 + boss * 50) };',
+    "${line('Spaced successes, Iroha-checked (shown, not scored)', r.cur.sp || 0, r.last.sp || 0)}", 'rankNow: () => identity(read()), guOf: k => allGu(read().v).find(x => x.key === k) || null,']) assert.ok(html.includes(w), w);
 });
