@@ -12624,7 +12624,9 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
   };
   M.bkCheck = bkCheck;
   async function buildFull() {
-    const data = {}; for (const k of BK_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; }
+    // a damaged record (say a quarters file that no longer parses) would make the whole backup refused on restore,
+    // so it is left out of the records and kept as it was under "damaged", where nothing reads it back
+    const data = {}, damaged = {}; for (const k of BK_KEYS) { const v = localStorage.getItem(k); if (v == null) continue; if (k !== 'kg-lab-v1' && REC.includes(k) && recBad({ [k]: v }, false)) damaged[k] = v; else data[k] = v; }
     const pairs = (await M.notesDB?.dump?.()) || [], files = [], manifest = [];
     for (const [k, v] of pairs) {
       const c = Object.assign({}, v);
@@ -12633,7 +12635,7 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
       files.push([k, c]);
     }
     const lectureNotes = (await window.KgLectureNotes?.dump?.()) || [];
-    return JSON.stringify({ format: 'kaguya-desk-full-v2', at: Date.now(), keys: BK_KEYS, data, files, manifest, lectureNotes });
+    return JSON.stringify({ format: 'kaguya-desk-full-v2', at: Date.now(), keys: BK_KEYS, data, files, manifest, lectureNotes, ...(Object.keys(damaged).length ? { damaged } : {}) });
   }
   async function fullBackup() {
     const text = await buildFull();
