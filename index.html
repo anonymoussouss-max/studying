@@ -23940,7 +23940,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.',
     'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.',
     'The day before a reserved exam time, the pinboard opens with when to leave, a light review, what to pack and your usual bedtime.',
-    'After midnight the night colours dim a little more until 5 AM. Day mode is never dimmed.'] }];
+    'After midnight the night colours dim a little more until 5 AM. Day mode is never dimmed.',
+    'Press ? to see the keyboard shortcuts. While a study block runs, 📥 Park it sends a stray thought to the inbox.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
   const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
@@ -24127,6 +24128,28 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     else if (!on && btn) { btn.remove(); btn = null; } };
   setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1500);
   window.KgPark = { sync };
+})();
+/* ---------- (13 Dec 2026) Shortcut sheet: press ? (when you're not typing) to see the desk's keyboard shortcuts. Esc, ? again or a click
+   outside closes it. It lists only shortcuts that exist; nothing new is bound except ? itself. ---------- */
+(function () {
+  'use strict';
+  const KEYS = [['Ctrl+K or /', 'Search pages, notes and actions'], ['↑ ↓ then Enter', 'Pick a search result'], ['Alt+N', 'Quick capture: a note, doubt, to-do or card for the inbox'],
+    ['Enter', 'Send a chat message (Shift+Enter for a new line)'], ['Esc', 'Close a dialog, a menu or this sheet'], ['?', 'Show or hide this sheet']];
+  window.KgKeys = { KEYS };
+  if (typeof document === 'undefined' || !document.createElement || typeof addEventListener !== 'function') return;
+  const typing = t => !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || !!t.isContentEditable);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function show() { const old = document.getElementById('kg-keys'); if (old) { old.remove(); return false; }
+    const box = document.createElement('div'); box.id = 'kg-keys'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Keyboard shortcuts');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99991;display:grid;place-items:center;background:rgba(0,0,0,.45)';
+    box.innerHTML = `<div class="kl-card kl-stack" style="width:min(460px,92vw);background:var(--kl-card,#1d1830);padding:1em;border-radius:12px"><p class="kl-eyebrow">KEYBOARD SHORTCUTS</p>
+      <table style="border-collapse:collapse;width:100%">${KEYS.map(([k, t]) => `<tr><td style="padding:.3em .8em .3em 0;white-space:nowrap"><kbd>${esc(k)}</kbd></td><td style="padding:.3em 0">${esc(t)}</td></tr>`).join('')}</table>
+      <p class="kl-small">Esc or ? closes this.</p></div>`;
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); }); document.body.appendChild(box); return true; }
+  addEventListener('keydown', e => { const open = document.getElementById('kg-keys');
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target)) { e.preventDefault(); show(); }
+    else if (e.key === 'Escape' && open) { open.remove(); e.stopPropagation(); } }, true);
+  window.KgKeys.show = show;
 })();
 /* ---------- (13 Dec 2026) Pinboard limit: the desk's own pinboard lines show at most 5, in their order (evening, due, Gu, rank,
    approvals, cloud, drill); the rest fold under "N more". Your own priorities and pinned notes are never folded. ---------- */

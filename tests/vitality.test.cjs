@@ -330,3 +330,10 @@ test('park it: a one-tap button during a study block opens quick capture (the in
   assert.ok(html.indexOf('M.capture = capture') < html.indexOf("btn.id = 'kg-park'"), 'quick capture is defined before Park it loads');
   assert.doesNotThrow(() => load(lec('2026-12-30')), 'the stub desk without capture skips it quietly');
 });
+
+test('shortcut sheet: ? lists only shortcuts the desk really has', () => {
+  const r = load(lec('2026-12-30')), K = r.win.KgKeys; assert.ok(K && Array.isArray(K.KEYS));
+  assert.strictEqual(K.KEYS.map(k => k[0]).join(' | '), 'Ctrl+K or / | ↑ ↓ then Enter | Alt+N | Enter | Esc | ?');
+  for (const w of ["if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { open(); e.preventDefault(); return; }", "if (e.key === '/') { open(); e.preventDefault(); }",
+    "if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') { e.preventDefault(); capture(); }", "if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target)) { e.preventDefault(); show(); }"]) assert.ok(html.includes(w), w);
+});
