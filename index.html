@@ -15,6 +15,10 @@
   }
   if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
 })();
+</script><script id="kg-local-day">
+// the local calendar day of a timestamp (toISOString gives the UTC date, which in India is still yesterday until 5:30 AM);
+// study = true counts before 4 AM as the previous study day, like StudyPlan.studyDate()
+window.kgLocalDay = function (t, study) { var d = new Date(t); if (isNaN(d.getTime())) return ''; if (study && d.getHours() < 4) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 </script><script id="kg-veil-script">
 // 12 Dec 2026, Ayan's request: seeing the minutes add up during the day makes progress feel slow, so today's study totals,
 // progress bars and session timers stay hidden from 5 AM until 10 PM (when the study day ends), then everything shows again.
@@ -6659,7 +6663,7 @@ window.KG_RECALL = {
     L.log.push({ d: today(), t: 'pyq', ok: !!ok, ch: id });
     if (ok) window.__kgLecSatisfy?.(id); // any problem solved on your own counts as that chapter's due check
   }
-  const acc = id => { const c = L.ch[id]; return c && c.a ? Math.round(c.k * 100 / c.a) : null; };
+  const acc = id => { const c = L.ch[id]; return c && c.a ? Math.round((c.k || 0) * 100 / c.a) : null; };
   function totalHours() {
     const ds = new Set(Object.keys(days())); for (const s of (read(HK, {}) || {}).sessions || []) ds.add(s.date);
     let m = 0; for (const d of ds) m += mins(d); return m / 60;
@@ -13459,7 +13463,7 @@ body.kg-calm .kv-lens.in,body.kg-calm .kv-hud.in>*,body.kg-calm .kv-ecg path{ani
   .kv-fade.t{height:104px}.kv-fade.b{height:40px}
   .kv-dock{left:12px;right:12px;top:46px;bottom:auto;justify-content:flex-start;gap:6px}
   .kv-dock button{min-height:40px;padding:6px 11px;font-size:12.5px}
-  body.kv-on #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px}
+  body.kv-on #kg-main,body.kv-on.kg-docked #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px} /* phones: Study pages use the full width (the 46 px rail is for wide screens) */
   body.kv-today #kg-main #kg-scene.quarters{grid-template-columns:1fr;gap:10px}
   body.kv-today #kg-scene.quarters .kq-hud{margin:0}
   .kq-doorbar{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))!important}
@@ -15516,17 +15520,20 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
 window.KgSyncMerge = (() => {
   'use strict';
   const P = s => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
-  const dayOf = x => typeof x === 'number' ? new Date(x).toISOString().slice(0, 10) : String(x || '').slice(0, 10);
+  // a timestamp is read as the local study day (before 4 AM still counts as the day before), the same day key the desk uses everywhere
+  const dayOf = x => { if (typeof x !== 'number') return String(x || '').slice(0, 10); const d = new Date(x); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // items without a date (deck cards) carry their creation time in the id (M.uid: base-36 milliseconds first, after an optional short prefix)
+  const idTime = id => { const m = /^[a-z]{0,4}-?([0-9a-z]{8})/.exec(String(id || '')), t = m ? parseInt(m[1], 36) : NaN; return t > 1.6e12 && t < 2.2e12 ? t : 0; };
   const STAMP = { lectures: x => [dayOf(x.lastGraded), 0], skills: x => [dayOf(x.lastTested), (x.att && +x.att.t) || 0], attempts: x => [dayOf(x.seen || x.lastSeen), 0], cards: x => [dayOf(x.seen || x.lastSeen), 0] };
   const later = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[0] !== '' && a[1] > b[1]);
-  const made = x => dayOf(x.made || x.d || x.at || '');
+  const made = x => dayOf(x.made || x.d || x.at || x.ts || idTime(x.id) || '');
   const logKey = e => e.att ? 'a:' + e.att : [e.d, e.t, e.sk || e.id || '', e.result != null ? e.result : e.ok].join('|');
   function lab(localStr, remoteStr, sinceDay) {
     const loc = P(localStr), rem = P(remoteStr); if (!loc || !rem) return remoteStr;
     const out = Object.assign({}, rem), since = String(sinceDay || '');
     for (const k of Object.keys(STAMP)) { if (!Array.isArray(loc[k])) continue; const base = Array.isArray(rem[k]) ? rem[k].slice() : [], at = new Map(base.map((x, i) => [x && x.id, i]));
       for (const x of loc[k]) { if (!x || !x.id) continue; const i = at.get(x.id);
-        if (i == null) { if (made(x) >= since) base.push(x); } else if (later(STAMP[k](x), STAMP[k](base[i]))) base[i] = x; }
+        if (i == null) { const m = made(x); if (!m || m >= since) base.push(x); /* no date at all: kept, never lost */ } else if (later(STAMP[k](x), STAMP[k](base[i]))) base[i] = x; }
       out[k] = base; }
     for (const [k, key] of [['log', logKey], ['flowLog', e => 'f:' + e.id]]) { if (!Array.isArray(loc[k])) continue; const base = Array.isArray(rem[k]) ? rem[k].slice() : [], have = new Set(base.map(key));
       for (const e of loc[k]) if (e && !have.has(key(e)) && dayOf(e.d) >= since) base.push(e);
@@ -19014,14 +19021,14 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
   }
   const retLine = (s, list) => { const n = ids => ids.map(id => esc((list.find(k => k.id === id) || {}).name || id)).join(', ');
     if (!s.result) return `<p class="kl-small"><b>Retention check: pending</b> · nothing is recorded until every answer is readable and marked.</p>`;
-    return `<p class="kl-small kret-res"><b>Retention check recorded ${esc(new Date(s.result.at).toISOString().slice(0, 10))}</b> · Demonstrated: ${s.result.shown.length ? n(s.result.shown) : 'none this time'} · Still needs review: ${s.result.review.length ? n(s.result.review) : 'nothing'}. Iroha's provisional marking; appeal anything you disagree with.</p>`; };
+    return `<p class="kl-small kret-res"><b>Retention check recorded ${esc(window.kgLocalDay(s.result.at))}</b> · Demonstrated: ${s.result.shown.length ? n(s.result.shown) : 'none this time'} · Still needs review: ${s.result.review.length ? n(s.result.review) : 'nothing'}. Iroha's provisional marking; appeal anything you disagree with.</p>`; };
   window.KgRetention = { RULES: RET_RULES, approved: () => retOk(read()), record: retain, // record: exposed for the tests
     // the chapter's evidence slip in the Gu cabinet: what is retained and when, what is due, and the check itself
     slip(g) {
       const r = g.retention; if (!r || !g.skills || !(g.level === 'proof' || g.level === 'proven')) return '';
       const st = read(), DAYS = d => new Date(d * DAY).toISOString().slice(0, 10), nm = id => (g.skills.find(k => k.id === id) || {}).name || id;
       const recs = (st.ev || []).filter(e => e.gu === g.key && e.how === 'independent' && e.fresh);
-      const when = id => { const t = recs.filter(e => (e.skills || [e.skill]).includes(id)).map(e => e.at).filter(Number.isFinite).sort((a, b) => a - b)[0]; return t ? ' (' + new Date(t).toISOString().slice(0, 10) + ')' : ''; };
+      const when = id => { const t = recs.filter(e => (e.skills || [e.skill]).includes(id)).map(e => e.at).filter(Number.isFinite).sort((a, b) => a - b)[0]; return t ? ' (' + window.kgLocalDay(t) + ')' : ''; };
       const s = st.proof && st.proof.gu === g.key ? st.proof : null, last = (st.proofs || []).filter(x => x.gu === g.key && x.kind === 'retention' && x.result).pop();
       let body = '';
       if (s && s.kind === 'retention') body = (r.late ? `<p class="kl-small">The day-14 target (${esc(DAYS(r.dueDay))}) has passed. The check is still open and everything already earned is kept.</p>` : '') + window.KgCultProof(g.key);
@@ -20017,7 +20024,7 @@ function serpentSVG(o) {
     const st = stateOf(g), c = PAL[g.subj] || PAL.maths, h = hashOf(g.key || g.name);
     const X = window.KgGuPix, sl = X ? X.slugOf('chapter', g.key) : '';
     if (X && X.SLUGS.has(sl)) { // bestiary art: unearned Gu show only their egg, never the creature
-      const pl = plates(g), shown = pl.filter(k => k !== 'n').length, when = g.retention && g.retention.at ? new Date(g.retention.at).toISOString().slice(0, 10) : '';
+      const pl = plates(g), shown = pl.filter(k => k !== 'n').length, when = g.retention && g.retention.at ? window.kgLocalDay(g.retention.at) : '';
       const stage = st === 'unstarted' ? 'dormant' : st === 'studying' ? 'egg' : st === 'proven' ? 'retained' : g.level === 'proof' ? 'proof' : st === 'refining' ? 'learning' : 'obtained';
       const glints = st === 'refining' || st === 'proven' ? pl.map((k, i) => { const a = Math.PI * (1.1 + .8 * (i + .5) / pl.length), x = 60 * Math.cos(a), y = -8 + 44 * Math.sin(a);
         return `<path d="M${x.toFixed(1)} ${(y - 4).toFixed(1)} l3 4 l-3 4 l-3 -4z" fill="${k === 'r' ? '#c9a14a' : k === 'd' ? '#2e2420' : 'none'}" stroke="#2e2420" stroke-width=".8"><title>${k === 'r' ? 'retained' : k === 'd' ? 'shown' : 'not shown yet'}</title></path>`; }).join('') : '';
@@ -20038,7 +20045,7 @@ function serpentSVG(o) {
       const body = A.svg.replace(/id="g"/g, `id="ga-${id}"`).replace(/url\(#g\)/g, `url(#ga-${id})`);
       const glints = lit ? pl.map((k, i) => { const a = Math.PI * (1.1 + .8 * (i + .5) / pl.length), x = 58 * Math.cos(a), y = -6 + 40 * Math.sin(a);
         return `<path d="M${x.toFixed(1)} ${(y - 4).toFixed(1)} l3 4 l-3 4 l-3 -4z" fill="${k === 'r' ? '#f5d27a' : k === 'd' ? A.col[0] : '#5a4630'}"/>`; }).join('') : '';
-      const when = g.retention && g.retention.at ? new Date(g.retention.at).toISOString().slice(0, 10) : '';
+      const when = g.retention && g.retention.at ? window.kgLocalDay(g.retention.at) : '';
       return `<defs><filter id="gl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
         <ellipse cx="0" cy="26" rx="50" ry="9" fill="${A.col[0]}" opacity=".2" class="kq-breathe"/>
         ${seal ? `<circle cx="0" cy="-8" r="52" fill="none" stroke="#f5d27a" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8"><title>Proof seal</title></circle>` : ''}
@@ -20642,7 +20649,7 @@ ${String(text).slice(0, 16000)}`;
     else if (!complete) pending.push(c.status === 'wip' ? 'the course download is not verified complete (WIP), so whole-course proof is not possible yet' : 'some lecture files are missing or invalid');
     if (!all) pending.push(ws ? `${passes.length} of ${mods.length} notebook checkpoints passed` : `${mods.length - passes.length} of ${mods.length} module assessment${mods.length === 1 ? '' : 's'} not passed yet`);
     if (!sp) pending.push(ws ? (all && complete ? 'the workshop synthesis' : 'the workshop synthesis (opens after all seven notebook checkpoints pass)') : all && complete ? 'the course synthesis assessment' : 'the course synthesis assessment (opens after every module is passed)');
-    if (!rp) pending.push(sp ? `the retention check (${ret.state === 'due' ? 'due now' : 'opens ' + new Date(opens).toISOString().slice(0, 10)})` : 'the retention check (after the synthesis)');
+    if (!rp) pending.push(sp ? `the retention check (${ret.state === 'due' ? 'due now' : 'opens ' + window.kgLocalDay(opens)})` : 'the retention check (after the synthesis)');
     return { stage, passes, total: mods.length, ws, synth, ret, pending, canS: all && complete && !sa, canR: !!sp && !ra && ret.state === 'due' };
   }
   const CGU_N = { none: 'Undiscovered', obtained: 'Obtained', refining: 'Refining', proven: 'Proven', retained: 'Retained' };
@@ -20658,12 +20665,12 @@ ${String(text).slice(0, 16000)}`;
     const A = (window.KgCourseGuArt || {})[c.id], X = window.KgGuPix;
     if (A && X) { const stage = { none: 'dormant', obtained: 'obtained', refining: 'learning', proven: 'proof', retained: 'retained' }[g.stage] || 'dormant', mods = Math.max(1, (c.modules || []).length || g.passes.length);
       return `<svg viewBox="-12 -12 134 129" class="kcgu-art kgp-c${mk ? ' kt-' + mk : ''}" role="img" aria-label="${g.stage === 'none' ? 'Undiscovered course Gu' : `${esc(A.gu)}, ${CGU_N[g.stage]}`}">${X.art({ slug: X.slugOf('course', c.id), stage, x: -8, y: -8, w: 126, h: 121, id,
-        marks: g.passes.length / mods, ensoTitle: stage === 'learning' ? `Markings: ${g.passes.length} module${g.passes.length === 1 ? '' : 's'} passed` : 'Synthesis seal', sealTitle: `Retention ring${g.ret && g.ret.at ? ' · ' + new Date(g.ret.at).toISOString().slice(0, 10) : ''}` })}</svg>`; }
+        marks: g.passes.length / mods, ensoTitle: stage === 'learning' ? `Markings: ${g.passes.length} module${g.passes.length === 1 ? '' : 's'} passed` : 'Synthesis seal', sealTitle: `Retention ring${g.ret && g.ret.at ? ' · ' + window.kgLocalDay(g.ret.at) : ''}` })}</svg>`; }
     if (!A || g.stage === 'none') return `<svg viewBox="0 0 110 105" class="kcgu-art" role="img" aria-label="Undiscovered course Gu"><ellipse cx="55" cy="54" rx="26" ry="34" fill="none" stroke="#9c8a6e" stroke-width="1.5" stroke-dasharray="3 5" opacity=".6"/></svg>`;
     const lit = g.stage !== 'obtained', seal = g.stage === 'proven' || g.stage === 'retained', ret = g.stage === 'retained';
     const body = A.svg.replace(/id="ink"/g, `id="ink-${id}"`).replace(/url\(#ink\)/g, `url(#ink-${id})`);
     return `<svg viewBox="-12 -12 134 129" class="kcgu-art${mk ? ' kt-' + mk : ''}" role="img" aria-label="${esc(A.gu)}, ${CGU_N[g.stage]}"><defs><filter id="cgl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-      ${seal ? `<circle cx="55" cy="52" r="58" fill="none" stroke="#f5d27a" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8"><title>Synthesis seal</title></circle>` : ''}${ret ? `<circle cx="55" cy="52" r="63" fill="none" stroke="#f5d27a" stroke-width="1.2" opacity=".6"><title>Retention ring${g.ret.at ? ' · ' + new Date(g.ret.at).toISOString().slice(0, 10) : ''}</title></circle>` : ''}
+      ${seal ? `<circle cx="55" cy="52" r="58" fill="none" stroke="#f5d27a" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8"><title>Synthesis seal</title></circle>` : ''}${ret ? `<circle cx="55" cy="52" r="63" fill="none" stroke="#f5d27a" stroke-width="1.2" opacity=".6"><title>Retention ring${g.ret.at ? ' · ' + window.kgLocalDay(g.ret.at) : ''}</title></circle>` : ''}
       ${mk === 'ink' ? '<ellipse class="kt-ink-ol" cx="55" cy="54" rx="26" ry="34" fill="none" stroke="#9c8a6e" stroke-width="1.5" stroke-dasharray="3 5" aria-hidden="true"/>' : ''}<g${lit ? ` filter="url(#cgl-${id})"` : ''}>${body}</g></svg>`;
   }
   // Suggested learning path: explicit stage and course order
@@ -20750,7 +20757,7 @@ ${String(text).slice(0, 16000)}`;
     return 'the local library server is not reachable: start it with "Start course library" on this computer, then Try again. Your progress and the shelf are kept'; }
   M.libNetWhy = netWhy;
   const sig = ix => JSON.stringify(((ix && ix.courses) || []).map(c => [c.id, c.status, c.valid, c.expected, c.note]));
-  async function recheck() {
+  async function recheckLib() {
     if (checking || view.l || !store().src || (store().src.kind !== 'url' && !handle) || Date.now() - loadedAt < 15000 || !(phase === 'ready' || phase === 'error')) return;
     checking = true; const before = phase === 'ready' ? sig(index) : '';
     try { const ix = JSON.parse(await textOf('kaguya-library.json')); index = ix; phase = 'ready'; err = ''; adopt(ix); saveCat(ix); if (sig(ix) !== before && onCourses()) M.render(); }
@@ -20822,9 +20829,9 @@ ${String(text).slice(0, 16000)}`;
       ${g.stage !== 'none' && A ? `<p class="kl-small">${esc(A.design)}</p>` : ''}
       <p class="kl-small">${r ? `Gu rank ${r} · approved by you (${CGU_RANK_DATES[c.id] || CGU_RANK_APPROVED})` : 'Gu rank not set'}</p>
       <p class="kl-small">${g.stage === 'proven' || g.stage === 'retained' ? `<span class="kt-stamp${mk === 'seal' ? ' kt-press' : ''}" aria-hidden="true">${g.stage === 'retained' ? 'Retained' : 'Sealed'}</span>` : ''}<b>Evidence</b></p><ul class="kl-list kl-small">
-        ${g.passes.map(p => `<li>✓ ${esc(p.name)} · module passed — ${tierOf(p.tier)} · ${new Date(p.at).toISOString().slice(0, 10)}</li>`).join('') || '<li>No module assessment passed yet.</li>'}
-        <li>${g.synth.state === 'passed' ? `✓ Course synthesis passed — ${tierOf(g.synth.tier)} · ${new Date(g.synth.at).toISOString().slice(0, 10)}` : 'Course synthesis: pending'}</li>
-        <li>${g.ret.state === 'passed' ? `✓ Retention check passed — ${tierOf(g.ret.tier)} · ${new Date(g.ret.at).toISOString().slice(0, 10)}` : 'Retention check: pending'}</li></ul>
+        ${g.passes.map(p => `<li>✓ ${esc(p.name)} · module passed — ${tierOf(p.tier)} · ${window.kgLocalDay(p.at)}</li>`).join('') || '<li>No module assessment passed yet.</li>'}
+        <li>${g.synth.state === 'passed' ? `✓ Course synthesis passed — ${tierOf(g.synth.tier)} · ${window.kgLocalDay(g.synth.at)}` : 'Course synthesis: pending'}</li>
+        <li>${g.ret.state === 'passed' ? `✓ Retention check passed — ${tierOf(g.ret.tier)} · ${window.kgLocalDay(g.ret.at)}` : 'Retention check: pending'}</li></ul>
       ${g.pending.length && g.stage !== 'retained' ? `<p class="kl-small">Pending: ${g.pending.map(esc).join(' · ')}.</p>` : ''}
       <div class="kl-row" style="flex-wrap:wrap">${g.canS || g.synth.state === 'pending' ? `<button class="kl-primary" data-lib="asm" data-c="${esc(c.id)}" data-m="S">${g.canS ? 'Take the course synthesis' : 'Continue the course synthesis'}</button>` : ''}${g.canR || g.ret.state === 'pending' ? `<button class="kl-primary" data-lib="asm" data-c="${esc(c.id)}" data-m="R">${g.canR ? 'Take the retention check' : 'Continue the retention check'}</button>` : ''}</div>
       <p class="kl-small">Course Gu are their own collection: they never count toward the JEE cultivator rank and are not Immortal Gu.</p></div></div>`;
@@ -20863,7 +20870,7 @@ ${String(text).slice(0, 16000)}`;
   }
   // the workshop's Course Gu: the same art and stages, with notebook checkpoints, synthesis and retention as its evidence
   function wsPanel(c, s) {
-    const g = courseGu(c, s), A = (window.KgCourseGuArt || {})[c.id], r = CGU_RANK[c.id], tierOf = t => TIER_N[t] || t, day = t => new Date(t).toISOString().slice(0, 10);
+    const g = courseGu(c, s), A = (window.KgCourseGuArt || {})[c.id], r = CGU_RANK[c.id], tierOf = t => TIER_N[t] || t, day = t => window.kgLocalDay(t);
     const mk = g.stage !== 'none' && window.KtMotion ? window.KtMotion.take('cgu:' + c.id) : '';
     const row = x => { const a = (s.asm || {})[mkey(c, x.id)], h = passOf(a);
       return `<li class="kws-cp"><div><b>${x.n}. ${esc(x.title)}</b> · ${h ? `✓ passed — ${tierOf(a.passed)} · ${day(h.at)}` : a ? esc(asmLabel(a)) : 'not started'}<p class="kl-small">${esc(x.skill)}</p><details class="kl-small"><summary>Example of acceptable evidence</summary><p>${esc(x.example)}</p></details></div>
@@ -21080,7 +21087,7 @@ ${String(src.text || '')}`; };
     return head + status + misses + revise + body + foot;
   }
   M.PANELS.courses = () => {
-    if (!index && phase === 'idle') { phase = 'loading'; setTimeout(() => load(false), 0); } else setTimeout(recheck, 0);
+    if (!index && phase === 'idle') { phase = 'loading'; setTimeout(() => load(false), 0); } else setTimeout(recheckLib, 0);
     const s = store(); if ((!s.src || phase === 'none') && cached()) { const cat = cached(); return `<section class="kl-card kl-stack klib klib-home"><p class="klib-off" role="status"><b>Library disconnected</b> · showing the last known catalogue from ${esc(new Date(cat.at).toLocaleString())}.</p>${shelvesHTML(cat.courses, true)}${aboutHTML()}${sourceCard(true)}</section>`; }
     if (!s.src || phase === 'none') return `<section class="kl-card kl-stack klib"><p class="kl-eyebrow">📜 COURSE LIBRARY · SOUTHERN BORDER</p><h2>Connect your offline courses</h2><p>Your courses stay on your disk. Connect the folder once and the desk remembers it.</p>${sourceCard(true)}</section>`;
     if (phase === 'loading') return `<section class="kl-card klib"><p class="kl-eyebrow">📜 COURSE LIBRARY</p><p>Opening the library…</p></section>`;
@@ -23461,7 +23468,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function revived(v) { let prev = {}; try { prev = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
     const lv = {}; for (const [gu, o] of Object.entries(v)) if (o.level) lv[gu] = o.level;
     const d = M.today(), st = R().readSt ? R().readSt() : { ev: [] };
-    const back = Object.keys(prev.lv || {}).filter(gu => !lv[gu] && (st.ev || []).some(e => e.gu === gu && (e.d === d || (e.at && new Date(e.at).toISOString().slice(0, 10) === d))));
+    const back = Object.keys(prev.lv || {}).filter(gu => !lv[gu] && (st.ev || []).some(e => e.gu === gu && (e.d === d || (e.at && window.kgLocalDay(e.at, true) === d))));
     // a short history of fades and revivals for the Sunday report
     const log = (prev.log || []).concat(back.map(gu => ({ d, gu, k: 'revived' })), Object.keys(lv).filter(gu => !(prev.lv || {})[gu]).map(gu => ({ d, gu, k: 'faded' }))).slice(-120);
     try { localStorage.setItem(KEY, JSON.stringify({ d, lv, log })); } catch (e) {}

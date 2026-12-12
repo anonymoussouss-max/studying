@@ -50,7 +50,7 @@ test('server: all 13 resources, the lesson site and its assets resolve; Save dow
 });
 
 function K() {
-  const src = html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
+  const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + html.match(/<script id="kg-courses-script">([\s\S]*?)<\/script>/)[1];
   const ctx = { window: {}, localStorage: { getItem: () => null, setItem() {} } }; ctx.globalThis = ctx; vm.runInNewContext(src, ctx); return ctx.window.KgCourses;
 }
 test('shelf: Optional branches, right after Introduction to Python for Scientific Computing; watching and opening never create progress', () => {

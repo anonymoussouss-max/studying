@@ -1,0 +1,70 @@
+'use strict';
+// Fixes from the 100-run review (12 Dec 2026). Synthetic data only.
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const script = id => html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)<\\/script>`))[1];
+
+// a Date that behaves as if the machine were in a fixed time zone (minutes east of UTC), so the test does not depend on the machine
+function zonedDate(offMin) {
+  const RD = Date;
+  function D(...a) { if (!(this instanceof D)) return new RD().toString(); const t = a.length === 0 ? RD.now() : a.length === 1 ? (typeof a[0] === 'string' && !/[zZ]|[+-]\d\d:\d\d$/.test(a[0]) && /T/.test(a[0]) ? RD.parse(a[0] + 'Z') - offMin * 60000 : new RD(a[0]).getTime()) : RD.UTC(...a) - offMin * 60000; this.t = t; }
+  const L = t => new RD(t + offMin * 60000);
+  Object.assign(D.prototype, { getTime() { return this.t; }, valueOf() { return this.t; }, getHours() { return L(this.t).getUTCHours(); }, getMinutes() { return L(this.t).getUTCMinutes(); }, getDate() { return L(this.t).getUTCDate(); }, getMonth() { return L(this.t).getUTCMonth(); }, getFullYear() { return L(this.t).getUTCFullYear(); }, getDay() { return L(this.t).getUTCDay(); },
+    setDate(n) { const l = L(this.t); l.setUTCDate(n); this.t = l.getTime() - offMin * 60000; return this.t; }, toISOString() { return new RD(this.t).toISOString(); } });
+  D.now = () => RD.now(); D.parse = RD.parse; D.UTC = RD.UTC; return D;
+}
+const merge = D => { const w = {}; vm.runInNewContext(script('kg-sync-merge'), { window: w, JSON, Object, Array, String, Number, Date: D || Date, Map, Set, console, parseInt, isNaN }); return w.KgSyncMerge; };
+const J = JSON.stringify;
+
+test('sync merge: a timestamp is read as the local study day (4 AM cutoff), not the UTC date', () => {
+  const ist = merge(zonedDate(330)), utc = merge(zonedDate(0));
+  // 13 Dec, 04:30 in India is still 12 Dec in UTC, but it is the study day of the 13th
+  assert.strictEqual(ist.dayOf(Date.parse('2026-12-12T23:00:00Z')), '2026-12-13');
+  // 13 Dec, 02:00 in UTC (before 4 AM) belongs to the study day of the 12th
+  assert.strictEqual(utc.dayOf(Date.parse('2026-12-13T02:00:00Z')), '2026-12-12');
+  assert.strictEqual(utc.dayOf('2026-12-10'), '2026-12-10', 'day strings pass through');
+});
+
+test('sync merge: a card made on this device since the last sync survives Load even though cards carry no made date', () => {
+  const SM = merge(zonedDate(330)), now = Date.parse('2026-12-16T06:00:00Z');
+  const id = now.toString(36) + 'abcde'; // how M.uid() names a new card
+  const loc = { cards: [{ id, ch: '', q: 'new here', a: 'a', st: 0, due: '2026-12-17', n: 0 }, { id: 'cdold', q: 'deleted on the other device', made: '2026-11-01', due: '2026-12-01' }] };
+  const rem = { cards: [] };
+  const m = JSON.parse(SM.lab(J(loc), J(rem), '2026-12-16'));
+  assert.deepStrictEqual(m.cards.map(c => c.id), [id], 'the new card is kept; the old one deleted there stays deleted');
+  // an item with no date and no time in its id is kept rather than lost
+  const m2 = JSON.parse(SM.lab(J({ cards: [{ id: 'zz', q: 'x' }] }), J(rem), '2026-12-16'));
+  assert.deepStrictEqual(m2.cards.map(c => c.id), ['zz']);
+});
+
+test('vitality revival: evidence stamped after midnight counts for the local study day', () => {
+  const src = script('kg-revsync-script');
+  assert.ok(!/new Date\(e\.at\)\.toISOString\(\)\.slice\(0, 10\) === d/.test(src), 'revived() no longer compares the UTC date of the evidence time with the study day');
+  assert.ok(/kgLocalDay\(e\.at, true\) === d/.test(src));
+});
+
+test('course library: the catalogue re-check is its own function, not the grading re-check (which needs a course)', () => {
+  assert.ok(/async function recheckLib\(\)/.test(html), 'the library re-check has its own name');
+  assert.ok(html.includes('else setTimeout(recheckLib, 0);'), 'the courses page calls the library re-check');
+  assert.strictEqual((html.match(/async function recheck\(/g) || []).length, 1, 'only one function is called recheck');
+});
+
+test('dates shown from timestamps use the local day helper', () => {
+  const local = script('kg-local-day');
+  const w = {}; vm.runInNewContext(local, { window: w, Date: zonedDate(330) });
+  assert.strictEqual(w.kgLocalDay(Date.parse('2026-12-12T20:00:00Z')), '2026-12-13', '1:30 AM in India shows the calendar date');
+  assert.strictEqual(w.kgLocalDay(Date.parse('2026-12-12T20:00:00Z'), true), '2026-12-12', 'with the study-day flag, before 4 AM is the previous study day');
+  for (const bad of ['new Date(s.result.at).toISOString().slice(0, 10)', "new Date(t).toISOString().slice(0, 10) + ')'", 'new Date(g.retention.at).toISOString().slice(0, 10)', 'new Date(p.at).toISOString().slice(0, 10)', 'new Date(g.synth.at).toISOString().slice(0, 10)', 'new Date(g.ret.at).toISOString().slice(0, 10)', 'new Date(opens).toISOString().slice(0, 10)', 'day = t => new Date(t).toISOString().slice(0, 10)'])
+    assert.ok(!html.includes(bad), 'still UTC: ' + bad);
+});
+
+test('chapter accuracy: a first wrong answer shows 0%, not NaN%', () => {
+  const line = html.split('\n').find(l => l.includes('const acc = id =>'));
+  const L = { ch: { x: { a: 1 } } }; const acc = new Function('L', 'return ' + line.trim().replace(/^const acc = /, '').replace(/;$/, ''))(L);
+  assert.strictEqual(acc('x'), 0); L.ch.x = { a: 2, k: 1 }; assert.strictEqual(acc('x'), 50); assert.strictEqual(acc('none'), null);
+});
+
+test('phones: Study pages use the full width (the docked 46 px rail is for wide screens)', () => {
+  const css = html.slice(html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}'), html.indexOf('@media(max-width:720px){\n  :root{--kv-r:30px/38px}') + 2000);
+  assert.ok(css.includes('body.kv-on.kg-docked #kg-main{margin-top:108px!important;margin-bottom:40px!important;padding-inline:8px}'), 'the docked rule is overridden on phones');
+});

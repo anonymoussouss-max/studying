@@ -603,6 +603,24 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   #chat header button{padding:.2em .4em;font-size:.76rem}
   #table .card .row.timer .small{font-size:0}#table .card .row.timer .small:before{content:"⏳";font-size:1rem}
 }
+
+/* (12 Dec 2026, phone review) whose move, the score and the timer stay in view while you scroll a long game; game pieces don't
+   select text on a long press; taps on boards don't wait for a double-tap zoom; small controls reach 44 px; Hidden Fleet shows one sea */
+#table .pg button,#table .gl-keys button,#table svg,.chsq,#table .tg-top{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#table .pg,#table svg,.chessboard,#table .gl-keys{touch-action:manipulation}
+.fleet-pick{display:none}
+@media (max-width:700px){
+  #table .card>.row:first-child{position:sticky;top:60px;z-index:3;background:rgb(255 246 238 / .97);margin:-.9rem -1rem .5rem;padding:.55rem 1rem;border-radius:16px 16px 0 0}
+  body:has(.presence) #table .card>.row:first-child,body:has(.presence) #table .tg-top{top:104px}
+  #table .card:has(.tg-top)>.row:first-child{position:static;margin:0;padding:0;background:none}
+  #table .tg-top{position:sticky;top:60px;z-index:3;background:rgb(255 246 238 / .97);margin:0 -1rem;padding:.45rem 1rem;flex-wrap:wrap}
+  button.presence,.pchip{min-height:44px}
+  #chat header button,#chat .msg button{min-height:44px;min-width:44px}
+  #music button,#music input{min-height:44px}#music input,#chat textarea,dialog input,dialog textarea,dialog select{font-size:16px}
+  .fleet-pick{display:flex;gap:.4rem;margin:.3rem 0}.fleet-pick button{flex:1}#table .fleet-pick button[aria-pressed=true]{background:#7d3b52;color:#fff;border-color:#7d3b52}
+  .pg-two.one-sea>div{display:none}.pg-two.one-sea>div.on{display:block}
+  #table .pg.sea{max-width:min(100%,calc(100dvh - 300px));margin-inline:auto}
+}
 </style>
 </head>
 <body>
@@ -721,6 +739,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   const R = () => V && V.round;
   function render() {
     if (!V || !$('scene')) return;
+    { const r0 = R(), k = r0 ? r0.id + ':' + r0.turn : ''; if (k !== ui.fleetKey) { ui.fleetKey = k; ui.fleetView = null; } }
     document.body.classList.toggle('playing', !!(R() && !ui.away));
     renderScene(); renderTable(); renderChat(); status(); watchRoll(); renderTour(); tourScene(); liveCues(); kitCues(); renderWatch(); watchToasts(); followCall(); aiGuests();
     if (ui.focusScene) { ui.focusScene = false; $('scene').focus({ preventScroll: true }); }
@@ -1082,7 +1101,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     boxes(r, I) { const d = r.data, mine = r.step === 'play' && r.turn === I, who = I === r.A ? 1 : 2, col = v => v === 1 ? '#e8a73c' : '#6c8ce0'; let s = '';
       for (let b = 0; b < 16; b++) if (d.box[b]) s += `<rect x="${b % 4 + .08}" y="${Math.floor(b / 4) + .08}" width=".84" height=".84" rx=".1" fill="${col(d.box[b])}55"/>`;
       for (let i = 0; i < 40; i++) { const hz = i < 20, rr = hz ? Math.floor(i / 4) : Math.floor((i - 20) / 5), cc = hz ? i % 4 : (i - 20) % 5, x1 = cc, y1 = rr, x2 = hz ? cc + 1 : cc, y2 = hz ? rr : rr + 1, v = d.e[i];
-        s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v ? col(v) : '#0000'}" stroke-width="${v ? .09 : .22}" stroke-linecap="round"${!v && mine ? ` data-do="line" data-i="${i}"` : ''}><title>${v ? '' : 'Draw this line'}</title></line>`;
+        s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v ? col(v) : '#0000'}" stroke-width="${v ? .09 : .42}" stroke-linecap="${v ? 'round' : 'butt'}"${!v && mine ? ` data-do="line" data-i="${i}"` : ''}><title>${v ? '' : 'Draw this line'}</title></line>`;
         if (!v) s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c9b79a" stroke-width=".025" stroke-dasharray=".06 .08" pointer-events="none"/>`; }
       for (let rr = 0; rr < 5; rr++) for (let cc = 0; cc < 5; cc++) s += `<circle cx="${cc}" cy="${rr}" r=".07" fill="#4a2433" pointer-events="none"/>`;
       return tgTop(r, I, `Boxes: you ${d.score[who]}, ${esc(nm(P()))} ${d.score[3 - who]}`) + `<svg class="tg-svg bx-svg" viewBox="-.3 -.3 4.6 4.6" role="img" aria-label="Box Claim">${s}</svg>` + (mine ? '<p class="small">Tap between two dots to draw a line. Close a box and you go again.</p>' : '') + tgFoot(r, I); },
@@ -1099,7 +1118,8 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       const mark = v => v === 'hit' ? '✸' : v === 'sunk' ? '✖' : v === 'miss' ? '·' : '';
       let a = '<div class="pg sea" role="grid" aria-label="Their sea">'; for (let i = 0; i < 36; i++) { const v = myShots[i]; a += `<button type="button" class="${v || ''}"${mine && !v ? ` data-do="fire" data-i="${i}"` : ' disabled'} aria-label="${'ABCDEF'[i % 6] + (Math.floor(i / 6) + 1)}${v ? ' ' + v : ''}">${mark(v)}</button>`; } a += '</div>';
       let b = '<div class="pg sea" role="grid" aria-label="Your sea">'; for (let i = 0; i < 36; i++) { const v = theirShots[i]; b += `<button type="button" class="${v || (own.includes(i) ? 'ship' : '')}" disabled aria-label="${'ABCDEF'[i % 6] + (Math.floor(i / 6) + 1)}${own.includes(i) ? ' your ship' : ''}${v ? ' ' + v : ''}">${mark(v)}</button>`; } b += '</div>';
-      return tgTop(r, I, `Ships sunk: you ${d.sunk[I]}, ${esc(nm(P_))} ${d.sunk[P_]}`) + `<div class="pg-two"><div><p class="small"><b>${esc(nm(P_))}’s sea</b>${mine ? ' · tap to fire' : ''}</p>${a}</div><div><p class="small"><b>Your fleet</b></p>${b}</div></div>` + tgFoot(r, I); },
+      const sea = ui.fleetView || (mine || r.step !== 'play' ? 'sea' : 'own'); // phones show one sea at a time: theirs on your move, yours while they fire
+      return tgTop(r, I, `Ships sunk: you ${d.sunk[I]}, ${esc(nm(P_))} ${d.sunk[P_]}`) + `<div class="fleet-pick" role="group" aria-label="Which sea"><button type="button" data-ui="fleetv" data-v="sea" aria-pressed="${sea === 'sea'}">${esc(nm(P_))}’s sea</button><button type="button" data-ui="fleetv" data-v="own" aria-pressed="${sea === 'own'}">Your fleet</button></div><div class="pg-two one-sea"><div class="${sea === 'sea' ? 'on' : ''}"><p class="small"><b>${esc(nm(P_))}’s sea</b>${mine ? ' · tap to fire' : ''}</p>${a}</div><div class="${sea === 'own' ? 'on' : ''}"><p class="small"><b>Your fleet</b></p>${b}</div></div>` + tgFoot(r, I); },
     // ----- the thinking games: a shared top line, then each board -----
     hex(r, I) { const d = r.data, n = d.n, mine = r.step === 'play' && r.turn === I, W = 1, H = 0.866;
       let svg = '', cx = (rw, c) => 1 + c * W + rw * W / 2, cy = rw => 1 + rw * H;
@@ -1192,6 +1212,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (d.react) return act('react', { e: d.react });
     if (d.tone) return act('tone', { v: d.tone });
     if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open);
+    if (d.ui === 'fleetv') { ui.fleetView = d.v === 'own' ? 'own' : 'sea'; return render(); }
     if (d.ui === 'away') { ui.away = true; return render(); } if (d.ui === 'back') { ui.away = false; return render(); }
     if (d.ui === 'chat') return openChat(); if (d.ui === 'newnight') return act('night.begin', { target: V.prefTarget || null }); if (d.ui === 'picker') return openSheet('picker'); if (d.ui === 'dice') { openSheet('picker'); return rollDice($('sheetin').querySelector('[data-roll]')); } if (d.ui === 'target') return openSheet('target');
     if (d.custom) { const n = +val('cust'); return act('night.begin', { target: n >= 1 && n <= 30 ? n : 2, remember: $('rememberN') && $('rememberN').checked }); }
@@ -1461,6 +1482,19 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function fitChat() { const c = $('chat'), vv = window.visualViewport, typing = chatOpen && phone() && vv && document.activeElement === $('chatin') && vv.height < innerHeight - 80;
     if (!typing) { c.style.height = ''; c.style.bottom = ''; return; } c.style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'; c.style.height = Math.min(vv.height - 56, c.classList.contains('big') ? 9e9 : Math.max(240, vv.height * .62)) + 'px'; }
   if (window.visualViewport) { visualViewport.addEventListener('resize', fitChat); visualViewport.addEventListener('scroll', fitChat); }
+  // (12 Dec 2026, phone review) a tap outside a sheet closes it; Escape closes the chat and the music panel too; on a phone the back
+  // button closes the open panel instead of leaving the room (one history entry while any panel is open)
+  { const sh = $('sheet'), musicOpen = () => { const m = $('music'); return !!(m && !m.hidden && !m.classList.contains('tucked')); };
+    sh.addEventListener('click', e => { if (e.target !== sh) return; const b = sh.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) sh.close(); });
+    const closeTop = () => { if (sh.open) { sh.close(); return true; } if (chatOpen) { closeChat(true); return true; } if (musicOpen()) { OLUMusic.toggle(); return true; } return false; };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sh.open && !$('stktray') && !document.fullscreenElement) closeTop(); });
+    let pushed = false;
+    const track = () => { const any = sh.open || chatOpen || musicOpen(); if (any && !pushed && phone()) { pushed = true; try { history.pushState({ oluPanel: 1 }, ''); } catch (e) {} } else if (!any && pushed) { pushed = false; if (history.state && history.state.oluPanel) try { history.back(); } catch (e) {} } };
+    addEventListener('popstate', () => { if (!pushed) return; pushed = false; closeTop(); });
+    new MutationObserver(track).observe(sh, { attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(track).observe($('chat'), { attributes: true, attributeFilter: ['hidden'] });
+    const watchMusic = () => { const m = $('music'); if (m && !m.__oluWatched) { m.__oluWatched = true; new MutationObserver(track).observe(m, { attributes: true, attributeFilter: ['hidden', 'class'] }); } };
+    watchMusic(); new MutationObserver(watchMusic).observe(document.body, { childList: true }); }
   $('chatin').addEventListener('focus', () => setTimeout(fitChat, 250)); $('chatin').addEventListener('blur', () => setTimeout(fitChat, 100));
   $('chatbig').onclick = () => { const on = $('chat').classList.toggle('big'); $('chatbig').setAttribute('aria-pressed', String(on)); $('chatbig').textContent = on ? 'Smaller' : 'Expand'; fitChat(); };
   chatbtn.onclick = () => chatOpen ? closeChat() : openChat(); $('chatclose').onclick = closeChat; $('jumpnew').onclick = () => { ui.chatJump = true; renderChat(); };
