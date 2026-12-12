@@ -316,3 +316,13 @@ test('a block is never told to finish while one of its skills has no evidence (t
   assert.match(C.tail(ws, 'ok'), /planned questions are done/);
   assert.match(C.note({ ...c, ws: { ...ws, qs: [{ id: 'q1', n: 1, sk: 's1', text: 't', turn: 1, v: 'confident', ans: 'a' }, { id: 'q3', n: 2, sk: 's2', text: 't', turn: 2, v: 'confident', ans: 'b' }] } }), /The planned questions are done:/);
 });
+
+test('a skill linked to several Gu skills lists them, and its grade line asks for "ess" (12 Dec 2026)', () => {
+  const ws = { id: 'wG', title: 'T', plan: 2, items: [{ title: 'L17' }], sk: ['s1'], pdf: null, qs: [{ id: 'q1', n: 1, sk: 's1', text: 'Solve log', turn: 1, v: '' }], turn: 2 };
+  const withGu = C.note({ ws, skills: [{ id: 's1', name: 'BMS 17', gu: 'log = Logarithm inequalities; exp = Exponentials' }], timer: '', block: '', started: '', minIn: 1 });
+  assert.match(withGu, /Gu skills: log = Logarithm inequalities; exp = Exponentials/);
+  assert.match(withGu, /add "ess" with the one Gu skill the question actually tested/);
+  assert.ok(withGu.includes('"v":"confident|hesitant|hinted|guess|wrong","ess":"<Gu skill id>"'));
+  const plain = C.note({ ws, skills: [{ id: 's1', name: 'BMS 17' }], timer: '', block: '', started: '', minIn: 1 });
+  assert.ok(!/Gu skill|"ess"/.test(plain), 'unchanged when nothing is linked to several');
+});

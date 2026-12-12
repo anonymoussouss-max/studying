@@ -51,3 +51,78 @@ test('Change today is folded by default, remembers how you left it, and the Plan
     '<section class="kg-tq" aria-label="Change today">${pl}<details', '</div></div></details></section>`;']) assert.ok(html.includes(w), w);
   assert.ok(html.includes('M.excuseCard = () => excuseCard();') && html.includes('M.tomorrowCard = () => tomorrowCard();'));
 });
+
+// ---- Phase 1: Iroha-checked review answers reach the Gu ----
+const GU = 'm11:Basic Mathematics';
+const LIST = [{ id: 'log', name: 'Logarithm inequalities with a variable base', depth: 'developed' }, { id: 'exp', name: 'Exponential functions and graphs', depth: 'introduced' },
+  { id: 'mod', name: 'Modulus equations', depth: 'introduced' }, { id: 'int', name: 'Intervals and wavy curve', depth: 'developed' }];
+function load1(L, cult, o = {}) {
+  const store = { 'kg-cult-v1': JSON.stringify(cult) }, sel = { k: o.sel || '' };
+  const M = { L, PANELS: { revision: () => '', srs: () => '<section>due list</section>', cultivation: () => '<section>cabinet</section>' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
+    today: () => '2026-12-12', chName: id => ({ 'm-basic-mathematics': 'Basic Mathematics', 'p-motion': 'Motion in a Straight Line' })[id] || '', onBreak: () => false };
+  const win = { MoonLab: M, addEventListener() {}, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+    KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics', 'p-motion': 'Motion in a Straight Line' })[ch] || '' },
+    KgReviewCore: { V: { confident: { r: 'ok' }, hesitant: { r: 'ok' }, hinted: { r: 'hint' }, guess: { r: 'hint' }, wrong: { r: 'miss' } } }, KgQuarters: { selected: () => sel.k } };
+  const ctx = { setInterval() {}, setTimeout() {}, confirm: () => true, window: win, document: { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, getElementById: () => null, activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, console };
+  vm.runInNewContext(src, ctx); return { M, api: win.KgRevSync, st: () => JSON.parse(store['kg-cult-v1']), sel };
+}
+const syl1 = { courses: { m11: { cls: 11, subj: 'maths', chapters: [['Basic Mathematics', 23]] }, p11: { cls: 11, subj: 'physics', chapters: [['Motion in a Straight Line', 15]] } } };
+const cult1 = () => ({ skills: { [GU]: { status: 'approved', list: LIST }, 'p11:Motion in a Straight Line': { status: 'draft', list: [] } }, ev: [], log: [] });
+
+test('a confident or hesitant grade on a linked skill writes one Gu record; hinted, guess, wrong and after-help write none; Undo removes it', () => {
+  const L = { syl: syl1, skills: [{ id: 's1', name: 'BMS 17', ch: 'm-basic-mathematics', ess: ['log'] }] }, { api, st } = load1(L, cult1());
+  assert.strictEqual(api.guKeyOf('m-basic-mathematics'), GU); assert.strictEqual(api.guKeyOf('c-unknown'), '');
+  assert.strictEqual(JSON.stringify(api.fromGrade({ sk: 's1', qid: 'q1', v: 'confident', att: 'a1', d: '2026-12-12', at: 1 })), '["rv:q1:log"]');
+  const e = st().ev[0];
+  assert.strictEqual([e.gu, e.skill, e.depth, e.how, e.fresh, e.kind, e.v, e.ai, e.src.sk, e.src.att].join('|'), GU + '|log|developed|independent|true|review|confident|Provisional AI assessment (Iroha)|s1|a1');
+  assert.strictEqual(api.fromGrade({ sk: 's1', qid: 'q1', v: 'confident' }).length, 0, 'the same answer counts once');
+  for (const v of ['hinted', 'guess', 'wrong']) assert.strictEqual(api.fromGrade({ sk: 's1', qid: 'q-' + v, v }).length, 0, v);
+  assert.strictEqual(api.fromGrade({ sk: 's1', qid: 'q2', v: 'hesitant', afterHelp: true }).length, 0, 'right after help on the same skill');
+  assert.strictEqual(api.fromGrade({ sk: 's1', qid: 'q3', v: 'hesitant' }).length, 1);
+  assert.strictEqual(api.undo(['rv:q1:log']), 1); assert.strictEqual(st().ev.map(x => x.id).join(), 'rv:q3:log');
+  assert.strictEqual(st().log.slice(-1)[0].op, 'evidence-removed');
+});
+
+test('with several links Iroha must name the Gu skill it tested; an unknown name or none writes nothing', () => {
+  const L = { syl: syl1, skills: [{ id: 's2', name: 'BMS 18', ch: 'm-basic-mathematics', ess: ['log', 'exp'] }, { id: 's0', name: 'unlinked', ch: 'm-basic-mathematics' }] }, { api } = load1(L, cult1());
+  assert.strictEqual(api.fromGrade({ sk: 's2', qid: 'q1', v: 'confident' }).length, 0);
+  assert.strictEqual(api.fromGrade({ sk: 's2', qid: 'q1', v: 'confident', ess: 'mod' }).length, 0, 'not one of its links');
+  assert.strictEqual(JSON.stringify(api.fromGrade({ sk: 's2', qid: 'q1', v: 'confident', ess: 'exp' })), '["rv:q1:exp"]');
+  assert.strictEqual(api.fromGrade({ sk: 's0', qid: 'q9', v: 'confident' }).length, 0, 'an unlinked skill feeds no Gu');
+});
+
+test('a guided session counts only when graded Independent, and its two-minute undo takes the evidence back', () => {
+  const L = { syl: syl1, skills: [{ id: 's1', name: 'BMS 17', ch: 'm-basic-mathematics', ess: ['log'] }] }, { api, st } = load1(L, cult1());
+  assert.strictEqual(api.fromFlow({ sk: 's1', qid: 'f1', ev: 'help', att: 'a8' }).length, 0);
+  assert.strictEqual(JSON.stringify(api.fromFlow({ sk: 's1', qid: 'f2', ev: 'indep', att: 'a9' })), '["fl:f2:log"]');
+  assert.strictEqual(st().ev[0].kind + '|' + st().ev[0].v, 'guided|independent');
+  assert.strictEqual(api.undoAtt('a9'), 1); assert.strictEqual(st().ev.length, 0);
+});
+
+test('unlinked skills are offered for linking with word-match suggestions; nothing links until you submit; at most three', () => {
+  const L = { syl: syl1, lectures: [{ id: 'l17', topic: 'BMS Lecture 17 - Logarithm inequalities', details: 'Variable base, intro to exponentials' }],
+    skills: [{ id: 's3', name: 'BMS 17', ch: 'm-basic-mathematics', lectures: ['l17'] }, { id: 's4', name: 'MISL 8', ch: 'p-motion' }] };
+  const { M } = load1(L, cult1()), page = M.PANELS.srs();
+  for (const w of ['LINK REVIEWS TO YOUR GU · 1 to link', 'name="e_log" value="1" checked', 'name="e_exp" value="1" checked', 'name="e_mod" value="1">', 'Motion in a Straight Line · 1 skill waiting', 'data-qsel="p11:Motion in a Straight Line"', '<section>due list</section>'])
+    assert.ok(page.includes(w), w);
+  assert.strictEqual(L.skills[0].ess, undefined, 'nothing links before you submit');
+  M.FORMS.kglink({ id: 's3', e_log: '1', e_exp: '1', e_mod: '1', e_int: '1' }); assert.strictEqual(L.skills[0].ess, undefined, 'four is too many');
+  M.FORMS.kglink({ id: 's3', e_log: '1' }); assert.strictEqual(JSON.stringify(L.skills[0].ess), '["log"]'); assert.strictEqual(L.skills[0].essBy, 'you');
+  assert.ok(M.PANELS.srs().includes('Linked · 1'));
+  M.ACTIONS.kglinkedit({ dataset: { v: 's3' } }); assert.ok(M.PANELS.srs().includes('name="e_log" value="1" checked'), 'Change reopens it with your old ticks');
+  M.ACTIONS.kglinklater({ dataset: { v: 's3' } }); assert.ok(!M.PANELS.srs().includes('to link'), 'Later hides it for today');
+});
+
+test('a Gu lists its review evidence with Remove; removing is logged', () => {
+  const L = { syl: syl1, skills: [{ id: 's1', name: 'BMS 17', ch: 'm-basic-mathematics', ess: ['log'] }] }, { M, api, st, sel } = load1(L, cult1());
+  api.fromGrade({ sk: 's1', qid: 'q1', v: 'hesitant', d: '2026-12-12' });
+  assert.ok(!M.PANELS.cultivation().includes('REVIEW EVIDENCE'), 'only for the Gu you are inspecting');
+  sel.k = GU; const h = M.PANELS.cultivation();
+  for (const w of ['REVIEW EVIDENCE · 1', 'Provisional AI assessment (Iroha)', '2026-12-12 · <b>Logarithm inequalities with a variable base</b> · hesitant · from BMS 17', 'data-a="kgevdel" data-v="rv:q1:log"']) assert.ok(h.includes(w), w);
+  M.ACTIONS.kgevdel({ dataset: { v: 'rv:q1:log' } }); assert.strictEqual(st().ev.length, 0); assert.strictEqual(st().log.slice(-1)[0].why, 'removed by you');
+});
+
+test('the review block, guided sessions and the skill undo are wired to the Gu evidence', () => {
+  for (const w of ['window.KgRevSync?.fromGrade?.({ sk: s.id, qid: q.id, v, ess: String(o.ess || \'\')', '{ att, gu, q: { kind: \'grade\'', 'window.KgRevSync?.undo?.(e.gu)',
+    "window.KgRevSync?.fromFlow?.({ sk: skillId, qid: f.id, ev, att: result.att", 'window.KgRevSync?.undoAtt?.(att)', 'selected: () => sel', 'gu: guLinks(s) }))']) assert.ok(html.includes(w), w);
+});
