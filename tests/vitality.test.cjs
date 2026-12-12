@@ -136,7 +136,7 @@ test('cloud chip: says when the desk was last saved, warns after a day or when t
   assert.match(chip({ on: true, auto: false, ts: at - 3600e3 }), /1 h ago · automatic saving is off\. <button/);
   assert.match(chip({ on: true, auto: true, ts: at, newer: true }), /Your other device saved newer data\. <button type="button" class="kl-ghost" data-tq="syncpull">Load it here/);
   assert.match(chip({ on: true, auto: true, ts: 0 }), /Not saved to the cloud yet/);
-  for (const w of ["M.save = function () { const r = save0.apply(this, arguments); clearTimeout(soon); soon = setTimeout(autoPush, 60000); return r; };",
+  for (const w of ["setInterval(() => soonTick(), 20000);",
     "document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoPush(); });", "if (s.code && s.auto !== false && !busy && fingerprint() !== s.fp) push(false);"]) assert.ok(html.includes(w), w);
 });
 
