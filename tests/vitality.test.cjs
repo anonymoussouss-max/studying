@@ -223,6 +223,12 @@ test('review load strip: 14 days of due reviews, overdue on today, exams marked,
   assert.strictEqual(load(lec('2026-12-12')).win.KgLoad.strip('2026-12-12'), '', 'nothing due and no exam: no strip');
 });
 
+test('(13 Dec 2026) the load strip counts like the Due list: a skill is not counted on a day its own lecture check is due', () => {
+  const L = { lectures: [{ id: 'l1', due: '2026-12-10' }, { id: 'l2', due: '2026-12-15' }], skills: [{ id: 's1', next: '2026-12-09', lectures: ['l1'] }, { id: 's2', next: '2026-12-15', lectures: ['l2'] }, { id: 's3', next: '2026-12-14', lectures: ['l2'] }, { id: 's4', next: '2026-12-12', lectures: [] }] };
+  const xs = load(lec('2026-12-12'), { L }).win.KgLoad.load('2026-12-12');
+  assert.strictEqual(xs.slice(0, 4).map(x => x.n).join(), '2,0,1,1', 'today: l1 + s4 (s1 hidden by l1); 14th: s3; 15th: l2 (s2 hidden)');
+});
+
 test('(13 Dec 2026) the load strip marks each reserved exam day, also inside an exam period that began earlier', () => {
   const L = { lectures: [{ due: '2026-12-12' }], sched: { exams: [{ from: '2026-12-08', end: '2026-12-20', name: 'Diploma exams', days: [{ d: '2026-12-13', at: 600 }, { d: '2026-12-16', at: 600 }] }, { from: '2026-12-22', name: 'Unit test' }] } };
   const xs = load(lec('2026-12-12'), { L }).win.KgLoad.load('2026-12-12');

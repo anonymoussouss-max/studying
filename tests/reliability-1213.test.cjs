@@ -13,3 +13,9 @@ test('the check after a save sits in push(), right after a successful save (not 
   const a = html.indexOf('  async function push(force) {'), b = html.indexOf('  async function pull() {'), x = html.indexOf('setTimeout(checkRemote, 5000);');
   assert.ok(a > 0 && a < x && x < b, 'push < check < pull'); assert.ok(html.indexOf("syncMsg = 'Synced at '") < x);
 });
+
+test('the pinboard redraws when Today is shown and its lines have changed since it was drawn', () => {
+  for (const w of ["if (ctl) window.__kgTableCtl = (...a) => { const pb = M.onBreak?.() ? '' : pinboard(); drawnPin = pb; return pb + (ctl(...a) || ''); };",
+    "const pb = M.onBreak?.() ? '' : pinboard(); if (pb === drawnPin) return false; redraw(); return true;",
+    "if (sec === 'today') setTimeout(pinFresh, 60);", "body:has(#kg-news) .kg-nudge,body:has(#kg-one) .kg-nudge{bottom:auto;top:16px}"]) assert.ok(html.includes(w), w);
+});
