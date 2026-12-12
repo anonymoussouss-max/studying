@@ -6934,7 +6934,7 @@ window.KG_RECALL = {
     } else if (q.kind === 'miss') {
       // a logged miss on Iroha's bands (one rule, 12 Dec 2026), retired after 5 successes
       const x = (L.attempts || []).find(a => a.id === q.id), INTM = [1, 3, 7, 14, 30];
-      if (x) { x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? add(d, 3650) : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : g === 'shaky' ? 'hinted' : 'wrong', d) : INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
+      if (x) { if (!ok && g !== 'shaky') x.fails = (x.fails || 0) + 1; x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? add(d, 3650) : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : g === 'shaky' ? 'hinted' : 'wrong', d) : INTM[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1; }
     } else if (!ok) L.cards.push({ id: uid(), ch: q.ch, q: q.text, a: q.a || q.answer || q.back || '(check your notes for the answer)', mine: answer, st: 0, due: add(d, 1), n: 0 }); // never store your wrong attempt as the card's answer
     L.ask = { q: null, at: Date.now() };
     I(ok ? pick(['Correct.', 'Next.', 'Correct. Next one soon.', 'Fine.']) : g === 'shaky' ? "Shaky is worth knowing. It's in your deck for tomorrow." : "Missed, which is useful data. It comes back tomorrow; read the solution once tonight.", { face: ok ? 'approve' : 'stern' });
@@ -10414,7 +10414,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (s.lastTested === d) { if (src === 'mix') M.K?.('that skill already has a result today. a fresh problem on it comes another day 🌙'); return false; }
     if (meta.sourceEvent && (L.log || []).some(e=>e.sourceEvent===meta.sourceEvent&&e.sk===id)) return false;
     const att = M.uid(), before = { lastTested: s.lastTested, last: s.last, strength: s.strength, okStreak: s.okStreak, next: s.next, ivl: s.ivl, pct: s.pct, why: s.why };
-    const RC = window.KgReviewCore, when = x => { if (src === 'iroha' || !RC) return {}; const sc = RC.schedule(x, { ok: 'confident', hint: 'hinted', miss: 'wrong' }[result], d); return { ivl: sc.ivl, next: sc.next, pct: sc.pct }; };
+    // one rule (12 Dec 2026): your own tick is "recalled it" (hesitant); a guided problem Iroha graded independent is "sure"
+    const RC = window.KgReviewCore, when = x => { if (src === 'iroha' || !RC) return {}; const sc = RC.schedule(x, { ok: src === 'flow' ? 'confident' : 'hesitant', hint: 'hinted', miss: 'wrong' }[result], d); return { ivl: sc.ivl, next: sc.next, pct: sc.pct }; };
     const previousDate = SP().previousSkillDate([...(L.log||[]),...(L.flowLog||[])],id,d);
     const event = { d, t: src === 'mix' ? 'recall' : 'skill', ok: result === 'ok', result, why: String(meta.why || '').slice(0, 24), ch: s.ch || '', mix: 1, sk: id, skillId:id, att, src,
       sourceEvent:meta.sourceEvent||'', verified:meta.verified===true, verificationSource:String(meta.verificationSource||'').slice(0,300),
@@ -10442,7 +10443,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function recallMark(id, ok) {
     const x = (L.attempts || []).find(a => a.id === id); const d = today(); if (!x || x.ok || !x.due || x.due>d || x.lastSeen===d) return;
     const budgetMinutes=5; // a due miss is older material, queued today or not
-    x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? '' : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : 'wrong', d) : INTR[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1;
+    if (!ok) x.fails = (x.fails || 0) + 1; x.st = ok ? (x.st || 0) + 1 : 0; x.due = x.st >= 5 ? '' : add(d, window.KgReviewCore ? window.KgReviewCore.again(x, ok ? 'hesitant' : 'wrong', d) : INTR[Math.min(x.st, 4)]); x.reviews = (x.reviews || 0) + 1;
     x.lastSeen=d; L.log.push({ d, t: 'recall', ok, ch: x.ch || '', miss:id, budgetMinutes }); save(); M.render();
   }
   function dueCard() {
@@ -10818,7 +10819,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (ok) { e.stage = (Number.isFinite(+e.stage) ? +e.stage : 0) + 1; delete e.stuck; e.due = e.stage >= GAPS.length ? '' : add(today(), RC ? RC.nextIvl(prev, v, today()) : GAPS[e.stage] - GAPS[e.stage - 1]); }
     // needed a hint or missed a step: go back one step as well, so one repaired pass cannot skip the last long check
     else { e.stage = Math.max(0, (Number.isFinite(+e.stage) ? +e.stage : 0) - 1); e.due = RC ? add(today(), RC.nextIvl(prev, v, today())) : add(today(), 2); }
-    e.lastOk = !!ok;
+    e.lastOk = !!ok; if (!ok) e.fails = (e.fails || 0) + 1;
     // the check covered this lecture's skills too: an overdue skill of it must not come back as due the moment the lecture leaves the list
     const d0 = today();
     for (const s of (L.skills || [])) {
@@ -11918,7 +11919,7 @@ Task: ${JSON.stringify({ subject: c.subj, topic: S(c.topic), lectureLinked: !!c.
       if (x && ev !== 'ungraded') {
         x.reviews = (x.reviews || 0) + 1;
         if (ev === 'indep') { x.st = (x.st || 0) + 1; x.due = x.st >= 5 ? '' : M.add(d, window.KgReviewCore ? window.KgReviewCore.again(x, 'confident', d) : INTM[Math.min(x.st, 4)]); }
-        else { if (ev === 'notyet') x.st = 0; x.due = M.add(d, 1); x.seen = d; x.seenOk = false; }
+        else { if (ev === 'notyet') { x.st = 0; x.fails = (x.fails || 0) + 1; } x.due = M.add(d, 1); x.seen = d; x.seenOk = false; }
         if ((ev === 'indep' || ev === 'help') && f.fix && !/^\W*none\s*(?:[.!,:;\-—]|$)/i.test(f.fix)) x.fix = f.fix.slice(0, 200);
         if (ev !== 'ungraded') (L.revLog = L.revLog || []).push({ d, src: 'miss', ok: ev === 'indep', help: ev === 'help', gap: (x.lastSeen || x.d) ? M.gap?.(d, x.lastSeen || x.d) ?? null : null });
         x.lastSeen = d;
@@ -22800,12 +22801,22 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   }
   M.pinboard = pinboard;
   // warm-up: two quick cards (or a recall prompt) from the chapter you're in, before its next lecture
+  // (12 Dec 2026) the last lecture's own skills come first, and one skill from an earlier chapter's Gu, a different one each day. A self-check: none of it is evidence.
+  const chip = t => `<p class="kl-small" title="A self-check: it doesn't count as evidence" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em">${t}</p>`;
+  const earlierGu = p => { const R = window.KgRevSync, c = p.course && ((L.syl || {}).courses || {})[p.course]; if (!R || !R.readSt || !c || !(p.ci > 0)) return null;
+    const st = R.readSt(), day = Math.floor(Date.parse(today() + 'T12:00:00Z') / 864e5);
+    for (let i = Math.min(p.ci, (c.chapters || []).length) - 1; i >= 0; i--) { const name = c.chapters[i][0], sk = (st.skills || {})[p.course + ':' + name];
+      if (sk && sk.status === 'approved' && (sk.list || []).length) return { ch: name, skill: sk.list[day % sk.list.length].name }; }
+    return null; };
   function warmup() { const pos = ((L.syl || {}).pos) || {}, out = [];
     for (const p of Object.values(pos)) { if (!p || !p.chapter) continue;
       const cs = (L.cards || []).filter(c => (M.chName ? M.chName(c.ch) : '') === p.chapter && !(c.due && c.due <= today())).slice(-2);
       const prev = (L.lectures || []).filter(e => String(e.topic || '').includes(p.chapter) || (M.chName ? M.chName(e.ch) : '') === p.chapter).slice(-1)[0];
-      if (cs.length) out.push(...cs.map(c => `<details class="kl-small" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`));
-      else if (prev) out.push(`<p class="kl-small" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em">From memory: the main idea of ${esc(prev.topic)}?</p>`);
+      const sks = prev ? (L.skills || []).filter(s => (s.lectures || []).includes(prev.id)).slice(0, 2) : [];
+      if (sks.length) out.push(...sks.map(s => chip(`From memory: ${esc(s.name)}`)));
+      else if (cs.length) out.push(...cs.map(c => `<details class="kl-small" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em"><summary>${esc(c.q)}</summary>${esc(c.a)}</details>`));
+      else if (prev) out.push(chip(`From memory: the main idea of ${esc(prev.topic)}?`));
+      const g = earlierGu(p); if (g) out.push(chip(`Still remember? ${esc(g.skill)} (${esc(g.ch)})`));
     }
     return out.length ? `<p class="kl-small">Warm-up before your next lecture · 2 minutes</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${out.slice(0, 4).join('')}</div>` : ''; }
   // catch-up: after missed days, spread the overdue wall over the next days (at most CAP a day), oldest first
@@ -22813,10 +22824,21 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function spreadPlan(cards, d, cap = CAP) { const due = cards.filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due)), moves = [];
     due.slice(cap).forEach((c, i) => moves.push([c, M.add(d, 1 + Math.floor(i / cap))])); return moves; }
   M.spreadPlan = spreadPlan;
-  function catchup(due) { if (due.length <= CAP) return ''; const d = today(), days = Math.ceil(due.length / CAP), fc = [];
+  // (12 Dec 2026) with the one due list, catch-up covers every kind: the CAP most urgent stay today (Gu checks never move: your successes date them), the rest spread in order
+  const KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] };
+  function spreadAll(d, cap = CAP) { const list = window.KgDue.items(), fixed = list.filter(x => !KIND[x.type]).length, moves = [];
+    list.filter(x => KIND[x.type]).slice(Math.max(0, cap - fixed)).forEach((x, i) => moves.push([x, M.add(d, 1 + Math.floor(i / cap))])); return moves; }
+  M.spreadAll = spreadAll;
+  function catchupAll() { const list = window.KgDue.items(); if (list.length <= CAP) return ''; const d = today(), fc = [list.length];
+    const dates = [...(L.lectures || []).map(e => e.due), ...(L.skills || []).map(s => s.next), ...(L.attempts || []).filter(x => !x.ok).map(x => x.due), ...(L.cards || []).map(c => c.due)].filter(Boolean);
+    for (let i = 1; i < 14; i++) { const x = M.add(d, i); fc.push(dates.filter(y => y === x).length); }
+    return `<p class="kl-small">Backlog: <b>${list.length}</b> due across lecture checks, skills, missed questions, cards and Gu checks. <button type="button" data-tq="kgspread">Spread over ${Math.ceil(list.length / CAP)} days (${CAP} a day, most urgent first)</button></p><p class="kl-small" aria-label="Due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
+  function catchup(due) { if (window.KgDue) return catchupAll(); if (due.length <= CAP) return ''; const d = today(), days = Math.ceil(due.length / CAP), fc = [];
     for (let i = 0; i < 14; i++) { const x = M.add(d, i); fc.push((L.cards || []).filter(c => c.due && (i ? c.due === x : c.due <= x)).length); }
     return `<p class="kl-small">Backlog: <b>${due.length}</b> cards due. <button type="button" data-tq="kgspread">Spread over ${days} days (${CAP} a day)</button></p><p class="kl-small" aria-label="Cards due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
-  M.ACTIONS.kgspread = () => { const moves = spreadPlan(L.cards || [], today()); for (const [c, x] of moves) c.due = x; M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} cards over the next days. Today keeps ${CAP}.`); };
+  M.ACTIONS.kgspread = () => { if (window.KgDue) { const moves = spreadAll(today()); for (const [x, day] of moves) { const [arr, f] = KIND[x.type], o = (L[arr] || []).find(y => y.id === x.id); if (o) o[f] = day; }
+      M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} reviews over the next days. Today keeps the ${CAP} most urgent.`); return; }
+    const moves = spreadPlan(L.cards || [], today()); for (const [c, x] of moves) c.due = x; M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} cards over the next days. Today keeps ${CAP}.`); };
   // the Today table (Habit desk) draws its controls through __kgTableCtl: the pinboard goes just above them
   const ctl = window.__kgTableCtl;
   if (ctl) window.__kgTableCtl = (...a) => (M.onBreak?.() ? '' : pinboard()) + (ctl(...a) || '');
@@ -22883,6 +22905,18 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (op === 'cancel') fixing = ''; else if (op === 'fix' && c) fixing = id; else if (op === 'pause' && c) { c.paused = true; c.due = M.add(today(), 14); }
     M.save(); M.render(); };
   M.FORMS.kgleech = v => { const c = (L.cards || []).find(x => x.id === v.id); if (!c) return; c.q = String(v.q).trim(); c.a = String(v.a).trim(); c.miss = 0; c.st = 0; c.due = M.add(today(), 1); delete c.paused; fixing = ''; M.save(); M.render(); };
+  // (12 Dec 2026) anything can keep failing: skills, missed questions and lecture checks missed 5+ times show too
+  const failingOther = () => { const d = today(), out = [], off = x => x.paused && x.pausedTo > d;
+    for (const s of L.skills || []) { const n = (L.log || []).filter(e => e.sk === s.id && e.result === 'miss').length; if (n >= 5 && !off(s)) out.push({ k: 'skill', id: s.id, t: s.name, n, lec: (s.lectures || [])[0] || '' }); }
+    for (const x of L.attempts || []) if (!x.ok && x.due && (x.fails || 0) >= 5 && !off(x)) out.push({ k: 'miss', id: x.id, t: x.q || x.text || 'Missed question', n: x.fails });
+    for (const e of L.lectures || []) if ((e.fails || 0) >= 5 && !off(e)) out.push({ k: 'lecture', id: e.id, t: e.topic || 'Lecture', n: e.fails, lec: e.id });
+    return out; };
+  M.failingOther = failingOther;
+  const inbox3 = M.PANELS.inbox;
+  if (inbox3) M.PANELS.inbox = () => { const o = failingOther(); return inbox3() + (o.length ? `<section class="kl-card kl-stack"><p class="kl-eyebrow">KEEPS FAILING · SKILLS AND CHECKS · ${o.length}</p><p class="kl-small">Missed 5 times or more: usually a gap underneath. Revise it with Iroha from the start, or pause it for two weeks.</p>${o.map(x => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><span class="kl-small">${esc(x.t)} · ${x.k === 'skill' ? 'skill' : x.k === 'miss' ? 'missed question' : 'lecture check'} · missed ${x.n}×</span>${x.lec ? `<button type="button" class="kl-ghost" data-a="kglecrev" data-v="${esc(x.lec)}">Revise with Iroha</button>` : ''}<button type="button" class="kl-ghost" data-a="kgfailpause" data-v="${x.k}:${esc(x.id)}">Pause 2 weeks</button></div>`).join('')}</section>` : ''); };
+  M.ACTIONS.kgfailpause = b => { const v = String(b.dataset.v), i = v.indexOf(':'), k = v.slice(0, i), id = v.slice(i + 1), to = M.add(today(), 14);
+    const x = k === 'skill' ? (L.skills || []).find(s => s.id === id) : k === 'miss' ? (L.attempts || []).find(a => a.id === id) : (L.lectures || []).find(e => e.id === id);
+    if (!x) return; x.paused = true; x.pausedTo = to; if (k === 'skill') x.next = to; else x.due = to; M.save(); M.render(); };
 })();
 </script>
 <script id="kg-revsync-script">
