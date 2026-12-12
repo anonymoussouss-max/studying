@@ -83,3 +83,15 @@ test('a question card drawn before the later scripts load still has its answer a
   const M = {}; new Function('M', study.slice(study.indexOf("  const L4 = 'ABCD';"), study.indexOf('  function qCard(')))(M);
   assert.strictEqual(M.yourText({ type: 'mcq', x: '2' }), 'C'); assert.strictEqual(M.keyText({ type: 'multi', a: [0, 3] }), 'A, D'); assert.strictEqual(M.yourText({}), '—');
 });
+
+test('Load from cloud and the habit backup restore are not undone by the page saving on its way out', () => {
+  const pull = html.slice(html.indexOf('  async function pull() {'), html.indexOf('  async function checkRemote() {'));
+  const guard = pull.indexOf('Storage.prototype.setItem = function (k, v) { if (this === localStorage && KEYS.includes(k)) return;');
+  assert.ok(guard > -1 && guard < pull.indexOf('location.reload()'), 'synced keys are frozen before the reload (an open study flow saves L on beforeunload)');
+  const hab = html.slice(html.indexOf("status.textContent='Backup restored. Reloading your desk…';"), html.indexOf("status.textContent='Backup restored. Reloading your desk…';") + 400);
+  assert.ok(hab.indexOf('backupKeys.includes(k)') > -1 && hab.indexOf('backupKeys.includes(k)') < hab.indexOf('location.reload()'));
+  // the guard itself: synced keys are ignored, others still written
+  const store = {}, proto = { setItem(k, v) { store[k] = v; } }, ls = Object.create(proto), KEYS = ['kg-lab-v1'];
+  const orig = proto.setItem; proto.setItem = function (k, v) { if (this === ls && KEYS.includes(k)) return; return orig.call(this, k, v); };
+  ls.setItem('kg-lab-v1', 'stale'); ls.setItem('other', 'x'); assert.deepStrictEqual(store, { other: 'x' });
+});

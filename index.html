@@ -5068,7 +5068,10 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       // Roll back all owned keys if the browser cannot fit the restore.
       const before=Object.fromEntries(backupKeys.map(k=>[k,localStorage.getItem(k)]));
       try{for(const k of backupKeys){if(k in data.storage)localStorage.setItem(k,data.storage[k]);else localStorage.removeItem(k);}}catch(error){for(const k of backupKeys){if(before[k]!==null)localStorage.setItem(k,before[k]);else localStorage.removeItem(k);}throw error;}
-      status.textContent='Backup restored. Reloading your desk…';location.reload();
+      status.textContent='Backup restored. Reloading your desk…';
+      // the page saves itself on the way out (an open study flow, a running timer); stop it overwriting the copy just restored
+      {const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===localStorage&&backupKeys.includes(k))return;return orig.call(this,k,v);};}
+      location.reload();
     } catch(err) { status.textContent='Restore failed: '+err.message; }
   }
   function updateClock() {
@@ -8249,7 +8252,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       for (const k of KEYS) { if (!(k in rem.storage)) continue; let v = rem.storage[k];
         try { if (SM && k === 'kg-lab-v1') v = SM.lab(localStorage.getItem(k), v, since); else if (SM && k === 'kg-cult-v1') v = SM.cult(localStorage.getItem(k), v); } catch (e) { v = rem.storage[k]; }
         localStorage.setItem(k, v); }
-      setSync({ ts: rem.ts, fp: fingerprint() }); location.reload();
+      setSync({ ts: rem.ts, fp: fingerprint() });
+      // until the reload, nothing still in memory may write over the copy just loaded (an open study flow saves on beforeunload, a running timer on pagehide)
+      const setItem = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage && KEYS.includes(k)) return; return setItem.call(this, k, v); };
+      location.reload();
     } catch (e) { syncMsg = 'Could not load: ' + e.message; M.render(); }
   }
   async function checkRemote() {
