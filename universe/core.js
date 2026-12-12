@@ -7,6 +7,7 @@
   const CT = typeof module === 'object' && module.exports ? require('./content.js') : g.OLU_CONTENT;
   const AB = typeof module === 'object' && module.exports ? require('./abilities.js') : g.OLU_ABILITIES;
   const GE = typeof module === 'object' && module.exports ? require('./gu-effects.js') : g.OLU_GU;
+  const TH = typeof module === 'object' && module.exports ? require('./think.js') : g.OLU_THINK;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
   const E = m => { const e = new Error(m); e.room = 1; throw e; };
@@ -24,7 +25,9 @@
     ['counterfeit', 'The Counterfeit Memory', 'play', ['us', 'chaos']], ['directions', 'Draw From My Directions', 'play', ['chaos', 'stars']], ['postcard', 'Tomorrow’s Postcard', 'play', ['us', 'stars', 'sleepy'], 1],
     ['tribunal', 'The Pavilion Tribunal', 'play', ['chaos']], ['putme', 'Put Me There', 'deep', ['us', 'her']], ['samememory', 'Same Memory, Two Sides', 'deep', ['us', 'deep']],
     ['kci', 'Keep, Change, Invent', 'deep', ['us', 'deep']], ['qtoo', 'A Question I’d Answer Too', 'deep', ['deep', 'her']], ['earlier', 'The Earlier You', 'deep', ['her', 'deep', 'sleepy']],
-    ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
+    ['tuesday', 'An Ordinary Tuesday', 'deep', ['us', 'stars', 'sleepy']], ['bykm', 'Before You Knew Me', 'deep', ['deep', 'her'], 0, 1],
+    ['hex', 'Bridge the Stars', 'play', ['stars', 'us', 'deep']], ['ultimate', 'Galaxy Grid', 'play', ['chaos', 'us', 'stars']], ['reversi', 'Eclipse', 'play', ['sleepy', 'us', 'deep']],
+    ['comet', 'Comet Run', 'play', ['chaos', 'stars']], ['starlock', 'Starlock', 'play', ['us', 'chaos', 'deep']], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
   ].map(([id, title, kind, moods, solo, vulnerable]) => ({ id, title, kind, moods, solo: !!solo, vulnerable: !!vulnerable }));
   const GAME = Object.fromEntries(GAMES.map(x => [x.id, x]));
   const ABIL_BY_KEY = Object.fromEntries(AB.map(a => [a.k, a]));
@@ -124,11 +127,13 @@
   const swap = r => { const t = r.A; r.A = r.B; r.B = t; r.turn = r.turn ? r.A : null; };
   // a replacement deal of the same match (redeal, something lighter, a rerolled die) keeps what was already used and the loadout
   const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guLast', 'moves', 'cload', 'gmode'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
-  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess']);
+  const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
   const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
   const sealDone = (r, key) => !!r.open[key];
 
   const START = {
+    // the thinking games (universe/think.js): whoever starts plays first; a rematch from the other side gives the first move back
+    hex(r) { TH.RULES.hex.start(r); }, ultimate(r) { TH.RULES.ultimate.start(r); }, reversi(r) { TH.RULES.reversi.start(r); }, comet(r) { TH.RULES.comet.start(r); }, starlock(r) { TH.RULES.starlock.start(r); },
     wavelength(r, rnd, S) { r.data.scale = fresh(S, rnd, 'scales'); r.priv[r.A].target = Math.round(5 + rnd() * 90); r.step = 'clue'; },
     dark(r, rnd, S) { r.priv[r.A].subject = fresh(S, rnd, 'dark'); r.data.strokes = []; r.data.guesses = []; r.step = 'draw'; },
     alibi(r, rnd, S) { const a = fresh(S, rnd, 'alibi'); r.data.charge = a.charge; r.data.ev = a.ev; r.step = 'plant'; },
@@ -287,6 +292,9 @@
       if (a.do === 'finish' && r.step === 'add') { if (r.data.details.length < 2) E('add a few details first'); r.step = 'guess'; return; }
       if (a.do === 'guess' && r.step === 'guess') { if (sealPut(r, 'want', m, int(a.i, 0, r.data.details.length - 1))) r.step = 'reveal'; return; }
       if (a.do === 'end') return true; E('not now'); },
+    hex(r, m, a, S) { return TH.RULES.hex.act(r, m, a, x => nameOf(S, x)); }, ultimate(r, m, a, S) { return TH.RULES.ultimate.act(r, m, a, x => nameOf(S, x)); },
+    reversi(r, m, a, S) { return TH.RULES.reversi.act(r, m, a, x => nameOf(S, x)); }, comet(r, m, a, S) { return TH.RULES.comet.act(r, m, a, x => nameOf(S, x)); },
+    starlock(r, m, a, S) { return TH.RULES.starlock.act(r, m, a, x => nameOf(S, x)); },
     chess(r, m, a, S) {
       if (a.do === 'helper' && r.step === 'choose') { if (a.who !== 'kaguya' && a.who !== 'iroha') E('pick Kaguya or Iroha'); r.data.helpers[m] = a.who; if (Object.keys(r.data.helpers).length >= Object.keys(S.members).length) { r.step = 'play'; r.data.log.push({ n: 1, text: 'White to move. Helpers: ' + nameOf(S, r.A) + ' with ' + (r.data.helpers[r.A] === 'iroha' ? 'Iroha' : 'Kaguya') + ', ' + nameOf(S, r.B) + ' with ' + (r.data.helpers[r.B] === 'iroha' ? 'Iroha' : 'Kaguya') + '.' }); } return; }
       if (a.do === 'move' && r.step === 'play') { T_(r, m); const from = String(a.from || '').toLowerCase(), to = String(a.to || '').toLowerCase(); if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) E('bad square'); const opts = { rights: r.data.rights, ep: r.data.ep }; const res = chessMove(r.data.board, from, to, a.promo, opts); if (res === null) E('that move does not work'); const plyNo = r.data.moveNo; r.data.board = res.board; r.data.rights = res.rights; r.data.ep = res.epNext; r.data.halfmoves = res.piece === 'p' || res.captured ? 0 : (r.data.halfmoves || 0) + 1; if (r.data.turnColor === 'w') r.data.moveNo++; const opp = r.data.turnColor === 'w' ? 'b' : 'w'; r.data.turnColor = opp; r.turn = (m === r.A ? r.B : r.A); const nOpts = { rights: r.data.rights, ep: r.data.ep }; const st = chessStatus(r.data.board, opp, nOpts); const key = chessKey(r.data.board, opp, nOpts); r.data.positions = (r.data.positions || []).concat(key).slice(-120); const rep = r.data.positions.filter(k => k === key).length; const san = chessSan(from, to, res, st === 'checkmate' ? '#' : st === 'check' ? '+' : ''); r.data.plies.push({ ply: r.data.plies.length + 1, by: m, color: res.color, from: from, to: to, san: san, promo: a.promo || null, castle: res.castle || null, ep: res.ep, captured: res.captured || null }); r.data.log.push({ n: plyNo, text: san + (res.captured ? ' (captured)' : '') + (st === 'check' ? ' - check' : '') }); if (st === 'checkmate') { r.data.result = (opp === 'w' ? 'Black wins by checkmate' : 'White wins by checkmate'); r.data.winner = (opp === 'w' ? r.B : r.A); r.data.log[r.data.log.length - 1].text = san + ' - checkmate. ' + r.data.result + '.'; r.step = 'done'; return true; } const draw = st === 'stalemate' ? 'Draw by stalemate' : r.data.halfmoves >= 100 ? 'Draw by the fifty-move rule' : rep >= 3 ? 'Draw by repetition' : chessBare(r.data.board) ? 'Draw: not enough pieces to mate' : null; if (draw) { r.data.result = draw; r.data.log.push({ n: plyNo, text: draw + '.' }); r.step = 'done'; return true; } return; }
@@ -774,6 +782,6 @@
     return v;
   }
 
-  const API = { GE, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { GE, TH, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
