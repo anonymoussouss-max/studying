@@ -6,7 +6,7 @@ const src = html.match(/<script id="kg-local-day">([\s\S]*?)<\/script>/)[1] + '\
 const GU = 'm11:Basic Mathematics', syl = { courses: { m11: { cls: 11, subj: 'maths', chapters: [['Basic Mathematics', 23]] } } };
 function load(all, o = {}) {
   const store = Object.assign({ 'kg-cult-v1': JSON.stringify(o.cult || { skills: {}, ev: [], log: [] }) }, o.store || {}), shown = [];
-  const M = { L: Object.assign({ syl, skills: [] }, o.L || {}), PANELS: { revision: () => '', srs: () => '', cultivation: () => '<gu page>' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
+  const M = { L: Object.assign({ syl, skills: [] }, o.L || {}), PANELS: { revision: () => '', srs: () => '', records: () => '', cultivation: () => '<gu page>' }, ACTIONS: {}, FORMS: {}, esc: s => String(s), save() {}, render() {}, K() {},
     today: () => '2026-12-12', chName: id => ({ 'm-basic-mathematics': 'Basic Mathematics' })[id] || '', onBreak: () => false };
   const el = () => ({ setAttribute() {}, remove() {}, className: '', innerHTML: '', textContent: '' });
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
@@ -254,4 +254,15 @@ test('simple mode: a switch in Appearance hides Records, ranks and the Rocket ta
   r.M.ACTIONS.kgsimple(); assert.strictEqual(r.store['kg-simple'], '1'); assert.strictEqual(S.on(), true); assert.match(S.card(), /data-a="kgsimple" checked/);
   r.M.ACTIONS.kgsimple(); assert.strictEqual(S.on(), false);
   for (const w of ["const simple = window.KgSimple && window.KgSimple.on() ? window.KgSimple.HIDE.filter(id => id !== tab) : [];", "const k2 = kids.filter(x => !/^\\s*🏔/.test(x.textContent || ''));"]) assert.ok(html.includes(w), w);
+});
+
+test('planned vs done: this week so far and the 3 before, never today; subject balance over 28 days', () => {
+  const L = { planLog: { '2026-12-07': 8, '2026-12-08': 8, '2026-12-12': 8, '2026-11-16': 6 } };
+  const r = load(lec('2026-12-12'), { L }), P = r.win.KgPvd; assert.ok(P, 'Records exists in the loader');
+  r.win.HabitDesk = { minutes: d => ({ '2026-12-07': 300, '2026-12-08': 420, '2026-12-12': 999, '2026-11-17': 60 })[d] || 0 };
+  r.store['ame-habit-v1'] = JSON.stringify({ sessions: [{ date: '2026-12-01', subject: 'Maths', minutes: 90 }, { date: '2026-12-02', subject: 'Physics', minutes: 60 }, { date: '2026-12-12', subject: 'Chemistry', minutes: 500 }, { date: '2026-11-01', subject: 'Chemistry', minutes: 50 }] });
+  assert.strictEqual(P.weeks('2026-12-12').map(x => x.start + ':' + x.P + '/' + x.A).join(), '2026-11-16:360/60,2026-11-23:0/0,2026-11-30:0/0,2026-12-07:960/720');
+  const b = P.balance('2026-12-12'); assert.strictEqual(b.tot, 150); assert.strictEqual(b.pct('Maths'), 60);
+  const h = P.card('2026-12-12');
+  assert.match(h, /This week so far<\/span> <b>12 h<\/b> of 16 h planned \(75%\)/); assert.match(h, /Maths 60% · Physics 40% · Chemistry 0%/); assert.ok(!h.includes('999') && !h.includes('16.6 h'), 'today is never counted');
 });
