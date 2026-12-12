@@ -1186,6 +1186,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     const queue=(o.blockers||[]).filter(b=>!/^food-/.test(b.id||'')).concat((o.blockers||[]).filter(b=>/^food-/.test(b.id||'')));
     for(let qi=0;qi<queue.length;qi++){let b=queue[qi];
       // a meal an exam displaced finds its free time the same way, never on top of the commitment (9 Dec 2026)
+      // a food break asked for during a meal is that meal: nothing moves (12 Dec 2026: one at 4:30 PM, lunch time, moved to 4:10 PM and
+      // cut 15 minutes off the lecture before lunch)
+      if(/^food-/.test(b.id||'')&&seg.some(x=>x.kind==='life'&&/^(lunch|snacks|dinner)/.test(x.id||'')&&x.s<=b.s&&b.s<x.e))continue;
       if(/^food-/.test(b.id||'')||b.meal){const len=b.e-b.s,fx=seg.filter(isFixed),hit=y=>fx.some(x=>x.s<y+len&&x.e>y);
         if(hit(b.s)){const f0=fx.filter(x=>x.s<b.e&&x.e>b.s).sort((p,q)=>p.s-q.s)[0];
           let t1=f0.s-len;while(t1>=W+30&&hit(t1)){const nx=fx.filter(x=>x.s<t1+len&&x.e>t1).reduce((m,x)=>Math.min(m,x.s),t1+len)-len;t1=nx<t1?nx:t1-5;}
@@ -1194,6 +1197,22 @@ body.habit-shh #hb-session-card {text-align:center;}
           if(at==null)continue;b=Object.assign({},b,{s:at,e:at+len,title:b.title+' · moved from '+clk(b.s)+' (fixed time)'});}}
       const s=Math.max(W+30,b.s),e=Math.min(T_READY,b.e);if(e-s<5)continue;
       if(!b.meal&&!/^food-/.test(b.id||''))for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind!=='life'||!/^(lunch|snacks|dinner)/.test(x.id)||x.e<=s||x.s>=e)continue;seg.splice(k,1);queue.push({s:e,e:e+(x.e-x.s),id:x.id,title:x.title,meal:true});}
+      // a food break inside a lecture pauses it: the lecture's rest follows the break whole and what comes after it in that window moves
+      // along, so the window's last minutes give way instead (12 Dec 2026: a food break at 1:30 PM cut a 151-minute lecture to 131)
+      if(/^food-/.test(b.id||'')){const lec=study.find(x=>x.role==='K'&&x.part==='lec'&&x.s<e&&x.e>e&&x.s<s);
+        if(lec){const fx=seg.filter(isFixed).sort((p,q)=>p.s-q.s),nextF=t=>fx.filter(x=>x.s>=t).reduce((m,x)=>Math.min(m,x.s),T_READY),
+            after=t=>{for(let ch=true;ch;){ch=false;for(const x of fx)if(x.s<=t&&x.e>t){t=x.e;ch=true;}}return t;};
+          // window by window: rows move along by what the lecture still needs; a lecture running into a fixed row goes on after it
+          // (as the plan spreads lectures), anything else running into one gives way
+          let from=lec.e,carry=e-s,piece=Object.assign({},lec,{s:e,e:lec.e+carry});lec.e=s;const add=[piece];
+          while(carry>0&&from<T_READY){const F=nextF(from);
+            for(const L of [study,seg])for(let k=L.length-1;k>=0;k--){const y=L[k];if(L===seg&&!y.brk||y.s<from||y.s>=F||y===lec)continue;y.s+=carry;y.e+=carry;
+              if(y.s>=F||y.e>F){const over=y.s>=F?y.e-y.s:y.e-F;if(y.s>=F)L.splice(k,1);else y.e=F;
+                if(L===study&&y.role==='K'&&y.part==='lec'&&y.subj===lec.subj){const w=after(F);add.push(Object.assign({},y,{s:w,e:w+over}));}else if(L===study)cuts.push({role:y.role,m:over});}}
+            let over=0;for(const q of add)if(q.e>F&&q.s<F){over=q.e-F;q.e=F;}
+            if(!over)break;const w=after(F);add.push(Object.assign({},lec,{s:w,e:w+over}));from=w;carry=over;}
+          for(const q of add)if(q.e>q.s){if(q.e>T_READY){cuts.push({role:q.role,m:q.e-T_READY});q.e=T_READY;}study.push(q);}
+          study.sort((p,q)=>p.s-q.s);}}
       for(let k=study.length-1;k>=0;k--){const x=study[k];if(x.e<=s||x.s>=e)continue;cuts.push({role:x.role,m:Math.min(x.e,e)-Math.max(x.s,s)});
         if(x.s<s&&x.e>e){study.splice(k+1,0,Object.assign({},x,{s:e}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else study.splice(k,1);}
       for(let k=seg.length-1;k>=0;k--){const x=seg[k];if(x.kind==='life'&&!x.brk)continue;if(x.e<=s||x.s>=e)continue;if(x.s<s&&x.e>e){seg.splice(k+1,0,Object.assign({},x,{s:e,id:x.id+'b'}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else seg.splice(k,1);}
@@ -1533,7 +1552,9 @@ body.habit-shh #hb-session-card {text-align:center;}
         if(w.part==='lec'&&!spread(w)&&!fitsAny(w)){skip.push(work.shift());continue;}
         const whole=x=>x.part==='lec'?!spread(x):(!split&&x.len<=45);
         if(whole(w)&&w.len>room){ // a lecture or a short block waits for a gap that holds it; other work can use this one
-          const j=work.findIndex((x,k)=>k>0&&!x.brk&&x.part!=='lec'&&!chain(x,w)&&(x.s0==null||x.s0<=t)&&(x.len<=room||(!whole(x)&&room>=15)));if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
+          // work planned later in this gap may come forward to its own start (12 Dec 2026: a 105-minute lecture no gap before lunch held
+          // left 2:50-4:30 PM empty, though an independent block was planned from 3:35 PM)
+          const j=work.findIndex((x,k)=>{if(k<1||x.brk||x.part==='lec'||chain(x,w))return false;const r=endOf(x)-Math.max(t,x.s0==null?t:x.s0);return x.len<=r||(!whole(x)&&r>=15);});if(j<0)break;work.unshift(work.splice(j,1)[0]);continue;}
         const lec=whole(w),m=lec?w.len:Math.min(w.len,room);if(!lec&&m<15&&w.len>m)break;
         const p=Object.assign({},w,{s:t,e:t+m,id:'sh'+(n++)});delete p.len;delete p.s0;delete p.went;delete p.pieces;delete p.__lg;placed.push(p);t+=m;w.len-=m;w.s0=null;if(w.part==='lec')w.went=true;if(w.len<5)work.shift();}
       free(t,g1);}
@@ -1544,7 +1565,16 @@ body.habit-shh #hb-session-card {text-align:center;}
     // (a lecture must not lose its only gap) or than cutting a short block around a meal; PCM goes before Courses and German when short
     const pcmLeft=X=>X.work.filter(w=>!w.brk&&rank(w)===0).reduce((m,w)=>m+w.len,0);
     const full=(ord,split)=>{let X=lay(ord,split);if(short(X))X=lay(ord.map((w,i)=>[w,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]),split);return X;};
+    // free time the layout left before the limit takes work that would otherwise go to another day, earlier than planned: never a
+    // lecture, never a lecture's follow-up while that lecture is still ahead (12 Dec 2026: a re-plan left 2:50-3:35 PM free and sent
+    // 45 minutes of Maths revision planned for 7:45 PM to another day)
     let R=null;for(const [ord,split] of [[order1,false],[orderB,false],[order1,true],[orderB,true]]){const X=full(ord,split);if(!R||pcmLeft(X)<pcmLeft(R))R=X;}
+    {const lecLater=(subj,t)=>R.work.some(w=>w.part==='lec'&&w.subj===subj)||R.placed.some(x=>x.part==='lec'&&x.subj===subj&&x.s>=t);
+      for(const f of R.placed.filter(x=>x.kind==='rest'&&/^free-sh/.test(x.id)&&x.s<limit).sort((a,b)=>a.s-b.s)){let t=f.s;const end=Math.min(f.e,limit);
+        for(const w of R.work){if(end-t<15)break;if(w.brk||w.part==='lec'||w.len<15||w.role==='C'||w.role==='G'||(w.role==='K'&&lecLater(w.subj,t)))continue;
+          const m=Math.min(w.len,end-t);const q=Object.assign({},w,{s:t,e:t+m,id:'sh-e'+t});delete q.len;delete q.s0;delete q.went;delete q.pieces;delete q.__lg;R.placed.push(q);t+=m;w.len-=m;}
+        if(t>f.s){f.s=t;if(f.e<=f.s)R.placed.splice(R.placed.indexOf(f),1);}}
+      R.work=R.work.filter(w=>w.brk||w.len>=5);}
     const {work,placed}=R;
     const r=out.concat(fx,placed).filter(x=>x.e>x.s).sort((a,b)=>a.s-b.s);r.cuts=segs.cuts||[];
     r.shift={at,limit,carried:Math.round(carried),left:work.filter(w=>!w.brk&&w.len>=5&&w.role!=='C').map(w=>({role:w.role,subj:w.subj||null,min:Math.round(w.len)}))};
@@ -6831,7 +6861,7 @@ window.KG_RECALL = {
   };
   const GENERIC = ['What did you study in the last block? Name the chapter and the one idea you used most.', 'Which formula did you use most today? Write it with units and when it applies.', "What's one thing from today you'd get wrong in an exam? Write the fix.", "Mark today's chapters as studied in the tracker so I can question you properly. Meanwhile: what was today's hardest problem?"];
   function nextQuestion() {
-    const d = today(), due = L.cards.filter(c => c.due <= d).sort((a, b) => a.due.localeCompare(b.due));
+    const d = today(), due = L.cards.filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due));
     // old misses first, then cards, then formulas from your sheets, then today's chapters
     const miss = (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d).sort((a, b) => a.due.localeCompare(b.due))[0];
     if (miss) return { kind: 'miss', id: miss.id, ch: miss.ch, text: 'Redo: ' + (miss.q || 'your logged miss') + (miss.cause ? ` (${miss.cause})` : ''), back: miss.fix || '' };
@@ -6870,7 +6900,7 @@ window.KG_RECALL = {
   // a question still pending from the old generic four is swapped for a bank question
   if (L.ask?.q && GENERIC.includes(L.ask.q.text)) { const nq = bankQuestion(null); if (nq) { L.ask.q = nq; save(); } }
   // spaced reviews due today: missed questions and deck cards (lecture checks are counted in the lecture log)
-  const srDueN = () => { const d = today(); const cardIds = new Set((L.cards || []).filter(c => c.due && c.due <= d).map(c => c.id)); return (L.cards || []).filter(c => c.due && c.due <= d && !cardIds.has(c.id)).length + (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d && !cardIds.has(x.id)).length; };
+  const srDueN = () => { const d = today(); const cardIds = new Set((L.cards || []).filter(c => c.due && c.due <= d).map(c => c.id)); return cardIds.size + (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d && !cardIds.has(x.id)).length; }; // 12 Dec 2026: due deck cards were never counted, so a session with only cards due said nothing was due and ended early
   // a review session (8 Dec 2026): one due question after another, until none are left or it is ended
   const srStart = () => {
     try {
