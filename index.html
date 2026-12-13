@@ -5115,6 +5115,9 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     // (14 Dec 2026) the Done today list reads the live sessions of a day (copies; storage can lag behind the running app)
     // (14 Dec 2026) the break nudge: when the running stretch started (resume time), or 0 when nothing runs
     runningSince:()=>h.active&&h.active.running?(+h.active.lastStart||0):0,
+    // (14 Dec 2026) rescue that grows: a short timed session (10 min or less) that is going well can become a full block; only on a tap
+    shortRun:()=>{const a=h.active;return a&&a.running&&!a.open&&a.phase==='study'&&a.targetMs<=600000?{id:a.id,targetMs:a.targetMs,elapsedMs:C.elapsed(a),kind:a.kind}:null;},
+    growActive:(id,min)=>{const a=h.active,m=Number(min);if(!a||a.id!==id||!a.running||a.open||a.phase!=='study'||a.targetMs>600000||!(m>=15&&m<=90)||sleeping())return false;a.targetMs=m*60000;a.grown=m;save();render();return true;},
     sessionsOn:iso=>h.sessions.filter(s=>s&&s.date===iso).map(s=>({date:s.date,subject:s.subject,topic:s.topic,task:s.task,minutes:s.minutes,endedAt:s.endedAt,kind:s.kind})),
     history:(d,iso)=>C.history(h,d,iso),
     counted:(iso,d)=>{const status=C.history(h,{...days(),[iso]:d || days()[iso]},iso).statuses[iso];return status==='study'||status==='rest';},
@@ -24034,6 +24037,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Any logged miss (mock post-mortem, re-solve tally, the recall list) has a 🃏 Card button: one line on what to remember, and it comes back tomorrow as a card.',
     'Finished sets and full mocks › ☆ Star to re-solve on a question you got right: it comes back as a card to solve again.',
     'Older skills you have passed twice now come first as a Mixed round, taken in turn from each subject, so you pick the method before you calculate.',
+    'Just 5 minutes going well? In its last minute the desk offers to make it a full 25- or 50-minute block. Only your tap changes it.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24667,6 +24671,30 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const rest = g.flatMap(([sub, tw, other]) => (spread ? other : tw.concat(other)).map(s => [s, `${sub} · older skill`]));
     return mixed.concat(rest); }
   window.KgMix = { order, twice };
+})();
+/* ---------- (14 Dec 2026) Rescue that grows (idea #10): when a "Just 5 minutes" start (any timed session of 10 minutes or less) reaches
+   its last minute still running, one note offers to make it a full block (25 or 50 minutes). Only a tap changes the timer; ignoring it
+   lets the session end as planned. A length is offered only if it ends by 10 PM and the day is not already full. ---------- */
+(function () {
+  'use strict';
+  const LENS = [25, 50]; let told = '';
+  const fits = (min, run, now = Date.now()) => { const end = new Date(now + Math.max(0, min * 60000 - run.elapsedMs)), h = end.getHours() + end.getMinutes() / 60; return h >= 5 && h <= 22; };
+  function offer(run, now = Date.now(), loggedMin = 0) { if (!run || told === run.id || run.targetMs - run.elapsedMs > 60000 || run.elapsedMs >= run.targetMs) return [];
+    const cap = window.KgCap ? window.KgCap.SOFT : 570; if (loggedMin >= cap) return [];
+    return LENS.filter(m => m * 60000 > run.targetMs && fits(m, run, now)); }
+  function check(now = Date.now()) { const HD = window.HabitDesk; if (!HD || !HD.shortRun) return false; const run = HD.shortRun(); let lg = 0; try { lg = window.KgCap ? window.KgCap.logged() : 0; } catch (e) {}
+    const ls = offer(run, now, lg); if (!ls.length) return false; told = run.id;
+    try { const el = document.createElement('div'); el.className = 'kg-revive'; el.setAttribute('role', 'status'); el.setAttribute('data-kg', 'rescuegrow');
+      el.innerHTML = '<b>🌱 Still going? You can keep it.</b> <span class="kl-small">Make this a full block, or let it end as planned.</span> ' + ls.map(m => `<button type="button" data-tq="kggrow" data-v="${m}" data-id="${run.id}">Make it ${m} min</button>`).join(' ') + ' <button type="button" class="kl-ghost" data-tq="kggrowno">Stop as planned</button>';
+      document.body.appendChild(el); setTimeout(() => el.remove(), Math.max(5000, run.targetMs - run.elapsedMs + 3000)); } catch (e) {}
+    return true; }
+  const M = window.MoonLab;
+  if (M) { M.ACTIONS = M.ACTIONS || {};
+    M.ACTIONS.kggrow = b => { const HD = window.HabitDesk, ok = HD && HD.growActive && HD.growActive(b.dataset.id, +b.dataset.v); try { document.querySelectorAll('[data-kg="rescuegrow"]').forEach(x => x.remove()); } catch (e) {}
+      if (ok) try { M.K && M.K('Kept going: it is a full block now. ' + b.dataset.v + ' minutes.'); } catch (e) {} };
+    M.ACTIONS.kggrowno = () => { try { document.querySelectorAll('[data-kg="rescuegrow"]').forEach(x => x.remove()); } catch (e) {} }; }
+  try { setInterval(() => { try { check(); } catch (e) {} }, 10000); } catch (e) {}
+  window.KgRescueGrow = { offer, check, LENS };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
