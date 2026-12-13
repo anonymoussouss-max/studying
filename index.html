@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24349,6 +24350,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     ['close', '.kg-close', 'Three taps close the day. The third sets tomorrow\'s first block; you can change it.'],
     ['three', '[data-kg="three"]', 'Every finished review ends with these three lines: stronger, still shaky, next dates.'],
     ['feed', '[data-kg="feedplan"]', 'The feeding plan gives the three most faded Gu a day each this week. Nothing happens until you tap Start.'],
+    ['postmortem', '[data-kg="postmortem"]', 'Add each wrong or skipped question once; it comes back on its review date to re-solve.'],
     ['retired', '[data-kg="retired"]', 'A missed question you get right five reviews in a row retires here with a stamp. History only.']
   ];
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
@@ -24366,9 +24368,60 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return k; }
   try { document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-kg-intro-ok]'); if (!b) return; const k = b.dataset.kgIntroOk; gone.add(k); live.delete(k);
       document.querySelectorAll(`[data-kg-intro="${k}"]`).forEach(x => x.remove()); }); } catch (e) {}
-  try { const s = document.createElement('style'); s.textContent = '.kg-intro{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin:.3em 0;padding:.35em .6em;border-left:3px solid #c9a24a;background:#c9a24a22;border-radius:4px}.kg-intro .kl-ghost{min-height:32px;border:1px solid currentColor;border-radius:6px;padding:2px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
+  try { const s = document.createElement('style'); s.textContent = '.kg-intro{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin:.3em 0;padding:.35em .6em;border-left:3px solid #c9a24a;background:#f3e6c4;color:#2a2116;border-radius:4px}.kg-intro .kl-ghost{min-height:32px;border:1px solid currentColor;border-radius:6px;padding:2px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
   try { setInterval(() => { try { check(); } catch (e) {} }, 1500); } catch (e) {}
   window.KgIntro = { INTROS, pick, check, KEY, dismiss: k => { gone.add(k); live.delete(k); } };
+})();
+/* ---------- (14 Dec 2026) Mock post-mortem (idea #34): on Mocks, every wrong or skipped question of a logged mock gets its subject, why it
+   went wrong, the minutes it took and the marks it cost. Each one joins the missed-questions notebook (back on its first review day, then the one rule's dates),
+   and the card adds up the marks lost by reason. A record and a review schedule only: nothing here is graded or counts toward a Gu. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.L) return;
+  const esc = M.esc, L = () => M.L;
+  const WHY = [['slip', 'Silly slip'], ['concept', 'Concept gap'], ['method', 'Wrong method'], ['misread', 'Misread the question'], ['time', 'Ran out of time'], ['guess', 'Guessed']];
+  const SUBJ = ['Physics', 'Chemistry', 'Maths'];
+  const whyOf = k => (WHY.find(x => x[0] === k) || [, k])[1];
+  const mocks = () => (L().mocks || []).slice().sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 6);
+  const aid = (m, r) => `pm-${m.id}-${r.subj}-${r.n}`;
+  const num = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) && String(v).trim() !== '' ? Math.max(lo, Math.min(hi, x)) : null; };
+  function add(v) { const m = (L().mocks || []).find(x => x.id === v.mock); if (!m) return 'Pick a mock first.';
+    const n = Math.round(num(v.n, 1, 300) || 0), subj = SUBJ.includes(v.subj) ? v.subj : '', res = v.res === 'skipped' ? 'skipped' : 'wrong', why = WHY.some(x => x[0] === v.why) ? v.why : '';
+    if (!n || !subj) return 'Give the question number and subject.'; if (!why) return 'Pick why it went wrong.';
+    const lost = num(v.lost, 0, 20), t = num(v.t, 0, 180), r = { n, subj, res, why, lost: lost == null ? (res === 'skipped' ? 4 : 5) : lost, t: t == null ? null : t };
+    m.pm = (m.pm || []).filter(x => !(x.subj === r.subj && x.n === r.n)); m.pm.push(r); m.pm.sort((a, b) => SUBJ.indexOf(a.subj) - SUBJ.indexOf(b.subj) || a.n - b.n);
+    const q = `${m.name} · ${subj} Q${n} (${res}: ${whyOf(why).toLowerCase()})`, id = aid(m, r), old = (L().attempts || []).find(x => x.id === id);
+    if (old) old.q = q;
+    else if (M.attempt) M.attempt({ id, src: 'mock', subj, ch: '', q, mock: m.id });
+    else (L().attempts = L().attempts || []).push({ id, d: M.today(), ts: Date.now(), ok: false, src: 'mock', subj, ch: '', q, mock: m.id, st: 0, due: M.add(M.today(), 1) });
+    return ''; }
+  function del(key) { const [mid, subj, n] = String(key || '').split('|'), m = (L().mocks || []).find(x => x.id === mid); if (!m || !m.pm) return;
+    const r = m.pm.find(x => x.subj === subj && String(x.n) === n); if (!r) return; m.pm = m.pm.filter(x => x !== r);
+    // an entry never reviewed goes with it; one you have already reviewed stays in the notebook
+    const id = aid(m, r); L().attempts = (L().attempts || []).filter(x => !(x.id === id && !(+x.st || 0) && !(+x.reviews || 0) && !x.lastSeen)); }
+  function sum(m) { const pm = m.pm || [], by = {}; for (const r of pm) by[r.why] = (by[r.why] || 0) + (+r.lost || 0);
+    const timed = pm.filter(r => r.t != null), total = pm.reduce((n, r) => n + (+r.lost || 0), 0);
+    return { total, by: Object.entries(by).sort((a, b) => b[1] - a[1]), slips: by.slip || 0, avgT: timed.length ? Math.round(timed.reduce((n, r) => n + r.t, 0) / timed.length * 10) / 10 : null, n: pm.length, wrong: pm.filter(r => r.res === 'wrong').length, skipped: pm.filter(r => r.res === 'skipped').length }; }
+  function card() { const ms = mocks(); if (!ms.length) return '';
+    const sel = M.L.pmSel && ms.some(m => m.id === M.L.pmSel) ? M.L.pmSel : ms[0].id, m = ms.find(x => x.id === sel), s = sum(m), at = new Map((L().attempts || []).map(x => [x.id, x]));
+    const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+    return `<section class="kl-card kl-stack" data-kg="postmortem"><h3>Mock post-mortem</h3>
+      <p class="kl-small">Every wrong or skipped question: why it went wrong, the minutes it took, the marks it cost. Each one joins your missed-questions notebook and comes back on the review date shown, usually tomorrow.</p>
+      <form data-f="kgpm" class="kl-row" style="flex-wrap:wrap;gap:.4em"><select name="mock" aria-label="Mock" data-kgpm-sel>${ms.map(x => opt(x.id, `${x.name} · ${x.d}`, sel)).join('')}</select>
+        <input name="n" inputmode="numeric" required placeholder="Q no." aria-label="Question number" style="width:5em"><select name="subj" aria-label="Subject">${SUBJ.map(x => opt(x, x, '')).join('')}</select>
+        <select name="res" aria-label="Wrong or skipped">${opt('wrong', 'Wrong', 'wrong')}${opt('skipped', 'Skipped', '')}</select>
+        <select name="why" aria-label="Why" required><option value="">Why?</option>${WHY.map(([k, t]) => opt(k, t, '')).join('')}</select>
+        <input name="t" inputmode="decimal" placeholder="Minutes" aria-label="Minutes spent" style="width:6em"><input name="lost" inputmode="decimal" placeholder="Marks lost" aria-label="Marks lost (blank: 5 if wrong, 4 if skipped)" title="Blank: 5 if wrong, 4 if skipped" style="width:7em">
+        <button class="kl-primary">Add</button></form>
+      ${s.n ? `<p><b>${s.total} marks lost</b> on ${s.wrong} wrong and ${s.skipped} skipped: ${s.by.map(([k, n]) => `${esc(whyOf(k).toLowerCase())} ${n}`).join(' · ')}${s.slips ? `. <b>Slips alone cost ${s.slips}.</b>` : '.'}${s.avgT != null ? ` About ${s.avgT} min on each of these.` : ''}</p>
+      <ul style="margin:.2em 0 .3em 1.2em;padding:0">${m.pm.map(r => { const x = at.get(aid(m, r)); return `<li class="kl-small">${esc(r.subj)} Q${r.n} · ${r.res} · ${esc(whyOf(r.why).toLowerCase())}${r.t != null ? ` · ${r.t} min` : ''} · −${r.lost}${x && x.due ? ` · review ${esc(x.due)}` : ''} <button type="button" class="kl-ghost" data-a="kgpmdel" data-v="${esc(m.id + '|' + r.subj + '|' + r.n)}" aria-label="Remove ${esc(r.subj)} Q${r.n}">Remove</button></li>`; }).join('')}</ul>` : '<p class="kl-small">Nothing added for this mock yet.</p>'}</section>`; }
+  const pm = M.PANELS.mocks; if (pm) M.PANELS.mocks = () => { const h = pm(); let x = ''; try { x = card(); } catch (e) {} return h + x; };
+  M.FORMS = M.FORMS || {}; M.ACTIONS = M.ACTIONS || {};
+  M.FORMS.kgpm = (v, f) => { const err = add(v); if (err) { try { M.I ? M.I(err) : 0; } catch (e) {} return; } M.L.pmSel = v.mock; M.save(); M.render();
+    setTimeout(() => { try { const n = document.querySelector('[data-kg="postmortem"] input[name="n"]'); if (n) n.focus({ preventScroll: true }); } catch (e) {} }, 80); };
+  M.ACTIONS.kgpmdel = b => { del(b.dataset.v); M.save(); M.render(); };
+  try { document.addEventListener('change', e => { const s = e.target && e.target.closest && e.target.closest('[data-kgpm-sel]'); if (!s) return; M.L.pmSel = s.value; M.render(); }); } catch (e) {}
+  window.KgPostMortem = { add, del, sum, card, WHY };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
