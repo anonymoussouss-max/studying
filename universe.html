@@ -688,7 +688,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function connect() {
     stopped = false; lastMsg = Date.now(); clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
     es.addEventListener('ping', () => { lastMsg = Date.now(); });
-    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); });
+    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); breakAsk(); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
       fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
       // the browser gives up on a hard failure; keep trying while signed in
@@ -736,6 +736,12 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('go'); setTimeout(() => el.classList.add('mid'), 250); setTimeout(() => el.classList.remove('mid'), 520); setTimeout(end, 760); }));
   }
 
+  // (13 Dec 2026, room idea #68) opened from a study-together rest block (?break=1): offer one light game with a 2-minute timer, once.
+  // Nothing about the study session (subjects, minutes) comes along: only the game and the timer length.
+  let breakWant = /[?&]break=1/.test(location.search);
+  function breakAsk() { if (!breakWant || !V || !cfg) return; breakWant = false; const r = V.round; try { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]break=1/, '').replace(/^&/, '?') + location.hash); } catch (e) {}
+    if ((r && r.status === 'active') || V.offer) return toast(V.offer && V.offer.by !== ME() ? 'A game is already offered: say yes when you’re ready' : 'A game is already on the table');
+    act('offer', { game: Math.random() < .5 ? 'thisthat' : 'wyr', mins: 2 }); toast('Offered a 2-minute game for your break'); }
   function start() {
     if (!cfg) return landing();
     $('main').innerHTML = `<div id="room"><section id="scene" aria-label="The pavilion" tabindex="-1"></section><section id="table" aria-label="The table"></section></div>`;
@@ -831,8 +837,8 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     const p = P(), r = R(), N = V.night, both = p && isHere(p) && isHere(ME());
     const out = [];
     if (!p) out.push(`<div class="card waiting stack"><h2>A seat across the table</h2><p>Your partner’s seat will light up when they join.</p><div class="row"><button class="pri" data-open="case">Open the Gu case</button><button data-ui="picker">Browse the games</button></div></div>`);
-    if (V.offer && V.offer.by !== ME()) out.push(`<div class="card stack"><p><b>${esc(nm(V.offer.by))}</b> would like to play <b>${esc(GT(V.offer.game))}</b>.</p><div class="row"><button class="pri" data-a="offer.accept">Yes, let’s</button><button data-a="offer.decline">Not now</button></div></div>`);
-    if (V.offer && V.offer.by === ME()) out.push(`<div class="card"><p class="small">You offered ${esc(GT(V.offer.game))}. Waiting for ${esc(nm(p))}.</p><button data-a="offer.decline">Withdraw</button></div>`);
+    if (V.offer && V.offer.by !== ME()) out.push(`<div class="card stack"><p><b>${esc(nm(V.offer.by))}</b> would like to play <b>${esc(GT(V.offer.game))}</b>${V.offer.mins ? ` for ${V.offer.mins} minutes, a game for your study break` : ''}.</p><div class="row"><button class="pri" data-a="offer.accept">Yes, let’s</button><button data-a="offer.decline">Not now</button></div></div>`);
+    if (V.offer && V.offer.by === ME()) out.push(`<div class="card"><p class="small">You offered ${esc(GT(V.offer.game))}${V.offer.mins ? ` (${V.offer.mins} minutes, for the break)` : ''}. Waiting for ${esc(nm(p))}.</p><button data-a="offer.decline">Withdraw</button></div>`);
     if (V.guestAsk && V.guestAsk.by !== ME()) out.push(`<div class="card stack"><p>${esc(nm(V.guestAsk.by))} would like to invite ${V.guestAsk.who === 'both' ? 'Kaguya and Iroha' : V.guestAsk.who === 'kaguya' ? 'Kaguya' : 'Iroha'} to the cushions.</p><div class="row"><button class="pri" data-a="guests.ok">Sure</button><button data-a="guests" data-who="none">Just us</button></div></div>`);
     if (N && N.ask && N.ask.by !== ME()) out.push(`<div class="card row"><p>${esc(nm(N.ask.by))} suggests ${N.ask.target ? N.ask.target + ' game' + (N.ask.target === 1 ? '' : 's') : 'no set number'} tonight.</p><button class="pri" data-a="night.agree">Agree</button></div>`);
     // returning to an unfinished game

@@ -632,8 +632,8 @@
       case 'easier': { // pause my participation: the round is parked, a lighter option is offered, nothing is counted
         if (r && r.status === 'active') { if (GAME[r.game].vulnerable) { S.round = null; } else { need(!S.parked, 'one game is already set aside'); r.parkedAt = now; S.parked = r; S.round = null; } }
         S.easier = { by: mid, at: now }; break; }
-      case 'offer': { need(!r || r.status !== 'active', 'a game is on the table'); need(GAME[act.game], 'unknown game'); S.offer = { id: act.id, by: mid, game: act.game, at: now }; break; }
-      case 'offer.accept': { if (!S.offer && r && r.status === 'active' && now - r.at < 8000) return { S: S0, stale: true }; need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); S.easier = {}; break; }
+      case 'offer': { need(!r || r.status !== 'active', 'a game is on the table'); need(GAME[act.game], 'unknown game'); S.offer = { id: act.id, by: mid, game: act.game, at: now }; const bm = act.mins == null ? 0 : int(act.mins, 0, 10); if (bm) S.offer.mins = bm; break; }
+      case 'offer.accept': { if (!S.offer && r && r.status === 'active' && now - r.at < 8000) return { S: S0, stale: true }; need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); if (o.mins && S.round) S.round.timer = { until: now + o.mins * 60000, by: o.by }; S.easier = {}; break; }
       case 'offer.decline': { S.offer = null; S.easier = {}; break; }
       case 'resume': { need(S.parked, 'nothing set aside'); need(!r || r.status !== 'active', 'finish the current game first'); S.round = S.parked; delete S.round.parkedAt; S.parked = null; S.easier = {}; break; }
       case 'parked.end': { need(S.parked, 'nothing set aside'); S.parked.endOk = Object.assign({}, S.parked.endOk, { [mid]: true });

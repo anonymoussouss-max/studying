@@ -157,13 +157,17 @@
     const mine = T.by === me, both = T.joined.length > 1;
     h += `<p><b>${e(LABEL[T.mode] || '')}</b> · ${Number(T.minutes) || 0} min${T.mode === 'sync' ? ` · ${Number(T.work) || 0} / ${Number(T.rest) || 0}` : ''}. <span class="${o.small}">${e(ABOUT[T.mode] || '')}</span></p>`;
     if (!both) return h + (mine ? `<p class="${o.small}">Waiting for ${N} to join.</p>${b('leave', 'Cancel the invitation')}` : `<p>${N} invites you.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${b('join', 'Join', '', 1)}${b('leave', 'Not now')}</div>`);
-    if (T.mode === 'sync') { const p = phase(T, now); h += `<p data-dk-clock style="font-size:28px;font-variant-numeric:tabular-nums;margin:4px 0">${p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'}</p>`; }
+    if (T.mode === 'sync') { const p = phase(T, now); h += `<p data-dk-clock style="font-size:28px;font-variant-numeric:tabular-nums;margin:4px 0">${p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'}</p>`
+      + `<p data-dk-break${breakOk(p) ? '' : ' hidden'}><a class="${o.btn}" href="universe.html?arrive=1&amp;break=1" target="_blank" rel="noopener">🎲 A 2-minute game in the room</a> <span class="${o.small}">Only if you'd like. The break is yours either way.</span></p>`; }
     if (T.mode === 'finish') h += `<p class="${o.small}">${T.done[me] ? 'You marked yours done.' : 'Yours is still going.'} ${T.done[me === 'ayan' ? 'partner' : 'ayan'] ? N + ' has finished.' : N + ' is still going.'}</p>`;
     return h + `<div style="display:flex;gap:8px;flex-wrap:wrap">${T.mode === 'finish' && !T.done[me] ? b('done', 'Mine is done', '', 1) : ''}${b('leave', 'Leave the session')}</div>`;
   }
   // refreshes a synchronized clock in place, once a second
-  function tickClock(root, v, now) { const el = root && root.querySelector('[data-dk-clock]'), T = v && v.together; if (!el || !T || T.mode !== 'sync') return; const p = phase(T, now); el.textContent = p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.'; }
+  function tickClock(root, v, now) { const el = root && root.querySelector('[data-dk-clock]'), T = v && v.together; if (!el || !T || T.mode !== 'sync') return; const p = phase(T, now); el.textContent = p && !p.over ? (p.work ? 'Focus ' : 'Rest ') + mmss(p.left) + ` · round ${p.round}` : 'Time is up.';
+    const g = root.querySelector('[data-dk-break]'); if (g) g.hidden = !breakOk(p); }
+  // (13 Dec 2026, room idea #68) a rest block of a synchronized session can hold a 2-minute light game; offered only while 2+ minutes of rest are left
+  function breakOk(p) { return !!(p && !p.over && !p.work && p.left >= 120000); }
 
-  const API = { blank, apply, view, phase, tidy, gone, STUDY_MS, ui, tickClock, MODES, PERMS, HERE_MS, LABEL };
+  const API = { blank, apply, view, phase, tidy, gone, STUDY_MS, ui, tickClock, breakOk, MODES, PERMS, HERE_MS, LABEL };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.KDDesk = API;
 })(typeof self !== 'undefined' ? self : this);
