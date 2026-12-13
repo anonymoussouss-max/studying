@@ -10602,7 +10602,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       ${subs.map(([sub, list]) => list.map(s => row(s, `${esc(sub)} · older skill`)).join('')).join('')}
       ${ws ? row(ws, `🃏 Weekly wildcard · ${esc(ws.subj)}, untested for ${wild.days} days`) : ''}
       ${sample.length ? `<details><summary class="kl-small"><b>Mock / backlog / test block:</b> one problem each on ${sample.length} older skills</summary><small>${sample.map(s => esc(skLabel(s))).join('<br>')}</small></details>` : ''}
-      ${rec.length ? `<p class="kl-eyebrow">RECALL · ${rec.length} small gap${rec.length === 1 ? '' : 's'}, about 5–10 min</p>` + rec.map(x => `<div class="kg-lecrow"><div><b>${esc(String(x.q || 'A logged miss').slice(0, 160))}</b><small>${esc(x.cause || '')}${x.fix ? ' · fix: ' + esc(x.fix) : ''}</small></div><div class="kl-row"><button data-a="rcmark" data-k="1" data-v="${esc(x.id)}">✓ Recalled it</button><button class="kl-ghost" data-a="rcmark" data-k="0" data-v="${esc(x.id)}">✗ Not yet</button><button class="kl-ghost" data-a="missno" data-v="${esc(x.id)}">Not today</button></div></div>`).join('') : ''}</section>`;
+      ${rec.length ? `<p class="kl-eyebrow">RECALL · ${rec.length} small gap${rec.length === 1 ? '' : 's'}, about 5–10 min</p>` + rec.map(x => `<div class="kg-lecrow"><div><b>${esc(String(x.q || 'A logged miss').slice(0, 160))}</b><small>${esc(x.cause || '')}${x.fix ? ' · fix: ' + esc(x.fix) : ''}</small></div><div class="kl-row"><button data-a="rcmark" data-k="1" data-v="${esc(x.id)}">✓ Recalled it</button><button class="kl-ghost" data-a="rcmark" data-k="0" data-v="${esc(x.id)}">✗ Not yet</button><button class="kl-ghost" data-a="missno" data-v="${esc(x.id)}">Not today</button>${window.KgMistakeCard ? window.KgMistakeCard.btn(x) : ''}</div></div>`).join('') : ''}</section>`;
   }
   // Progress → Retention trial: three numbers over 4 weeks
   if (M.SECTIONS?.progress) M.SECTIONS.progress.push(['trial', '◇ Retention trial']);
@@ -24031,6 +24031,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
     'Doubts › a resolved doubt can become a review card in one tap: the doubt on the front, what cleared it on the back.',
+    'Any logged miss (mock post-mortem, re-solve tally, the recall list) has a 🃏 Card button: one line on what to remember, and it comes back tomorrow as a card.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24425,7 +24426,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
         <input name="t" inputmode="decimal" placeholder="Minutes" aria-label="Minutes spent" style="width:6em"><input name="lost" inputmode="decimal" placeholder="Marks lost" aria-label="Marks lost (blank: 5 if wrong, 4 if skipped)" title="Blank: 5 if wrong, 4 if skipped" style="width:7em">
         <button class="kl-primary">Add</button></form>
       ${s.n ? `<p><b>${s.total} marks lost</b> on ${s.wrong} wrong and ${s.skipped} skipped: ${s.by.map(([k, n]) => `${esc(whyOf(k).toLowerCase())} ${n}`).join(' · ')}${s.slips ? `. <b>Slips alone cost ${s.slips}.</b>` : '.'}${s.avgT != null ? ` About ${s.avgT} min on each of these.` : ''}</p>
-      <ul style="margin:.2em 0 .3em 1.2em;padding:0">${m.pm.map(r => { const x = at.get(aid(m, r)); return `<li class="kl-small">${esc(r.subj)} Q${r.n} · ${r.res} · ${esc(whyOf(r.why).toLowerCase())}${r.t != null ? ` · ${r.t} min` : ''} · −${r.lost}${x && x.due ? ` · review ${esc(x.due)}` : ''} <button type="button" class="kl-ghost" data-a="kgpmdel" data-v="${esc(m.id + '|' + r.subj + '|' + r.n)}" aria-label="Remove ${esc(r.subj)} Q${r.n}">Remove</button></li>`; }).join('')}</ul>` : '<p class="kl-small">Nothing added for this mock yet.</p>'}</section>`; }
+      <ul style="margin:.2em 0 .3em 1.2em;padding:0">${m.pm.map(r => { const x = at.get(aid(m, r)); return `<li class="kl-small">${esc(r.subj)} Q${r.n} · ${r.res} · ${esc(whyOf(r.why).toLowerCase())}${r.t != null ? ` · ${r.t} min` : ''} · −${r.lost}${x && x.due ? ` · review ${esc(x.due)}` : ''} <button type="button" class="kl-ghost" data-a="kgpmdel" data-v="${esc(m.id + '|' + r.subj + '|' + r.n)}" aria-label="Remove ${esc(r.subj)} Q${r.n}">Remove</button>${x && window.KgMistakeCard ? ' ' + window.KgMistakeCard.btn(x) : ''}</li>`; }).join('')}</ul>` : '<p class="kl-small">Nothing added for this mock yet.</p>'}</section>`; }
   const pm = M.PANELS.mocks; if (pm) M.PANELS.mocks = () => { const h = pm(); let x = ''; try { x = card(); } catch (e) {} return h + x; };
   M.FORMS = M.FORMS || {}; M.ACTIONS = M.ACTIONS || {};
   M.FORMS.kgpm = (v, f) => { const err = add(v); if (err) { try { M.I ? M.I(err) : 0; } catch (e) {} return; } M.L.pmSel = v.mock; M.save(); M.render();
@@ -24607,6 +24608,25 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS = M.ACTIONS || {};
   M.ACTIONS.kgdoubtcard = b => { const c = make(b.dataset.v); if (!c) return; M.save(); M.render(); try { M.I && M.I('Card made. First review tomorrow.', { face: 'study' }); } catch (e) {} };
   window.KgDoubtCard = { ready, make, card };
+})();
+/* ---------- (14 Dec 2026) Card from any mistake (idea #27): a logged miss (a mock post-mortem row, a re-solve tally example, any missed
+   question in the recall queue) gets a "🃏 Card" button. One tap asks what to remember next time; the miss goes on the front, that line on the
+   back, and the card comes back tomorrow, then on the one rule's dates. The miss keeps its own reviews. Only your tap makes a card. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const esc = M.esc, L = () => M.L;
+  const att = id => (L().attempts || []).find(a => a && a.id === id);
+  const hint = x => String(x.fix || x.cause || '').trim();
+  function make(id, back, d = M.today()) { const x = att(id), a = String(back == null ? '' : back).trim(); if (!x || x.card || !a) return null;
+    const c = { id: (M.uid ? M.uid() : 'mc' + Date.now().toString(36)), ch: x.ch || '', q: String(x.q || 'A logged miss').slice(0, 600), a: a.slice(0, 600), st: 0, due: M.add(d, 1), n: 0, src: 'mistake', miss: x.id };
+    (L().cards = L().cards || []).push(c); x.card = c.id; return c; }
+  const btn = x => !x || !x.id ? '' : x.card ? '<small class="kl-small">🃏 carded</small>' : `<button type="button" class="kl-ghost" data-a="kgmcard" data-v="${esc(x.id)}" title="Make a review card from this miss">🃏 Card</button>`;
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgmcard = b => { const x = att(b.dataset.v); if (!x || x.card) return; let a = null;
+    try { a = window.prompt('What should you remember next time? (one line for the back of the card)', hint(x)); } catch (e) {}
+    const c = make(x.id, a); if (!c) return; M.save(); M.render(); try { M.I && M.I('Card made. First review tomorrow.', { face: 'study' }); } catch (e) {} };
+  window.KgMistakeCard = { make, btn };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
