@@ -10599,7 +10599,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       ${(L.skills || []).filter(s => s.snooze === add(d, 1)).map(s => `<p class="kl-small">Moved to tomorrow: ${esc(skLabel(s))} <button class="kl-ghost" data-a="skunskip" data-v="${esc(s.id)}">Undo</button></p>`).join('')}
       ${just.filter(s => s.last !== 'ok' && !s.why).map(s => `<div class="kg-lecrow"><div><b>What went wrong?</b><small>Optional, one press. The next problem will aim at it.</small></div><div class="kl-row">${[['forgot', 'Forgot it'], ['method', 'Wrong method'], ['slip', 'Careless slip'], ['unfamiliar', 'New wording']].map(([k, t]) => `<button class="kl-ghost" data-a="skwhy" data-v="${esc(s.id)}" data-k="${k}">${t}</button>`).join('')}</div></div>`).join('')}
       ${just.filter(s => s.why).map(s => `<p class="kl-small">Saved reason: ${esc(({ forgot: 'forgot the idea', method: 'chose the wrong method', slip: 'careless slip', unfamiliar: 'new wording' })[s.why] || s.why)}. The next problem will aim at it.</p>`).join('')}
-      ${subs.map(([sub, list]) => list.map(s => row(s, `${esc(sub)} · older skill`)).join('')).join('')}
+      ${(window.KgMix ? window.KgMix.order(subs) : subs.flatMap(([sub, list]) => list.map(s => [s, `${sub} · older skill`]))).map(([s, h]) => row(s, esc(h))).join('')}
       ${ws ? row(ws, `🃏 Weekly wildcard · ${esc(ws.subj)}, untested for ${wild.days} days`) : ''}
       ${sample.length ? `<details><summary class="kl-small"><b>Mock / backlog / test block:</b> one problem each on ${sample.length} older skills</summary><small>${sample.map(s => esc(skLabel(s))).join('<br>')}</small></details>` : ''}
       ${rec.length ? `<p class="kl-eyebrow">RECALL · ${rec.length} small gap${rec.length === 1 ? '' : 's'}, about 5–10 min</p>` + rec.map(x => `<div class="kg-lecrow"><div><b>${esc(String(x.q || 'A logged miss').slice(0, 160))}</b><small>${esc(x.cause || '')}${x.fix ? ' · fix: ' + esc(x.fix) : ''}</small></div><div class="kl-row"><button data-a="rcmark" data-k="1" data-v="${esc(x.id)}">✓ Recalled it</button><button class="kl-ghost" data-a="rcmark" data-k="0" data-v="${esc(x.id)}">✗ Not yet</button><button class="kl-ghost" data-a="missno" data-v="${esc(x.id)}">Not today</button>${window.KgMistakeCard ? window.KgMistakeCard.btn(x) : ''}</div></div>`).join('') : ''}</section>`;
@@ -24033,6 +24033,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Doubts › a resolved doubt can become a review card in one tap: the doubt on the front, what cleared it on the back.',
     'Any logged miss (mock post-mortem, re-solve tally, the recall list) has a 🃏 Card button: one line on what to remember, and it comes back tomorrow as a card.',
     'Finished sets and full mocks › ☆ Star to re-solve on a question you got right: it comes back as a card to solve again.',
+    'Older skills you have passed twice now come first as a Mixed round, taken in turn from each subject, so you pick the method before you calculate.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24653,6 +24654,19 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS.kgstar = b => { const c = star(b.dataset.set, b.dataset.i); if (!c) return; M.save(); M.render(); try { M.I && M.I('Starred. It comes back on ' + c.due + ' to re-solve.', { face: 'study' }); } catch (e) {} };
   M.ACTIONS.kgunstar = b => { if (unstar(b.dataset.set, b.dataset.i)) { M.save(); M.render(); } };
   window.KgStar = { star, unstar, btn };
+})();
+/* ---------- (14 Dec 2026) Mixed review (idea #29): older skills you have passed twice in a row stop being grouped by subject. In the
+   practice mix they come first as a "Mixed round", taken in turn from each subject and shown without the subject, so you decide what
+   each problem needs before calculating. Newer and shaky skills stay grouped. Only the order changes: what is due and when is not. ---------- */
+(function () {
+  'use strict';
+  const twice = s => (+(s && s.okStreak) || 0) >= 2;
+  function order(subs) { const g = (subs || []).map(([sub, list]) => [sub, (list || []).filter(twice), (list || []).filter(s => !twice(s))]);
+    const mixed = [], spread = g.filter(x => x[1].length).length >= 2;
+    if (spread) for (let i = 0, more = true; more; i++) { more = false; for (const x of g) if (i < x[1].length) { mixed.push([x[1][i], 'Mixed round · older skill']); more = true; } }
+    const rest = g.flatMap(([sub, tw, other]) => (spread ? other : tw.concat(other)).map(s => [s, `${sub} · older skill`]));
+    return mixed.concat(rest); }
+  window.KgMix = { order, twice };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
