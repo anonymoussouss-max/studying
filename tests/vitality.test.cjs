@@ -589,3 +589,17 @@ test('mixed review (idea #29): passed-twice skills interleave across subjects wi
   assert.strictEqual(JSON.stringify(one), JSON.stringify(['m1:Maths', 'm3:Maths', 'p2:Physics']), 'nothing to mix with one subject');
   assert.strictEqual(X.order([]).length, 0);
 });
+
+test('rescue that grows (idea #10): offered in the last minute of a short run, only lengths that end by 10 PM, never on a full day', () => {
+  const { win } = load(lec('2027-01-20'), {}), R = win.KgRescueGrow;
+  const at = (h, m) => new Date(2026, 11, 14, h, m).getTime();
+  const run = { id: 's1', targetMs: 300000, elapsedMs: 250000, kind: 'review' };
+  assert.strictEqual(JSON.stringify(R.offer(run, at(14, 0))), '[25,50]');
+  assert.strictEqual(JSON.stringify(R.offer({ ...run, elapsedMs: 100000 }, at(14, 0))), '[]', 'not before the last minute');
+  assert.strictEqual(JSON.stringify(R.offer(run, at(21, 20))), '[25]', '50 would run past 10 PM');
+  assert.strictEqual(JSON.stringify(R.offer(run, at(21, 45))), '[]', 'nothing fits before 10 PM');
+  assert.strictEqual(JSON.stringify(R.offer(run, at(14, 0), 580)), '[]', 'a full day gets no offer');
+  assert.strictEqual(JSON.stringify(R.offer(null, at(14, 0))), '[]');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes("growActive:(id,min)=>{const a=h.active,m=Number(min);if(!a||a.id!==id||!a.running||a.open||a.phase!=='study'||a.targetMs>600000||!(m>=15&&m<=90)||sleeping())return false;"));
+});
