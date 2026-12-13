@@ -457,3 +457,14 @@ test('mock post-mortem (idea #34): each wrong or skipped question gets why, minu
   P.del('k2|Maths|12'); assert.strictEqual(M.L.mocks[1].pm.length, 2); assert.strictEqual(M.L.attempts.length, 2, 'never reviewed: removed with it');
   M.L.attempts[0].st = 1; P.del('k2|Physics|7'); assert.strictEqual(M.L.attempts.length, 2, 'already reviewed: stays in the notebook');
 });
+
+test('syllabus map (idea #58): a tile per chapter with watched, notes, kept and proven; stage colours; tiles open the chapter home', () => {
+  const { win, M } = load(lec('2026-12-20'), { L: { lectures: [{ ch: 'm-basic-mathematics', topic: 'BMS 1' }, { ch: 'm-basic-mathematics', topic: 'BMS 2' }] },
+    M: { PANELS: { sky: () => '<sky>' }, books: () => [{ key: 'm11', subj: 'maths', name: 'Basic Mathematics', watched: 20, count: 23 }, { key: 'p11', subj: 'physics', name: 'Units', watched: 0, count: 10 }, { key: 'p11', subj: 'physics', name: 'Vectors', watched: 4, count: 8 }] },
+    Q: { guOf: k => k === 'm11:Basic Mathematics' ? { level: 'proven', done: 12 } : k === 'p11:Vectors' ? { level: 'learning', done: 6 } : null } });
+  const rs = win.KgSylMap.rows();
+  assert.strictEqual(JSON.stringify(rs.map(r => [r.name, r.subj, r.watched, r.notes, r.proven, r.stage])), JSON.stringify([['Basic Mathematics', 'Maths', 20, 2, true, 4], ['Units', 'Physics', 0, 0, false, 0], ['Vectors', 'Physics', 6, 0, false, 1]]));
+  const h = M.PANELS.sky();
+  assert.ok(h.startsWith('<section class="kl-card kl-stack" data-kg="sylmap">') && h.endsWith('<sky>'), 'map first, the sky below');
+  for (const w of ['<b>Maths</b> · 1 of 1 proven · 1 started', '<b>Physics</b> · 0 of 2 proven · 1 started', 'class="kg-syl kg-syl-4" data-qsel="m11:Basic Mathematics"', '▶ 20/23', '📝 2', 'watching is not mastery']) assert.ok(h.includes(w), w);
+});

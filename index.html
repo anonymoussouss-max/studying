@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
     'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
@@ -24351,6 +24352,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     ['three', '[data-kg="three"]', 'Every finished review ends with these three lines: stronger, still shaky, next dates.'],
     ['feed', '[data-kg="feedplan"]', 'The feeding plan gives the three most faded Gu a day each this week. Nothing happens until you tap Start.'],
     ['postmortem', '[data-kg="postmortem"]', 'Add each wrong or skipped question once; it comes back on its review date to re-solve.'],
+    ['sylmap', '[data-kg="sylmap"]', 'One tile per chapter: watched, notes, kept skills, proven. Watching alone never counts as mastery.'],
     ['retired', '[data-kg="retired"]', 'A missed question you get right five reviews in a row retires here with a stamp. History only.']
   ];
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
@@ -24422,6 +24424,35 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS.kgpmdel = b => { del(b.dataset.v); M.save(); M.render(); };
   try { document.addEventListener('change', e => { const s = e.target && e.target.closest && e.target.closest('[data-kgpm-sel]'); if (!s) return; M.L.pmSel = s.value; M.render(); }); } catch (e) {}
   window.KgPostMortem = { add, del, sum, card, WHY };
+})();
+/* ---------- (14 Dec 2026) Syllabus map (idea #58): Progress › Syllabus sky gets one tile per chapter, grouped by subject: lectures watched,
+   notes saved, Gu skills kept, and whether the Gu is proven. Watching is shown but never counts as mastery. A map of records, never a grade;
+   a tile opens the chapter home. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const esc = M.esc, SUBJ = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry', chemistry: 'Chemistry' };
+  const nameOfCh = ch => { try { return window.KgCult && window.KgCult.guForChapter ? window.KgCult.guForChapter(ch) || '' : ''; } catch (e) { return ''; } };
+  function rows() { const bs = M.books ? M.books() : [], notes = {};
+    for (const e of (M.L.lectures || [])) { const n = e && e.ch ? nameOfCh(e.ch) : ''; if (n) notes[n] = (notes[n] || 0) + 1; }
+    return bs.map(b => { const gu = b.key + ':' + b.name; let k = null, g = null;
+      try { k = window.KgGuHome && window.KgGuHome.kept ? window.KgGuHome.kept(gu) : null; } catch (e) {}
+      try { g = window.KgQuarters && window.KgQuarters.guOf ? window.KgQuarters.guOf(gu) : null; } catch (e) {}
+      const lv = (g && g.level) || 'none', proven = lv === 'proven', proof = lv === 'proof';
+      const watched = Math.min(b.count || 0, Math.max(+b.watched || 0, +(g && g.done) || 0)); // the bookshelf and the Gu list count lectures from different records: take the larger
+      const stage = proven ? 4 : proof || (k && k.n) ? 3 : notes[b.name] ? 2 : watched ? 1 : 0;
+      return { gu, name: b.name, subj: SUBJ[b.subj] || b.subj || 'Other', cls: b.cls, watched, count: b.count, notes: notes[b.name] || 0, kept: k ? k.n : 0, keptOf: k ? k.m : 0, proven, proof, stage }; }); }
+  const PROOF = r => r.proven ? '✓ proven' : r.proof ? 'proof passed · retention pending' : 'not proven yet';
+  function map() { const rs = rows(); if (!rs.length) return '';
+    const by = {}; for (const r of rs) (by[r.subj] = by[r.subj] || []).push(r);
+    return `<section class="kl-card kl-stack" data-kg="sylmap"><h3>🗺️ Syllabus map <small>${rs.length} chapters</small></h3>
+      <p class="kl-small">Each tile: lectures watched (watching is not mastery), notes saved, Gu skills kept, and whether the Gu is proven. Tap a tile for its chapter home.</p>
+      ${Object.entries(by).map(([s, xs], i) => `<details class="kg-sylsub"${i === 0 ? ' open' : ''}><summary><b>${esc(s)}</b> · ${xs.filter(r => r.proven).length} of ${xs.length} proven · ${xs.filter(r => r.watched).length} started</summary><div class="kg-sylmap">${xs.map(r =>
+        `<button type="button" class="kg-syl kg-syl-${r.stage}" data-qsel="${esc(r.gu)}" aria-label="${esc(r.name)}: watched ${r.watched} of ${r.count}, ${r.notes} notes, kept ${r.kept} of ${r.keptOf}, ${esc(PROOF(r))}"><b>${esc(r.name)}</b><span>▶ ${r.watched}/${r.count}</span><span>📝 ${r.notes}</span><span>🔒 ${r.keptOf ? r.kept + '/' + r.keptOf : '–'}</span><span>${r.proven ? '✓ proven' : r.proof ? '◐ proof' : '○'}</span></button>`).join('')}</div></details>`).join('')}
+      <p class="kl-small">Colour: grey not started · blue watching · green notes · gold skills kept or proof passed · deep gold proven.</p></section>`; }
+  const sky = M.PANELS.sky; if (sky) M.PANELS.sky = () => { let x = ''; try { x = map(); } catch (e) {} return x + sky(); };
+  try { const st = document.createElement('style'); st.textContent = '.kg-sylsub{margin:.3em 0}.kg-sylsub>summary{cursor:pointer;padding:.3em 0}.kg-sylmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr));gap:.4em}button.kg-syl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.6em;row-gap:.1em;text-align:left;padding:.45em .55em;border-radius:8px;border:1px solid #0002;font:inherit;font-size:12px;cursor:pointer;min-height:44px;color:#2a2116}.kg-syl b{flex-basis:100%;font-size:12.5px;line-height:1.2}.kg-syl span{opacity:.85}button.kg-syl.kg-syl-0{background:#e7e2d8!important}button.kg-syl.kg-syl-1{background:#d6e4f0!important}button.kg-syl.kg-syl-2{background:#d9ecd6!important}button.kg-syl.kg-syl-3{background:#f3e2a6!important}button.kg-syl.kg-syl-4{background:#e0b850!important}'; document.head.appendChild(st); } catch (e) {}
+  window.KgSylMap = { rows, map };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
