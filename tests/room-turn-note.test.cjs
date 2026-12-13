@@ -24,6 +24,11 @@ test('an offer from the other person pings; your own does not; only the game nam
   ctx.V = { round: null, offer: { id: 'o1', by: 'ayan', game: 'chess' } }; ctx.turnNote(); assert.equal(notes.length, 0);
   ctx.V = { round: null, offer: { id: 'o2', by: 'partner', game: 'chess' } }; ctx.turnNote(); assert.deepEqual(notes, ['Claire would like to play Chess']);
 });
+test('after an offer you looked at, the move coming back to you still pings (found by the 100-run sim)', () => {
+  const { ctx, notes } = page(20); ctx.V = view('partner'); ctx.turnNote(); ctx.document.hidden = true; ctx.V = view('ayan'); ctx.turnNote(); assert.equal(notes.length, 1);
+  ctx.document.hidden = false; ctx.V = { round: null, offer: { id: 'o1', by: 'partner', game: 'chess' } }; ctx.turnNote();
+  ctx.document.hidden = true; ctx.V = view('ayan'); ctx.turnNote(); assert.equal(notes.length, 2);
+});
 test('quiet from 1:30 to 7 AM, and nothing without the opt-in', () => {
   const a = page(3); a.ctx.V = view('partner'); a.ctx.turnNote(); a.ctx.document.hidden = true; a.ctx.V = view('ayan'); a.ctx.turnNote(); assert.equal(a.notes.length, 0); assert.equal(a.ctx.document.title, '● Room', 'the tab dot still shows');
   const b = page(20); b.ls['K-turnnote'] = '0'; b.ctx.V = view('partner'); b.ctx.turnNote(); b.ctx.document.hidden = true; b.ctx.V = view('ayan'); b.ctx.turnNote(); assert.equal(b.notes.length, 0);
