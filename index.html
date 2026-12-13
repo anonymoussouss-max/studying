@@ -5112,6 +5112,8 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     // leaving the practice place mid-session: the shh view steps aside so the quarters and other places can be used; the timer keeps running or stays paused
     away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(!document.activeElement?.closest('#habit-desk form'))render();},
     minutes:iso=>C.minutes(h,days(),iso),
+    // (14 Dec 2026) the Done today list reads the live sessions of a day (copies; storage can lag behind the running app)
+    sessionsOn:iso=>h.sessions.filter(s=>s&&s.date===iso).map(s=>({date:s.date,subject:s.subject,topic:s.topic,task:s.task,minutes:s.minutes,endedAt:s.endedAt,kind:s.kind})),
     history:(d,iso)=>C.history(h,d,iso),
     counted:(iso,d)=>{const status=C.history(h,{...days(),[iso]:d || days()[iso]},iso).statuses[iso];return status==='study'||status==='rest';},
     context:()=>({chain:totals().chain,qualityXP:totals().xp,drops:h.drops,upNext:next(),dueMistakes:due().slice(0,5).map(m=>({topic:m.topic,cause:m.cause,due:m.due})),weakTopics:C.mastery(h).slice(0,4),reason:settings().reason || '',todayFocus:window.StudyPlan.focus[C.date(today()).getDay()] || 'Rest',studyTargetMinutes:C.date(today()).getDay()===0?0:Math.round(window.StudyPlan.hours()*60),recentDiscoveries:h.sessions.filter(s=>s.discovery).slice(-3).map(s=>({date:s.date,discovery:s.discovery})),recentWins:h.sessions.slice(-3).map(s=>({date:s.date,win:s.win,minutes:s.minutes}))})
@@ -23621,6 +23623,31 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     delete L.revTally; M.save(); redraw(); const k = wrong.length + slow.length; M.K && M.K(k ? `${k} example${k === 1 ? '' : 's'} will come back for another try.` : 'Logged: every example went fine.'); };
   window.KgRevSteps = { steps, tally, revOf };
 })();
+/* ---------- (14 Dec 2026) Done list (idea #7): just under today's plan, what you have finished today: saved study sessions (minutes hidden
+   while the veil is on), lecture notes saved, lectures reviewed, and questions tried. A record of what happened, never a grade. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, ctl = window.__kgTableCtl; if (!M || !ctl) return;
+  const { L, esc } = M;
+  const day = () => { try { return window.StudyPlan && window.StudyPlan.studyDate ? window.StudyPlan.studyDate() : M.today(); } catch (e) { return M.today(); } };
+  const habit = () => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}; } catch (e) { return {}; } };
+  const cut = (t, n = 70) => { t = String(t || '').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  const hm = t => { const d = new Date(t); if (isNaN(d.getTime())) return ''; const h = d.getHours(); return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  function items(d = day()) { const out = [], veil = !!(window.kgVeil && window.kgVeil());
+    const HD = window.HabitDesk, live = HD && HD.sessionsOn ? HD.sessionsOn(d) : null;
+    for (const x of (live || habit().sessions || []).filter(x => x && x.date === d && (+x.minutes || 0) > 0).sort((a, b) => (+a.endedAt || 0) - (+b.endedAt || 0))) {
+      const what = cut(x.topic && x.topic !== x.subject ? x.topic : x.task || x.topic || 'study'), subj = x.subject && !what.toLowerCase().startsWith(String(x.subject).toLowerCase()) ? x.subject + ' · ' : '';
+      out.push(`${esc(subj + what)}${veil ? '' : ` · ${Math.round(+x.minutes)} min`}${x.endedAt ? ` <span class="kl-small" style="opacity:.7">ended ${hm(x.endedAt)}</span>` : ''}`); }
+    for (const e of (L.lectures || []).filter(e => e && e.made === d && !e.notesOnly)) out.push(`Lecture notes saved · ${esc(cut(e.topic || 'a lecture'))}`);
+    for (const e of (L.lectures || []).filter(e => e && e.lastRev === d && e.made !== d)) out.push(`Lecture reviewed · ${esc(cut(e.topic || 'a lecture'))}`);
+    const q = (L.attempts || []).filter(a => a && a.d === d && a.src !== 'resolve').length + (L.log || []).filter(x => x && x.d === d && (x.t === 'pyq' || x.t === 'recall')).reduce((n, x) => n + (+x.n || 1), 0);
+    if (q) out.push(`${q} question${q === 1 ? '' : 's'} tried`);
+    return out; }
+  function card() { if (M.onBreak && M.onBreak()) return ''; const xs = items(); if (!xs.length) return '';
+    return `<details class="kg-tq kg-done" data-kg="done" open><summary class="kg-tq-h">✅ DONE TODAY · ${xs.length}</summary><ul style="margin:.2em 0 .3em 1.2em;padding:0">${xs.map(x => `<li class="kl-small">${x}</li>`).join('')}</ul></details>`; }
+  window.__kgTableCtl = (...a) => { const h = ctl(...a) || ''; let x = ''; try { x = card(); } catch (e) {} return x + h; };
+  window.KgDone = { items, card };
+})();
 /* ---------- Phase 4: Gu that fade and revive. A Gu's vitality comes from its most overdue item (lecture checks, skills, missed questions,
    cards and Gu checks of its chapter): 1 day fading, 7 withering, 21 brink of death. Rest and Gentle Return days don't count. Eggs too.
    It never dies and its level never drops; its overdue Gu skills already stop counting as kept. Passing them revives it. ---------- */
@@ -23998,6 +24025,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Records › Feeding plan: the three most faded Gu, each with its own day this week and a Start button on the pinboard that day.',
     'A finished review block now ends with three lines: what got stronger, what is still shaky, and the next dates.',
     'From 9:30 PM the quarters card and the pinboard close the day in three taps: what went well, what got in the way, and tomorrow\'s first block.',
+    'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
