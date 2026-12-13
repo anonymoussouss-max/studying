@@ -749,12 +749,12 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   // (13 Dec 2026, room idea #70) your-turn note: opt-in per device. While the room is open but not in view, a move or a game offer
   // that is waiting for you shows a system notification and a dot in the tab title. Quiet from 1:30 to 7 AM. Only the game's name is shown.
   const turnNoteOn = () => { try { return localStorage.getItem(K + '-turnnote') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (e) { return false; } };
-  const baseTitle = document.title; let turnSeen = null, turnPinged = '';
+  const baseTitle = document.title; let turnSeen = null;
   function turnKey() { const r = V && V.round; if (r && r.status === 'active' && r.turn === ME()) return 'turn:' + (r.id || '') + ':' + (r.data && r.data.plies ? r.data.plies.length : '') + ':' + (r.step || '');
     if (V && V.offer && V.offer.by !== ME()) return 'offer:' + V.offer.id; return ''; }
-  function turnNote() { const k = turnKey(); if (!k) { turnSeen = ''; turnPinged = ''; if (!document.hidden) document.title = baseTitle; return; }
+  function turnNote() { const k = turnKey(); if (!k) { turnSeen = ''; if (!document.hidden) document.title = baseTitle; return; }
     if (turnSeen === null || !document.hidden) { turnSeen = k; return; } // the first view, or the room is in view: nothing to tell
-    if (k === turnSeen || k === turnPinged) return; turnPinged = k; turnSeen = k;
+    if (k === turnSeen) return; turnSeen = k;
     const what = k.startsWith('offer:') ? `${nm(V.offer.by)} would like to play ${GT(V.offer.game)}` : `Your move in ${GT(V.round.game)}`;
     document.title = '● ' + baseTitle;
     const d = new Date(), mins = d.getHours() * 60 + d.getMinutes(); if (mins >= 90 && mins < 420) return;
