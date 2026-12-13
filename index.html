@@ -20424,7 +20424,9 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
   function blockLine(r, now) { if (!r) return ''; const sub = SUBJN[r.subj] || 'Study', t = esc(bare(r.title));
     return r.s <= now ? `Now · ${sub} block until ${clock(r.e)} · ${t}` : `Next · ${sub} block at ${clock(r.s)} (in ${inDur(r.s - now)}) · ${t}`; }
   window.__kqpBlockLine = blockLine;
-  const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p></div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
+  // (14 Dec 2026) from 9:30 PM the quarters card also holds the 60-second day close (idea #2; KgDayClose, same answers as the pinboard)
+  const dayClose = () => { try { return window.KgDayClose ? window.KgDayClose.line() : ''; } catch (e) { return ''; } };
+  const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p>${dayClose()}</div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
   // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
   const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-srs]'); if (!b || !b.dataset || !b.dataset.srs) return; if (b.dataset.srs !== '1') return; e.preventDefault(); if (window.MoonLab?.go) window.MoonLab.go('study', 'srs'); });
@@ -20438,6 +20440,7 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
     if (f >= 0) { const b = el.querySelectorAll('button')[Math.min(f, el.querySelectorAll('button').length - 1)]; if (b) b.focus({ preventScroll: true }); }
   }
   window.KgQuarters.nextUp = () => nextUp();
+  window.KgQuarters.remountSun = () => { if (document.getElementById('kqp-sun')) mountSun(true); };
   // the Gu shown in the Gu Repository's painted glass case: the chapter you are on, else your first obtained Gu (same art as the nooks)
   window.KgQuarters.caseGu = () => { try { const data = read(), id = identity(data), all = allGu(data.v), g = id.g || all.find(x => x.acq === 'obtained') || all[0]; if (!g) return null;
     const X = window.KgGuPix, pix = X && X.SLUGS.has(X.slugOf('chapter', g.key)), bm = g.acq === 'obtained' && g.name === 'Basic Mathematics' && !pix;
@@ -23994,6 +23997,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'On Sundays the pinboard gives the course forecast in one line: on pace, close, or about how many lectures behind the 24-month aim.',
     'Records › Feeding plan: the three most faded Gu, each with its own day this week and a Start button on the pinboard that day.',
     'A finished review block now ends with three lines: what got stronger, what is still shaky, and the next dates.',
+    'From 9:30 PM the quarters card and the pinboard close the day in three taps: what went well, what got in the way, and tomorrow\'s first block.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24236,6 +24240,47 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS.kgfeedplan = () => { if (!make()) return; M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} };
   M.ACTIONS.kgfeedclear = () => { if (!M.L) return; delete M.L.feedPlan; M.save(); M.render(); };
   window.KgFeed = { picks, make, card, line, plan };
+})();
+/* ---------- (14 Dec 2026) 60-second day close (idea #2): from 9:30 PM to bedtime the pinboard asks three one-tap questions: what went
+   well, what got in the way, and tomorrow's first block (from tomorrow's own plan). The third tap fills "Prepare tomorrow", so the
+   morning opens with it; a tomorrow you already prepared is kept. Stored in L.dayClose by study day; Change asks again. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const esc = M.esc;
+  const WELL = [['block', 'Finished a block'], ['own', 'Got one right on my own'], ['start', 'Started on time'], ['back', 'Came back after a slip'], ['other', 'Something else']];
+  const WAY = [['nothing', 'Nothing'], ['people', 'People'], ['phone', 'Phone'], ['tired', 'Tired'], ['unclear', 'Unclear task'], ['other', 'Something else']];
+  const mins = t => t.getHours() * 60 + t.getMinutes();
+  const isOpen = (t = new Date()) => { const m = mins(t); return m >= 1290 || m < 90; };
+  const dayOf = (t = new Date()) => window.kgLocalDay ? window.kgLocalDay(t.getTime(), true) : M.today();
+  const label = (xs, k) => (xs.find(x => x[0] === k) || [, k])[1];
+  const rec = d => ((M.L && M.L.dayClose) || {})[d] || null;
+  // a chip-sized title: the first two parts ("Watch Basic Mathematics · lecture 21 of 23"), no brackets, at most 60 characters
+  const short = t => { const x = String(t).replace(/\s*\([^)]*\)/g, '').split(' · ').slice(0, 2).join(' · ').trim(); return x.length > 60 ? x.slice(0, 59) + '…' : x; };
+  function firsts(d) { const P = window.StudyPlan, tm = M.add(d, 1); if (!P || !P.templateDay) return [];
+    try { const info = P.templateDay(M.L, tm, new Date(tm + 'T12:00:00').getDay(), -1) || {}; return [...new Set((info.rows || []).filter(r => r && r.kind === 'study' && r.title && !/^Courses/.test(r.title)).map(r => short(r.title)))].slice(0, 3); } catch (e) { return []; } }
+  const chips = (step, xs) => xs.map(([k, l]) => `<button type="button" class="kl-ghost" data-tq="kgclose" data-s="${step}" data-v="${esc(k)}">${esc(l)}</button>`).join(' ');
+  function line(t = new Date()) { if (!isOpen(t) || !M.L || (M.onBreak && M.onBreak())) return ''; const d = dayOf(t), r = rec(d) || {}, tm = M.add(d, 1);
+    if (r.well && r.way && r.first) { const T = M.L.tomorrow, f = T && T.for === tm ? T.items[T.first] : '';
+      return `<p class="kl-small">🌙 Day closed: ${esc(label(WELL, r.well).toLowerCase())}; in the way: ${esc(label(WAY, r.way).toLowerCase())}.${f ? ` Tomorrow starts with ${esc(f)}.` : ''} <button type="button" class="kl-ghost" data-tq="kgclose" data-s="redo" data-v="">Change</button></p>`; }
+    if (!r.well) return `<div class="kl-small kg-close">🌙 <b>Close the day · 1 of 3.</b> What went well? ${chips('well', WELL)}</div>`;
+    if (!r.way) return `<div class="kl-small kg-close">🌙 <b>Close the day · 2 of 3.</b> What got in the way? ${chips('way', WAY)}</div>`;
+    const T = M.L.tomorrow; if (T && T.for === tm && !T.skip) return `<div class="kl-small kg-close">🌙 <b>Close the day · 3 of 3.</b> Tomorrow is ready: ${esc(T.items[T.first] || '')}. ${chips('first', [['keep', 'Keep it']])}</div>`;
+    const fs = firsts(d); return `<div class="kl-small kg-close">🌙 <b>Close the day · 3 of 3.</b> Tomorrow's first block? ${chips('first', fs.map((x, i) => ['b' + i, x]).concat([['morning', 'Decide in the morning']]))}</div>`; }
+  function answer(step, v, t = new Date()) { const L = M.L; if (!L) return; const d = dayOf(t), tm = M.add(d, 1); L.dayClose = L.dayClose || {};
+    if (step === 'redo') { delete L.dayClose[d]; return; }
+    const r = L.dayClose[d] = Object.assign({}, L.dayClose[d] || {});
+    if (step === 'well' && WELL.some(x => x[0] === v)) r.well = v;
+    else if (step === 'way' && WAY.some(x => x[0] === v)) r.way = v;
+    else if (step === 'first') { const m = /^b(\d)$/.exec(v || ''), title = m ? firsts(d)[+m[1]] : '';
+      if (title) { L.tomorrow = { for: tm, items: [title, '', ''], first: 0, restart: '', made: d, started: false, skip: false }; r.first = 'block'; }
+      else r.first = v === 'keep' ? 'kept' : 'morning'; }
+    r.at = Date.now(); const ks = Object.keys(L.dayClose).sort(); while (ks.length > 60) delete L.dayClose[ks.shift()]; }
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgclose = b => { answer(b.dataset.s, b.dataset.v); M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} };
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
+  try { const s = document.createElement('style'); s.textContent = '.kg-close .kl-ghost{margin:3px 2px;min-height:36px}.kqp-sun .kg-close .kl-ghost{display:inline-block;border:1px solid currentColor;border-radius:6px;padding:4px 9px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
+  window.KgDayClose = { line, answer, firsts, isOpen, WELL, WAY };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
