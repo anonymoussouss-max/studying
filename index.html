@@ -23983,6 +23983,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const NEWS = [{ v: '2026-12-14', t: '14 Dec', items: [
     'Timed sprints are 10 problems in 25 minutes (same pace as before), closer to a JEE Main section.',
     'On Sundays the pinboard gives the course forecast in one line: on pace, close, or about how many lectures behind the 24-month aim.',
+    'Records › Feeding plan: the three most faded Gu, each with its own day this week and a Start button on the pinboard that day.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24193,6 +24194,38 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   }
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return pl() + x; };
   window.KgPace = { verdict, line };
+})();
+/* ---------- (14 Dec 2026) Feeding plan (idea #49): Records names the 3 most faded Gu that have overdue lecture checks or skills. One tap
+   gives each its own day (the next three days); on its day the pinboard offers "Feed it with Iroha", a review block preloaded with that
+   Gu's overdue items (the Revive hand-off). Nothing moves a review date, and only Iroha-checked answers count, as everywhere. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine || !M.PANELS) return;
+  const esc = M.esc, name = gu => String(gu).split(':').slice(1).join(':') + ' Gu';
+  const dAdd = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+  const wd = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' });
+  const feedable = v => (v && v.items || []).filter(i => i && (i.type === 'lecture' || i.type === 'skill'));
+  const only = xs => xs.map(i => i.type === 'lecture' ? 'lec:' + i.id : 'sk:' + (i.sk || i.id)).join(',');
+  function picks() { const KV = window.KgVital; if (!KV || !KV.all) return []; let all = {}; try { all = KV.all() || {}; } catch (e) { return []; }
+    return Object.values(all).filter(v => v && v.gu && +v.days >= 1 && feedable(v).length).sort((a, b) => b.days - a.days || String(a.gu).localeCompare(String(b.gu))).slice(0, 3)
+      .map(v => ({ gu: v.gu, days: +v.days, label: String(v.label || ''), n: feedable(v).length })); }
+  const plan = () => { const p = M.L && M.L.feedPlan; return p && Array.isArray(p.days) && p.days.some(x => x.d >= M.today()) ? p : null; };
+  function make(d = M.today()) { const ps = picks(); if (!ps.length) return null; M.L.feedPlan = { made: d, days: ps.map((x, i) => ({ d: dAdd(d, i + 1), gu: x.gu })) }; return M.L.feedPlan; }
+  function card() { const p = plan(), ps = picks(); if (!p && !ps.length) return '';
+    const head = '<section class="kl-card kl-mini" data-kg="feedplan"><p class="kl-eyebrow">🌱 FEEDING PLAN · THIS WEEK</p>';
+    if (p) return head + `<ul class="kl-list">${p.days.map(x => `<li>${esc(wd(x.d))} ${esc(x.d)} · ${esc(name(x.gu))}</li>`).join('')}</ul><p class="kl-small">On each day the pinboard offers a review block with that Gu's overdue checks. Only Iroha-checked answers count.</p><button type="button" class="kl-ghost" data-a="kgfeedclear">Clear the plan</button></section>`;
+    return head + `<p class="kl-small">The three most faded Gu with overdue checks: ${ps.map(x => `<b>${esc(name(x.gu))}</b> (${esc(x.label.toLowerCase() || 'fading')}, ${x.days} day${x.days === 1 ? '' : 's'}, ${x.n} overdue)`).join(' · ')}.</p>
+      <button type="button" data-a="kgfeedplan">Give each one a day: ${ps.map((x, i) => esc(wd(dAdd(M.today(), i + 1)))).join(', ')}</button><p class="kl-small">Nothing moves a review date; this only puts a reminder with a Start button on those days.</p></section>`; }
+  function line(d = M.today()) { const p = plan(); const x = p && p.days.find(y => y.d === d); if (!x) return '';
+    let v = null; try { v = window.KgVital && window.KgVital.of ? window.KgVital.of(x.gu) : null; } catch (e) {}
+    const xs = feedable(v); if (!xs.length) return `<p class="kl-small">🌱 Today's feeding: ${esc(name(x.gu))} has nothing overdue now.</p>`;
+    return `<p class="kl-small">🌱 Today's feeding: ${esc(name(x.gu))}, ${xs.length} overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="${esc(only(xs))}">Feed it with Iroha</button></p>`; }
+  const rec = M.PANELS.records; if (rec) M.PANELS.records = () => { let x = ''; try { x = card(); } catch (e) {} return rec() + x; };
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return pl() + x; };
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgfeedplan = () => { if (!make()) return; M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} };
+  M.ACTIONS.kgfeedclear = () => { if (!M.L) return; delete M.L.feedPlan; M.save(); M.render(); };
+  window.KgFeed = { picks, make, card, line, plan };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
