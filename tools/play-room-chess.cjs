@@ -1,7 +1,7 @@
 'use strict';
 // Chess in Our Little Universe, played by tapping in two real browser pages (ayan = White, partner = Black) on a fresh room server
 // with a temporary folder. Synthetic data only; every request outside localhost is refused.
-//   node tools/play-room-chess.cjs [--w=390] [--h=844] [--out=DIR] [--moves=e2e4,e7e5,...] [--pick=g1]
+//   node tools/play-room-chess.cjs [--w=390] [--h=844] [--out=DIR] [--moves=e2e4,e7e5,...] [--pick=g1] [--starter=partner]
 // Each move is two taps (piece, then a marked square); a fifth letter picks the promotion piece. --pick taps one more square and saves *-pick.png.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v == null ? '1' : v]));
@@ -29,7 +29,7 @@ const stat = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICo
     await p.goto(PAGE + '/universe.html?arrive=1', { waitUntil: 'domcontentloaded' }); pages[m] = p; }
   await new Promise(r => setTimeout(r, 3500));
   for (const m of ['ayan', 'partner']) { await act(m, { type: 'tour.leave' }).catch(() => {}); await act(m, { type: 'tour.later' }).catch(() => {}); }
-  const st = await act('ayan', { type: 'round.start', game: 'chess' }); if (st.code !== 200) throw new Error('start: ' + JSON.stringify(st.j));
+  const STARTER = args.starter === 'partner' ? 'partner' : 'ayan'; const st = await act(STARTER, { type: 'round.start', game: 'chess' }); if (st.code !== 200) throw new Error('start: ' + JSON.stringify(st.j));
 
   const shot = n => Promise.all(['ayan', 'partner'].map(m => pages[m].screenshot({ path: path.join(OUT, `${m}-${n}.png`) }).catch(() => {})));
   await pages.ayan.waitForTimeout(1500);
@@ -37,7 +37,7 @@ const stat = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICo
   await shot('after-helpers');
   const moves = (args.moves || 'e2e4,e7e5,g1f3,b8c6,f1c4,g8f6,e1g1').split(',');
   let ok = 0; const plyCount = () => { const R0 = server.room().room.round; return R0 && R0.data && R0.data.plies ? R0.data.plies.length : -1; };
-  for (let i = 0; i < moves.length; i++) { const m = i % 2 ? 'partner' : 'ayan', p = pages[m], mv = moves[i], from = mv.slice(0, 2), to = mv.slice(2, 4), promo = mv[4];
+  for (let i = 0; i < moves.length; i++) { const RR = server.room().room.round || { A: 'ayan', B: 'partner' }, m = i % 2 ? RR.B : RR.A, p = pages[m], mv = moves[i], from = mv.slice(0, 2), to = mv.slice(2, 4), promo = mv[4];
     const sq = s => p.locator(`#table [data-chesssq="${s}"]`), n0 = plyCount();
     try { await sq(from).click({ timeout: 4000 }); await p.waitForTimeout(150);
       const marked = await p.evaluate(s => { const t = document.querySelector(`#table [data-chesssq="${s}"]`); return !!(t && t.classList.contains('target')); }, to);
@@ -49,7 +49,7 @@ const stat = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICo
     if (plyCount() === n0) { problems.push(`${mv}: tapping ${from} then ${to} did not make the move`); await shot('stuck-' + i); break; }
     ok++; if (i === 2) await shot('mid'); }
   const R1 = server.room().room.round || null; const LR = server.room().room.lastRound; if (R1) console.log('result:', R1.step, R1.data.result || '', (R1.data.plies || []).map(x => x.san).join(' '));
-  if (args.pick) { const m = moves.length % 2 ? 'partner' : 'ayan'; await pages[m].locator(`#table [data-chesssq="${args.pick}"]`).click().catch(() => {}); await pages[m].waitForTimeout(300); await shot('pick'); }
+  if (args.pick) { const RR = server.room().room.round || { A: 'ayan', B: 'partner' }, m = moves.length % 2 ? RR.B : RR.A; await pages[m].locator(`#table [data-chesssq="${args.pick}"]`).click().catch(() => {}); await pages[m].waitForTimeout(300); await shot('pick'); }
   await shot('end');
   console.log(JSON.stringify({ W, H, ok, of: moves.length, problems }, null, 1));
   await browser.close(); server.closeAll(); stat.close();
