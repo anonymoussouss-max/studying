@@ -33,7 +33,7 @@ function check() { // in the page
   const post = async (p, tok, b) => { const r = await fetch(RS + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}), body: JSON.stringify(b) }); return { code: r.status, j: await r.json().catch(() => ({})) }; };
   const tok = {}; for (const m of ['ayan', 'partner']) tok[m] = (await post('/api/claim', null, { code: PS.invite(server.room(), m, Date.now()), as: m })).j.token;
   let k = 0; const act = (m, a) => post('/api/act', tok[m], { act: Object.assign({ id: 'ph' + (k++) + '-' + Date.now() }, a) });
-  const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), pages = {}, findings = [];
+  const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost,127.0.0.1' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), pages = {}, findings = [];
   for (const m of ['ayan', 'partner']) { const c = await browser.newContext({ viewport: { width: W, height: H }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block' });
     await c.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
     const p = await c.newPage(); p.on('pageerror', e => findings.push(['S1', m, 'start', 'uncaught ' + e.message])); p.on('dialog', d => d.dismiss().catch(() => {}));

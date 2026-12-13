@@ -20,7 +20,7 @@ const gapD = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b +
 
 (async () => {
   await new Promise(ok => server.listen(0, ok)); const URL = `http://localhost:${server.address().port}/index.html`;
-  const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), ctx = await browser.newContext({ timezoneId: 'Asia/Kolkata', acceptDownloads: true, viewport: { width: 1280, height: 800 } });
+  const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost,127.0.0.1' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] }), ctx = await browser.newContext({ timezoneId: 'Asia/Kolkata', acceptDownloads: true, viewport: { width: 1280, height: 800 } });
   await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort()); // no network: the AI and sync are out of the picture
   const p = await ctx.newPage(); let errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));

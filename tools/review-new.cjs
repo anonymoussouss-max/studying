@@ -370,7 +370,7 @@ async function run(browser, S, PORT) {
 }
 
 (async () => {
-  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost,127.0.0.1' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   for (let n = FROM; n <= TO; n++) { const S = scenario(n); let r;
     try { r = await run(browser, S, PORT); } catch (e) { r = { n, seed: S.seed, crashed: String(e.stack || e).slice(0, 600), findings: [] }; }
     fs.appendFileSync(path.join(OUT, 'new-runs.jsonl'), JSON.stringify(r) + '\n');
