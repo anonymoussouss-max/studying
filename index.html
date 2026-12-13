@@ -4773,6 +4773,11 @@ window.KgDesk = (function () {
   const desk=()=>window.DeskStore?.getState() || read(DK,{days:{}}), days=()=>desk().days || {}, today=()=>C.day();
   const settings=()=>h.settings, uid=()=>crypto.randomUUID ? crypto.randomUUID() : Date.now()+'-'+Math.random().toString(36).slice(2);
   const root=document.createElement('section'); root.id='habit-desk';
+  // a redraw during a click or an open <select> eats the click and closes the menu, so wait for both (13 Dec 2026)
+  let ptrDown=false,ptrTimer=0;
+  document.addEventListener('pointerdown',()=>{ptrDown=true;},{capture:true});
+  document.addEventListener('pointerup',()=>{setTimeout(()=>{ptrDown=false;},0);},{capture:true});
+  document.addEventListener('pointercancel',()=>{ptrDown=false;},{capture:true});
   const legacy=$('root');
   const oldDesk=document.createElement('details'); oldDesk.id='habit-original';
   const oldSummary=document.createElement('summary'); oldSummary.textContent='Open the full study schedule'; oldDesk.appendChild(oldSummary);
@@ -4800,6 +4805,9 @@ window.KgDesk = (function () {
   function questXP() { let n=0; for(const [d,chosen] of Object.entries(h.quests)) if (Array.isArray(chosen)) { const done=questStatus(d); chosen.forEach(q=>{if(done[q])n+=5;}); } return n; }
   function next() { if(h.next && h.next.date<=today())return h.next; const task=C.nextTask(h,today());if(task.subject!=='Mixed')return task;const subject=window.StudyPlan.focus[C.date(today()).getDay()];return subject?{task:'Solve one question on a weak '+subject+' topic',topic:'Today’s focus',subject:subject==='Mathematics'?'Maths':subject,kind:'recall',reason:'Today’s focus · start with one question, then explain why it works.'}:task; }
   function render() {
+    const keepY=(document.scrollingElement||document.documentElement).scrollTop;
+    // read the notes scroll before the card is detached: detaching sends every PDF viewer back to page 1 (13 Dec 2026)
+    const noteScroll=[...root.querySelectorAll('#hb-session-card .kg-pdfview')].map(b=>b.scrollTop);
     const t=totals(), nextUp=next();
     root.dataset.theme=settings().theme;
     root.innerHTML=`<header class="hb-header"><div><p class="hb-eyebrow">TONIGHT’S BROADCAST FROM THE MOON</p><h1>The moon keeps your seat <span>🌙</span></h1><p>One question. One derivation. A little closer to orbit.</p></div><div class="hb-score"><strong>${t.chain} day chain</strong><span>${t.xp} XP · ${t.freezeLeft} freeze${t.freezeLeft===1?'':'s'} banked${t.graceLeft?' · ✿ grace day ready':''}</span><span>${t.weekDays}/5 study days this week</span></div></header>
@@ -4812,7 +4820,9 @@ window.KgDesk = (function () {
     oldDesk.hidden=!!h.shh;
     if (view==='settings') { const restore=$('hb-restore'); if(restore)restore.addEventListener('change',restoreFile); }
     updateClock();
-    window.__kgMountSessionNotes?.(h.active);
+    window.__kgMountSessionNotes?.(h.active,noteScroll);
+    // a redraw must not move the reader away from the notes (13 Dec 2026)
+    const putY=()=>{const de=document.scrollingElement||document.documentElement;if(keepY>0&&noteScroll.some(Boolean)&&Math.abs(de.scrollTop-keepY)>4)de.scrollTop=keepY;};putY();setTimeout(putY,80);
   }
   function startView(n) {
     const history=C.history(h,days(),today()), active=h.active;
@@ -5174,7 +5184,9 @@ window.KgDesk = (function () {
       window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';
       begin({phone:true,free:true,subject:v.subject||'Mixed',task:topic,topic,kind:'study',minutes:v.minutes||'',energy:settings().energy});$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});return !!h.active;},hasActive(){return !!h.active;},
     // leaving the practice place mid-session: the shh view steps aside so the quarters and other places can be used; the timer keeps running or stays paused
-    away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(document.activeElement?.closest('#habit-desk form'))return false;render();return true;},
+    away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(document.activeElement?.closest('#habit-desk form'))return false;
+      if(ptrDown||(document.activeElement&&document.activeElement.tagName==='SELECT'&&document.activeElement.closest('#habit-desk'))){clearTimeout(ptrTimer);ptrTimer=setTimeout(()=>{ptrTimer=0;window.HabitDesk.refresh();},140);return false;}
+      render();return true;},
     minutes:iso=>C.minutes(h,days(),iso),
     // (14 Dec 2026) the Done today list reads the live sessions of a day (copies; storage can lag behind the running app)
     // (14 Dec 2026) the break nudge: when the running stretch started (resume time), or 0 when nothing runs
@@ -10764,10 +10776,11 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   M.ACTIONS.kgnotesattach=b=>{const e=L.lectures.find(x=>x.id===b.dataset.v);if(e)pickLecturePDF(e,{done:()=>M.ACTIONS.kgnotesopen({dataset:{v:e.id}})});};
   // Keep the actual viewer node across timer redraws so pause/resume retains the PDF page.
   let focusNoteNode=null,focusSession='',focusURL='',focusRequest=0;
-  window.__kgMountSessionNotes=active=>{
+  window.__kgMountSessionNotes=(active,keepScroll)=>{
     if(!active){focusRequest++;if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';focusNoteNode=null;focusSession='';return;}
     const host=document.getElementById('hb-session-card');if(!host)return;
-    if(focusNoteNode&&focusSession===active.id){host.append(focusNoteNode);return;}
+    // moving the node into the new card sends the PDF viewer back to page 1: put its scroll back (13 Dec 2026)
+    if(focusNoteNode&&focusSession===active.id){const keep=Array.isArray(keepScroll)&&keepScroll.some(Boolean)?keepScroll:[...focusNoteNode.querySelectorAll('.kg-pdfview')].map(b=>b.scrollTop);host.append(focusNoteNode);if(keep.some(Boolean)){const put=()=>{if(!focusNoteNode)return;focusNoteNode.querySelectorAll('.kg-pdfview').forEach((b,i)=>{if(keep[i]&&b.scrollTop!==keep[i])b.scrollTop=keep[i];});};requestAnimationFrame(put);setTimeout(put,80);setTimeout(put,250);}return;}
     focusRequest++;if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';focusSession=active.id;
     const node=document.createElement('section');focusNoteNode=node;node.style.cssText='text-align:left;margin-top:24px;border-top:1px solid #ffffff30;padding-top:20px;min-width:0';
     const lectures=(L.lectures||[]).slice().sort((a,b)=>Number(b.subj===active.subject)-Number(a.subj===active.subject)||Number(!!b.due&&b.due<=today())-Number(!!a.due&&a.due<=today()));
