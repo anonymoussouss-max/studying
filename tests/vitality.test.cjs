@@ -388,3 +388,28 @@ test('feeding plan (#49): Records names the most faded Gu with overdue checks; o
   M.ACTIONS.kgfeedclear(); assert.strictEqual(M.L.feedPlan, undefined);
   assert.strictEqual(load(lec('2027-01-30')).win.KgFeed.card(), '', 'nothing faded: no card');
 });
+
+test('day close (idea #2): three taps from 9:30 PM, the third fills tomorrow, a prepared tomorrow is kept, Change asks again', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const SP = { templateDay: () => ({ rows: [{ kind: 'study', title: 'Physics · Rotation L4' }, { kind: 'meal', title: 'Lunch' }, { kind: 'study', title: 'Physics · Rotation L4' }, { kind: 'study', title: 'Courses · ML' }, { kind: 'study', title: 'Maths · BMS 18' }] }) };
+  const { win, M } = load(lec('2026-12-20'), { SP, M: { add } }), C = win.KgDayClose, eve = new Date('2026-12-12T22:05:00'), noon = new Date('2026-12-12T13:00:00');
+  assert.strictEqual(C.line(noon), '', 'quiet before 9:30 PM');
+  assert.match(C.line(eve), /Close the day · 1 of 3\.<\/b> What went well\?.*data-s="well" data-v="block"/);
+  C.answer('well', 'own', eve); assert.match(C.line(eve), /2 of 3\.<\/b> What got in the way\?/);
+  C.answer('way', 'phone', eve); const s3 = C.line(eve);
+  assert.match(s3, /3 of 3\.<\/b> Tomorrow's first block\?/); assert.ok(s3.includes('data-v="b0">Physics · Rotation L4') && s3.includes('data-v="b1">Maths · BMS 18') && !s3.includes('Lunch') && !s3.includes('Courses'), s3);
+  C.answer('first', 'b1', eve);
+  assert.strictEqual(JSON.stringify([M.L.tomorrow.for, M.L.tomorrow.items[0], M.L.tomorrow.first]), JSON.stringify(['2026-12-13', 'Maths · BMS 18', 0]));
+  assert.match(C.line(eve), /Day closed: got one right on my own; in the way: phone\. Tomorrow starts with Maths · BMS 18\./);
+  C.answer('redo', '', eve); assert.match(C.line(eve), /1 of 3/); assert.strictEqual(M.L.tomorrow.items[0], 'Maths · BMS 18', 'Change keeps the prepared tomorrow');
+  C.answer('well', 'block', eve); C.answer('way', 'nothing', eve);
+  assert.match(C.line(eve), /Tomorrow is ready: Maths · BMS 18\..*data-v="keep"/); C.answer('first', 'keep', eve);
+  assert.strictEqual(M.L.dayClose['2026-12-12'].first, 'kept');
+  assert.match(C.line(new Date('2026-12-13T01:00:00')), /Day closed/, 'after midnight it is still the same study day');
+  assert.strictEqual(C.line(new Date('2026-12-13T02:00:00')), '', 'quiet after bedtime');
+});
+
+test('day close wiring: the quarters card shows it too and redraws after a tap', () => {
+  for (const w of ['<p>${u.line}</p>${dayClose()}</div>', "window.KgQuarters.remountSun = () => { if (document.getElementById('kqp-sun')) mountSun(true); };", 'window.KgQuarters.remountSun()'])
+    assert.ok(html.includes(w), w);
+});
