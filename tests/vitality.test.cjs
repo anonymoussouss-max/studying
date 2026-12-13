@@ -491,5 +491,19 @@ test('daily cap guard (idea #12): quiet under 9.5 h, kind at 9.5 h, firm at 10 h
   lg = { maths: 400, physics: 210 }; assert.match(C.line(), /most a day holds/);
   assert.ok(!/\d/.test(C.line().replace(/data-kg="cap"/, '')), 'no numbers, so the veil holds');
   assert.match(win.KgDue.pinLine(), /data-kg="cap"/);
-  assert.ok(html.includes("x = window.KgCap ? window.KgCap.line() : ''"), 'the quarters card shows it too');
+  assert.ok(html.includes("x = (window.KgCap ? window.KgCap.line() : '') + (window.KgLastTen ? window.KgLastTen.line() : '')"), 'the quarters card shows it too');
+});
+
+test('last 10 minutes (idea #28): 9:50 to 10 PM only, today\'s new notes, cards and misses, read-only', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const { win, M } = load(lec('2027-01-20'), { M: { add }, L: {
+    lectures: [{ topic: 'BMS 21', made: '2026-12-12', gapq: 'Why does log(a+b) not split?' }, { topic: 'old', made: '2026-12-01' }, { topic: 'missed one', made: '2026-12-12', notesOnly: true }],
+    cards: [{ q: 'd/dx ln x', a: '1/x', due: '2026-12-13', n: 0, st: 0 }, { q: 'reviewed', a: 'x', due: '2026-12-13', n: 2, st: 1 }],
+    attempts: [{ d: '2026-12-12', ok: false, q: 'Mock 5 · Physics Q7' }, { d: '2026-12-12', ok: true, q: 'right' }] } }), T = win.KgLastTen;
+  assert.strictEqual(JSON.stringify(T.items().map(x => x.k + ':' + x.q)), JSON.stringify(['lecture:BMS 21', 'card:d/dx ln x', 'miss:Mock 5 · Physics Q7']));
+  const before = JSON.stringify(M.L);
+  assert.strictEqual(T.line(new Date('2026-12-12T21:40:00')), ''); assert.strictEqual(T.line(new Date('2026-12-12T22:00:00')), '', 'study ends at 10');
+  const h = T.line(new Date('2026-12-12T21:52:00'));
+  for (const w of ['🕙 <b>Last 10 minutes:</b>', '📖 BMS 21</summary>Gap question: Why does log(a+b) not split?', '🃏 d/dx ln x</summary>1/x', '✗ Mock 5 · Physics Q7', 'nothing is graded']) assert.ok(h.includes(w), w);
+  assert.ok(!/data-tq|data-a=|data-ws/.test(h), 'no buttons that grade or reschedule'); assert.strictEqual(JSON.stringify(M.L), before, 'reading changes nothing');
 });
