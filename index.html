@@ -20427,7 +20427,7 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
     return r.s <= now ? `Now · ${sub} block until ${clock(r.e)} · ${t}` : `Next · ${sub} block at ${clock(r.s)} (in ${inDur(r.s - now)}) · ${t}`; }
   window.__kqpBlockLine = blockLine;
   // (14 Dec 2026) from 9:30 PM the quarters card also holds the 60-second day close (idea #2; KgDayClose, same answers as the pinboard)
-  const dayClose = () => { let x = ''; try { x = window.KgCap ? window.KgCap.line() : ''; } catch (e) {} try { return x + (window.KgDayClose ? window.KgDayClose.line() : ''); } catch (e) { return x; } };
+  const dayClose = () => { let x = ''; try { x = (window.KgCap ? window.KgCap.line() : '') + (window.KgLastTen ? window.KgLastTen.line() : ''); } catch (e) {} try { return x + (window.KgDayClose ? window.KgDayClose.line() : ''); } catch (e) { return x; } };
   const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p>${dayClose()}</div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
   // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
   const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
     'After a very long day (9.5 hours logged) the desk says kindly that today is full. It never stops a session.',
     'While a study block runs, ✋ Interrupted logs what pulled you away in one tap; Records shows the week\'s pattern.',
     'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
@@ -24355,6 +24356,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     ['feed', '[data-kg="feedplan"]', 'The feeding plan gives the three most faded Gu a day each this week. Nothing happens until you tap Start.'],
     ['postmortem', '[data-kg="postmortem"]', 'Add each wrong or skipped question once; it comes back on its review date to re-solve.'],
     ['sylmap', '[data-kg="sylmap"]', 'One tile per chapter: watched, notes, kept skills, proven. Watching alone never counts as mastery.'],
+    ['lastten', '[data-kg="lastten"]', 'Flip through today\'s new things once before 10 PM. Reading doesn\'t move any review date.'],
     ['retired', '[data-kg="retired"]', 'A missed question you get right five reviews in a row retires here with a stamp. History only.']
   ];
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
@@ -24511,6 +24513,26 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       : `<p class="kl-small" data-kg="cap">🌙 <b>Today is full.</b> You've studied a whole day. Stop when this block ends; more now costs tomorrow.</p>`; }
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); }; }
   window.KgCap = { line, logged, SOFT, HARD };
+})();
+/* ---------- (14 Dec 2026) Last 10 minutes (idea #28): from 9:50 PM until study ends at 10, the pinboard and the quarters card offer a quick
+   look at what was new today: lecture notes saved (with their gap question), cards made, and questions missed. Flip and read only; nothing is
+   graded, ticked or rescheduled, so every item keeps its real first review. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const esc = M.esc;
+  const isOpen = (t = new Date()) => { const m = t.getHours() * 60 + t.getMinutes(); return m >= 1310 && m < 1320; };
+  const cut = (x, n = 90) => { x = String(x || '').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+  function items(d = M.today()) { const L = M.L, tm = M.add ? M.add(d, 1) : '', out = [];
+    for (const e of (L.lectures || []).filter(e => e && e.made === d && !e.notesOnly)) out.push({ k: 'lecture', q: e.topic || 'Today\'s lecture', a: e.gapq ? 'Gap question: ' + e.gapq : 'Say its main idea out loud in one sentence.' });
+    for (const c of (L.cards || []).filter(c => c && tm && c.due === tm && !(+c.n || 0) && !(+c.st || 0))) out.push({ k: 'card', q: c.q, a: c.a });
+    for (const x of (L.attempts || []).filter(x => x && x.d === d && x.ok === false && x.q)) out.push({ k: 'miss', q: x.q, a: 'Read the solution once, slowly. It comes back on its review date.' });
+    return out.slice(0, 6); }
+  function line(t = new Date()) { if (!isOpen(t) || (M.onBreak && M.onBreak())) return ''; const xs = items(); if (!xs.length) return '';
+    const K = { lecture: '📖', card: '🃏', miss: '✗' };
+    return `<div class="kl-small" data-kg="lastten">🕙 <b>Last 10 minutes:</b> a quick look at today's new things. Read and flip; nothing is graded.<div class="kl-row" style="flex-wrap:wrap;gap:.35em;margin-top:.3em">${xs.map(x => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.35em .55em;border-radius:4px;max-width:17em"><summary>${K[x.k]} ${esc(cut(x.q))}</summary>${esc(cut(x.a, 220))}</details>`).join('')}</div></div>`; }
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); }; }
+  window.KgLastTen = { line, items, isOpen };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
