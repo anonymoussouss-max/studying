@@ -24089,6 +24089,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
     'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
     'Heavy or really hard day? The check-in now shows the 6-hour day before anything changes. Nothing changes unless you tap Use this 6-hour day.',
+    'Practice › Method drill: five fresh problems from Iroha; pick the best first method for each in 20 seconds, without solving.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24916,6 +24917,65 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   B.view('sun', () => { if (window.KgQuarters && window.KgQuarters.remountSun) window.KgQuarters.remountSun(); return true; }, () => document.getElementById('kqp-sun'));
   // a section or tab switch draws the Moon Lab anyway: it is no longer stale after that
   try { addEventListener('moonlab:render', () => B.fresh('lab')); } catch (e) {}
+})();
+/* ---------- (13 Dec 2026) Method drill (idea #22; ayan OK'd Iroha writing the problems): five fresh problems on one chapter, and for each
+   you pick the best FIRST method from four in 20 seconds, without solving. The point is recognising what a problem needs. Iroha writes the
+   problems, the four methods and the cue; her key is not double-checked, so it says "Provisional AI assessment (Iroha)", nothing is logged
+   as an attempt and nothing counts toward a Gu. A missed one can become a card you made, which only schedules a review. Not after 10 PM. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const L = M.L, esc = M.esc, N = 5, SECS = 20, L4 = 'ABCD';
+  let run = null;
+  const late = (d = new Date()) => { const h = d.getHours(); return h >= 22 || h < 5; };
+  function parse(text) { const s = String(text || ''), i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0 || j <= i) return null;
+    let o; try { o = JSON.parse(s.slice(i, j + 1)); } catch (e) { return null; }
+    const qs = (o.q || o.questions || []).map(x => ({ t: String(x.t || x.q || '').trim().slice(0, 900), opts: (Array.isArray(x.opts) ? x.opts : []).map(y => String(y == null ? '' : y).trim().slice(0, 120)), a: Number(x.a), why: String(x.why || '').trim().slice(0, 300) }))
+      .filter(x => x.t && x.opts.length === 4 && x.opts.every(Boolean) && new Set(x.opts.map(y => y.toLowerCase())).size === 4 && Number.isInteger(x.a) && x.a >= 0 && x.a < 4);
+    return qs.length ? qs : null; }
+  // the right method lands on a random letter, whatever slot Iroha put it in
+  function mix(q, r = Math.random) { const idx = [0, 1, 2, 3]; for (let i = 3; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    return Object.assign({}, q, { opts: idx.map(k => q.opts[k]), a: idx.indexOf(q.a) }); }
+  function prompt(ch) { const c = M.chap(ch) || {};
+    return `[method drill request, not typed by me] Write ${N} ORIGINAL JEE problems on "${M.chName(ch)}"${c.subj ? ' (' + c.subj + ')' : ''}. This is a method-recognition drill: I will NOT solve them, only pick the best first method in ${SECS} seconds. For each problem give 4 short method names (at most 8 words each) that all sound plausible for this chapter, where exactly one is the method a strong student would start with. Add one sentence naming the cue in the problem that signals it. Do not solve the problems. Plain text, no LaTeX, no backslashes. Reply with ONLY minified JSON: {"q":[{"t":"problem","opts":["m1","m2","m3","m4"],"a":index of the right method 0-3,"why":"the cue that signals it"}]}`; }
+  async function start(ch) { if (!ch) return M.I && M.I('Pick a chapter first, so I know what to ask.', { face: 'stern' });
+    if (late()) return M.I && M.I('After 10 PM the drill waits for tomorrow. Wind down.', { face: 'stern' });
+    const me = run = { ch, state: 'loading' }; M.render(); let qs = null, err = '';
+    for (let k = 0; k < 2 && !qs; k++) { const r = await (window.__kgAsk ? window.__kgAsk('iroha', prompt(ch) + (k ? ' Your last reply was not valid JSON. Output the JSON object only.' : ''), null, true) : Promise.resolve({ error: 'network' })).catch(() => ({ error: 'network' }));
+      if (!r || r.error) { err = (r && r.error) || 'network'; break; } qs = parse(r.reply); if (!qs) err = 'json'; }
+    if (run !== me) return;
+    if (!qs) { run.state = 'error'; run.err = err; return M.render(); }
+    run = { ch, state: 'open', qs: qs.slice(0, N).map(q => mix(q)), i: 0, t0: Date.now() }; M.render(); }
+  function answer(k, now = Date.now()) { if (!run || run.state !== 'open') return false; const q = run.qs[run.i]; if (!q) return false;
+    const secs = Math.round((now - run.t0) / 100) / 10; q.x = k; q.s = Math.min(SECS, secs); q.late = k < 0 || secs > SECS; q.ok = !q.late && k === q.a;
+    run.i++; run.t0 = now; if (run.i >= run.qs.length) finish(); return true; }
+  function score(qs) { const ok = qs.filter(q => q.ok).length, got = qs.filter(q => q.x >= 0 && !q.late); return { ok, n: qs.length, avg: got.length ? Math.round(got.reduce((n, q) => n + q.s, 0) / got.length * 10) / 10 : null, late: qs.filter(q => q.late).length }; }
+  function finish() { run.state = 'done'; const sc = score(run.qs);
+    (L.mdrill = L.mdrill || []).push({ d: M.today(), ch: run.ch, n: sc.n, ok: sc.ok, avg: sc.avg }); L.mdrill = L.mdrill.slice(-200); M.save(); }
+  function card(i) { const q = run && run.qs[i]; if (!q || q.ok || q.card) return null;
+    const c = { id: M.uid ? M.uid() : 'md' + Date.now().toString(36), ch: run.ch, q: ('Which method first? ' + q.t).slice(0, 900), a: (q.opts[q.a] + (q.why ? ' · ' + q.why : '')).slice(0, 900), st: 0, due: M.add(M.today(), 1), n: 0, src: 'method' };
+    (L.cards = L.cards || []).push(c); q.card = c.id; M.save(); return c; }
+  // the 20 seconds run on their own: a problem nobody answered in time is "too slow" and the next one comes up
+  setInterval(() => { if (!run || run.state !== 'open') return; const left = SECS - (Date.now() - run.t0) / 1000;
+    const el = document.querySelector('[data-kgmd-clock]'); if (el) el.textContent = Math.max(0, Math.ceil(left)) + ' s';
+    if (left <= 0) { answer(-1); M.render(); } }, 250);
+  function panel() { const head = '<section class="kl-card kg-mdrill"><p class="kl-eyebrow">🧭 METHOD DRILL · DON\'T SOLVE, SPOT THE METHOD</p>';
+    if (!run) { const last = (L.mdrill || []).slice(-1)[0];
+      return head + `<p class="kl-small">${N} fresh problems from Iroha. For each, pick the best first method in ${SECS} seconds. No working, no calculator: just what the problem needs.${last ? ` Last time: ${last.ok}/${last.n} on ${esc(M.chName(last.ch))}.` : ''}</p><form data-f="kgmd" class="kl-row"><select name="ch" aria-label="Chapter">${M.chapterOptions ? M.chapterOptions() : ''}</select><button class="kl-primary">Start the drill</button></form></section>`; }
+    if (run.state === 'loading') return head + `<p>Iroha is writing ${N} problems on ${esc(M.chName(run.ch))}…</p></section>`;
+    if (run.state === 'error') return head + `<p>Couldn't get a drill from Iroha (${esc(run.err)}).</p><div class="kl-row"><button data-a="kgmdagain">Try again</button><button class="kl-ghost" data-a="kgmdclose">Close</button></div></section>`;
+    if (run.state === 'open') { const q = run.qs[run.i];
+      return head + `<p class="kl-small">${esc(M.chName(run.ch))} · problem ${run.i + 1} of ${run.qs.length} · <b data-kgmd-clock>${SECS} s</b></p><p>${esc(q.t)}</p><p class="kl-small">Which method would you start with?</p><div class="kl-stack">${q.opts.map((o, k) => `<button type="button" data-a="kgmdpick" data-v="${k}">${L4[k]}) ${esc(o)}</button>`).join('')}</div><div class="kl-row"><button class="kl-ghost" data-a="kgmdclose">Stop the drill</button></div></section>`; }
+    const sc = score(run.qs);
+    return head + `<h3>${sc.ok}/${sc.n} methods spotted${sc.avg != null ? ` · ${sc.avg} s on average` : ''}${sc.late ? ` · ${sc.late} too slow` : ''}</h3><p class="kl-small"><b>Provisional AI assessment (Iroha):</b> the methods and cues are Iroha's, not double-checked. Nothing here counts toward a Gu.</p>${run.qs.map((q, i) => `<div class="kl-qitem ${q.ok ? 'ok' : 'bad'}"><p><b>${i + 1}.</b> ${esc(q.t)}</p><p class="kl-small">You: ${q.x >= 0 ? esc(q.opts[q.x]) : '—'}${q.late ? ' (too slow)' : ''} · Iroha's pick: <b>${esc(q.opts[q.a])}</b> ${q.ok ? '✔' : '✘'}${q.why ? '<br>Cue: ' + esc(q.why) : ''}</p>${q.ok ? '' : q.card ? '<p class="kl-small">Card made. It comes back tomorrow.</p>' : `<button type="button" class="kl-ghost kl-tiny" data-a="kgmdcard" data-v="${i}">Make a card from this</button>`}</div>`).join('')}<div class="kl-row"><button data-a="kgmdagain">New drill on ${esc(M.chName(run.ch))}</button><button class="kl-ghost" data-a="kgmdclose">Close</button></div></section>`; }
+  M.FORMS = M.FORMS || {}; M.ACTIONS = M.ACTIONS || {};
+  M.FORMS.kgmd = v => { start(v.ch); };
+  M.ACTIONS.kgmdpick = b => { if (answer(+b.dataset.v)) M.render(); };
+  M.ACTIONS.kgmdagain = () => { const ch = run && run.ch; run = null; start(ch); };
+  M.ACTIONS.kgmdclose = () => { run = null; M.render(); };
+  M.ACTIONS.kgmdcard = b => { if (card(+b.dataset.v)) M.render(); };
+  const pr = M.PANELS.practice; if (pr) M.PANELS.practice = () => { let x = ''; try { x = panel(); } catch (e) {} return x + pr(); };
+  window.KgMethod = { parse, mix, prompt, start, answer, score, card, panel, late, N, SECS, get run() { return run; }, set run(v) { run = v; } };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
