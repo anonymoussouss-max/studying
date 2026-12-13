@@ -5113,6 +5113,8 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(!document.activeElement?.closest('#habit-desk form'))render();},
     minutes:iso=>C.minutes(h,days(),iso),
     // (14 Dec 2026) the Done today list reads the live sessions of a day (copies; storage can lag behind the running app)
+    // (14 Dec 2026) the break nudge: when the running stretch started (resume time), or 0 when nothing runs
+    runningSince:()=>h.active&&h.active.running?(+h.active.lastStart||0):0,
     sessionsOn:iso=>h.sessions.filter(s=>s&&s.date===iso).map(s=>({date:s.date,subject:s.subject,topic:s.topic,task:s.task,minutes:s.minutes,endedAt:s.endedAt,kind:s.kind})),
     history:(d,iso)=>C.history(h,d,iso),
     counted:(iso,d)=>{const status=C.history(h,{...days(),[iso]:d || days()[iso]},iso).statuses[iso];return status==='study'||status==='rest';},
@@ -24028,6 +24030,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
     'After a very long day (9.5 hours logged) the desk says kindly that today is full. It never stops a session.',
@@ -24572,6 +24575,19 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS.kgletterprint = b => { try { const w = window.open('', '_blank'); if (!w) return; const v = b.dataset.v; if (!/^\d{4}-\d{2}$/.test(v)) return;
       w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(nameOf(v))}</title><body style="font:16px/1.6 Georgia,serif;max-width:36em;margin:2em auto;color:#222">${letter(facts(v))}<script>print()<\/script>`); w.document.close(); } catch (e) {} };
   window.KgLetter = { facts, letter, card, monthOf };
+})();
+/* ---------- (14 Dec 2026) Break nudge (idea #66): when a session has run 90 minutes without a pause, one gentle note says to stand up for a
+   couple of minutes. Once per stretch; it never pauses or ends the session, and it shows no timer, so the daytime veil holds. ---------- */
+(function () {
+  'use strict';
+  const LIMIT = 90 * 60000; let told = 0;
+  function due(since, now = Date.now()) { return !!since && now - since >= LIMIT && told !== since; }
+  function check(now = Date.now()) { const HD = window.HabitDesk; if (!HD || !HD.runningSince) return false; const since = HD.runningSince(); if (!due(since, now)) return false; told = since;
+    try { const el = document.createElement('div'); el.className = 'kg-revive'; el.setAttribute('role', 'status'); el.setAttribute('data-kg', 'breaknudge');
+      el.innerHTML = '<b>🌿 Long stretch without a break.</b> <span class="kl-small">Stand up, water, two minutes away from the page. The session keeps running.</span>'; document.body.appendChild(el); setTimeout(() => el.remove(), 9000); } catch (e) {}
+    return true; }
+  try { setInterval(() => { try { check(); } catch (e) {} }, 60000); } catch (e) {}
+  window.KgBreakNudge = { due, check, LIMIT };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
