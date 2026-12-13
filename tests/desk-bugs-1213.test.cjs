@@ -62,3 +62,13 @@ test('the bottom-left buttons stack instead of overlapping', () => {
   const s = html.match(/<script id="kg-left-stack">([\s\S]*?)<\/script>/); assert.ok(s);
   for (const q of ['#fy-pop', '#kdl-pill', '#kg-park', '#kg-intr']) assert.ok(s[1].includes(`'${q}'`), q);
 });
+
+test('large text on a phone: sheets sized with 100vw are divided by the page zoom, so they stay on screen', () => {
+  assert.ok(!/calc\(100vw *- *[0-9.]+px\)/.test(html), 'every calc(100vw - Npx) accounts for the zoom');
+  assert.match(html, /document\.documentElement\.style\.zoom = Z\[v\]; document\.documentElement\.style\.setProperty\('--kgz', Z\[v\]\);/);
+  assert.match(html, /#kg-news\{position:fixed;right:16px;bottom:16px;z-index:9998;width:min\(420px,calc\(\(100vw - 32px\) \/ var\(--kgz, 1\)\)\)/);
+});
+
+test('a phone on its side: smaller companions, off the page buttons', () => {
+  assert.match(html, /@media\(max-height:480px\) and \(orientation:landscape\)\{\n  #ame-widget #ame-gif\{width:52px!important/);
+});
