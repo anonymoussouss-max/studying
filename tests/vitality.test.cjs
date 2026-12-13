@@ -642,3 +642,13 @@ test('ask about this lecture (idea #39): typed notes first, readable files lette
   const q = A.pack({ id: 'l2', details: 'only typed' }, []); assert.strictEqual(JSON.stringify([q.name, q.pages]), JSON.stringify(['My notes · Physics · Kinematics · L4', 1]));
   assert.ok(A.btn(e).includes('data-a="kglecask" data-v="l1"'));
 });
+
+test('slow-model fallback (idea #42): self-mark only on a pending recall check, clears the pending Iroha grade', () => {
+  const marks = [];
+  const { win, M } = load(lec('2027-01-20'), { L: { ask: { q: { text: 'Range formula?' } } } }), S = win.KgSlow;
+  assert.strictEqual(S.kind(), '', 'nothing pending'); assert.strictEqual(S.self('got'), false);
+  win.__kgPendingSrGrade = 'auto'; win.__kgSrGrade = g => marks.push(g);
+  assert.strictEqual(S.kind(), 'recall'); assert.strictEqual(S.self('nope'), false); assert.strictEqual(S.self('shaky'), true);
+  assert.strictEqual(JSON.stringify(marks), '["shaky"]'); assert.strictEqual(win.__kgPendingSrGrade, null, "her late reply grades nothing");
+  M.L.ws = { id: 'w1' }; assert.strictEqual(S.kind(), 'block'); assert.strictEqual(JSON.stringify(S.WAIT), JSON.stringify({ recall: 10000, block: 20000 }));
+});

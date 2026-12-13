@@ -24043,6 +24043,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Mood check-in › Heavy or Really hard? Open "See the smaller day first" to see the exact 6-hour day before you choose.',
     'Planner › German, piano, night meds, diploma and exams › Busy day ahead: mark the hours you will be out and that day is planned around them.',
     'Notes › each lecture has 💬 Ask Iroha about it: her chat opens with that lecture\'s notes and PDFs attached; you type the question.',
+    'If Iroha is slow on a recall check (10 seconds) or in a review block (20 seconds), her chat offers the self-check: your mark sets the date only, never evidence.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24778,6 +24779,29 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS = M.ACTIONS || {};
   M.ACTIONS.kglecask = b => { open(b.dataset.v).catch(() => {}); };
   window.KgLecAsk = { btn, pack, open };
+})();
+/* ---------- (14 Dec 2026) Slow-model fallback (idea #42): when Iroha has been "typing" for 10 seconds on a recall check (her chat gives up
+   at 15) or 20 seconds in a review block, a note in her chat
+   offers the self-check version: mark it yourself (✔ Got it / 〜 Shaky / ✘ Missed). Your mark sets the next review date only, never evidence,
+   and her late reply then grades nothing. In a review block the note points to your own ticks on the due list. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const WAIT = { recall: 10000, block: 20000 }; let seen = null, since = 0, told = null;
+  function kind() { if (window.__kgPendingSrGrade && M.L.ask && M.L.ask.q && !M.L.ask.graded) return 'recall'; if (M.L.ws) return 'block'; return ''; }
+  function note(k) { const el = document.createElement('div'); el.className = 'ame-msg ame kg-slow'; el.setAttribute('data-kg', 'slowfallback'); el.setAttribute('role', 'status');
+    el.innerHTML = k === 'recall'
+      ? '<b>Iroha is slow right now.</b> Rather not wait? Check your answer against your notes and mark it yourself. Your mark sets the next review date only; it never counts as evidence. <span class="kl-row" style="margin-top:.3em">' + [['got', '✔ Got it'], ['shaky', '〜 Shaky'], ['miss', '✘ Missed']].map(([g, t]) => `<button type="button" data-kgslow="${g}">${t}</button>`).join(' ') + '</span>'
+      : '<b>Iroha is slow right now.</b> Rather not wait? Answer from your notes and tick the skill yourself on the due list. Your tick sets the next review date only; it never counts as evidence.';
+    return el; }
+  function check(now = Date.now()) { const t = document.querySelector('.kg-typing[data-who="iroha"]'); if (!t) { seen = null; return false; }
+    if (t !== seen) { seen = t; since = now; return false; } const k = kind(); if (!k || told === t || now - since < WAIT[k]) return false;
+    told = t; try { t.parentNode.insertBefore(note(k), t); t.parentNode.scrollTop = t.parentNode.scrollHeight; } catch (e) {} return k; }
+  function self(g) { if (!['got', 'shaky', 'miss'].includes(g) || kind() !== 'recall') return false; window.__kgPendingSrGrade = null; try { window.__kgSrGrade && window.__kgSrGrade(g); } catch (e) { return false; } return true; }
+  try { document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-kgslow]'); if (!b) return; const ok = self(b.dataset.kgslow);
+    const n = b.closest('[data-kg="slowfallback"]'); if (n) n.innerHTML = ok ? 'Marked by you. The next review date is set; nothing counts as evidence.' : 'Already marked.'; }); } catch (e) {}
+  try { setInterval(() => { try { check(); } catch (e) {} }, 2000); } catch (e) {}
+  window.KgSlow = { check, self, kind, WAIT };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
