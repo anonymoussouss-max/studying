@@ -1616,13 +1616,15 @@ body.habit-shh #hb-session-card {text-align:center;}
     const examDays=[],prep=S.exams.find(x=>x&&x.from&&x.end&&x.from<=dayIso&&dayIso<=x.end);
     for(const x of S.exams)for(const d of (x&&x.days)||[])if(d&&d.d===dayIso){const at=+d.at,len=Math.max(180,+d.len||180),tr=(d.travel!=null&&d.travel!==''&&isFinite(+d.travel)?Math.max(0,+d.travel):45);if(at>0)examDays.push({s:at-tr,e:at+len+tr,id:'exam-'+at,title:`${x.name||'Diploma exam'} · travel, exam and breaks`});}
     const food=((S.food||{})[dayIso]||[]).filter(f=>f&&+f.at>0).map((f,i)=>({s:+f.at,e:+f.at+Math.max(10,Math.min(45,+f.len||20)),id:'food-'+i,title:'Food break'}));
+    // (14 Dec 2026) a busy day ahead (idea #17): time you are out cuts study like an exam reservation; meals it covers move next to it, whole
+    const away=((S.away||{})[dayIso]||[]).filter(x=>x&&+x.at>=300&&+x.len>=15).map((x,i)=>({s:+x.at,e:Math.min(+x.at+Math.min(720,+x.len),1440),id:'away-'+i,title:(x.what?String(x.what).slice(0,60)+' · ':'')+'out (busy day)'}));
     const GR=gentleOf(S,dayIso),hrs=GR?0:dayHours(S,dayIso),rd=S.reading!==false;
     const focus=dayFocus(L,dayIso,ctx.actual14||{});
     // the day's focus may have a second lecture; another subject that finished one today gets none (8 Dec 2026)
     const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
     const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{}):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
-    const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(food),edits:((S.edits||{})[dayIso]||[])});
+    const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(away,food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
     const sw=((S.switches||{})[dayIso]||[]).filter(x=>x&&x.at>W).sort((a,b)=>a.at-b.at);let segs;
     const pkInfo={moved:[],noRoom:[]};
@@ -9720,7 +9722,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <form data-f="kgdexam" class="kl-stack"><p class="kl-small"><b>Diploma exam period.</b> From the start date, diploma preparation takes the lecture and priority blocks, new PCM lectures pause, German goes ${sc.germanExam === 'pause' ? 'on pause' : sc.germanExam === 'light' ? 'down to 15 min' : 'on as usual'}. Afterwards everything resumes from where you stopped, with no catch-up marathon.</p>
         <div class="kl-row" style="flex-wrap:wrap"><input name="name" maxlength="60" placeholder="e.g. Winter 2026 exams"><label class="kl-small">Preparation from <input type="date" name="from" required></label><label class="kl-small">Last exam <input type="date" name="end" required></label><label class="kl-small">German <select name="g"><option value="light">15 min</option><option value="pause">pause</option><option value="normal">as usual</option></select></label><button>Save exam period</button></div></form>
       <form data-f="kgdexamday" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Exam day <input type="date" name="d" required></label><label class="kl-small">starts <input type="time" name="at" required></label><label class="kl-small">length <input type="number" name="len" value="180" min="180" max="420" style="width:5em"> min</label><label class="kl-small">travel each way <input type="number" name="travel" value="45" min="0" max="180" style="width:5em"> min</label><button>Add exam</button></form>
-      ${exam ? `<ul class="kl-list">${exam}</ul>` : ''}</details>`;
+      ${exam ? `<ul class="kl-list">${exam}</ul>` : ''}${window.KgBusy ? window.KgBusy.html() : ''}</details>`;
   }
   // forecast and coverage vs understanding
   function weeksHistory() {
@@ -24039,6 +24041,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Older skills you have passed twice now come first as a Mixed round, taken in turn from each subject, so you pick the method before you calculate.',
     'Just 5 minutes going well? In its last minute the desk offers to make it a full 25- or 50-minute block. Only your tap changes it.',
     'Mood check-in › Heavy or Really hard? Open "See the smaller day first" to see the exact 6-hour day before you choose.',
+    'Planner › German, piano, night meds, diploma and exams › Busy day ahead: mark the hours you will be out and that day is planned around them.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24721,6 +24724,31 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (b.dataset.kgmin === 'set') try { M.ACTIONS.kgdhrs && M.ACTIONS.kgdhrs({ dataset: { v: String(H) } }); } catch (x) {}
     const m = document.querySelector('#kl-mood [data-m="heavy"]'); if (m) m.click(); }, true); } catch (e) {}
   window.KgMinDay = { rows, plan, html, H };
+})();
+/* ---------- (14 Dec 2026) Busy day ahead (idea #17): mark the hours you will be out on a coming day (a wedding, a hospital visit, college).
+   The planner treats them like an exam reservation: study around them is cut, meals they cover move next to them whole, bedtime stays.
+   Work that doesn't fit rolls on as usual, and reviews due that day stay in the one due list for the next free slot. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const esc = M.esc, S = () => (M.L.sched = M.L.sched || {});
+  const P = () => window.StudyPlan, clk = c => P() && P().clk ? P().clk(c) : String(c), pc = t => P() && P().parseClock ? P().parseClock(t) : null;
+  function add(v, d0 = M.today()) { const d = String(v.d || ''), at = pc(v.from), to = pc(v.to), what = String(v.what || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < d0 || d > M.add(d0, 60)) return 'Pick a day from today to two months ahead.';
+    if (at == null || to == null) return 'Give the time you leave and the time you are back.';
+    if (at < 300 || to <= at || to - at < 15) return 'The time back has to be after the time you leave (5 AM to midnight).';
+    const s = S(); s.away = s.away || {}; s.away[d] = (s.away[d] || []).filter(x => !(x.at < to && x.at + x.len > at)).concat([{ at, len: Math.min(to, 1440) - at, what }]).sort((a, b) => a.at - b.at); return ''; }
+  function del(d, at) { const s = S(), xs = (s.away || {})[d]; if (!xs) return false; s.away[d] = xs.filter(x => x.at !== +at); if (!s.away[d].length) delete s.away[d]; return true; }
+  function upcoming(d0 = M.today()) { const a = S().away || {}; for (const d of Object.keys(a)) if (d < d0) delete a[d]; return Object.keys(a).sort().flatMap(d => a[d].map(x => Object.assign({ d }, x))); }
+  function html() { const ls = upcoming();
+    return `<div data-kg="busyday"><p class="kl-small"><b>Busy day ahead.</b> Hours you will be out on a coming day. Study is planned around them; meals they cover move next to them, whole, and bedtime stays at 1:30 AM.</p>
+      <form data-f="kgbusy" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Day <input type="date" name="d" required min="${esc(M.today())}"></label><label class="kl-small">out from <input type="time" name="from" required></label><label class="kl-small">back at <input type="time" name="to" required></label><input name="what" maxlength="60" placeholder="e.g. cousin's wedding"><button>Plan around it</button></form>
+      ${ls.length ? `<ul class="kl-list">${ls.map(x => `<li>${esc(x.d)} · ${esc(clk(x.at))}–${esc(clk(x.at + x.len))}${x.what ? ' · ' + esc(x.what) : ''} <button type="button" class="kl-ghost" data-a="kgbusydel" data-v="${esc(x.d + '|' + x.at)}">Remove</button></li>`).join('')}</ul>` : ''}</div>`; }
+  M.FORMS = M.FORMS || {}; M.ACTIONS = M.ACTIONS || {};
+  const after = msg => { M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { msg && M.K && M.K(msg); } catch (e) {} };
+  M.FORMS.kgbusy = v => { const err = add(v); if (err) { try { M.K && M.K(err); } catch (e) {} return; } after('marked. the plan for that day goes around it 🌙'); };
+  M.ACTIONS.kgbusydel = b => { const [d, at] = String(b.dataset.v || '').split('|'); if (del(d, at)) after(''); };
+  window.KgBusy = { add, del, upcoming, html };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
