@@ -561,3 +561,20 @@ test('card from any mistake (idea #27): one card per miss, needs a back line, ba
   assert.strictEqual(K.make('rs-2', 'again'), null, 'one card per miss'); assert.strictEqual(K.make('nope', 'x'), null);
   assert.ok(K.btn(M.L.attempts[1]).includes('carded') && !K.btn(M.L.attempts[1]).includes('kgmcard'));
 });
+
+test('star to re-solve (idea #23): only right answers, one card, back in the hesitant band, unstar until reviewed', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const qs = [{ t: 'A ball is thrown at 20 m/s at 30°. Range?', a: 35.3, ok: true, x: '35.3', u: 'm', sub: 'Physics', sol: 'R = u² sin2θ / g' },
+    { t: 'wrong one', a: 1, ok: false, x: '2' }, { t: 'flagged', a: 1, ok: true, bad: 'too easy' }];
+  const { win, M } = load(lec('2027-01-20'), { M: { add, badRow: (k, i, q) => '<b>', keyText: q => String(q.a) + (q.u ? ' ' + q.u : '') }, L: { cards: [], sprint: { state: 'done', qs } } }), S = win.KgStar;
+  assert.ok(M.badRow('sprint', 0, qs[0]).startsWith('<b>') && M.badRow('sprint', 0, qs[0]).includes('data-a="kgstar"'));
+  assert.strictEqual(M.badRow('sprint', 1, qs[1]), '<b>', 'no star on a wrong answer'); assert.strictEqual(M.badRow('sprint', 2, qs[2]), '<b>', 'no star on a flagged question');
+  assert.strictEqual(M.L.cards.length, 0, 'nothing without a tap');
+  const c = S.star('sprint', 0, '2026-12-12');
+  assert.strictEqual(JSON.stringify([c.q, c.a, c.src, c.st, c.n, qs[0].star === c.id]), JSON.stringify(['Re-solve: A ball is thrown at 20 m/s at 30°. Range?', 'Key: 35.3 m · R = u² sin2θ / g', 'star', 0, 0, true]));
+  assert.ok(c.due >= '2026-12-15' && c.due <= '2026-12-19', c.due);
+  assert.strictEqual(S.star('sprint', 0), null, 'one card per question'); assert.strictEqual(S.star('sprint', 1), null); assert.strictEqual(S.star('nope', 0), null);
+  assert.ok(M.badRow('sprint', 0, qs[0]).includes('kgunstar'));
+  assert.strictEqual(S.unstar('sprint', 0), true); assert.strictEqual(M.L.cards.length, 0); assert.ok(!qs[0].star);
+  const c2 = S.star('sprint', 0, '2026-12-12'); c2.n = 1; assert.strictEqual(S.unstar('sprint', 0), false, 'a reviewed card stays'); assert.ok(!M.badRow('sprint', 0, qs[0]).includes('kgunstar'));
+});
