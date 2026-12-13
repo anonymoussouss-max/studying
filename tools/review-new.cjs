@@ -298,7 +298,8 @@ async function run(browser, S, PORT) {
     order.push('hint ' + JSON.stringify({ started, r }));
     if (r && !r.hint) bad('S2', 'the review block no longer says a hinted answer is not evidence');
     if (r && !r.label) bad('S1', 'the review block lost the "Provisional AI assessment (Iroha)" label');
-    await ev$(() => document.querySelector('[data-ws="finish"]')?.click()); await settle(p, 600); ok(); };
+    await ev$(() => document.querySelector('[data-ws="finish"]')?.click()); await settle(p, 600);
+    await ev$(() => document.querySelector('#kg-dock .kgd-minbtn')?.click()); await settle(p, 300); ok(); };
   P.autoSave = async () => { const p0 = posts; await ev$(() => { window.MoonLab.L.cards.push({ id: 'autosave-probe', ch: '', q: 'q', a: 'a', st: 0, due: window.MoonLab.add(window.MoonLab.today(), 2), n: 0 }); window.MoonLab.save(); });
     // promise: saved a minute after the desk goes quiet, and never more than about 3 minutes after a change (20 s polling on top)
     let waited = 0; while (posts === p0 && waited < 210000) { await ctxA.clock.runFor(10000).catch(() => {}); await p.waitForTimeout(150); waited += 10000; }
