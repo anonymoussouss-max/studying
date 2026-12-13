@@ -578,3 +578,14 @@ test('star to re-solve (idea #23): only right answers, one card, back in the hes
   assert.strictEqual(S.unstar('sprint', 0), true); assert.strictEqual(M.L.cards.length, 0); assert.ok(!qs[0].star);
   const c2 = S.star('sprint', 0, '2026-12-12'); c2.n = 1; assert.strictEqual(S.unstar('sprint', 0), false, 'a reviewed card stays'); assert.ok(!M.badRow('sprint', 0, qs[0]).includes('kgunstar'));
 });
+
+test('mixed review (idea #29): passed-twice skills interleave across subjects without the subject; one subject stays grouped', () => {
+  const { win } = load(lec('2027-01-20'), {}), X = win.KgMix;
+  const sk = (id, okStreak) => ({ id, okStreak });
+  const subs = [['Maths', [sk('m1', 2), sk('m2', 3), sk('m3', 0)]], ['Physics', [sk('p1', 2), sk('p2', 1)]], ['Chemistry', [sk('c1', 4)]]];
+  const o = X.order(subs).map(([s, h]) => s.id + ':' + h.split(' ·')[0]);
+  assert.strictEqual(JSON.stringify(o), JSON.stringify(['m1:Mixed round', 'p1:Mixed round', 'c1:Mixed round', 'm2:Mixed round', 'm3:Maths', 'p2:Physics']));
+  const one = X.order([['Maths', [sk('m1', 2), sk('m3', 0)]], ['Physics', [sk('p2', 1)]]]).map(([s, h]) => s.id + ':' + h.split(' ·')[0]);
+  assert.strictEqual(JSON.stringify(one), JSON.stringify(['m1:Maths', 'm3:Maths', 'p2:Physics']), 'nothing to mix with one subject');
+  assert.strictEqual(X.order([]).length, 0);
+});
