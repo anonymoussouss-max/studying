@@ -547,3 +547,17 @@ test('doubt to card (idea #43): only resolved doubts with a note, one card each,
   assert.strictEqual(D.make('d1'), null, 'one card per doubt'); assert.strictEqual(D.make('d2'), null); assert.strictEqual(D.make('d3'), null);
   assert.strictEqual(M.PANELS.doubts(), '<doubts>', 'nothing left to offer');
 });
+
+test('card from any mistake (idea #27): one card per miss, needs a back line, back tomorrow, the miss keeps its reviews', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const { win, M } = load(lec('2027-01-20'), { M: { add }, L: { cards: [], attempts: [
+    { id: 'pm-1', q: 'Mock 3 · Physics Q7', ok: false, src: 'mock', ch: '', due: '2026-12-13', st: 0 },
+    { id: 'rs-2', q: 'Re-solve Revise Limits · lecture 4 · class example 2', ok: false, src: 'resolve', ch: 'm-limits', due: '2026-12-13', st: 1, fix: 'factor before L\'Hôpital' }] } }), K = win.KgMistakeCard;
+  assert.ok(K.btn(M.L.attempts[0]).includes('data-a="kgmcard" data-v="pm-1"')); assert.strictEqual(M.L.cards.length, 0, 'nothing made without a tap');
+  assert.strictEqual(K.make('pm-1', '  '), null, 'an empty back makes nothing'); assert.strictEqual(K.make('pm-1', null), null, 'a cancelled prompt makes nothing');
+  const c = K.make('rs-2', 'factor before L\'Hôpital', '2026-12-12');
+  assert.strictEqual(JSON.stringify([c.q, c.a, c.ch, c.due, c.st, c.src, c.miss, M.L.attempts[1].card === c.id, M.L.attempts[1].due, M.L.attempts[1].st]),
+    JSON.stringify(['Re-solve Revise Limits · lecture 4 · class example 2', 'factor before L\'Hôpital', 'm-limits', '2026-12-13', 0, 'mistake', 'rs-2', true, '2026-12-13', 1]));
+  assert.strictEqual(K.make('rs-2', 'again'), null, 'one card per miss'); assert.strictEqual(K.make('nope', 'x'), null);
+  assert.ok(K.btn(M.L.attempts[1]).includes('carded') && !K.btn(M.L.attempts[1]).includes('kgmcard'));
+});
