@@ -8243,7 +8243,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const gz = async str => b64(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   const gunz = async s => new Response(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const snapshot = () => { const st = {}; for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) st[k] = v; } return st; };
-  const fingerprint = () => { const s = JSON.stringify(snapshot()); let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0; return s.length + ':' + h; };
+  // a running desk session writes a heartbeat (lastSeen) every 30 s; it is saved but is not a change, or auto-save would never see a quiet minute
+  const fpText = st => JSON.stringify(st).replace(/\\"lastSeen\\":\d+,?/g, '');
+  const fingerprint = () => { const s = fpText(snapshot()); let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0; return s.length + ':' + h; };
   let syncMsg = '', remote = null, busy = false;
   async function fetchRemote() {
     const c = sync().code; if (!c) return null;
