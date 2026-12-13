@@ -24030,6 +24030,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'Doubts › a resolved doubt can become a review card in one tap: the doubt on the front, what cleared it on the back.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24588,6 +24589,24 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return true; }
   try { setInterval(() => { try { check(); } catch (e) {} }, 60000); } catch (e) {}
   window.KgBreakNudge = { due, check, LIMIT };
+})();
+/* ---------- (14 Dec 2026) Doubt → card (idea #43): a resolved doubt with a note on what cleared it can become a review card in one tap: the
+   doubt is the front, your note (Iroha's answer in your words) the back. Back tomorrow, then the one rule's dates. Only your tap makes a card. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.L) return;
+  const esc = M.esc;
+  const ready = () => (M.L.doubts || []).filter(x => x && x.done && String(x.n || '').trim() && !x.card).slice(-10).reverse();
+  function make(id, d = M.today()) { const x = (M.L.doubts || []).find(y => y && y.id === id); if (!x || !x.done || !String(x.n || '').trim() || x.card) return null;
+    const c = { id: (M.uid ? M.uid() : 'dc' + Date.now().toString(36)), ch: x.ch || '', q: String(x.t || '').slice(0, 600), a: String(x.n).trim().slice(0, 600), st: 0, due: M.add(d, 1), n: 0, src: 'doubt' };
+    (M.L.cards = M.L.cards || []).push(c); x.card = c.id; return c; }
+  function card() { const xs = ready(); if (!xs.length) return '';
+    return `<section class="kl-card kl-stack" data-kg="doubtcards"><h3>🃏 Keep what cleared them up</h3><p class="kl-small">A resolved doubt can become a card: the doubt on the front, what cleared it on the back. It comes back tomorrow.</p>
+      ${xs.map(x => `<div class="kl-li"><span>${esc(x.t)}<small>→ ${esc(x.n)}</small></span><button type="button" class="kl-ghost" data-a="kgdoubtcard" data-v="${esc(x.id)}">Make a card</button></div>`).join('')}</section>`; }
+  const pd = M.PANELS.doubts; if (pd) M.PANELS.doubts = () => { let x = ''; try { x = card(); } catch (e) {} return pd() + x; };
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgdoubtcard = b => { const c = make(b.dataset.v); if (!c) return; M.save(); M.render(); try { M.I && M.I('Card made. First review tomorrow.', { face: 'study' }); } catch (e) {} };
+  window.KgDoubtCard = { ready, make, card };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
