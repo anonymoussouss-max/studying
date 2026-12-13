@@ -679,6 +679,15 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   #table .card p.small button{min-height:44px}
   #table .card .row:not(.tone):not(.timer):not(.idea):not(.chpromo)>button{flex:1 1 auto}
 }
+
+/* 13 Dec ideas 1–3: open-when letters, the next visit, two clocks */
+#sheetin .owgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem}#sheetin .owenv{display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;min-height:64px;text-align:left;background:#fff6ea;border:1px solid #e6c9a8;border-radius:12px;padding:.5rem .7rem}#sheetin .owe{font-size:1.3rem}
+#sheetin .owpicks{gap:.35rem}#sheetin .owpick{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .6rem;border-radius:999px;border:1px solid rgb(170 120 110 / .35);background:#fff8f2;font-size:.88rem;min-height:40px;cursor:pointer}#sheetin .owpick:has(input:checked){background:#7d3b52;color:#fff;border-color:#7d3b52}#sheetin .owpick input{position:absolute;opacity:0;pointer-events:none}
+#sheetin .owjust{border:2px solid #e0a83c;background:#fffaf0}#sheetin .owlink{width:100%;margin:.4rem 0;min-height:46px}
+#sheetin .meetbig{font:600 2rem/1.1 Georgia,serif;margin:.3rem 0;color:#7d3b52}#sheetin #meetdate{min-height:44px;padding:0 .6rem;border-radius:10px;border:1px solid rgb(170 120 110 / .45);background:#fff8f2;font:inherit}
+#sheetin .meetlist{list-style:none;padding:0;margin:.4rem 0;display:grid;gap:.35rem}#sheetin .meetlist li{display:flex;align-items:center;gap:.55rem;padding:.35rem .5rem;border-radius:12px;background:rgb(255 248 242 / .75)}#sheetin .meetlist li>span{flex:1}#sheetin .meetlist li.done>span{text-decoration:line-through;opacity:.65}
+#sheetin .mtick{width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border-radius:50%;border:2px solid #b58aa0;background:#fff;color:#2f6b4b;font-weight:700}#sheetin .mtick[aria-pressed=true]{background:#e6f2ea;border-color:#2f6b4b}#sheetin .mdel{min-height:44px;min-width:44px;padding:0 .5rem;background:none;border:0;opacity:.6}
+#table .tablepills{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center}#table .tablepills .pill{background:rgb(255 246 238 / .92);color:#4a2433;border:1px solid rgb(170 120 110 / .3);padding:.35em .9em;border-radius:999px;font-size:.88rem}#table .tablepills button.pill{min-height:44px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -827,7 +836,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     if (!V || !$('scene')) return;
     { const r0 = R(), k = r0 ? r0.id + ':' + r0.turn : ''; if (k !== ui.fleetKey) { ui.fleetKey = k; ui.fleetView = null; } }
     document.body.classList.toggle('playing', !!(R() && !ui.away));
-    renderScene(); renderTable(); renderChat(); status(); watchRoll(); renderTour(); tourScene(); liveCues(); kitCues(); renderWatch(); watchToasts(); followCall(); aiGuests(); renderNotes();
+    renderScene(); renderTable(); renderChat(); status(); watchRoll(); renderTour(); tourScene(); liveCues(); kitCues(); renderWatch(); watchToasts(); followCall(); aiGuests(); renderNotes(); liveSheet(); tzSync();
     if (ui.focusScene) { ui.focusScene = false; $('scene').focus({ preventScroll: true }); }
     lively(); lastSeq = V.seq;
   }
@@ -927,6 +936,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       else if (both) out.push(wheelHTML());
       else if (p) out.push(soloHTML());
     }
+    if (!r && p) { const ml = meetLine(), ck = clockText(); if (ml || ck) out.unshift(`<div class="tablepills">${ml ? `<button class="pill meetpill" data-open="meet">${esc(ml)}</button>` : ''}${ck ? `<span class="pill clockpill">${esc(ck)}</span>` : ''}</div>`); }
     if (V.recent && V.recent.length && !r) out.push(`<p class="small recent">Recently: ${V.recent.slice().reverse().map(GT).map(esc).join(' · ')}</p>`);
     return out.join('');
   }
@@ -1418,7 +1428,27 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 
   // ---------- sheets: cups, case, drawer, guests, lantern, picker, settings ----------
   const sheet = $('sheet'); let sheetFrom = null;
-  function openSheet(kind) { sheetFrom = document.activeElement; $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + SHEETS[kind](); sheet.dataset.kind = kind; if (!sheet.open) sheet.showModal(); $('sheetin').scrollTop = 0; $('sheetin').focus({ preventScroll: true }); bindSheet(kind); }
+  // sheets that follow the room while open (13 Dec): letters and the visit list redraw when the other person changes them, keeping what you are typing
+  const LIVE_SHEETS = new Set(['openwhen', 'meet']);
+  function liveSheet() { if (!sheet.open || !LIVE_SHEETS.has(sheet.dataset.kind)) return; const k = sheet.dataset.kind, box = $('sheetin'), html = SHEETS[k](); if (html === ui.sheetHtml) return;
+    const keep = {}; box.querySelectorAll('textarea[id],input[id]:not([type=radio])').forEach(i => keep[i.id] = i.value); const radio = box.querySelector('input[type=radio]:checked'), rv = radio && radio.name + '\u0000' + radio.value, st = box.scrollTop, foc = document.activeElement && document.activeElement.id;
+    ui.sheetHtml = html; box.innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + html;
+    Object.entries(keep).forEach(([id, v]) => { const i = document.getElementById(id); if (i && i.type !== 'date') i.value = v; }); if (rv) { const [n, v] = rv.split('\u0000'); box.querySelectorAll(`input[type=radio][name="${n}"]`).forEach(i => { i.checked = i.value === v; }); }
+    box.scrollTop = st; if (foc) { const f = document.getElementById(foc); if (f) f.focus({ preventScroll: true }); } }
+  const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const daysTo = ymd => ymd ? Math.round((new Date(ymd + 'T00:00:00').getTime() - dayStart(Date.now())) / 864e5) : null;
+  const niceDate = ymd => new Date(ymd + 'T00:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const meetLine = () => { const m = V.meet || {}, n = daysTo(m.date); if (n == null || n < 0) return ''; return n === 0 ? '🎉 We meet today' : n === 1 ? '🗓 We meet tomorrow' : `🗓 ${n} days until we meet`; };
+  // two clocks: yours and theirs, from the time zone each device reports
+  const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+  function clockText() { const p = P(), z = p && V.tzs && V.tzs[p]; if (!z) return ''; const now = Date.now(), mineOff = -new Date().getTimezoneOffset(); if (z.off === mineOff) return '';
+    const fmt = (zone, off) => { try { return new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: zone }); } catch (e) { return new Date(now + (off - mineOff) * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } };
+    let h; try { h = +new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: z.zone }).format(now); } catch (e) { h = new Date(now + (z.off - mineOff) * 60000).getHours(); }
+    const hint = h < 6 ? ' · probably asleep 😴' : h < 9 ? ' · probably just waking up' : h >= 23 ? ' · getting late there' : '';
+    return `🕰 You ${fmt(myZone(), mineOff)} · ${nm(p)} ${fmt(z.zone, z.off)}${hint}`; }
+  setInterval(() => { document.querySelectorAll('.clockpill').forEach(el => { const t = V ? clockText() : ''; if (t && el.textContent !== t) el.textContent = t; }); }, 30000);
+  function tzSync() { if (!V || ui.tzSent || !ME()) return; const z = myZone(), off = -new Date().getTimezoneOffset(), cur = (V.tzs || {})[ME()]; ui.tzSent = true; if (!cur || cur.zone !== z || cur.off !== off) act('tz.set', { zone: z, off }); }
+  function openSheet(kind) { sheetFrom = document.activeElement; ui.sheetHtml = SHEETS[kind](); $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + ui.sheetHtml; sheet.dataset.kind = kind; if (!sheet.open) sheet.showModal(); $('sheetin').scrollTop = 0; $('sheetin').focus({ preventScroll: true }); bindSheet(kind); }
   sheet.addEventListener('close', () => { if (sheetFrom && sheetFrom.isConnected) sheetFrom.focus(); });
   const closeBtn = '<div class="row" style="justify-content:flex-end"><button data-close="1">Close</button></div>';
   const SHEETS = {
@@ -1427,11 +1457,31 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       const tot = rows.reduce((t, [, x]) => { t.me += (x.w || {})[me] || 0; t.p += p ? (x.w || {})[p] || 0 : 0; t.d += x.d || 0; return t; }, { me: 0, p: 0, d: 0 });
       return `<h2>⚔️ Rivalry</h2>${rows.length ? `<p>Overall: you <b>${tot.me}</b> · ${esc(nm(p))} <b>${tot.p}</b>${tot.d ? ` · level <b>${tot.d}</b>` : ''}</p><ul class="list">${rows.map(([g, x]) => `<li><b>${esc(O.GAME[g].title)}</b> · you ${(x.w || {})[me] || 0}, ${esc(nm(p))} ${p ? (x.w || {})[p] || 0 : 0}${x.d ? `, level ${x.d}` : ''}${x.last ? ` <span class="small">· last: ${x.last.w ? esc(x.last.w === me ? 'you won' : nm(x.last.w) + ' won') : 'level'}, ${esc(new Date(x.last.at).toLocaleDateString([], { day: 'numeric', month: 'short' }))}</span>` : ''} <button data-offer="${esc(g)}">Rematch</button></li>`).join('')}</ul><p class="small">A rematch is an offer: it starts when ${esc(nm(p))} says yes.</p>` : '<p class="small">No head-to-head games finished yet. Games with a winner, like Chess, Drop Four or Bridge the Stars, show up here.</p>'}${closeBtn}`; },
     // (13 Dec 2026, idea #71) one question a day, sealed until you have both answered
+    openwhen() { const p = P(); if (!p) return `<p>No one has joined yet.</p>${closeBtn}`;
+      const L = V.openWhen || [], forMe = L.filter(x => x.to === ME()), mine = L.filter(x => x.from === ME()), sealed = forMe.filter(x => x.sealed), opened = forMe.filter(x => !x.sealed);
+      const groups = {}; sealed.forEach(x => (groups[x.when] = groups[x.when] || []).push(x));
+      let h = `<h2>💌 Open when…</h2><p class="small">Sealed letters for the moments you need them. Open one only when it’s true.</p><h3>For you</h3>`;
+      h += sealed.length ? `<div class="owgrid">${Object.entries(groups).map(([w, xs]) => `<button class="owenv" data-ow-open="${esc(xs[0].id)}"><span class="owe" aria-hidden="true">✉️</span><span>Open when ${esc(w)}</span>${xs.length > 1 ? `<span class="small">${xs.length} letters</span>` : ''}</button>`).join('')}</div>` : `<p class="small">No sealed letters from ${esc(nm(p))} yet.</p>`;
+      const just = opened.find(x => x.id === ui.owJust);
+      if (just) h += `<div class="cl-letter owjust"><p class="small">Open when ${esc(just.when)} · from ${esc(nm(just.from))}</p>${esc(just.text)}</div>`;
+      else if (ui.owJust) h += `<p class="small">Opening…</p>`;
+      const rest = opened.filter(x => x !== just);
+      if (rest.length) h += `<details><summary>Opened before (${rest.length})</summary>${rest.slice().reverse().map(x => `<div class="cl-letter"><p class="small">Open when ${esc(x.when)} · from ${esc(nm(x.from))}</p>${esc(x.text)}</div>`).join('')}</details>`;
+      h += `<h3>Write one for ${esc(nm(p))}</h3><div class="chips owpicks" role="radiogroup" aria-label="Open when">${O.OPEN_WHEN.map((w, i) => `<label class="owpick"><input type="radio" name="owwhen" value="${esc(w)}" ${i ? '' : 'checked'}> ${esc(w)}</label>`).join('')}</div><label class="sr" for="owtx">Your letter</label><textarea id="owtx" rows="5" maxlength="3000" placeholder="Dear ${esc(nm(p))},"></textarea><div class="row"><button class="pri" data-ow-send="1">Seal it</button></div>`;
+      if (mine.length) h += `<details><summary>Letters you wrote (${mine.length})</summary>${mine.slice().reverse().map(x => `<div class="cl-letter"><p class="small">Open when ${esc(x.when)} · ${x.openedAt ? 'opened ' + esc(new Date(x.openedAt).toLocaleDateString()) : 'still sealed'}</p>${esc(x.text)}${x.openedAt ? '' : `<div class="row"><button data-ow-remove="${esc(x.id)}">Take it back</button></div>`}</div>`).join('')}</details>`;
+      return h + closeBtn; },
+    meet() { const m = V.meet || { list: [] }, n = daysTo(m.date), L = m.list || [];
+      let h = `<h2>🗓 Next time we meet</h2>`;
+      h += m.date ? `<p class="meetbig">${n > 1 ? n + ' days to go' : n === 1 ? 'Tomorrow!' : n === 0 ? 'Today! 🎉' : 'That was ' + (-n) + ' day' + (n === -1 ? '' : 's') + ' ago'}</p><p class="small">${esc(niceDate(m.date))} · set by ${m.by === ME() ? 'you' : esc(nm(m.by))}</p>` : '<p class="small">No date yet. Set one as soon as you know it.</p>';
+      h += `<div class="row"><label class="sr" for="meetdate">Date</label><input type="date" id="meetdate" value="${esc(m.date || '')}"><button class="pri" data-meet-date="1">${m.date ? 'Change the date' : 'Set the date'}</button>${m.date ? '<button data-meet-clear="1">Clear</button>' : ''}</div>`;
+      h += `<h3>When we meet, we’ll…</h3>${L.length ? `<ul class="meetlist">${L.map(x => `<li class="${x.done ? 'done' : ''}"><button class="mtick" data-meet-done="${esc(x.id)}" data-on="${x.done ? '' : '1'}" aria-pressed="${!!x.done}" aria-label="${x.done ? 'Not done yet' : 'Done'}">${x.done ? '✓' : ''}</button><span>${esc(x.text)} <span class="small">· ${x.by === ME() ? 'you' : esc(nm(x.by))}</span></span><button class="mdel" data-meet-del="${esc(x.id)}" aria-label="Remove">✕</button></li>`).join('')}</ul>` : '<p class="small">Nothing yet. Add the first thing you want to do together.</p>'}`;
+      h += `<div class="row"><label class="sr" for="meettx">Something to do together</label><input type="text" id="meettx" maxlength="140" placeholder="Something to do together"><button data-meet-add="1">Add</button></div>`;
+      return h + closeBtn; },
     qod() { const q = V.qod || {}, p = P();
       return `<h2>☾ Question of the day</h2><p><b>${esc(q.q || '')}</b></p>${q.both ? `<div class="sealed"><p class="small">You</p><p>${esc(q.both[ME()] || '')}</p><p class="small">${esc(nm(p))}</p><p>${esc(q.both[p] || '')}</p></div>` : `<label class="sr" for="qodtx">Your answer</label><textarea id="qodtx" maxlength="600" rows="3" placeholder="Your answer">${esc(q.mine || '')}</textarea><div class="row"><button class="pri" data-qod-send="1">${q.mine ? 'Change my answer' : 'Seal my answer'}</button></div><p class="small">${q.partnerIn ? esc(nm(p)) + ' has answered. Both show once yours is in.' : 'Sealed until you have both answered. ' + esc(nm(p)) + ' sees only that you answered.'}</p>`}
         ${(q.past || []).length ? `<details><summary>Earlier days (${q.past.length})</summary>${q.past.slice().reverse().map(x => `<div class="sealed"><p class="small">${esc(x.d)} · ${esc(x.q)}</p><p>You: ${esc((x.ans || {})[ME()] || '')}</p><p>${esc(nm(p))}: ${esc((x.ans || {})[p] || '')}</p></div>`).join('')}</details>` : ''}${closeBtn}`; },
     mycup() { const mine = V.notes.filter(n => n.to === ME()), rem = V.reminders.filter(x => x.to === ME() && x.st !== 'queued'), pet = (V.gifts || []).filter(g => g.to === ME());
-      return `<h2>Under your cup</h2>${!mine.length && !rem.length && !pet.length && !(V.invites || []).some(g => g.to === ME() && g.st !== 'away') ? '<p class="small">Nothing tucked here yet.</p>' : ''}
+      return `<h2>Under your cup</h2>${(V.openWhen || []).some(x => x.sealed) ? `<button class="owlink" data-open="openwhen">💌 ${(V.openWhen || []).filter(x => x.sealed).length} “open when…” letter${(V.openWhen || []).filter(x => x.sealed).length === 1 ? '' : 's'} for you</button>` : ''}${!mine.length && !rem.length && !pet.length && !(V.invites || []).some(g => g.to === ME() && g.st !== 'away') ? '<p class="small">Nothing tucked here yet.</p>' : ''}
         ${pet.map(g => g.st === 'delivered' ? `<div class="petal-card"><span class="petal" aria-hidden="true"></span><p>A folded petal from ${esc(nm(g.from))}.</p><button class="pri" data-s="petal.open" data-petal="${esc(g.id)}">Unfold it</button></div>` : `<div class="petal-card open"><span class="petal" aria-hidden="true"></span><p class="small">A petal from ${esc(nm(g.from))}</p>${g.words ? `<p class="petal-words">${esc(g.words)}</p>` : '<p class="small">Just a petal, no words.</p>'}</div>`).join('')}
         ${invHTML()}
         ${rem.map(x => { const k = V.keeps.find(y => y.id === x.keep); return x.st === 'delivered' ? `<p><button data-s="remind.open" data-rem="${x.id}">Lift the folded corner from ${esc(nm(x.from))}</button></p>` : k ? `<div class="sealed"><b>${esc(k.title)}</b><p>${esc(k.body)}</p><p class="small">Tucked here by ${esc(nm(x.from))}.</p></div>` : ''; }).join('')}
@@ -1492,7 +1542,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
-      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><div class="menulinks">${tourMenu()}<button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></div><div class="menutoggles">${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> <span>Tell ${esc(nm(P()))} when one of my Gu grows <span class="small">(name and stage only)</span></span></label>` : ''}<label><input type="checkbox" id="turnnote" ${turnNoteOn() ? 'checked' : ''}> <span>Tell me when it’s my move <span class="small">(while the room is open in another tab)</span></span></label></div><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
+      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><div class="menulinks">${tourMenu()}<button data-open="openwhen">💌 Open when… letters${(V.openWhen || []).some(x => x.sealed) ? ' · ' + (V.openWhen || []).filter(x => x.sealed).length + ' sealed' : ''}</button><button data-open="meet">🗓 ${esc(meetLine().replace(/^🗓 /, '').replace(/^🎉 /, '') || 'Next time we meet')}</button><button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></div><div class="menutoggles">${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> <span>Tell ${esc(nm(P()))} when one of my Gu grows <span class="small">(name and stage only)</span></span></label>` : ''}<label><input type="checkbox" id="turnnote" ${turnNoteOn() ? 'checked' : ''}> <span>Tell me when it’s my move <span class="small">(while the room is open in another tab)</span></span></label></div><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
         <div class="photopick"><p>Profile picture</p><div class="row">${av(ME(), true)}<label class="filebtn">Choose a photo<input type="file" id="pphoto" accept="image/*" hidden></label>${m.photo ? '<button data-photo-remove="1">Remove photo</button>' : ''}</div><p class="small">It’s shrunk to a small square on your device first. Only the two of you see it.</p></div><div class="avpick"><p>Avatar</p><div class="chips">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${m.avatar === a}">${a}</button>`).join('')}</div></div>
         <div class="colpick"><p>Colour</p><div class="chips">${COLORS.map(c => `<button data-col="${c}" aria-pressed="${m.color === c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
         <label>Pronouns (optional)<input type="text" id="ppro" maxlength="24" value="${esc(m.pronouns || '')}"></label><label>About you<textarea id="pbio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label>
@@ -1540,6 +1590,14 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function bindSheet(kind) { const S = $('sheetin');
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
+      if (d.owSend) { const w = S.querySelector('input[name=owwhen]:checked'), tx = $('owtx'), t = tx ? tx.value.trim() : ''; if (!t) return toast('Write the letter first'); act('ow.write', { when: w ? w.value : O.OPEN_WHEN[0], text: t }); tx.value = ''; return toast('💌 Sealed'); }
+      if (d.owOpen) { ui.owJust = d.owOpen; act('ow.open', { ow: d.owOpen }); return liveSheet(); }
+      if (d.owRemove) { act('ow.remove', { ow: d.owRemove }); return toast('Taken back'); }
+      if (d.meetDate) { const v = $('meetdate') && $('meetdate').value; if (!v) return toast('Pick a date first'); act('meet.date', { date: v }); return toast('🗓 Saved'); }
+      if (d.meetClear) { act('meet.date', { date: null }); return; }
+      if (d.meetAdd) { const tx = $('meettx'), t = tx ? tx.value.trim() : ''; if (!t) return; act('meet.add', { text: t }); tx.value = ''; return; }
+      if (d.meetDone) { act('meet.done', { item: d.meetDone, on: !!d.on }); return; }
+      if (d.meetDel) { act('meet.del', { item: d.meetDel }); return; }
       if (d.s) { const o = {}; ['note', 'rem', 'keep', 'who', 'key', 'ribbon', 'prompt', 'prop', 'petal', 'inv', 'st', 'op'].forEach(k => { if (d[k] != null) o[k] = d[k]; }); if (d.mins != null) { o.mins = +d.mins; o.extend = !!d.extend; } if (d.target != null) o.target = d.target === '' ? null : +d.target; act(d.s, o); return setTimeout(() => { if (sheet.open) { $('sheetin').innerHTML = SHEETS[kind](); } }, 400); }
       if (d.sendNote) { const tx = $('notetx').value.trim(); if (!tx) return; act('note', { text: tx, gu: $('errand') && $('errand').checked ? V.gu.comp[ME()] : null }); $('notetx').value = ''; return toast('Tucked under the cup'); }
       if (d.reply) { const tx = prompt('Your reply'); if (tx) act('note', { text: tx, replyTo: d.reply, gu: d.gu || null }); return; }
