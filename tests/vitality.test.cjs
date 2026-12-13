@@ -617,3 +617,17 @@ test('smaller day first (idea #11): the 6-hour rows from the planner, restores t
   M.L.sched.hours['2026-12-14'] = 6; const k = K.plan('2026-12-14'); assert.strictEqual(k.change, false); assert.strictEqual(M.L.sched.hours['2026-12-14'], 6);
   assert.strictEqual(acts.length, 0, 'nothing set without a tap');
 });
+
+test('busy day form (idea #17): validates the day and times, replaces an overlapping entry, past days drop off', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const parseClock = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); if (!m) return null; let c = +m[1] * 60 + +m[2]; if (c < 240) c += 1440; return c; };
+  const { win, M } = load(lec('2027-01-20'), { M: { add, today: () => '2026-12-14' }, SP: { parseClock, clk: c => String(c) }, L: { sched: {} } }), B = win.KgBusy;
+  assert.match(B.add({ d: '2026-12-13', from: '13:00', to: '17:00' }), /Pick a day/);
+  assert.match(B.add({ d: '2026-12-20', from: '17:00', to: '13:00' }), /after the time you leave/);
+  assert.match(B.add({ d: '2026-12-20', from: '', to: '13:00' }), /Give the time/);
+  assert.strictEqual(B.add({ d: '2026-12-20', from: '13:00', to: '17:00', what: ' wedding ' }), '');
+  assert.strictEqual(B.add({ d: '2026-12-20', from: '16:00', to: '18:00', what: 'clinic' }), '');
+  assert.strictEqual(JSON.stringify(M.L.sched.away), JSON.stringify({ '2026-12-20': [{ at: 960, len: 120, what: 'clinic' }] }), 'the overlapping entry is replaced');
+  M.L.sched.away['2026-12-01'] = [{ at: 600, len: 60 }]; assert.strictEqual(B.upcoming().length, 1); assert.ok(!M.L.sched.away['2026-12-01']);
+  assert.ok(B.del('2026-12-20', 960) && !M.L.sched.away['2026-12-20']);
+});
