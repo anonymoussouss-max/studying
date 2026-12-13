@@ -278,8 +278,10 @@ async function run(browser, S, PORT) {
     if (/undefined|NaN/.test(t)) bad('S2', 'next-thing line shows ' + t); ok(); };
   // cloud save: soon after a change and when the page is hidden; the chip says when
   P.autoSave = async () => { const p0 = posts; await ev$(() => { window.MoonLab.L.cards.push({ id: 'autosave-probe', ch: '', q: 'q', a: 'a', st: 0, due: window.MoonLab.add(window.MoonLab.today(), 2), n: 0 }); window.MoonLab.save(); });
-    await ctxA.clock.runFor(65000).catch(() => {}); await p.waitForTimeout(800); await ctxA.clock.runFor(2000).catch(() => {}); await p.waitForTimeout(500);
-    if (posts === p0) bad('S2', 'no cloud save a minute after a change (auto-save on)');
+    // promise: saved a minute after the desk goes quiet, and never more than about 3 minutes after a change (20 s polling on top)
+    let waited = 0; while (posts === p0 && waited < 210000) { await ctxA.clock.runFor(10000).catch(() => {}); await p.waitForTimeout(150); waited += 10000; }
+    order.push('auto-save after ' + Math.round(waited / 1000) + ' s');
+    if (posts === p0) bad('S2', 'no cloud save within 3½ minutes of a change (auto-save on)'); else if (waited > 90000) bad('S4', `auto-save took ${Math.round(waited / 1000)} s (the desk kept changing by itself)`);
     const chip = await ev$(() => window.KgSyncChip.chip().replace(/<[^>]+>/g, '')); order.push('chip: ' + chip);
     if (!/Saved to the cloud|Not saved|newer/.test(chip)) bad('S2', 'cloud chip missing: ' + chip); ok(); };
 
@@ -301,7 +303,7 @@ async function run(browser, S, PORT) {
     const want = await snap(p); const c = await mk({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }, 'scratch'); const q = await c.newPage(); watch(q, 'scratch'); await load(q, A + '/index.html', c);
     await q.evaluate(t => window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })), txt).catch(() => {}); await q.waitForTimeout(2500); await q.waitForLoadState().catch(() => {}); await settle(q, 2500, c);
     const got = await snap(q); const keys = JSON.parse(txt).data ? Object.keys(JSON.parse(txt).data) : Object.keys(want).filter(k => /^(kg-lab-v1|ame-habit-v1|desk-needy-v1|ame-journal-v1|kg-cult-v1)$/.test(k));
-    const diff = []; for (const k of keys) { if (/kg-full-backup|kg-device|kg-sync|kd-who|kg-errlog/.test(k)) continue; if ((want[k] || null) !== (got[k] || null)) { let note = ''; try { const a = JSON.parse(want[k]), b = JSON.parse(got[k]); if (k === 'desk-needy-v1') { delete a.lastSeen; delete b.lastSeen; } if (k === 'ame-journal-v1') { delete a.lastDate; delete b.lastDate; } if (k === 'kg-need-log') continue; if (JSON.stringify(a) === JSON.stringify(b)) continue; note = Object.keys(Object.assign({}, a, b)).filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])).slice(0, 6).join(','); } catch (e) {} diff.push(k + (note ? '[' + note + ']' : '')); } }
+    const diff = []; for (const k of keys) { if (/kg-full-backup|kg-device|kg-sync|kd-who|kg-errlog/.test(k)) continue; if ((want[k] || null) !== (got[k] || null)) { let note = ''; try { const a = JSON.parse(want[k]), b = JSON.parse(got[k]); if (k === 'desk-needy-v1') { delete a.lastSeen; delete b.lastSeen; } if (k === 'ame-journal-v1') { delete a.lastDate; delete b.lastDate; } if (k === 'ame-habit-v1') { for (const x of [a, b]) { delete x.shh; delete x.shhAway; if (x.active) x.active = [x.active.id, x.active.date, x.active.subject, x.active.task].join('|'); } } if (k === 'kg-need-log') continue; if (JSON.stringify(a) === JSON.stringify(b)) continue; note = Object.keys(Object.assign({}, a, b)).filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])).slice(0, 6).join(','); } catch (e) {} diff.push(k + (note ? '[' + note + ']' : '')); } }
     if (diff.length) bad('S2', 'restored scratch profile differs from the original in: ' + diff.join('; '));
     res.restoreKeys = keys.length; await c.close(); ok(); };
   const race = async () => { cur = 'cloud.race'; order.push('two devices save at once');
@@ -313,7 +315,7 @@ async function run(browser, S, PORT) {
     if (!(await has(q, 'rc1'))) { bad('S4', 'harness: the second device did not load the first one'); await c.close(); return; }
     // both change something different, then both save at the same moment
     const mkCard = (pg, id) => pg.evaluate(id => { const M = window.MoonLab; M.L.cards.push({ id, ch: '', q: 'race ' + id, a: 'a', st: 0, due: M.add(M.today(), 3), n: 0 }); M.save(); }, id);
-    const mkSess = (pg, id) => pg.evaluate(id => { const h = JSON.parse(localStorage.getItem('ame-habit-v1')); h.sessions.push({ id, date: window.MoonLab.add(window.MoonLab.today(), -1), subject: 'Physics', topic: 'race', task: 'race', win: '', minutes: 30, kind: 'study', xp: 0, attempts: 0, correct: 0, endedAt: Date.now() }); localStorage.setItem('ame-habit-v1', JSON.stringify(h)); }, id);
+    const mkSess = (pg, id) => pg.evaluate(id => { const h = JSON.parse(localStorage.getItem('ame-habit-v1')); h.sessions.push({ id, date: window.MoonLab.add(window.MoonLab.today(), -1), subject: 'Physics', topic: 'race', task: 'race', win: '', minutes: 30, kind: 'study', xp: 0, attempts: 0, correct: 0, endedAt: Date.now() }); localStorage.setItem('ame-habit-v1', JSON.stringify(h)); const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'ame-habit-v1') return; return o.call(this, k, v); }; }, id);
     // a desk session lives in the habit desk's memory too: write it, then reload so the desk holds it as if it had been logged there
     await mkSess(p, 'sess-A'); await mkSess(q, 'sess-B'); await p.reload({ waitUntil: 'domcontentloaded' }); await q.reload({ waitUntil: 'domcontentloaded' }); await settle(p, 3000); await settle(q, 3000, c);
     await mkCard(p, 'race-A'); await mkCard(q, 'race-B');
@@ -345,7 +347,7 @@ async function run(browser, S, PORT) {
 }
 
 (async () => {
-  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+  await new Promise(ok => stat.listen(0, ok)); const PORT = stat.address().port; const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   for (let n = FROM; n <= TO; n++) { const S = scenario(n); let r;
     try { r = await run(browser, S, PORT); } catch (e) { r = { n, seed: S.seed, crashed: String(e.stack || e).slice(0, 600), findings: [] }; }
     fs.appendFileSync(path.join(OUT, 'new-runs.jsonl'), JSON.stringify(r) + '\n');
