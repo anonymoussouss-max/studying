@@ -3533,7 +3533,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
       const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : long ? 50000 : 15000, image, long);
       typing.remove();
       if (r.reply) { iAdd("ame", r.reply); popAdd("i", r.reply); iconv.push({ role: "assistant", content: r.reply }); saveI(); face(talkFace(r.reply), 8000); window.__kgAfterReply?.("iroha", text, r.reply); }
-      else { iAdd("ame", failLine("iroha", r, text)); face("stern", 4000); }
+      else { iAdd("ame", failLine("iroha", r, text)); face("stern", 4000); const P = window.__kgPendingSrGrade; if (P && P.text === text) window.__kgPendingSrGrade = null; } // B22: a recall check that timed out or failed leaves nothing pending
     } finally { typing.remove(); iSending = false; isend.disabled = false; }
   }
   isend.addEventListener("click", () => iSend());
@@ -4071,15 +4071,14 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     if (both) talkTogether(from, userText, reply); else chimeIn(from, userText, reply);
     window.__kgHeard?.(from, userText);
     // Iroha grades spaced repetition: if she says the answer is right or wrong, update the count
-    if (from === 'iroha' && window.__kgPendingSrGrade) {
-      const replyLower = (reply || '').toLowerCase();
-      let g = null;
-      if (window.__kgPendingSrGrade === 'auto') { // she was asked to say got, shaky or miss first; anything else is left for me to mark
-        const w = (String(reply || '').replace(/^[^a-z]+/i, '').match(/^(got|shaky|miss(?:ed)?)\b/i) || [])[1];
-        g = !w ? null : /^got/i.test(w) ? 'got' : /^shaky/i.test(w) ? 'shaky' : 'miss';
-      } else g = window.__kgPendingSrGrade;
+    // B22 (13 Dec 2026): only her reply to the recall-check message itself grades, and only the question it was about
+    const P = window.__kgPendingSrGrade;
+    if (from === 'iroha' && P && typeof P === 'object' && P.text === userText) {
+      // she was asked to say got, shaky or miss first; anything else is left for me to mark
+      const w = (String(reply || '').replace(/^[^a-z]+/i, '').match(/^(got|shaky|miss(?:ed)?)\b/i) || [])[1];
+      const g = !w ? null : /^got/i.test(w) ? 'got' : /^shaky/i.test(w) ? 'shaky' : 'miss';
       window.__kgPendingSrGrade = null;
-      if (g) window.__kgSrGrade?.(g);
+      if (g) window.__kgSrGrade?.(g, P.key);
     }
   };
   const askBoth = text => { if (isOpen) { input.value = text; sendMessage(); } else iSend(text); };
@@ -4701,6 +4700,33 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
 })();
 </script>
 
+<script id="kg-deskbus-script">
+/* ---------- (13 Dec 2026) One "desk changed" signal (B21/B23). A change made in one view used to redraw that view only: the first-day-back
+   spread redrew the Moon Lab but not the pinboard, and the 4 AM redraw missed the Due page while a field had focus. Every view now registers
+   here and every change goes through changed(src): all registered views except the one that made the change redraw once (bursts within
+   120 ms are merged). A view that is hidden, or cannot redraw yet because you are typing in it, is marked stale and redrawn as soon as the
+   field loses focus, the page becomes visible again, or you tap anywhere. Redraws never start a new round, so views cannot loop. ---------- */
+window.KgDesk = (function () {
+  'use strict';
+  const views = new Map(), q = new Set(); let t = 0, busy = false;
+  const shown = el => { try { return !!(el && el.isConnected && el.getClientRects().length); } catch (e) { return false; } };
+  function run(v) { if (document.hidden || (v.el && !shown(v.el()))) { v.stale = true; return; }
+    let r; try { r = v.redraw(); } catch (e) { r = true; } v.stale = r === false; }
+  function flush() { clearTimeout(t); t = 0; if (!q.size) return; const src = [...q]; q.clear(); busy = true;
+    try { for (const [n, v] of views) { if (src.length === 1 && src[0] === n) continue; run(v); } } finally { busy = false; }
+    try { dispatchEvent(new CustomEvent('kg:desk-changed', { detail: { src } })); } catch (e) {} }
+  function changed(src) { if (busy) return; q.add(String(src || 'desk')); if (!t) t = setTimeout(flush, 120); }
+  function now(src) { if (busy) return; q.add(String(src || 'desk')); flush(); }
+  function view(name, redraw, el) { views.set(name, { redraw, el, stale: false }); }
+  function mark(name) { const v = views.get(name); if (v) v.stale = true; }
+  function fresh(name) { const v = views.get(name); if (v) v.stale = false; }
+  function retry() { if (busy || document.hidden) return; busy = true; try { for (const v of views.values()) if (v.stale) run(v); } finally { busy = false; } }
+  const later = () => setTimeout(retry, 0);
+  try { document.addEventListener('focusout', later); document.addEventListener('visibilitychange', later); document.addEventListener('click', () => setTimeout(retry, 60)); } catch (e) {}
+  return { changed, now, view, mark, fresh, retry, flush, stale: () => [...views].filter(([, v]) => v.stale).map(([n]) => n), names: () => [...views.keys()], get busy() { return busy; } };
+})();
+</script>
+
 <script>
 (function() {
   'use strict';
@@ -4718,7 +4744,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   const notify=document.createElement('div'); notify.id='habit-notice'; notify.setAttribute('role','status'); document.body.appendChild(notify);
   const breakPrompts=['Put the screen down. Fill a glass of water and drink slowly.','Stand up. Roll your shoulders and stretch your hands.','Look through a window. Let your eyes rest on something far away.','Walk around the room. No phone, no problems to solve.'];
   function toast(text) { notify.textContent=text; notify.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>notify.classList.remove('show'),6000); }
-  function save() { try { localStorage.setItem(C.KEY,JSON.stringify(h)); } catch (_) { toast('Storage is full or unavailable. Download a backup before leaving.'); return false; } window.dispatchEvent(new CustomEvent('habit:change')); return true; }
+  function save(quiet) { try { localStorage.setItem(C.KEY,JSON.stringify(h)); } catch (_) { toast('Storage is full or unavailable. Download a backup before leaving.'); return false; } window.dispatchEvent(new CustomEvent('habit:change')); if (!quiet) window.KgDesk?.changed('habit'); return true; }
   function patchDay(date, patch) { const store=window.DeskStore; if (!store?.getState().hydrated) throw new Error('The original desk is still loading. Try again in a moment.'); store.getState().patchDay(date,patch); }
   function focus(on) { const store=window.DeskStore; if (store?.getState().hydrated && !!store.getState().focusMode!==on) store.getState().toggleFocus(); }
   function say(text,milestone=false) { window.dispatchEvent(new CustomEvent('habit:speak',{detail:{text,milestone}})); toast(text); }
@@ -5095,7 +5121,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
     const a=h.active;
     if(a?.running){const seen=Math.max(+a.lastSeen||0,+a.lastStart||0),now=Date.now();
       if(seen&&now-seen>180000){a.accruedMs=(+a.accruedMs||0)+Math.max(0,seen-(+a.lastStart||seen));a.running=false;a.lastSeen=seen;stopAudio();save();render();say('Paused while the desk was asleep or closed. The time away was not counted; press Resume when you are back.');}
-      else if(now-(+a.lastSeen||0)>30000){a.lastSeen=now;save();}}
+      else if(now-(+a.lastSeen||0)>30000){a.lastSeen=now;save(true);}} // the 30 s heartbeat changes nothing you see
     if(a?.running) {
       if(C.elapsed(a)>=a.targetMs){end();say('time! close the books and tell me three things that stayed.');window.__irohaSay?.('Try it from memory first, no peeking. Then note one thing you got wrong.',{face:'stern'});return;}
       if(sleeping() && (a.kind==='mock'||a.hard)){a.accruedMs=C.elapsed(a);a.running=false;stopAudio();save();render();say('It’s wind-down. Save this heavy task and choose light review, or sleep.');return;}
@@ -5112,7 +5138,7 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
       window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';
       begin({phone:true,free:true,subject:v.subject||'Mixed',task:topic,topic,kind:'study',minutes:v.minutes||'',energy:settings().energy});$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});return !!h.active;},hasActive(){return !!h.active;},
     // leaving the practice place mid-session: the shh view steps aside so the quarters and other places can be used; the timer keeps running or stays paused
-    away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(!document.activeElement?.closest('#habit-desk form'))render();},
+    away(on){if(!h.active)return false;if(on){if(h.shh){h.shh=false;h.shhAway=true;save();render();}}else if(h.shhAway){delete h.shhAway;if(h.active.phase!=='closeout')h.shh=true;save();render();}return true;},pauseActive(){if(!h.active||!h.active.running)return true;pause();return !h.active.running;},resumeActive(){if(!h.active||h.active.running||h.active.phase==='closeout')return false;pause();return !!h.active.running;},shiftMistakes(n){if(!n)return;for(const m of h.mistakes)if(m&&m.stage<4&&m.due)m.due=C.add(m.due,n);save();},setTheme(t){h.settings.theme=t;save();render();},refresh(){if(document.activeElement?.closest('#habit-desk form'))return false;render();return true;},
     minutes:iso=>C.minutes(h,days(),iso),
     // (14 Dec 2026) the Done today list reads the live sessions of a day (copies; storage can lag behind the running app)
     // (14 Dec 2026) the break nudge: when the running stretch started (resume time), or 0 when nothing runs
@@ -6658,7 +6684,7 @@ window.KG_RECALL = {
   const fresh = () => ({ v: 1, ch: {}, cards: [], doubts: [], boss: {}, stk: {}, bond: { lvl: 0, prog: 0, last: '' }, mood: {}, gentle: {}, wins: [], log: [], night: {}, voy: { passed: false, exam: null }, ask: { q: null, at: 0 }, mrem: {}, flags: {}, rankSeen: '', gotRun: 0, gotBest: 0, medals: {}, exam: null, watch: null, mocks: [] });
   const L = Object.assign(fresh(), read(LK, {}) || {});
   let saveWarned = 0;
-  const save = () => { if (L.log.length > 8000) L.log = L.log.slice(-8000); try { localStorage.setItem(LK, JSON.stringify(L)); return true; } catch (e) {
+  const save = () => { if (L.log.length > 8000) L.log = L.log.slice(-8000); try { localStorage.setItem(LK, JSON.stringify(L)); window.KgDesk?.changed('lab'); return true; } catch (e) {
     // storage full or blocked: say so (at most every 10 minutes) instead of silently losing work
     if (Date.now() - saveWarned > 600000) { saveWarned = Date.now(); try { (window.MoonLab?.K || alert)("i couldn't save just now: this browser's storage is full or blocked. download a backup from Settings before closing the tab!"); } catch (_) {} }
     return false; } };
@@ -7083,12 +7109,12 @@ window.KG_RECALL = {
     save(); render(); checkStickers();
     if (m === 'steady') duo([['k', "good morning, No.1! full plan today. i'll be loud about every block."], ['i', 'First block\'s at 10:50. No rush before then.']]);
     else { let h = ''; try { const n = window.StudyPlan && window.StudyPlan.need ? window.StudyPlan.need(true, d) : 0; if (n > 0) h = String(Math.round(n / 6) / 10); } catch (e) {} // 13 Dec 2026 (B24): the real number, not a fixed 6.4
-      duo([['k', "heavy days happen. 80% of today's plan still counts, and a 6-hour day is one tap away on the writing table."], ['i', h ? `Lighter pace today. ${h} hours still counts in full.` : 'Lighter pace today. 80% of the plan still counts in full.']]); }
+      duo([['k', "heavy days happen. 80% of today's plan still counts. want it smaller? have a look at the smaller day first."], ['i', h ? `Lighter pace today. ${h} hours still counts in full.` : 'Lighter pace today. 80% of the plan still counts in full.']]); try { window.KgMinDay && window.KgMinDay.point(); } catch (e) {} }
   }
   function toFallback() { if (!days()[today()]?.shortDay) document.querySelector('#habit-desk [data-action="fallback"]')?.click(); }
   function hardDay() {
     const d = today(); L.mood[d] = 'hard'; L.gentle[d] = true; window.__kgGentle = true; save();
-    toFallback(); render(); checkStickers();
+    render(); checkStickers(); try { window.KgMinDay ? window.KgMinDay.preview('hard') : toFallback(); } catch (e) {} // B24: the 6-hour preview, not the old 8-hour switch
     duo([['k', "okay. gentle mode today. a quieter desk, no pressure from me. i'm right here, one small step at a time."], ['i', 'Rest is part of discipline. If today does not count, a banked freeze covers it. Tomorrow, 10:50.']]);
     if (L.wins.length) setTimeout(() => K('and look at your highlight reel while you\'re at it. you\'ve done real things, No.1.'), 12000);
   }
@@ -7367,7 +7393,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     window.dispatchEvent(new CustomEvent('moonlab:render', { detail: { section, tab } }));
   }
   // Interval refreshes skip a re-render while you're typing in the lab.
-  const softRender = () => { const a = document.activeElement; if (!(a && root.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render(); };
+  // which recall question is on screen: its kind and id (or text) and when it was asked, so a grade can't land on a different one (B22)
+  const askKey = k => k && k.q ? (k.q.kind || '') + ':' + (k.q.id || k.q.text || '') + '@' + (k.at || 0) : '';
+  // typing in a field: the redraw waits (the desk bus redraws the page once the field loses focus) instead of being dropped
+  const softRender = () => { const a = document.activeElement; if (a && root.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { window.KgDesk?.mark('lab'); return false; } render(); return true; };
 
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'INPUT' && b.type !== 'checkbox') return;
@@ -7392,8 +7421,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (a === 'ask') return askNow(false);
     if (a === 'reveal') { L.ask.rev = true; save(); return render(); }
     if (a === 'grade') return grade(b.dataset.g);
-    if (a === 'askai' && !window.__kgSrGrade) window.__kgSrGrade = g => { if (L.ask && L.ask.q && !L.ask.graded && ['got', 'shaky', 'miss'].includes(g)) grade(g); };
-    if (a === 'askai') { const q = L.ask.q, ans = document.getElementById('kl-ans')?.value.trim(); if (!q) return; window.__kgPendingSrGrade = 'auto'; window.__irohaAsk?.(`Recall check. Question: ${q.text}\nMy answer from memory: ${ans || '(blank)'}\nTell me exactly what is missing or wrong. Be strict. Grade it as got, shaky, or miss and say that word first.`); return; }
+    if (a === 'askai' && !window.__kgSrGrade) window.__kgSrGrade = (g, key) => { if (L.ask && L.ask.q && !L.ask.graded && ['got', 'shaky', 'miss'].includes(g) && (!key || key === askKey(L.ask))) grade(g); };
+    // B22 (13 Dec 2026): the grade belongs to this question and this message only: a reply to anything else, or after this check failed, grades nothing
+    if (a === 'askai') { const q = L.ask.q, ans = document.getElementById('kl-ans')?.value.trim(); if (!q) return; const msg = `Recall check. Question: ${q.text}\nMy answer from memory: ${ans || '(blank)'}\nTell me exactly what is missing or wrong. Be strict. Grade it as got, shaky, or miss and say that word first.`; window.__kgPendingSrGrade = { mode: 'auto', key: askKey(L.ask), text: msg, at: Date.now() }; window.__irohaAsk?.(msg); return; }
     if (a === 'delcard') { L.cards = L.cards.filter(c => c.id !== id); save(); return render(); }
     if (a === 'dask') { const x = L.doubts.find(x => x.id === id); if (x) window.__irohaAsk?.(`Doubt${x.ch ? ' (' + chName(x.ch) + ')' : ''}: ${x.t}\nExplain it properly, step by step, then give me one question to check I understood.`); return; }
     if (a === 'verdict') return verdict(true);
@@ -7435,7 +7465,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     histCache = null;
     const d = today(); window.__kgGentle = !!L.gentle[d]; window.__kgLowest = L.mood[d] === 'lowest';
     // (13 Dec 2026) a new study day (4 AM) with the page open: draw the page again, so the due counts, pinboard and plan aren't yesterday's
-    if (tickDay && tickDay !== d && !document.hidden) { tickDay = d; softRender(); } tickDay = d;
+    // B23: also when the page is hidden or a field has focus at 4 AM; the desk bus redraws every view, now or as soon as it can
+    if (tickDay && tickDay !== d) { tickDay = d; if (window.KgDesk) window.KgDesk.now('day'); else if (!document.hidden) softRender(); } tickDay = d;
     bondTick(); checkStickers();
     if (document.hidden || muted() || window.__kgOnBreak) return;
     const b = block(), now = Date.now(); if (!b) return;
@@ -24057,6 +24088,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'While a study block runs, ✋ Interrupted logs what pulled you away in one tap; Records shows the week\'s pattern.',
     'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
     'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
+    'Heavy or really hard day? The check-in now shows the 6-hour day before anything changes. Nothing changes unless you tap Use this 6-hour day.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24078,7 +24110,10 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'After midnight the night colours dim a little more until 5 AM. Day mode is never dimmed.',
     'Press ? to see the keyboard shortcuts. While a study block runs, 📥 Park it sends a stray thought to the inbox.'] }];
   const K = 'kg-news-seen', get = () => { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }, set = v => { try { localStorage.setItem(K, v); } catch (e) {} };
-  const html = n => `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${n.items.map(x => `<li>${M.esc(x)}</li>`).join('')}</ul><button type="button" data-kgnews="ok">Got it</button></div>`;
+  // B17 (13 Dec 2026): the newest 3 lines first; the rest wait under "N more" so the card stays short
+  const TOP = 3;
+  const html = n => { const all = n.items.slice().reverse(), top = all.slice(0, TOP), rest = all.slice(TOP), li = x => `<li>${M.esc(x)}</li>`;
+    return `<div class="kg-news-in"><p class="kl-eyebrow">✨ WHAT'S NEW · ${n.t}</p><ul>${top.map(li).join('')}</ul>${rest.length ? `<details class="kg-news-more"><summary style="cursor:pointer;margin:.2em 0 .6em">▸ ${rest.length} more</summary><ul>${rest.map(li).join('')}</ul></details>` : ''}<button type="button" data-kgnews="ok">Got it</button></div>`; };
   function show() { const n = NEWS[0]; if (!n || get() >= n.v || document.getElementById('kg-news')) return false;
     let fresh = true; try { fresh = !localStorage.getItem('kg-lab-v1'); } catch (e) {} if (fresh) { set(n.v); return false; }
     try { if ((M.inStudy && M.inStudy()) || (M.isNight && M.isNight()) || document.hidden) return false; } catch (e) {}
@@ -24229,7 +24264,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
   // (14 Dec 2026) the spread and its Undo move review dates, so the pinboard (drawn by the habit desk) is redrawn too: its Revive button
   // still carried the items from before the spread
-  function redrawAll() { try { M.render && M.render(); } catch (e) {} try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} }
+  function redrawAll() { if (window.KgDesk) return window.KgDesk.now('back'); try { M.render && M.render(); } catch (e) {} try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} }
   setTimeout(() => { try { if (check()) redrawAll(); } catch (e) {} }, 2500);
   window.KgBack = { missedBefore, check, undo, line, CAP };
 })();
@@ -24339,7 +24374,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       else r.first = v === 'keep' ? 'kept' : 'morning'; }
     r.at = Date.now(); const ks = Object.keys(L.dayClose).sort(); while (ks.length > 60) delete L.dayClose[ks.shift()]; }
   M.ACTIONS = M.ACTIONS || {};
-  M.ACTIONS.kgclose = b => { answer(b.dataset.s, b.dataset.v); M.save(); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} };
+  M.ACTIONS.kgclose = b => { answer(b.dataset.s, b.dataset.v); M.save(); if (window.KgDesk) return window.KgDesk.now('dayclose'); M.render(); try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} };
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
   try { const s = document.createElement('style'); s.textContent = '.kg-close .kl-ghost{margin:3px 2px;min-height:36px}.kqp-sun .kg-close .kl-ghost{display:inline-block;border:1px solid currentColor;border-radius:6px;padding:4px 9px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
   window.KgDayClose = { line, answer, firsts, isOpen, WELL, WAY };
@@ -24734,7 +24769,25 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-kgmin]'); if (!b) return; e.stopPropagation();
     if (b.dataset.kgmin === 'set') try { M.ACTIONS.kgdhrs && M.ACTIONS.kgdhrs({ dataset: { v: String(H) } }); } catch (x) {}
     const m = document.querySelector('#kl-mood [data-m="heavy"]'); if (m) m.click(); }, true); } catch (e) {}
-  window.KgMinDay = { rows, plan, html, H };
+  // (13 Dec 2026, ayan's call on B24) after Heavy, a note points to the smaller day; Really hard opens this same 6-hour preview
+  // (the old 8-hour switch did nothing any more). Nothing changes unless "Use this 6-hour day" is tapped.
+  function rowsHtml(o) { const P = window.StudyPlan, clk = m => P && P.clk ? P.clk(m) : String(m);
+    return `<ol style="margin:.2em 0 .4em 1.2em;padding:0">${o.rows.map(r => `<li>${esc(clk(r.s))}–${esc(clk(r.e))} ${esc(String(r.title || '').split(' · ').slice(0, 2).join(' · '))}</li>`).join('')}</ol>`; }
+  function preview(mood) { let o = null; try { o = plan(); } catch (e) {} if (!o || document.getElementById('kg-minday-pv')) return false;
+    const m = document.createElement('div'); m.id = 'kg-minday-pv'; m.className = 'kl-mood'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'The smaller day');
+    m.style.cssText = 'position:fixed;inset:0;z-index:10060;display:grid;place-items:center;padding:16px;background:rgba(10,12,20,.55)';
+    m.innerHTML = `<div class="kl-mood-card" style="max-width:30em;max-height:86vh;overflow:auto;text-align:left"><p class="kl-eyebrow">${mood === 'hard' ? '🌧️ GENTLE MODE' : '☁️ HEAVY DAY'}</p><h2>The smaller day</h2><p class="kl-small">${o.change ? `A ${H}-hour day from now, the smallest a day gets. Meals and bedtime stay where they are. Nothing changes unless you choose it.` : `Today is already the smallest day (${H} hours). Here is what is left of it. One block at a time.`}</p>${rowsHtml(o)}<div class="kl-row">${o.change ? `<button type="button" class="kl-primary" data-kgminpv="set" style="font-size:1rem;padding:.5em 1em">Use this ${H}-hour day</button><button type="button" class="kl-ghost" data-kgminpv="keep" style="font-size:1rem;padding:.5em 1em">Keep today as it is</button>` : '<button type="button" class="kl-primary" data-kgminpv="keep" style="font-size:1rem;padding:.5em 1em">Okay</button>'}</div></div>`;
+    m.addEventListener('click', e => { const b = e.target.closest('[data-kgminpv]'); if (!b && e.target !== m) return;
+      if (b && b.dataset.kgminpv === 'set') try { M.ACTIONS.kgdhrs && M.ACTIONS.kgdhrs({ dataset: { v: String(H) } }); } catch (x) {}
+      m.remove(); });
+    m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); });
+    document.body.appendChild(m); m.querySelector('button')?.focus(); return true; }
+  function point() { let o = null; try { o = plan(); } catch (e) {} if (!o || !o.change) return false;
+    const el = document.createElement('div'); el.className = 'kg-revive'; el.setAttribute('role', 'status'); el.setAttribute('data-kg', 'mindaynote');
+    el.innerHTML = '<b>☁️ Want today smaller?</b> <span class="kl-small">See the 6-hour day before you decide.</span> <button type="button" data-kgminpv-open="heavy">See the smaller day first</button> <button type="button" class="kl-ghost" data-kgminpv-open="no">Not now</button>';
+    el.addEventListener('click', e => { const b = e.target.closest('[data-kgminpv-open]'); if (!b) return; el.remove(); if (b.dataset.kgminpvOpen === 'heavy') preview('heavy'); });
+    document.body.appendChild(el); setTimeout(() => el.remove(), 60000); return true; }
+  window.KgMinDay = { rows, plan, html, H, preview, point };
 })();
 /* ---------- (14 Dec 2026) Busy day ahead (idea #17): mark the hours you will be out on a coming day (a wedding, a hospital visit, college).
    The planner treats them like an exam reservation: study around them is cut, meals they cover move next to them whole, bedtime stays.
@@ -24852,6 +24905,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       <p class="kl-small">Practise the call: in sprints and full mocks, mark sure / 50-50 / guess before you check. Advice from your record, not a rule.</p></section>`; }
   const po = M.PANELS.overview; if (po) M.PANELS.overview = () => { let x = ''; try { x = card(); } catch (e) {} return po() + x; };
   window.KgSkipAttempt = { rows, card, MIN, EVEN };
+})();
+/* ---------- (13 Dec 2026) The views on the desk bus (B21/B23): the Moon Lab page, the habit desk (Today table and pinboard) and the
+   quarters card. Each redraws only while it is on screen; otherwise it is marked stale and redrawn when it comes back. ---------- */
+(function () {
+  'use strict';
+  const B = window.KgDesk, M = window.MoonLab; if (!B || !M) return;
+  B.view('lab', () => M.softRender ? M.softRender() : (M.render(), true), () => document.getElementById('moon-lab'));
+  B.view('habit', () => window.HabitDesk && window.HabitDesk.refresh ? window.HabitDesk.refresh() !== false : true, () => document.getElementById('habit-desk'));
+  B.view('sun', () => { if (window.KgQuarters && window.KgQuarters.remountSun) window.KgQuarters.remountSun(); return true; }, () => document.getElementById('kqp-sun'));
+  // a section or tab switch draws the Moon Lab anyway: it is no longer stale after that
+  try { addEventListener('moonlab:render', () => B.fresh('lab')); } catch (e) {}
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
