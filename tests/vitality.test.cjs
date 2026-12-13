@@ -205,8 +205,10 @@ test("what's new: shown once after an update, never on a fresh profile or during
   assert.strictEqual(N.show(), false, 'no desk data yet'); assert.strictEqual(r.store['kg-news-seen'], N.NEWS[0].v, 'a fresh profile skips this card');
   r = load(lec('2026-12-12'), { store: { 'kg-lab-v1': '{}' } }); N = r.win.KgNews;
   r.M.inStudy = () => true; assert.strictEqual(N.show(), false, 'not during a study block'); r.M.inStudy = () => false;
-  assert.strictEqual(N.show(), true); assert.match(r.shown.slice(-1)[0].innerHTML, /✨ WHAT'S NEW · 13 Dec[\s\S]*Waiting for your tap[\s\S]*data-kgnews="ok">Got it/);
-  N.ok(); assert.strictEqual(r.store['kg-news-seen'], '2026-12-13'); assert.strictEqual(N.show(), false, 'once');
+  assert.strictEqual(N.show(), true); const h = r.shown.slice(-1)[0].innerHTML; assert.ok(h.includes("✨ WHAT'S NEW · " + N.NEWS[0].t), h.slice(0, 120)); assert.match(h, /data-kgnews="ok">Got it/);
+  assert.ok(h.includes(N.NEWS[0].items[0].slice(0, 30).replace(/&/g, '&amp;')), 'the newest notes');
+  N.ok(); assert.strictEqual(r.store['kg-news-seen'], N.NEWS[0].v); assert.strictEqual(N.show(), false, 'once');
+  assert.ok(N.NEWS.some(n => n.v === '2026-12-13' && n.items.some(x => /Waiting for your tap/.test(x))), 'the 13 Dec notes are kept');
   assert.ok(N.NEWS.every((n, i) => !i || n.v < N.NEWS[i - 1].v), 'newest first');
 });
 

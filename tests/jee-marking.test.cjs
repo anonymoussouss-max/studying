@@ -15,3 +15,10 @@ test('+4 right, −1 wrong, 0 blank; wrong guesses are counted as what blank wou
 test('the finished sprint shows it; an open sprint says how it will be scored', () => {
   assert.ok(html.includes("${s.state === 'done' ? jeeLine(s.qs) : '<p class=\"kl-small\">Scored like JEE Main too: +4 right, −1 wrong, 0 if you leave it blank.</p>'}"));
 });
+
+test('the sprint is 10 problems in 25 minutes (ayan OK\'d the change on 13 Dec 2026)', () => {
+  assert.ok(html.includes("sprint: v => startSet('sprint', [v.ch], 10, 25, { hard: v.level === 'hard' }),"));
+  assert.ok(html.includes('<h3>10 problems, 25 minutes</h3>'));
+  assert.ok(!html.includes('<h3>8 problems, 20 minutes</h3>'));
+  const NEWS = html.match(/const NEWS = \[\{ v: '([\d-]+)'/); assert.ok(NEWS && NEWS[1] >= '2026-12-14', 'a What\'s new note for it');
+});
