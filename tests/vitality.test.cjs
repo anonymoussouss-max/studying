@@ -652,3 +652,17 @@ test('slow-model fallback (idea #42): self-mark only on a pending recall check, 
   assert.strictEqual(JSON.stringify(marks), '["shaky"]'); assert.strictEqual(win.__kgPendingSrGrade, null, "her late reply grades nothing");
   M.L.ws = { id: 'w1' }; assert.strictEqual(S.kind(), 'block'); assert.strictEqual(JSON.stringify(S.WAIT), JSON.stringify({ recall: 10000, block: 20000 }));
 });
+
+test('course weekly target (idea #54): played minutes Monday to today, verdict by the part of the week gone, words only under the veil', () => {
+  const lib = { v: 1, lec: {}, cw: { '2026-12-06': { c1: 3000 }, '2026-12-07': { c1: 1800, c2: 600 }, '2026-12-09': { c1: 1200 } } };
+  const { win, store } = load(lec('2027-01-20'), { store: { 'kg-library-v1': JSON.stringify(lib) }, SP: { studyDate: () => '2026-12-09' } }), W = win.KgCourseWeek;
+  assert.strictEqual(W.monday('2026-12-09'), '2026-12-07'); assert.strictEqual(W.monday('2026-12-13'), '2026-12-07');
+  assert.strictEqual(W.week(lib, 'c1', '2026-12-09'), 50, 'Sunday 6 Dec is last week');
+  assert.strictEqual(JSON.stringify(['2026-12-07', '2026-12-09', '2026-12-13'].map(d => W.verdict(30, 120, d))), JSON.stringify(['on', 'behind', 'behind']));
+  assert.strictEqual(W.verdict(0, 120, '2026-12-09'), 'none'); assert.strictEqual(W.verdict(130, 120, '2026-12-09'), 'done'); assert.strictEqual(W.verdict(50, 0), '');
+  assert.ok(W.set('c1', '120') && JSON.parse(store['kg-library-v1']).wk.c1 === 120 && JSON.parse(store['kg-library-v1']).cw, 'other records kept');
+  assert.ok(W.line('c1', '2026-12-09').includes('50 of 120 min · on track this week'));
+  assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').includes("${window.KgCourseWeek ? window.KgCourseWeek.line(c.id) : ''}"), 'course page hook');
+  win.kgVeil = () => true; const v = W.line('c1', '2026-12-09'); assert.ok(v.includes('on track this week') && !v.includes('50 of'), v);
+  assert.strictEqual(W.set('c1', '-5'), false); assert.ok(W.set('c1', '0') && !JSON.parse(store['kg-library-v1']).wk.c1);
+});
