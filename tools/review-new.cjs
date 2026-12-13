@@ -201,7 +201,7 @@ async function run(browser, S, PORT) {
     order.push('revive ' + JSON.stringify(r).slice(0, 200));
     if (r.worst && !r.b) bad('S2', 'a Gu is overdue but Revive offers nothing');
     if (r.b && r.worst && r.b.days !== r.worst.days) bad('S2', `Revive picked a Gu ${r.b.days} days overdue, the most faded is ${r.worst.days}`);
-    const btn = await ev$(() => { const b = document.querySelector('[data-ws="start"][data-only]'); return b ? { only: b.dataset.only, vis: !!b.offsetParent } : null; });
+    const btn = await ev$(() => { const b = [...document.querySelectorAll('[data-ws="start"][data-only]')].find(x => /Revive this Gu/.test(x.textContent)); return b ? { only: b.dataset.only, vis: !!b.offsetParent } : null; });
     if (btn && r.b && btn.only !== r.b.only) bad('S2', 'Revive button carries other items than its Gu\'s overdue ones');
     ok(); };
   // Approvals inbox: points to where you decide; opening it approves nothing
