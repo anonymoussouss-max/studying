@@ -438,3 +438,22 @@ test('first-use intros (idea #90): one line, once per device, stays for the visi
   assert.strictEqual(I.pick({}, []), '', 'nothing on screen');
   I.dismiss('close'); assert.strictEqual(I.pick({}, ['close']), '', 'Got it hides it');
 });
+
+test('mock post-mortem (idea #34): each wrong or skipped question gets why, minutes and marks; it joins the notebook once; marks lost add up by reason', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const made = []; const { win, M } = load(lec('2026-12-20'), { L: { attempts: [], mocks: [{ id: 'k1', d: '2026-12-10', name: 'Mock 4', p: 40, c: 50, m: 30, max: 100 }, { id: 'k2', d: '2026-12-12', name: 'Mock 5', p: 50, c: 50, m: 50, max: 100 }] },
+    M: { add, PANELS: { mocks: () => '<mocks>' }, attempt: o => { const x = Object.assign({ d: '2026-12-12', ok: false, st: 0, due: '2026-12-13' }, o); M.L.attempts.push(x); made.push(x); return x; } } }), P = win.KgPostMortem;
+  assert.strictEqual(P.add({ mock: 'k2', n: '7', subj: 'Physics', res: 'wrong', why: '' }), 'Pick why it went wrong.');
+  assert.strictEqual(P.add({ mock: 'k2', n: '', subj: 'Physics', res: 'wrong', why: 'slip' }), 'Give the question number and subject.');
+  assert.strictEqual(P.add({ mock: 'k2', n: '7', subj: 'Physics', res: 'wrong', why: 'slip', t: '4' }), '');
+  assert.strictEqual(P.add({ mock: 'k2', n: '12', subj: 'Maths', res: 'skipped', why: 'time' }), '');
+  assert.strictEqual(P.add({ mock: 'k2', n: '3', subj: 'Chemistry', res: 'wrong', why: 'slip', t: '2', lost: '4' }), '');
+  assert.strictEqual(P.add({ mock: 'k2', n: '7', subj: 'Physics', res: 'wrong', why: 'concept', t: '6' }), '', 'same question again replaces, not duplicates');
+  assert.strictEqual(made.length, 3); assert.strictEqual(made[0].q, 'Mock 5 · Physics Q7 (wrong: concept gap)'); assert.strictEqual(made[0].src, 'mock');
+  const s = P.sum(M.L.mocks[1]);
+  assert.strictEqual(JSON.stringify([s.total, s.by, s.slips, s.avgT, s.wrong, s.skipped]), JSON.stringify([13, [['concept', 5], ['slip', 4], ['time', 4]], 4, 4, 2, 1]));
+  const h = M.PANELS.mocks();
+  assert.ok(h.startsWith('<mocks><section class="kl-card kl-stack" data-kg="postmortem">') && h.includes('<b>13 marks lost</b> on 2 wrong and 1 skipped') && h.includes('Slips alone cost 4.') && h.includes('Physics Q7 · wrong · concept gap · 6 min · −5 · review 2026-12-13'), h);
+  P.del('k2|Maths|12'); assert.strictEqual(M.L.mocks[1].pm.length, 2); assert.strictEqual(M.L.attempts.length, 2, 'never reviewed: removed with it');
+  M.L.attempts[0].st = 1; P.del('k2|Physics|7'); assert.strictEqual(M.L.attempts.length, 2, 'already reviewed: stays in the notebook');
+});
