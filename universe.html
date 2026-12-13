@@ -355,7 +355,7 @@ dialog .tone button[aria-pressed=true]{background:#7d3b52;border-color:#7d3b52;c
   #table .card:has(.chessboard){padding:.8rem .65rem}
   #table .card .chsq{padding:0;min-height:0;font-size:clamp(1.1rem,5vw,1.4rem);border-radius:5px}
   #table .card .chessboard{gap:2px;max-width:100%}
-  #table .card .chesshelp{display:none}
+  #table .card .chesshelp{font-size:.8rem}
 }
 @media (min-width:381px) and (max-width:600px){.bar h1 .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}}
 /* lively: reactions, arrival sparkle, the warm glow of two lit cups */
@@ -633,6 +633,30 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:max(16px,1em)}
   #table input[type=checkbox],#table input[type=radio]{inline-size:24px;block-size:24px;margin:10px;flex:none}
 }
+/* chess: a real wooden board. Specific enough to beat the generic card-button look, which hid the squares and washed out waiting boards */
+#table .card .chessboard{display:grid;grid-template-columns:repeat(8,1fr);gap:0;width:100%;max-width:min(480px,calc(100vw - 2rem));margin:.4rem auto;border:4px solid #6b4a33;border-radius:8px;overflow:hidden;box-shadow:0 6px 18px rgb(40 24 12 / .28)}
+#table .card .chessboard .chsq{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:#f0dcb8;color:#20140d;backdrop-filter:none;text-shadow:none;opacity:1;cursor:default;-webkit-tap-highlight-color:transparent}
+#table .card .chessboard .chsq.dk{background:#b3855a}
+#table .card .chessboard .chsq.can{cursor:pointer}
+#table .card .chessboard .chsq.last{background:#ead889}#table .card .chessboard .chsq.dk.last{background:#c8a94a}
+#table .card .chessboard .chsq.chk{background:radial-gradient(circle,#ff5d5d 0,#e04848 38%,rgb(224 72 72 / 0) 72%),#f0dcb8}#table .card .chessboard .chsq.dk.chk{background:radial-gradient(circle,#ff5d5d 0,#e04848 38%,rgb(224 72 72 / 0) 72%),#b3855a}
+#table .card .chessboard .chsq.picked{box-shadow:inset 0 0 0 4px #7d3b52;background:#e7c98f}#table .card .chessboard .chsq.dk.picked{background:#c29760}
+#table .card .chessboard .chsq.target::before{content:'';position:absolute;width:30%;height:30%;border-radius:50%;background:rgb(45 78 60 / .5);pointer-events:none}
+#table .card .chessboard .chsq.target.pw::before,#table .card .chessboard .chsq.target.pb::before{width:88%;height:88%;background:none;border:4px solid rgb(45 78 60 / .6);box-sizing:border-box}
+#table .card .chessboard .chsq.hint{box-shadow:inset 0 0 0 4px #3f6b5c}
+#table .card .chessboard .chsq:hover{filter:none}#table .card .chessboard .chsq.can:hover{filter:brightness(1.06)}
+.chessboard .pc,.chpromo .pc,.chcaps .cg{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Noto Sans Symbols","DejaVu Sans","Apple Symbols",serif;font-variant-emoji:text;line-height:1}
+.chessboard .pc{font-size:clamp(1.5rem,8.6vw,2.6rem);pointer-events:none;position:relative;z-index:1}
+.chessboard .pw .pc,.chcaps .cg.pw{color:#fffaf0;-webkit-text-stroke:1.3px #2b1d13;text-shadow:0 2px 2px rgb(0 0 0 / .3)}
+.chessboard .pb .pc,.chcaps .cg.pb{color:#1e130c;text-shadow:0 1px 1px rgb(255 240 220 / .35)}
+.chessboard .crd{position:absolute;font:700 .58rem/1 system-ui,sans-serif;pointer-events:none;color:#8a6340}.chessboard .dk .crd{color:#f5e6cb}.chessboard .rk{top:3px;left:3px}.chessboard .fl{bottom:2px;right:3px}
+.chcaps{display:flex;align-items:center;gap:.4rem;min-height:1.6rem;max-width:min(480px,calc(100vw - 2rem));margin:0 auto;font-size:.85rem}.chcaps .cg{font-size:1.15rem;letter-spacing:-.05em}
+.chhead{margin:.1rem 0 .3rem}.chwarn{color:#b02e2e}.chmoves{line-height:1.6}.chmoves .mvp{white-space:nowrap;margin-right:.35rem}
+#table .card .chpromo .pc{font-size:1.3rem}
+#table .card .chessboard .chsq.target{box-shadow:none;outline:0}#table .card .chessboard .chsq.picked{outline:0}
+/* the phone rule that gives every card button 44 px and padding must not reach the board cells: it pushed the last Drop Four column and the Galaxy Grid off the card */
+#table .card .pg button,#table .card .ug button,#table .card .rv button{min-height:0;min-width:0;padding:0}
+#table .card .pg.d4{width:100%;max-width:min(440px,100%);box-sizing:border-box}#table .card .ug{width:100%;max-width:min(480px,100%);box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -898,6 +922,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       <div class="row"><button data-open="pcup">Leave something under ${esc(nm(p))}’s cup</button><button data-open="lantern">I’m around for a bit</button><button data-start="postcard">Start half a postcard</button><button data-ui="picker">Browse the games</button><button class="pri" data-open="sit">🫖 Sit together</button></div></div>`; }
 
   // ---------- games ----------
+  let chessSel = null, chessPromo = null; // chess: the square picked, and a pawn move waiting for its promotion piece
   const me = () => ME();
   const who = (r, m) => m === me() ? 'You' : esc(nm(m));
   const box = (k, ph, rows) => rows ? `<textarea data-k="${k}" placeholder="${esc(ph)}"></textarea>` : `<input type="text" data-k="${k}" placeholder="${esc(ph)}">`;
@@ -1214,15 +1239,48 @@ dialog[data-kind=journal] .in{background:#fff3e4}
         + (mine ? `${d.lastChance ? `<p><b>${esc(nm(P_))} cracked it. One last guess to tie!</b></p>` : ''}<div class="row">${box('slguess', 'Your guess')}${btn('guess', 'Guess', ' data-text="slguess"', 1)}</div>${pad}` : r.step === 'play' ? pad : '')
         + (d.reveal ? `<p class="small">The codes were: you ${esc(d.reveal[I])}, ${esc(nm(P_))} ${esc(d.reveal[P_])}.</p>` : '') + tgFoot(r, I); },
     chess(r, I) { const d = r.data;
-      const GLYPH = { w: { k: '\u2654', q: '\u2655', r: '\u2656', b: '\u2657', n: '\u2658', p: '\u2659' }, b: { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' } };
-      const files = 'abcdefgh';
-      const boardHTML = mine => { let h = '<div class="chessboard" role="grid" aria-label="Chess board">'; for (let row = 0; row < 8; row++) { for (let col = 0; col < 8; col++) { const sq = files[col] + (8 - row); const cell = (d.board && d.board[row] && d.board[row][col]) || null; const glyph = cell ? GLYPH[cell.c][cell.t] : ''; const darkSq = (row + col) % 2 === 1; const mineTurn = r.step === 'play' && r.turn === I; h += '<button type="button" class="chsq' + (darkSq ? ' dk' : '') + (mineTurn ? ' can' : '') + '" data-chesssq="' + sq + '" aria-label="' + sq + (cell ? ' ' + glyph : '') + '"' + (mineTurn ? '' : ' disabled') + '>' + glyph + '</button>'; } } return h + '</div>'; };
-      if (r.step === 'choose') { const mine = d.helpers && d.helpers[I]; const other = (r.A === I ? r.B : r.A); const ow = d.helpers && d.helpers[other]; const gname = x => x === 'iroha' ? 'Iroha' : 'Kaguya'; let h = '<p>Each of you picks who helps you. You can pick the same helper.</p>'; h += '<div class="row"><span class="pill">' + esc(nm(r.A)) + ' (White): ' + (d.helpers && d.helpers[r.A] ? gname(d.helpers[r.A]) : 'choosing') + '</span><span class="pill">' + esc(nm(r.B)) + ' (Black): ' + (d.helpers && d.helpers[r.B] ? gname(d.helpers[r.B]) : 'choosing') + '</span></div>'; h += mine ? '<p class="small">You picked ' + gname(mine) + '. ' + (ow ? 'Both ready.' : 'Waiting for ' + esc(nm(other)) + '.') + '</p>' : '<div class="chips"><button class="pri" data-do="helper" data-who="kaguya">Kaguya helps me</button><button data-do="helper" data-who="iroha">Iroha helps me</button></div>'; return h; }
-      if (r.step === 'done') { const logHtml = (d.log || []).map(x => '<li>' + esc(x.text) + '</li>').join(''); return boardHTML(false) + '<p><b>' + esc(d.result || 'Game over') + '</b></p>' + '<details><summary>Round log (' + (d.log || []).length + ' entries)</summary><ol class="list">' + logHtml + '</ol></details>' + btn('end', 'Finish', '', 1); }
-      const myTurn = r.turn === I; const colName = d.turnColor === 'w' ? 'White' : 'Black'; const helperOf = m => d.helpers && d.helpers[m] ? (d.helpers[m] === 'iroha' ? 'Iroha' : 'Kaguya') : 'helper'; let h = '<p class="small">' + colName + ' to move - ' + esc(nm(r.A)) + ' (White) with ' + helperOf(r.A) + ' - ' + esc(nm(r.B)) + ' (Black) with ' + helperOf(r.B) + ' - Move ' + d.moveNo + '</p>'; h += boardHTML(true); if (myTurn) { const tip = O.chessTip(d.board, d.turnColor, d.helpers && d.helpers[I], { rights: d.rights, ep: d.ep }); h += '<p class="guest">' + esc(tip.text) + '</p>' + (tip.from ? ' <button data-chesstip="' + tip.from + '-' + tip.to + '">Use ' + tip.from + ' → ' + tip.to + '</button>' : ''); }
+      const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }, PN = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }, VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+      const files = 'abcdefgh', flip = I === r.B, opts = { rights: d.rights, ep: d.ep }, plies = d.plies || [], last = plies[plies.length - 1];
+      const helperOf = m => d.helpers && d.helpers[m] ? (d.helpers[m] === 'iroha' ? 'Iroha' : 'Kaguya') : 'their helper';
+      const gname = x => x === 'iroha' ? 'Iroha' : 'Kaguya';
+      if (r.step === 'choose') { const mine = d.helpers && d.helpers[I]; const other = (r.A === I ? r.B : r.A); const ow = d.helpers && d.helpers[other]; let h = '<p>Each of you picks who sits beside you. You can pick the same helper.</p>'; h += '<div class="row"><span class="pill">' + esc(nm(r.A)) + ' (White): ' + (d.helpers && d.helpers[r.A] ? gname(d.helpers[r.A]) : 'choosing') + '</span><span class="pill">' + esc(nm(r.B)) + ' (Black): ' + (d.helpers && d.helpers[r.B] ? gname(d.helpers[r.B]) : 'choosing') + '</span></div>'; h += mine ? '<p class="small">You picked ' + gname(mine) + '. ' + (ow ? 'Both ready.' : 'Waiting for ' + esc(nm(other)) + '.') + '</p>' : '<div class="chips"><button class="pri" data-do="helper" data-who="kaguya">Kaguya helps me</button><button data-do="helper" data-who="iroha">Iroha helps me</button></div>'; return h; }
+      const mineTurn = r.step === 'play' && r.turn === I && !!d.board;
+      if (!mineTurn || (chessPromo && chessPromo.round !== r.id)) chessPromo = null;
+      if (!mineTurn || (chessSel && !(d.board[8 - +chessSel[1]] || [])[files.indexOf(chessSel[0])])) chessSel = null;
+      const legal = mineTurn ? O.chessLegal(d.board, d.turnColor, opts) : [];
+      const sqOf = x => files[x[1]] + (8 - x[0]);
+      const targets = chessSel ? legal.filter(m => sqOf(m.from) === chessSel).map(m => sqOf(m.to)) : [];
+      const st = d.board ? O.chessStatus(d.board, d.turnColor, opts) : 'normal';
+      let kingSq = null; if (st === 'check' || st === 'checkmate') for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const p = d.board[a][b]; if (p && p.t === 'k' && p.c === d.turnColor) kingSq = files[b] + (8 - a); }
+      const boardHTML = () => { let h = '<div class="chessboard" role="grid" aria-label="Chess board, ' + (flip ? 'Black' : 'White') + ' at the bottom">';
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const row = flip ? 7 - i : i, col = flip ? 7 - j : j, sq = files[col] + (8 - row), cell = (d.board && d.board[row] && d.board[row][col]) || null;
+          const cls = ['chsq', (row + col) % 2 ? 'dk' : 'lt']; if (cell) cls.push(cell.c === 'w' ? 'pw' : 'pb'); if (last && (last.from === sq || last.to === sq)) cls.push('last'); if (sq === kingSq) cls.push('chk'); if (mineTurn) cls.push('can'); if (sq === chessSel) cls.push('picked'); if (targets.includes(sq)) cls.push('target');
+          const crd = (j === 0 ? '<span class="crd rk" aria-hidden="true">' + (8 - row) + '</span>' : '') + (i === 7 ? '<span class="crd fl" aria-hidden="true">' + files[col] + '</span>' : '');
+          h += '<button type="button" class="' + cls.join(' ') + '" data-chesssq="' + sq + '" aria-label="' + sq + (cell ? ', ' + (cell.c === 'w' ? 'white ' : 'black ') + PN[cell.t] : ', empty') + '"' + (mineTurn ? '' : ' disabled') + '>' + (cell ? '<span class="pc" aria-hidden="true">' + GLYPH[cell.t] + '︎</span>' : '') + crd + '</button>'; }
+        return h + '</div>'; };
+      // what each side has taken, and who is ahead on material
+      const took = { w: [], b: [] }; plies.forEach(x => { if (x.captured) took[x.color].push(x.captured); });
+      const sortP = a => a.slice().sort((x, y) => VAL[y] - VAL[x]); const sum = a => a.reduce((t, x) => t + VAL[x], 0); const diff = sum(took.w) - sum(took.b);
+      const capLine = c => { const by = c === 'w' ? r.A : r.B, a = sortP(took[c]), lead = c === 'w' ? diff : -diff; return '<span class="chcap"><b>' + (by === I ? 'You' : esc(nm(by))) + '</b> ' + (a.length ? '<span class="cg ' + (c === 'w' ? 'pb' : 'pw') + '">' + a.map(x => GLYPH[x] + '︎').join('') + '</span>' : '<span class="small">nothing taken yet</span>') + (lead > 0 ? ' <span class="pill">+' + lead + '</span>' : '') + '</span>'; };
+      const caps = '<div class="chcaps">' + capLine(flip ? 'w' : 'b') + '</div>';
+      const capsMe = '<div class="chcaps">' + capLine(flip ? 'b' : 'w') + '</div>';
+      const moveList = () => { if (!plies.length) return ''; let t = ''; for (let k = 0; k < plies.length; k += 2) t += '<span class="mvp"><b>' + (k / 2 + 1) + '.</b> ' + esc(plies[k].san) + (plies[k + 1] ? ' ' + esc(plies[k + 1].san) : '') + '</span> '; return '<p class="small chmoves" aria-label="Moves so far">' + t + '</p>'; };
+      const logHtml = (d.log || []).map(x => '<li>' + esc(x.text) + '</li>').join('');
+      const logBox = '<details><summary>Round log (' + (d.log || []).length + ' entries)</summary><ol class="list">' + logHtml + '</ol></details>';
+      if (r.step === 'done') return caps + boardHTML() + capsMe + '<p><b>' + esc(d.result || 'Game over') + '</b></p>' + moveList() + logBox + btn('end', 'Finish', '', 1);
+      const myColor = flip ? 'Black' : 'White', colName = d.turnColor === 'w' ? 'White' : 'Black';
+      let head = mineTurn ? '<b>Your move</b> (' + myColor + ')' : esc(nm(r.turn)) + ' is thinking (' + colName + ')';
+      if (st === 'check') head += mineTurn ? ' - <b class="chwarn">your king is in check</b>' : ' - check';
+      let h = '<p class="chhead">' + head + '<span class="small"> · move ' + d.moveNo + ' · ' + esc(nm(r.A)) + ' with ' + helperOf(r.A) + ', ' + esc(nm(r.B)) + ' with ' + helperOf(r.B) + '</span></p>';
+      h += caps + boardHTML() + capsMe;
+      if (mineTurn && chessPromo) h += '<div class="row chpromo" role="group" aria-label="Promote your pawn"><span>Your pawn becomes:</span>' + ['q', 'r', 'b', 'n'].map(x => '<button data-chesspromo="' + x + '" class="' + (x === 'q' ? 'pri' : '') + '"><span class="pc">' + GLYPH[x] + '︎</span> ' + PN[x][0].toUpperCase() + PN[x].slice(1) + '</button>').join('') + '<button data-chesspromo="">Cancel</button></div>';
+      if (mineTurn) { const tip = O.chessTip(d.board, d.turnColor, d.helpers && d.helpers[I], opts); h += '<p class="guest">' + esc(tip.text) + '</p>' + (tip.from ? '<div class="row"><button data-chesstip="' + tip.from + '-' + tip.to + '">Show me ' + tip.from + ' → ' + tip.to + '</button></div>' : ''); }
+      else if (r.step === 'play') h += waitFor(r.turn);
       if (d.drawOffer && d.drawOffer !== I) h += '<p>' + esc(nm(d.drawOffer)) + ' offers a draw.</p><div class="row">' + btn('acceptdraw', 'Accept draw', '', 1) + btn('declinedraw', 'Keep playing') + '</div>';
-      if (myTurn) { h += '<p class="small chesshelp">Tap a square, then tap where it goes. Or type squares, like e2 then e4.</p><div class="row">' + box('from', 'From') + box('to', 'To') + box('promo', 'Promo') + '<button data-chessmove="1" class="pri">Move</button></div>'; h += '<div class="row">' + btn('offerdraw', 'Offer draw') + btn('resign', 'Resign') + btn('callstalemate', 'Call stalemate') + '</div>'; } else h += waitFor(r.turn);
-      const logHtml = (d.log || []).map(x => '<li>' + esc(x.text) + '</li>').join(''); h += '<details><summary>Round log (' + (d.log || []).length + ' entries)</summary><ol class="list">' + logHtml + '</ol></details>'; return h; },
+      else if (d.drawOffer === I) h += '<p class="small">You offered a draw. Waiting for ' + esc(nm(I === r.A ? r.B : r.A)) + '.</p>';
+      h += moveList();
+      if (mineTurn) { h += '<p class="small chesshelp">Tap a piece, then tap a marked square. The move is made straight away.</p>'; h += '<details class="chtype"><summary>Type a move instead</summary><div class="row">' + box('from', 'From') + box('to', 'To') + box('promo', 'Promo') + '<button data-chessmove="1" class="pri">Move</button></div></details>'; h += '<div class="row">' + (d.drawOffer === I ? '' : btn('offerdraw', 'Offer draw')) + btn('resign', 'Resign') + (st === 'stalemate' ? btn('callstalemate', 'Call stalemate') : '') + '</div>'; }
+      return h + logBox; },
     bykm(r, I) { const d = r.data, T = CT.C.bykmTone, IV = CT.C.bykmInvite, RP = CT.C.bykmReply;
       const exits = (pass) => `<div class="row">${pass ? btn('pass', 'Pass this one') : ''}${btn('end', 'Finish')}</div>`;
       if (r.step === 'choose') { const nextT = d.next ? (d.next === I ? '<p class="small">It’s your turn to tell, if you’d like.</p>' : `<p class="small">${esc(nm(d.next))} might tell this time.</p>`) : '';
@@ -1302,27 +1360,28 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     act('play', o);
   }
   document.addEventListener('click', e => { const s = e.target.closest('svg[data-sky]'); if (!s || !R() || R().turn !== ME()) return; const b = s.getBoundingClientRect(); ui.placing = [Math.round((e.clientX - b.left) / b.width * 100), Math.round((e.clientY - b.top) / b.height * 100)]; renderTable(); });
-  let chessSel = null;
   document.addEventListener('click', e => {
+    const r0 = R(), files = 'abcdefgh', sqOf = x => files[x[1]] + (8 - x[0]);
+    const on = !!(r0 && r0.game === 'chess' && r0.step === 'play' && r0.turn === ME() && r0.data.board);
+    const legal = () => on ? O.chessLegal(r0.data.board, r0.data.turnColor, { rights: r0.data.rights, ep: r0.data.ep }) : [];
+    const send = (from, to, promo) => { chessSel = null; chessPromo = null; const o = { do: 'move', from, to }; if (promo) o.promo = promo; act('play', o); renderTable(); };
+    const needsPromo = (from, to) => { const p = r0.data.board[8 - +from[1]][files.indexOf(from[0])]; return !!(p && p.t === 'p' && (to[1] === '8' || to[1] === '1')); };
     const tipBtn = e.target.closest('[data-chesstip]');
-    if (tipBtn) { const parts = tipBtn.dataset.chesstip.split('-'); const fi = document.querySelector('#table [data-k="from"]'), ti = document.querySelector('#table [data-k="to"]'); if (fi) fi.value = parts[0]; if (ti) ti.value = parts[1]; chessSel = null; document.querySelectorAll('.chsq.target,.chsq.picked').forEach(b => b.classList.remove('target', 'picked')); return; }
+    if (tipBtn) { if (!on) return; const parts = tipBtn.dataset.chesstip.split('-'); chessSel = parts[0]; chessPromo = null; renderTable(); const t = document.querySelector('#table [data-chesssq="' + parts[1] + '"]'); if (t) t.classList.add('hint'); return; }
+    const pr = e.target.closest('[data-chesspromo]');
+    if (pr) { const c = chessPromo; if (!on || !c || !pr.dataset.chesspromo) { chessPromo = null; chessSel = null; renderTable(); return; } return send(c.from, c.to, pr.dataset.chesspromo); }
     const sq = e.target.closest('[data-chesssq]');
     if (sq) {
-      const r0 = R(), files = 'abcdefgh', sm = s => [8 - +s[1], files.indexOf(s[0])];
-      const fi = document.querySelector('#table [data-k="from"]'), ti = document.querySelector('#table [data-k="to"]');
-      const clean = () => document.querySelectorAll('.chsq.target,.chsq.picked').forEach(b => b.classList.remove('target', 'picked'));
-      const on = r0 && r0.game === 'chess' && r0.step === 'play' && r0.turn === ME() && r0.data.board;
-      const legal = on ? O.chessLegal(r0.data.board, r0.data.turnColor, { rights: r0.data.rights, ep: r0.data.ep }) : [];
-      const at = s => legal.filter(m => m.from[0] === sm(s)[0] && m.from[1] === sm(s)[1]);
-      const tapped = sq.dataset.chesssq;
-      const pick = s => { chessSel = s; clean(); const el = document.querySelector('#table [data-chesssq="' + s + '"]'); if (el) el.classList.add('picked'); at(s).forEach(m => { const t = document.querySelector('#table [data-chesssq="' + files[m.to[1]] + (8 - m.to[0]) + '"]'); if (t) t.classList.add('target'); }); if (fi) fi.value = s; };
-      if (!on) { if (!chessSel) { chessSel = tapped; if (fi) fi.value = tapped; } else { if (ti) ti.value = tapped; chessSel = null; } return; }
-      if (!chessSel) return pick(tapped);
-      if (!at(chessSel).length || at(tapped).length) return pick(tapped);
-      if (!at(chessSel).some(m => m.to[0] === sm(tapped)[0] && m.to[1] === sm(tapped)[1])) return toast('That move does not work');
-      if (ti) ti.value = tapped; clean(); chessSel = null; return;
+      if (!on) return;
+      const tapped = sq.dataset.chesssq, all = legal(), from = s => all.filter(m => sqOf(m.from) === s);
+      if (chessSel && from(chessSel).some(m => sqOf(m.to) === tapped)) { if (needsPromo(chessSel, tapped)) { chessPromo = { round: r0.id, from: chessSel, to: tapped }; renderTable(); return; } return send(chessSel, tapped); }
+      if (tapped === chessSel) { chessSel = null; chessPromo = null; renderTable(); return; }
+      const p = r0.data.board[8 - +tapped[1]][files.indexOf(tapped[0])];
+      if (p && p.c === r0.data.turnColor) { if (!from(tapped).length) { chessSel = null; renderTable(); return toast(O.chessStatus(r0.data.board, r0.data.turnColor, { rights: r0.data.rights, ep: r0.data.ep }) === 'check' ? 'Your king is in check: that piece can’t help' : 'That piece has no move right now'); } chessSel = tapped; chessPromo = null; renderTable(); return; }
+      if (chessSel) return toast('That move does not work');
+      return toast(p ? 'That is ' + nm(r0.turn === r0.A ? r0.B : r0.A) + '’s piece. Tap one of yours.' : 'Tap one of your pieces first');
     }
-    if (e.target.closest('[data-chessmove]')) { const from = val('from').trim().toLowerCase(), to = val('to').trim().toLowerCase(); if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return toast('Pick From and To squares'); const pr = val('promo').trim().toLowerCase(); const o = { do: 'move', from: from, to: to }; if (pr) o.promo = pr[0]; act('play', o); } });
+    if (e.target.closest('[data-chessmove]')) { const from = val('from').trim().toLowerCase(), to = val('to').trim().toLowerCase(); if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return toast('Pick From and To squares'); const pr2 = val('promo').trim().toLowerCase(); const o = { do: 'move', from: from, to: to }; if (pr2) o.promo = pr2[0]; chessSel = null; act('play', o); } });
 
   // ---------- sheets: cups, case, drawer, guests, lantern, picker, settings ----------
   const sheet = $('sheet'); let sheetFrom = null;
