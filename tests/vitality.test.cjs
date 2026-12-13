@@ -666,3 +666,12 @@ test('course weekly target (idea #54): played minutes Monday to today, verdict b
   win.kgVeil = () => true; const v = W.line('c1', '2026-12-09'); assert.ok(v.includes('on track this week') && !v.includes('50 of'), v);
   assert.strictEqual(W.set('c1', '-5'), false); assert.ok(W.set('c1', '0') && !JSON.parse(store['kg-library-v1']).wk.c1);
 });
+
+test('skip or attempt (idea #35): per confidence level from 8+ answers in 60 days, attempt above 20% right', () => {
+  const mk = (conf, ok, n, d = '2026-12-10') => Array.from({ length: n }, () => ({ conf, ok, d }));
+  const attempts = [...mk('sure', true, 9), ...mk('sure', false, 1), ...mk('guess', true, 1), ...mk('guess', false, 8), ...mk('50-50', true, 3), ...mk('50-50', false, 2), ...mk('guess', true, 20, '2026-09-01')];
+  const { win, M } = load(lec('2027-01-20'), { L: { attempts }, M: { PANELS: { overview: () => '<ov>' } } }), K = win.KgSkipAttempt;
+  const r = K.rows(M.L, '2026-12-12');
+  assert.strictEqual(JSON.stringify(r.map(x => [x.k, x.n, x.say])), JSON.stringify([['sure', 10, 'attempt'], ['50-50', 5, 'not enough yet'], ['guess', 9, 'leave it blank']]));
+  assert.strictEqual(r[0].ev, 3.5); assert.ok(M.PANELS.overview().startsWith('<ov><section') && M.PANELS.overview().includes('leave it blank'));
+});

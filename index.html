@@ -24048,6 +24048,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Notes › each lecture has 💬 Ask Iroha about it: her chat opens with that lecture\'s notes and PDFs attached; you type the question.',
     'If Iroha is slow on a recall check (10 seconds) or in a review block (20 seconds), her chat offers the self-check: your mark sets the date only, never evidence.',
     'Library › each course can have a weekly target in minutes; its page says how the week is going. Modules still pass by their quizzes.',
+    'Progress › Overview › Skip or attempt?: your own sure / 50-50 / guess record turned into the exam call (attempt above 1 right in 5).',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24829,6 +24830,24 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { document.addEventListener('submit', e => { const f = e.target.closest && e.target.closest('form[data-kgcw]'); if (!f) return; e.preventDefault();
     if (set(f.dataset.kgcw, (new FormData(f)).get('min') || 0)) { try { f.outerHTML = line(f.dataset.kgcw); } catch (x) {} } }); } catch (e) {}
   window.KgCourseWeek = { week, verdict, line, set, monday };
+})();
+/* ---------- (14 Dec 2026) Skip or attempt (idea #35): on Progress › Overview, a card turns your own calibration (last 60 days of answers you
+   marked sure / 50-50 / guess) into the exam decision. With +4 right and −1 wrong, attempting pays when you are right more than 1 time in 5
+   (20%). Each level says attempt or leave it blank, from at least 8 rated answers; fewer say "not enough yet". Advice only. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.L) return;
+  const MIN = 8, EVEN = 0.2, LEVELS = [['sure', 'Sure'], ['50-50', '50-50'], ['guess', 'Guess']];
+  const gap = (a, b) => Math.round((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5);
+  function rows(L = M.L, d = M.today()) { const xs = (L.attempts || []).filter(x => x && x.conf && x.d && gap(d, x.d) <= 60 && gap(d, x.d) >= 0);
+    return LEVELS.map(([k, t]) => { const a = xs.filter(x => x.conf === k), n = a.length, r = a.filter(x => x.ok).length, p = n ? r / n : null;
+      return { k, t, n, r, p, say: n < MIN ? 'not enough yet' : p > EVEN ? 'attempt' : 'leave it blank', ev: n ? Math.round((5 * p - 1) * 100) / 100 : null }; }); }
+  function card() { const rs = rows(); if (!rs.some(r => r.n)) return '';
+    return `<section class="kl-card kl-stack" data-kg="skipattempt"><h3>Skip or attempt? <small>your last 60 days</small></h3><p class="kl-small">With +4 for right and −1 for wrong, an answer is worth attempting when you are right more than 1 time in 5. Here is what your own "sure", "50-50" and "guess" have been worth.</p>
+      <ul class="kl-list">${rs.map(r => `<li><b>${r.t}</b> · ${r.n ? `right ${r.r} of ${r.n}` : 'no answers yet'} → <b>${r.say}</b>${r.n >= MIN ? ` <span class="kl-small">(about ${r.ev >= 0 ? '+' + r.ev : '−' + Math.abs(r.ev)} marks per answer)</span>` : ''}</li>`).join('')}</ul>
+      <p class="kl-small">Practise the call: in sprints and full mocks, mark sure / 50-50 / guess before you check. Advice from your record, not a rule.</p></section>`; }
+  const po = M.PANELS.overview; if (po) M.PANELS.overview = () => { let x = ''; try { x = card(); } catch (e) {} return po() + x; };
+  window.KgSkipAttempt = { rows, card, MIN, EVEN };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
