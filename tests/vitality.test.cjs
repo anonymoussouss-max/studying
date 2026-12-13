@@ -413,3 +413,19 @@ test('day close wiring: the quarters card shows it too and redraws after a tap',
   for (const w of ['<p>${u.line}</p>${dayClose()}</div>', "window.KgQuarters.remountSun = () => { if (document.getElementById('kqp-sun')) mountSun(true); };", 'window.KgQuarters.remountSun()'])
     assert.ok(html.includes(w), w);
 });
+
+test('retirement stamp (idea #30): five right in a row stamps the day once, joins the Gu history on the chapter home, never the level', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const at = [{ id: 'a1', ok: false, q: 'log(ab) slip', ch: 'm-basic-mathematics', st: 5, due: add('2026-12-12', 3650), lastSeen: '2026-12-12' },
+    { id: 'a2', ok: false, q: 'old one', ch: 'm-basic-mathematics', st: 5, due: add('2026-11-30', 3650) },
+    { id: 'a3', ok: false, q: 'still learning', ch: 'm-basic-mathematics', st: 3, due: '2026-12-20' }, { id: 'a4', ok: true, q: 'right first time', st: 9 }];
+  let saved = 0; const { win, M } = load(lec('2026-12-20'), { L: { attempts: at }, M: { add, save() { saved++; } } }), Rt = win.KgRetire;
+  const fresh = Rt.stamp('2026-12-12');
+  assert.strictEqual(JSON.stringify(fresh.map(x => x.id)), '["a1"]'); assert.strictEqual(saved, 1);
+  assert.strictEqual(JSON.stringify(M.L.attempts.map(x => x.retiredOn || '')), '["2026-12-12","2026-11-30","",""]');
+  assert.strictEqual(Rt.stamp('2026-12-13').length, 0, 'stamped once'); assert.strictEqual(saved, 1);
+  const h = Rt.guLine(GU);
+  assert.ok(h.includes('🏅 Retired from the notebook · 2') && h.includes("history only: it doesn't change the Gu's level") && h.indexOf('RETIRED 12 DEC</span> log(ab) slip') < h.indexOf('RETIRED 30 NOV</span> old one') && !h.includes('still learning'), h);
+  assert.strictEqual(Rt.guLine('p11:Units'), '');
+  assert.ok(html.includes("${window.KgRetire ? window.KgRetire.guLine(gu) : ''}${page}</section>"));
+});

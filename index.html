@@ -23722,7 +23722,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       ${due.length ? `<p class="kl-small"><b>Due now:</b> ${due.map(x => esc(x.title)).join(' · ')}</p>` : '<p class="kl-small">Nothing of this chapter is due today.</p>'}
       ${next.length ? `<p class="kl-small"><b>Gu skills:</b> ${next.join(' · ')}</p>` : ''}
       ${nw.length ? `<p class="kl-small"><b>Needs work</b> (a signal only, never a grade): ${nw.map(x => `${esc(x.name)} (${esc(x.why)})`).join(' · ')}</p>` : ''}
-      ${page}</section>`; }
+      ${window.KgRetire ? window.KgRetire.guLine(gu) : ''}${page}</section>`; }
   const cv = M.PANELS.cultivation; if (cv) M.PANELS.cultivation = () => { const h = cv(); let x = ''; try { const g = window.KgQuarters && window.KgQuarters.selected ? window.KgQuarters.selected() : ''; if (g) x = home(g); } catch (e) {} return h + x; };
   window.KgGuHome = { home, kept, needsWork, chapters, match };
 })();
@@ -24026,6 +24026,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'A finished review block now ends with three lines: what got stronger, what is still shaky, and the next dates.',
     'From 9:30 PM the quarters card and the pinboard close the day in three taps: what went well, what got in the way, and tomorrow\'s first block.',
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
+    'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24309,6 +24310,33 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
   try { const s = document.createElement('style'); s.textContent = '.kg-close .kl-ghost{margin:3px 2px;min-height:36px}.kqp-sun .kg-close .kl-ghost{display:inline-block;border:1px solid currentColor;border-radius:6px;padding:4px 9px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
   window.KgDayClose = { line, answer, firsts, isOpen, WELL, WAY };
+})();
+/* ---------- (14 Dec 2026) Retirement stamp (idea #30): a missed question that you got right on its last five reviews leaves the notebook
+   with a dated stamp, and it joins its Gu's history on the chapter home. History only: a stamp never changes a Gu's level or kept skills. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const esc = M.esc, R = () => window.KgRevSync || {};
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const isRet = x => !!x && x.ok === false && !!x.q && (+x.st || 0) >= 5;
+  // the day it retired: the day it was last reviewed, else the far date minus ten years, else today
+  function stamp(d = M.today()) { const fresh = []; let n = 0;
+    for (const x of M.L.attempts || []) { if (!isRet(x) || x.retiredOn) continue;
+      const seen = [x.lastSeen, x.seen].find(v => typeof v === 'string' && ISO.test(v) && v <= d), far = M.add && x.due && ISO.test(x.due) && x.due > M.add(d, 3000) ? M.add(x.due, -3650) : '';
+      x.retiredOn = seen || (far && far <= d ? far : '') || d; n++; if (x.retiredOn === d) fresh.push(x); }
+    if (n) { try { M.save(); } catch (e) {} }
+    return fresh; }
+  const guOf = x => { try { return R().guKeyOf && x.ch ? R().guKeyOf(x.ch) || '' : ''; } catch (e) { return ''; } };
+  const nice = d => { const t = new Date(d + 'T12:00:00'); return isNaN(t.getTime()) ? d : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  const cut = t => { t = String(t || '').trim(); return t.length > 70 ? t.slice(0, 69) + '…' : t; };
+  const of = gu => (M.L.attempts || []).filter(x => isRet(x) && x.retiredOn && guOf(x) === gu).sort((a, b) => b.retiredOn.localeCompare(a.retiredOn));
+  function guLine(gu) { const xs = of(gu); if (!xs.length) return '';
+    return `<div class="kl-small" data-kg="retired"><b>🏅 Retired from the notebook · ${xs.length}</b> <span style="opacity:.75">(history only: it doesn't change the Gu's level)</span><ul style="margin:.2em 0 .3em 1.2em;padding:0">${xs.slice(0, 8).map(x => `<li><span class="kg-stamp">RETIRED ${esc(nice(x.retiredOn).toUpperCase())}</span> ${esc(cut(x.q))}</li>`).join('')}</ul>${xs.length > 8 ? `<p class="kl-small">and ${xs.length - 8} more</p>` : ''}</div>`; }
+  function show(x) { try { const gu = guOf(x), el = document.createElement('div'); el.className = 'kg-revive'; el.setAttribute('role', 'status');
+      el.innerHTML = `<b>🏅 Retired: ${esc(cut(x.q))}</b> <span class="kl-small">· five right in a row. It leaves the notebook${gu ? ` and joins ${esc(gu.split(':').slice(1).join(':'))} Gu's history` : ''}.</span>`; document.body.appendChild(el); setTimeout(() => el.remove(), 6500); } catch (e) {} }
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { try { const f = stamp(); if (f.length) show(f[0]); } catch (e) {} return pl(); }; }
+  try { const s = document.createElement('style'); s.textContent = '.kg-stamp{display:inline-block;border:1.5px solid #9b2c2c;color:#9b2c2c;border-radius:4px;padding:0 .35em;font-size:.72em;font-weight:700;letter-spacing:.06em;transform:rotate(-3deg);margin-right:.3em}'; document.head.appendChild(s); } catch (e) {}
+  window.KgRetire = { stamp, guLine, of, isRet };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
