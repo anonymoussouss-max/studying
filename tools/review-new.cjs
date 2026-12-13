@@ -277,6 +277,28 @@ async function run(browser, S, PORT) {
     if (t && (m >= 1320 || m < 240) && /^(Now|Next) ·/.test(t) && !/tomorrow/i.test(t)) bad('S2', `after 10 PM the home card still names a study block: "${t}"`);
     if (/undefined|NaN/.test(t)) bad('S2', 'next-thing line shows ' + t); ok(); };
   // cloud save: soon after a change and when the page is hidden; the chip says when
+  // #358 timed sprint, JEE Main marking: +4 right, -1 wrong, 0 blank, for random sets; with the AI stubbed the sprint fails gracefully
+  P.sprint = async () => { const r = await ev$(() => { const M = window.MoonLab, out = []; let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      for (let t = 0; t < 40; t++) { const n = 1 + Math.floor(rnd() * 12), qs = []; let r = 0, w = 0;
+        for (let i = 0; i < n; i++) { const k = rnd(); if (k < .3) qs.push({ x: '' }); else if (k < .7) { qs.push({ x: '4', ok: true }); r++; } else { qs.push({ x: '2', ok: false, conf: rnd() < .5 ? 'guess' : 'sure' }); w++; } }
+        const m = M.jeeMarks(qs); if (m.pts !== 4 * r - w || m.max !== 4 * n || m.b !== n - r - w) out.push(JSON.stringify({ n, r, w, m })); }
+      return out; }).catch(e => ['threw ' + e.message]);
+    for (const x of r.slice(0, 3)) bad('S2', 'JEE Main marking is off: ' + x);
+    if (await night()) { order.push('sprint: night lock, skipped start'); return ok(); }
+    const st = await ev$(async () => { try { await window.MoonLab.FORMS.sprint({ ch: (window.MoonLab.L.lectures[0] || {}).ch, level: 'normal' }); } catch (e) { return 'threw ' + e.message; } return ''; }).catch(e => 'threw ' + e.message);
+    await settle(p, 2500); if (/threw/.test(st)) bad('S2', 'starting a sprint ' + st); await ev$(() => window.MoonLab.go('study', 'practice')); await settle(p, 800);
+    if (!/TIMED SPRINT/.test(await ev$(() => document.body.textContent))) bad('S3', 'the sprint card is missing from Practice after starting a sprint');
+    const card = await ev$(() => [...document.querySelectorAll('.kl-card')].map(x => x.textContent).find(t => /TIMED SPRINT/.test(t)) || '');
+    order.push('sprint card: ' + card.replace(/\s+/g, ' ').slice(0, 120)); ok(); };
+  // #373 review block: says up front that a hinted answer is not evidence, and keeps the Provisional AI assessment (Iroha) label
+  P.hint = async () => { if (await night()) { order.push('hint: night lock, skipped'); return ok(); }
+    await ev$(() => window.MoonLab.go('study', 'srs')); await settle(p, 600);
+    const started = await tap('[data-ws="start"]', 'Start review block'); await settle(p, 2500);
+    const r = await ev$(() => { const w = document.querySelector('[data-kg="ws"]'); return w ? { hint: /hinted answer[^.]*doesn.t count as evidence/i.test(w.textContent), label: /Provisional AI assessment \(Iroha\)/.test(w.textContent) } : null; });
+    order.push('hint ' + JSON.stringify({ started, r }));
+    if (r && !r.hint) bad('S2', 'the review block no longer says a hinted answer is not evidence');
+    if (r && !r.label) bad('S1', 'the review block lost the "Provisional AI assessment (Iroha)" label');
+    await ev$(() => document.querySelector('[data-ws="finish"]')?.click()); await settle(p, 600); ok(); };
   P.autoSave = async () => { const p0 = posts; await ev$(() => { window.MoonLab.L.cards.push({ id: 'autosave-probe', ch: '', q: 'q', a: 'a', st: 0, due: window.MoonLab.add(window.MoonLab.today(), 2), n: 0 }); window.MoonLab.save(); });
     // promise: saved a minute after the desk goes quiet, and never more than about 3 minutes after a change (20 s polling on top)
     let waited = 0; while (posts === p0 && waited < 210000) { await ctxA.clock.runFor(10000).catch(() => {}); await p.waitForTimeout(150); waited += 10000; }
