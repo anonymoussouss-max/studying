@@ -3686,6 +3686,32 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
       const img = { media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .75).split(",")[1] }; c.width = c.height = 0; page.cleanup(); return img;
     } };
   };
+  // (13 Dec 2026) the desk's own PDF viewer: pages drawn with pdf.js as they scroll into view. Chrome's built-in viewer showed a blank
+  // white box for some saved notes (a file restored without its PDF type, "download PDFs" switched on, phones, or the frame reloading
+  // on every redraw). Offline (pdf.js not loaded yet) it falls back to the browser's viewer with the type set.
+  window.__kgPdfURL = blob => URL.createObjectURL(blob && blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }));
+  window.__kgPdfView = (blob, o = {}) => {
+    const box = document.createElement("div"); box.className = "kg-pdfview"; box.style.cssText = "height:" + (o.height || "70vh") + ";min-height:320px;overflow:auto;background:#f4f1ec;border-radius:10px;margin-top:12px;padding:8px;box-sizing:border-box;-webkit-overflow-scrolling:touch";
+    const note = document.createElement("p"); note.style.cssText = "margin:8px;color:#5a4a3a;font-size:.9rem"; note.textContent = "Opening the PDF…"; box.append(note);
+    (async () => {
+      let pdf; try { pdf = await (await loadPdfLib()).getDocument({ data: await blob.arrayBuffer() }).promise; }
+      catch (err) { const u = window.__kgPdfURL(blob); box.replaceChildren(); box.style.padding = "0"; const f = document.createElement("iframe"); f.src = o.page ? u + "#page=" + o.page : u; f.title = o.title || "PDF"; f.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff"; box.append(f); return; }
+      note.textContent = pdf.numPages + " page" + (pdf.numPages === 1 ? "" : "s");
+      const p1 = await pdf.getPage(1), v1 = p1.getViewport({ scale: 1 }), ratio = v1.height / v1.width, slots = [];
+      for (let n = 1; n <= pdf.numPages; n++) { const d = document.createElement("div"); d.dataset.page = n; d.style.cssText = "position:relative;width:100%;aspect-ratio:" + (1 / ratio).toFixed(4) + ";background:#fff;margin:0 auto 8px;box-shadow:0 1px 3px #0002"; box.append(d); slots.push(d); }
+      const drawn = new Set(), draw = async d => {
+        const n = +d.dataset.page; if (drawn.has(n)) return; drawn.add(n);
+        try { const page = await pdf.getPage(n), w = Math.max(320, d.clientWidth || box.clientWidth || 700), vp0 = page.getViewport({ scale: 1 }), sc = Math.min(3, (w * Math.min(2, window.devicePixelRatio || 1)) / vp0.width), vp = page.getViewport({ scale: sc });
+          const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.cssText = "display:block;width:100%;height:auto"; c.setAttribute("aria-label", (o.title || "PDF") + ", page " + n);
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; d.style.aspectRatio = (vp.width / vp.height).toFixed(4); d.replaceChildren(c); page.cleanup();
+        } catch (err) { d.textContent = "Page " + n + " could not be drawn."; }
+      };
+      if ("IntersectionObserver" in window) { const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }), { root: box, rootMargin: "800px 0px" }); slots.forEach(d => io.observe(d)); }
+      else slots.slice(0, 30).forEach(draw);
+      if (o.page && slots[o.page - 1]) requestAnimationFrame(() => { box.scrollTop = slots[o.page - 1].offsetTop - 8; });
+    })();
+    return box;
+  };
   // reading note pages: just the instruction and the pictures, no character note (the backend uses a short brief for these)
   window.__kgAskBare = (text, image) => postChat([{ role: "user", content: text }], {}, "iroha", 30000, image);
   window.__kgAttachPdf = p => { ipdf = p; showChip(`📄 ${p.name} · ${p.pages} pages`, true); };
@@ -10734,9 +10760,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';view.replaceChildren();
       const rec=records[Number(files.value)]?.rec;if(!rec){view.textContent='No attachment available here. Use Attach PDF to selected lecture above, or restore a full backup.';return;}
       if(rec.kind==='pdf'&&rec.blob instanceof Blob){
-        focusURL=URL.createObjectURL(rec.blob);
+        focusURL=window.__kgPdfURL(rec.blob);
         const link=document.createElement('a');link.href=focusURL;link.target='_blank';link.rel='noopener';link.textContent='Open PDF in a separate tab';view.append(link);
-        const frame=document.createElement('iframe');frame.src=focusURL;frame.title=rec.name||'Lecture PDF';frame.style.cssText='display:block;width:100%;height:65vh;min-height:360px;border:0;background:white;border-radius:10px;margin-top:12px';view.append(frame);
+        view.append(window.__kgPdfView(rec.blob,{title:rec.name||'Lecture PDF',height:'65vh'}));
       }else if(/^data:image\/(png|jpeg|webp|gif);base64,/i.test(rec.img||'')){
         const img=document.createElement('img');img.src=rec.img;img.alt=rec.name||'Saved notes';img.style.cssText='max-width:100%;display:block';view.append(img);
       }else{const p=document.createElement('p');p.textContent='Original file unavailable. Saved reading:';const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;font:inherit';pre.textContent=rec.parts?.map(x=>x.text||'').join('\n\n')||rec.outline||'No extracted text available.';view.append(p,pre);}
@@ -10756,6 +10782,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function clearNoteURLs(){while(noteURLs.length)URL.revokeObjectURL(noteURLs.pop());}
   const noteURL=blob=>{const u=URL.createObjectURL(blob);noteURLs.push(u);return u;};
   M.SECTIONS.study.push(['savednotes','Saved notes']);
+  // the preview is drawn when it is opened, by the desk's own viewer
+  document.addEventListener('toggle',async ev=>{const d=ev.target;if(!d.matches?.('details[data-pdfprev]')||!d.open||d.querySelector('.kg-pdfview'))return;const rec=await getFile(d.dataset.pdfprev);if(rec&&rec.blob instanceof Blob&&!d.querySelector('.kg-pdfview'))d.append(window.__kgPdfView(rec.blob,{title:rec.name||'Saved PDF'}));},true);
   M.PANELS.savednotes=()=>{
     const all=L.lectures||[],q=noteQuery.toLowerCase();
     const list=all.filter(e=>(!noteSubject||e.subj===noteSubject)&&(!q||(label(e)+' '+(e.details||'')).toLowerCase().includes(q))).slice().sort((a,b)=>String(b.made||'').localeCompare(String(a.made||'')));
@@ -10768,9 +10796,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       else if(!noteFiles.length)detail+='<p>No PDFs or photos attached to this lecture. Your written notes are saved above.</p>';
       else detail+=noteFiles.map(({id,rec})=>{
         if(!rec)return '<p>A saved attachment is unavailable on this browser. Restore a full backup to recover it.</p>';
-        const pdf=rec.kind==='pdf',url=pdf&&rec.blob instanceof Blob?noteURL(rec.blob):!pdf&&/^data:image\/(png|jpeg|webp|gif);base64,/i.test(rec.img||'')?rec.img:'';
+        const pdf=rec.kind==='pdf',url=pdf&&rec.blob instanceof Blob?noteURL(rec.blob.type==='application/pdf'?rec.blob:new Blob([rec.blob],{type:'application/pdf'})):!pdf&&/^data:image\/(png|jpeg|webp|gif);base64,/i.test(rec.img||'')?rec.img:'';
         const text=rec.pageNotes?.map((t,i)=>t?`Page ${i+1}\n${t}`:'').filter(Boolean).join('\n\n')||rec.parts?.map(x=>x.text||'').join('\n\n')||rec.outline||'';
-        return `<article class="kl-card kl-mini"><h4>${esc(rec.name||'Lecture attachment')}</h4>${url?`<a href="${esc(url)}" download="${esc(rec.name||'notes')}">Download ${pdf?'PDF':'photo'}</a>${pdf?` · <a href="${esc(url)}" target="_blank" rel="noopener">Open PDF</a><details><summary>Preview PDF here</summary><iframe src="${esc(url)}" title="${esc(rec.name||'Saved PDF')}" style="width:100%;height:70vh;border:0;margin-top:12px"></iframe></details>`:`<img src="${esc(url)}" alt="${esc(rec.name||'Saved note photo')}" loading="lazy" style="display:block;max-width:100%;max-height:650px;object-fit:contain;margin-top:16px">`}`:'<p>The original file is unavailable; any saved reading appears below.</p>'}${text?`<details><summary>Read extracted text</summary><p class="kl-small">Automatic reading may contain mistakes. Check it against the original.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">${esc(text)}</pre></details>`:''}</article>`;
+        return `<article class="kl-card kl-mini"><h4>${esc(rec.name||'Lecture attachment')}</h4>${url?`<a href="${esc(url)}" download="${esc(rec.name||'notes')}">Download ${pdf?'PDF':'photo'}</a>${pdf?` · <a href="${esc(url)}" target="_blank" rel="noopener">Open PDF</a><details data-pdfprev="${esc(id)}"><summary>Preview PDF here</summary></details>`:`<img src="${esc(url)}" alt="${esc(rec.name||'Saved note photo')}" loading="lazy" style="display:block;max-width:100%;max-height:650px;object-fit:contain;margin-top:16px">`}`:'<p>The original file is unavailable; any saved reading appears below.</p>'}${text?`<details><summary>Read extracted text</summary><p class="kl-small">Automatic reading may contain mistakes. Check it against the original.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">${esc(text)}</pre></details>`:''}</article>`;
       }).join('');
       detail+='</section>';
     }
@@ -12748,7 +12776,7 @@ body.kg-mode-quiet #kg-mode [data-mode="quiet"]{background:#24395a;color:#cfe6ff
       let tombOld = {}; try { tombOld = JSON.parse(r.data['kg-tomb-v1'] || '{}') || {}; } catch (e) {}
       const tombAll = Object.assign({}, tombOld, tombNow); if (Object.keys(tombAll).length) localStorage.setItem('kg-tomb-v1', JSON.stringify(tombAll)); // deletions survive any restore
       const skip = new Set(r.bad.map(x => x.id).concat(Object.keys(tombAll))), pairs = [];
-      for (const [k, v] of r.files) { if (skip.has(k)) continue; const c = Object.assign({}, v); if (c.blob && c.blob.dataUrl) { const bl = await fromData(c.blob.dataUrl); c.blob = new File([bl], c.blob.name || 'notes.pdf', { type: bl.type }); } pairs.push([k, c]); }
+      for (const [k, v] of r.files) { if (skip.has(k)) continue; const c = Object.assign({}, v); if (c.blob && c.blob.dataUrl) { const bl = await fromData(c.blob.dataUrl), nm = c.blob.name || 'notes.pdf'; c.blob = new File([bl], nm, { type: c.kind === 'pdf' || /\.pdf$/i.test(nm) ? 'application/pdf' : bl.type }); } pairs.push([k, c]); }
       if (pairs.length) await M.notesDB?.load?.(pairs); // one IndexedDB transaction: all files or none
       if (r.lnotes) await window.KgLectureNotes?.replace?.(r.lnotes); // one transaction: all lecture notes or none
       if (partial) localStorage.setItem('kg-restore-missing', JSON.stringify({ at: Date.now(), files: r.bad })); else localStorage.removeItem('kg-restore-missing');
@@ -16466,7 +16494,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const missing = '<p class="kl-small">This attachment isn\'t in this browser any more (site data cleared, or another device). Restore a full backup that includes it, or attach the file again.</p>';
   async function recURL(fid) {
     if (urls[fid]) return urls[fid]; const r = await M.notesFile.get(fid); if (!r) return null;
-    if (r.kind === 'pdf' && r.blob instanceof Blob) return urls[fid] = URL.createObjectURL(r.blob);
+    if (r.kind === 'pdf' && r.blob instanceof Blob) return urls[fid] = window.__kgPdfURL(r.blob);
     if (r.kind === 'html') return urls[fid] = URL.createObjectURL(new Blob([`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: https:; style-src 'unsafe-inline' https:; font-src https: data:">` + r.text], { type: 'text/html' }));
     if (r.kind === 'img' && r.img) return urls[fid] = URL.createObjectURL(await (await fetch(r.img)).blob());
     return null;
@@ -16478,6 +16506,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const close = '<div class="kl-row"><button type="button" class="kl-ghost" data-a="astroviewclose">Close viewer</button><button type="button" class="kl-ghost" data-a="astroopen" data-v="' + esc(fid) + '">Open separately</button></div>';
     if (r.kind === 'html') { box.innerHTML = close; const f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.title = r.name || 'Notes'; f.srcdoc = r.text; f.style.cssText = 'width:100%;height:70vh;border:0;background:#fff;border-radius:10px'; box.appendChild(f); return; }
     const u = await recURL(fid); if (!u) { box.innerHTML = missing; return; }
+    if (r.kind === 'pdf' && r.blob instanceof Blob) { box.innerHTML = close; box.appendChild(window.__kgPdfView(r.blob, { title: r.name || 'Notes PDF', page: +pg || 0 })); return; }
     box.innerHTML = close + (r.kind === 'pdf' ? `<iframe src="${esc(pg ? u + '#page=' + pg : u)}" title="${esc(r.name || 'Notes PDF')}" style="width:100%;height:70vh;border:0"></iframe>` : `<img src="${esc(u)}" alt="${esc(r.name || 'Notes photo')}" style="max-width:100%">`);
   }
   function place() { const slot = document.getElementById('kg-astro-slot'); if (!slot || !view) return; if (view.lid !== C().sel) { view = null; return; } if (slot.firstChild !== view.node || slot.childNodes.length !== 1) slot.replaceChildren(view.node); }
