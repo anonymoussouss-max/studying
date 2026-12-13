@@ -15861,6 +15861,13 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const say = t => { try { M.notify ? M.notify(t) : M.I?.(t); } catch (e) {} };
   const need = (c, m) => { if (!c) throw new Error(m); };
   const sk = id => (L().skills || []).find(s => s.id === id);
+  // (14 Dec 2026, idea #38) three plain lines for the report, from the graded questions only (no AI): skills answered on your own, skills
+  // still shaky (any hinted, guessed or wrong answer this block), and each touched skill's next date
+  const threeOf = ws => { const by = {}, nm = s => window.KgLecFind ? KgLecFind.clean([s.name]) : s.name;
+    for (const q of ws.qs || []) { if (!q.v || q.skipped) continue; const s = sk(q.sk); if (!s) continue; const x = by[s.id] = by[s.id] || { s, ok: false, bad: false }; if ((C.V[q.v] || {}).r === 'ok') x.ok = true; else x.bad = true; }
+    const xs = Object.values(by);
+    return { stronger: xs.filter(x => x.ok && !x.bad).map(x => nm(x.s)).slice(0, 6), shaky: xs.filter(x => x.bad).map(x => nm(x.s)).slice(0, 6),
+      next: xs.filter(x => x.s.next).map(x => ({ n: nm(x.s), d: x.s.next })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).slice(0, 6) }; };
   const inBlock = (v, ws) => { const s = sk(String(v || '')); return s && ws && ws.sk.includes(s.id) ? s : null; };
   const active = () => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || '{}').active || null; } catch (e) { return null; } };
   const elapsed = a => a ? (+a.accruedMs || 0) + (a.running && a.lastStart ? Date.now() - a.lastStart : 0) : 0;
@@ -16045,6 +16052,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     for (const x of L().reviewLedger || []) if (!led0.has(x)) x.wsf = entryId;
     const a = active(); mine = a && ws.sess && a.id === ws.sess; const act = mine ? elapsed(a) - (ws.sess0 || 0) : ws.activeMs != null ? ws.activeMs : null;
     const rep = C.report(ws, ilog().filter(x => x.ws === ws.id && !x.undone), Date.now(), summary, by, act, outcomes);
+    try { rep.three = threeOf(ws); } catch (x) {}
     (L().wsHist = L().wsHist || []).push(rep); if (L().wsHist.length > 40) L().wsHist = L().wsHist.slice(-40);
     L().ws = null;
     if (window.__kgPdfOwner === ws.id || (ws.pdfOwned && !window.__kgPdfOwner)) { window.__kgDetachPdf?.(); window.__kgPdfOwner = null; }
@@ -16175,6 +16183,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   }
   const OUT = { pass: 'passed', fail: 'comes back sooner', incomplete: 'incomplete, still due' };
   const reportHTML = r => `<section class="kws"><p class="kws-k">REVIEW BLOCK COMPLETED · ${esc(r.d)}</p><h3>${esc(r.title)}</h3><p class="kws-s">Questions ${r.n} · On your own ${r.indep}/${r.n} · ${r.min} min ${r.active ? 'active' : 'on the clock'}${r.untested ? ' · ' + r.untested + ' skill' + (r.untested === 1 ? '' : 's') + ' untested' : ''}</p>
+    ${r.three ? `<ul class="kws-c" data-kg="three"><li><b>Stronger:</b> ${r.three.stronger.length ? r.three.stronger.map(esc).join(', ') : 'nothing answered fully on your own this time'}</li><li><b>Still shaky:</b> ${r.three.shaky.length ? r.three.shaky.map(esc).join(', ') : 'nothing'}</li><li><b>Next dates:</b> ${r.three.next.length ? r.three.next.map(x => esc(x.n) + ' ' + esc(x.d)).join(' · ') : 'none set'}</li></ul>` : ''}
     ${(r.lectures || []).length ? `<ul class="kws-c">${r.lectures.map(x => `<li>${esc(x.title)}: ${OUT[x.out] || esc(x.out)}</li>`).join('')}</ul>` : ''}
     ${r.summary ? `<p><b>Iroha's assessment</b>: ${esc(r.summary)}</p><p class="kws-f">Provisional AI assessment (Iroha)</p>` : ''}${(r.changes || []).length ? `<p class="kws-k">CHANGES MADE BY IROHA</p><ul class="kws-c">${(r.changes || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}</section>`;
   const notesHTML = () => { const n = (L().inotes || []).slice().sort((a, b) => b.ed - a.ed).slice(0, 8); return n.length ? `<section class="kws"><p class="kws-k">REVISION NOTES BY IROHA</p>${n.map(x => `<details class="kws-d"><summary>${esc(x.title)} <small>${(x.v || []).length ? (x.v.length + 1) + ' versions' : 'new'} · ${esc(new Date(x.ed).toLocaleDateString())}</small></summary><p class="kws-n">${esc(window.kgMathText ? window.kgMathText(x.text) : x.text)}</p></details>`).join('')}</section>` : ''; };
@@ -23984,6 +23993,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Timed sprints are 10 problems in 25 minutes (same pace as before), closer to a JEE Main section.',
     'On Sundays the pinboard gives the course forecast in one line: on pace, close, or about how many lectures behind the 24-month aim.',
     'Records › Feeding plan: the three most faded Gu, each with its own day this week and a Start button on the pinboard that day.',
+    'A finished review block now ends with three lines: what got stronger, what is still shaky, and the next dates.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
