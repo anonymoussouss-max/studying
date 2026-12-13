@@ -523,3 +523,14 @@ test('monthly letter (idea #59): this month so far or last month, from records o
   M.L.letterMonth = '2026-11'; const n = M.PANELS.records();
   assert.ok(n.includes('NOVEMBER 2026</p>') && n.includes('You studied on <b>1 day</b>, 45 min in all.') && n.includes('This month →'), n);
 });
+
+test('break nudge (idea #66): once per stretch after 90 minutes, never pauses, no timer in the text', () => {
+  const { win, shown } = load(lec('2027-01-20')), B = win.KgBreakNudge, t0 = Date.parse('2026-12-12T10:00:00');
+  let since = t0; win.HabitDesk = { runningSince: () => since };
+  assert.strictEqual(B.check(t0 + 89 * 60000), false);
+  assert.strictEqual(B.check(t0 + 91 * 60000), true); assert.strictEqual(B.check(t0 + 120 * 60000), false, 'once per stretch');
+  assert.match(shown[0].innerHTML, /Long stretch without a break/); assert.ok(!/\d/.test(shown[0].innerHTML), 'no numbers');
+  since = t0 + 130 * 60000; assert.strictEqual(B.check(since + 95 * 60000), true, 'after a pause and resume, a new stretch');
+  since = 0; assert.strictEqual(B.check(t0 + 999 * 60000), false, 'nothing running');
+  assert.ok(html.includes('runningSince:()=>h.active&&h.active.running?(+h.active.lastStart||0):0'));
+});
