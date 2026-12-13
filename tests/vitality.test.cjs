@@ -374,3 +374,17 @@ test('pace line (#20): on Sundays only, from the forecast against the 24-month a
   r = mk(fc({ actual: null })); assert.strictEqual(r.win.KgPace.line('2026-12-13'), '', 'under 2 weeks of history');
   r = load(lec('2026-12-30')); assert.strictEqual(r.win.KgPace.line('2026-12-13'), '', 'no planner');
 });
+
+test('feeding plan (#49): Records names the most faded Gu with overdue checks; one tap gives each a day; that day the pinboard offers Iroha', () => {
+  const r = load(lec('2026-12-03')), F = r.win.KgFeed, M = r.M;
+  const ps = F.picks(); assert.strictEqual(ps.length, 1); assert.strictEqual(ps[0].days, 9);
+  assert.match(M.PANELS.records(), /🌱 FEEDING PLAN · THIS WEEK[\s\S]*<b>Basic Mathematics Gu<\/b> \(withering, 9 days, 1 overdue\)[\s\S]*data-a="kgfeedplan">Give each one a day: Sun/);
+  const due0 = JSON.stringify(M.L.lectures);
+  M.ACTIONS.kgfeedplan(); assert.strictEqual(JSON.stringify(M.L.feedPlan.days), JSON.stringify([{ d: '2026-12-13', gu: ps[0].gu }]));
+  assert.strictEqual(JSON.stringify(M.L.lectures), due0, 'no review date moves');
+  assert.match(M.PANELS.records(), /Sun 2026-12-13 · Basic Mathematics Gu[\s\S]*data-a="kgfeedclear"/);
+  assert.strictEqual(F.line('2026-12-12'), '', 'not its day');
+  assert.match(F.line('2026-12-13'), /🌱 Today's feeding: Basic Mathematics Gu, 1 overdue <button[^>]*data-ws="start" data-v="" data-only="lec:[^"]+">Feed it with Iroha<\/button>/);
+  M.ACTIONS.kgfeedclear(); assert.strictEqual(M.L.feedPlan, undefined);
+  assert.strictEqual(load(lec('2027-01-30')).win.KgFeed.card(), '', 'nothing faded: no card');
+});
