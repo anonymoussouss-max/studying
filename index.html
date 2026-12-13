@@ -24137,7 +24137,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   function missedBefore(d) { const H = window.HabitDesk; if (!H || !H.history) return 0; let st = {};
     try { const desk = JSON.parse(localStorage.getItem('desk-needy-v1') || 'null'); st = (H.history((desk && desk.days) || {}, d) || {}).statuses || {}; } catch (e) { return 0; }
-    let n = 0; for (let x = add(d, -1); MISSED.has(st[x]) && n < 60; x = add(x, -1)) n++; return n; }
+    // a rest day or two in between (a Sunday) is stepped over without counting: missed Fri and Sat, rest Sun, back Mon is 2 missed days
+    let n = 0, rest = 0; for (let x = add(d, -1); n < 60; x = add(x, -1)) { if (MISSED.has(st[x])) { n++; rest = 0; } else if (st[x] === 'rest' && rest < 2) rest++; else break; } return n; }
   function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll || (L.backSpread && L.backSpread.d === d)) return null;
     const missed = missedBefore(d); if (missed < 2) return null; let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
     const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
