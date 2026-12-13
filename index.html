@@ -24027,6 +24027,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'From 9:30 PM the quarters card and the pinboard close the day in three taps: what went well, what got in the way, and tomorrow\'s first block.',
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
+    'New things now explain themselves once, in one line, the first time you meet them.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24337,6 +24338,37 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { try { const f = stamp(); if (f.length) show(f[0]); } catch (e) {} return pl(); }; }
   try { const s = document.createElement('style'); s.textContent = '.kg-stamp{display:inline-block;border:1.5px solid #9b2c2c;color:#9b2c2c;border-radius:4px;padding:0 .35em;font-size:.72em;font-weight:700;letter-spacing:.06em;transform:rotate(-3deg);margin-right:.3em}'; document.head.appendChild(s); } catch (e) {}
   window.KgRetire = { stamp, guLine, of, isRet };
+})();
+/* ---------- (14 Dec 2026) First-use intros (idea #90): the first time a new feature appears on screen it explains itself in one line,
+   once per device. The line stays for that visit until "Got it"; the next visit it is gone. Add a feature by adding a row to INTROS. ---------- */
+(function () {
+  'use strict';
+  const KEY = 'kg-intro-v1';
+  const INTROS = [
+    ['done', '[data-kg="done"]', 'Done today is a record of what you finished today, never a grade.'],
+    ['close', '.kg-close', 'Three taps close the day. The third sets tomorrow\'s first block; you can change it.'],
+    ['three', '[data-kg="three"]', 'Every finished review ends with these three lines: stronger, still shaky, next dates.'],
+    ['feed', '[data-kg="feedplan"]', 'The feeding plan gives the three most faded Gu a day each this week. Nothing happens until you tap Start.'],
+    ['retired', '[data-kg="retired"]', 'A missed question you get right five reviews in a row retires here with a stamp. History only.']
+  ];
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  const live = new Set(), gone = new Set();
+  // which intro to show now: present on screen, not seen on an earlier visit (or shown in this one), not dismissed
+  function pick(seen, present) { for (const [k] of INTROS) if (present.includes(k) && !gone.has(k) && (live.has(k) || !seen[k])) return k; return ''; }
+  const visible = el => { try { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; } catch (e) { return false; } };
+  function check() { if (typeof document === 'undefined' || !document.querySelectorAll) return '';
+    const present = INTROS.filter(([k, sel]) => [...document.querySelectorAll(sel)].some(visible)).map(([k]) => k), seen = read(), k = pick(seen, present); if (!k) return '';
+    if (!seen[k]) { seen[k] = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch (e) {} }
+    live.add(k); const [, sel, text] = INTROS.find(x => x[0] === k), el = [...document.querySelectorAll(sel)].find(visible);
+    if (el && !(el.previousElementSibling && el.previousElementSibling.dataset && el.previousElementSibling.dataset.kgIntro === k)) {
+      const p = document.createElement('div'); p.className = 'kl-small kg-intro'; p.dataset.kgIntro = k; p.setAttribute('role', 'note');
+      p.innerHTML = `<span>✨ <b>New:</b> ${text.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')}</span> <button type="button" class="kl-ghost" data-kg-intro-ok="${k}">Got it</button>`; el.before(p); }
+    return k; }
+  try { document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-kg-intro-ok]'); if (!b) return; const k = b.dataset.kgIntroOk; gone.add(k); live.delete(k);
+      document.querySelectorAll(`[data-kg-intro="${k}"]`).forEach(x => x.remove()); }); } catch (e) {}
+  try { const s = document.createElement('style'); s.textContent = '.kg-intro{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin:.3em 0;padding:.35em .6em;border-left:3px solid #c9a24a;background:#c9a24a22;border-radius:4px}.kg-intro .kl-ghost{min-height:32px;border:1px solid currentColor;border-radius:6px;padding:2px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
+  try { setInterval(() => { try { check(); } catch (e) {} }, 1500); } catch (e) {}
+  window.KgIntro = { INTROS, pick, check, KEY, dismiss: k => { gone.add(k); live.delete(k); } };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */

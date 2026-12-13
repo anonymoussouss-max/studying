@@ -429,3 +429,12 @@ test('retirement stamp (idea #30): five right in a row stamps the day once, join
   assert.strictEqual(Rt.guLine('p11:Units'), '');
   assert.ok(html.includes("${window.KgRetire ? window.KgRetire.guLine(gu) : ''}${page}</section>"));
 });
+
+test('first-use intros (idea #90): one line, once per device, stays for the visit until Got it', () => {
+  const r = load(lec('2026-12-20')), I = r.win.KgIntro;
+  assert.ok(I.INTROS.every(x => x.length === 3 && x[2].length < 130 && !/\n/.test(x[2])), 'one line each');
+  assert.strictEqual(I.pick({}, ['retired', 'done']), 'done', 'list order, one at a time');
+  assert.strictEqual(I.pick({ done: 1 }, ['done']), '', 'seen on an earlier visit: quiet');
+  assert.strictEqual(I.pick({}, []), '', 'nothing on screen');
+  I.dismiss('close'); assert.strictEqual(I.pick({}, ['close']), '', 'Got it hides it');
+});
