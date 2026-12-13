@@ -23982,6 +23982,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const M = window.MoonLab; if (!M) return;
   const NEWS = [{ v: '2026-12-14', t: '14 Dec', items: [
     'Timed sprints are 10 problems in 25 minutes (same pace as before), closer to a JEE Main section.',
+    'On Sundays the pinboard gives the course forecast in one line: on pace, close, or about how many lectures behind the 24-month aim.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
     'Cultivation › Waiting for your tap: everything that needs your approval, in one list.',
     'Your cloud copy saves a minute after changes and when you leave. The pinboard says when it last saved.',
@@ -24165,6 +24166,33 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function pick(d = M.today()) { if (new Date(d + 'T12:00:00').getDay() !== 1) return ''; const ls = lines(); return ls.length ? ls[hash(d) % ls.length] : ''; }
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { const q = pick(); if (q) x = `<p class="kl-small">蝉 <i>“${M.esc(q)}”</i> · Fang Yuan</p>`; } catch (e) {} return pl() + x; };
   window.KgFyWeek = { pick, lines };
+})();
+/* ---------- (14 Dec 2026) Pace line (idea #20): on Sundays, the course forecast's one-line verdict against the 24-month aim, from the
+   same forecast as Progress (your last weeks of real PCM study, ±15%). Only when every lecture count is confirmed and there are 2+ weeks
+   of history; otherwise it stays quiet. Weekly averages only: nothing about today's minutes. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.pinLine) return;
+  const AIM = 104;
+  function verdict(d = M.today()) {
+    const SP = window.StudyPlan, L = M.L; if (!SP || !SP.forecast || !L || !M.weeksHistory) return null;
+    let f; try { f = SP.forecast(L, { weeks: M.weeksHistory() }); } catch (e) { return null; }
+    if (!f || !f.complete || !f.actual || !(f.actual.weeksLow > 0)) return null;
+    const since = (L.sched && L.sched.since) || d, gone = Math.max(0, Math.floor((Date.parse(d + 'T12:00:00') - Date.parse(since + 'T12:00:00')) / (7 * 864e5)));
+    const left = Math.max(1, AIM - gone), a = f.actual, rem = ['maths', 'physics', 'chem'].reduce((n, s) => n + ((f.per || {})[s] ? +f.per[s].rem || 0 : 0), 0);
+    if (a.weeksHigh <= left) return { k: 'on', left, a };
+    if (a.weeksLow > left) { const perWeek = rem / ((a.weeksLow + a.weeksHigh) / 2); return { k: 'behind', left, a, weeks: a.weeksLow - left, lectures: Math.max(1, Math.round((a.weeksLow - left) * perWeek)) }; }
+    return { k: 'close', left, a };
+  }
+  function line(d = M.today()) {
+    if (new Date(d + 'T12:00:00').getDay() !== 0) return ''; const v = verdict(d); if (!v) return '';
+    const fc = `forecast ${v.a.weeksLow}–${v.a.weeksHigh} weeks at your last ${v.a.weeksUsed} weeks' pace, ${v.left} left in the aim`;
+    if (v.k === 'on') return `<p class="kl-small">📈 On pace for the 24-month aim (${fc}).</p>`;
+    if (v.k === 'close') return `<p class="kl-small">📈 Close to the 24-month aim: the forecast range overlaps it (${fc}).</p>`;
+    return `<p class="kl-small">📈 About ${v.lectures} lecture${v.lectures === 1 ? '' : 's'} behind the 24-month aim (${fc}). The first answer is to adjust priorities and the forecast, not to add hours.</p>`;
+  }
+  const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return pl() + x; };
+  window.KgPace = { verdict, line };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */

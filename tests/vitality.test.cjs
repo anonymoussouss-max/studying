@@ -358,3 +358,19 @@ test('shortcut sheet: ? lists only shortcuts the desk really has', () => {
   for (const w of ["if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { open(); e.preventDefault(); return; }", "if (e.key === '/') { open(); e.preventDefault(); }",
     "if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') { e.preventDefault(); capture(); }", "if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target)) { e.preventDefault(); show(); }"]) assert.ok(html.includes(w), w);
 });
+
+test('pace line (#20): on Sundays only, from the forecast against the 24-month aim; quiet without confirmed counts or history', () => {
+  const fc = o => ({ forecast: () => Object.assign({ complete: true, per: { maths: { rem: 100 }, physics: { rem: 60 }, chem: { rem: 40 } }, actual: { weeksLow: 60, weeksHigh: 80, weeksUsed: 4 } }, o) });
+  const mk = (SP, since = '2026-11-01') => { const r = load(lec('2026-12-30'), { SP, L: { sched: { since } } }); r.M.weeksHistory = () => [600, 700]; return r; };
+  let r = mk(fc()); const P = r.win.KgPace;
+  assert.strictEqual(P.line('2026-12-14'), '', 'Monday: nothing');
+  assert.match(P.line('2026-12-13'), /📈 On pace for the 24-month aim \(forecast 60–80 weeks at your last 4 weeks' pace, 98 left in the aim\)/);
+  r = mk(fc({ actual: { weeksLow: 90, weeksHigh: 110, weeksUsed: 3 } }));
+  assert.match(r.win.KgPace.line('2026-12-13'), /Close to the 24-month aim: the forecast range overlaps it/);
+  r = mk(fc({ actual: { weeksLow: 108, weeksHigh: 132, weeksUsed: 4 } }));
+  assert.match(r.win.KgPace.line('2026-12-13'), /About 17 lectures behind the 24-month aim .*not to add hours/, 'behind by 10 weeks at 200/120 lectures a week');
+  assert.ok(r.win.KgDue.pinLine.toString().length > 0);
+  r = mk(fc({ complete: false })); assert.strictEqual(r.win.KgPace.line('2026-12-13'), '', 'counts not confirmed');
+  r = mk(fc({ actual: null })); assert.strictEqual(r.win.KgPace.line('2026-12-13'), '', 'under 2 weeks of history');
+  r = load(lec('2026-12-30')); assert.strictEqual(r.win.KgPace.line('2026-12-13'), '', 'no planner');
+});
