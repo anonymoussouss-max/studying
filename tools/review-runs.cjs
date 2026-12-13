@@ -101,6 +101,9 @@ function pageCheck(o) { // runs in the page; returns problems seen now
     try { sizes.vit = (JSON.parse(localStorage.getItem('kg-vit-v1') || '{}').log || []).length; } catch (e) {} }
   // the due count is the same on the pinboard, the Due page and the Spaced reviews button
   try { if (window.KgDue && M) { const n = window.KgDue.count(); const pin = /🔁 (\d+) reviews? due/.exec(text), ord = /TODAY'S ORDER · (\d+) DUE/.exec(text); if (pin && +pin[1] !== n) out.push(['count', `pinboard says ${pin[1]} due, the due list has ${n}`]); if (ord && +ord[1] !== n) out.push(['count', `Due page says ${ord[1]} due, the due list has ${n}`]); } } catch (e) { out.push(['count', 'due count threw ' + e.message]); }
+  // (13 Dec 2026) the quarters card's Spaced reviews button too, and no view on screen may be left stale by the desk bus once no field has focus
+  try { if (window.KgDue && M) { const n = window.KgDue.count(), sr = /🔁 Spaced reviews · (\d+) due/.exec(text); if (sr && +sr[1] !== n) out.push(['count', `Spaced reviews button says ${sr[1]} due, the due list has ${n}`]); } } catch (e) {}
+  try { const B = window.KgDesk, a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); if (B && !typing && !document.hidden) { const vis = { lab: '#moon-lab', habit: '#habit-desk', sun: '#kqp-sun' }; for (const v of B.stale()) { const el = document.querySelector(vis[v] || '#none'); if (el && el.getClientRects().length) out.push(['count', `the ${v} view is on screen but was not redrawn after a desk change`]); } } } catch (e) {}
   const evn = sizes.ev || 0;
   return { out, errn, sizes, evn, xss: !!window.__xss, url: location.pathname + location.hash };
 }
