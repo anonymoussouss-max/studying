@@ -692,7 +692,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function connect() {
     stopped = false; lastMsg = Date.now(); clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
     es.addEventListener('ping', () => { lastMsg = Date.now(); });
-    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); breakAsk(); });
+    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); breakAsk(); turnNote(); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
       fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
       // the browser gives up on a hard failure; keep trying while signed in
@@ -746,6 +746,24 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function breakAsk() { if (!breakWant || !V || !cfg) return; breakWant = false; const r = V.round; try { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]break=1/, '').replace(/^&/, '?') + location.hash); } catch (e) {}
     if ((r && r.status === 'active') || V.offer) return toast(V.offer && V.offer.by !== ME() ? 'A game is already offered: say yes when you’re ready' : 'A game is already on the table');
     act('offer', { game: Math.random() < .5 ? 'thisthat' : 'wyr', mins: 2 }); toast('Offered a 2-minute game for your break'); }
+  // (13 Dec 2026, room idea #70) your-turn note: opt-in per device. While the room is open but not in view, a move or a game offer
+  // that is waiting for you shows a system notification and a dot in the tab title. Quiet from 1:30 to 7 AM. Only the game's name is shown.
+  const turnNoteOn = () => { try { return localStorage.getItem(K + '-turnnote') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (e) { return false; } };
+  const baseTitle = document.title; let turnSeen = null, turnPinged = '';
+  function turnKey() { const r = V && V.round; if (r && r.status === 'active' && r.turn === ME()) return 'turn:' + (r.id || '') + ':' + (r.data && r.data.plies ? r.data.plies.length : '') + ':' + (r.step || '');
+    if (V && V.offer && V.offer.by !== ME()) return 'offer:' + V.offer.id; return ''; }
+  function turnNote() { const k = turnKey(); if (!k) { turnSeen = ''; turnPinged = ''; if (!document.hidden) document.title = baseTitle; return; }
+    if (turnSeen === null || !document.hidden) { turnSeen = k; return; } // the first view, or the room is in view: nothing to tell
+    if (k === turnSeen || k === turnPinged) return; turnPinged = k; turnSeen = k;
+    const what = k.startsWith('offer:') ? `${nm(V.offer.by)} would like to play ${GT(V.offer.game)}` : `Your move in ${GT(V.round.game)}`;
+    document.title = '● ' + baseTitle;
+    const d = new Date(), mins = d.getHours() * 60 + d.getMinutes(); if (mins >= 90 && mins < 420) return;
+    if (turnNoteOn()) try { const n = new Notification('Our Little Universe', { body: what, tag: 'olu-turn', renotify: true, silent: false }); n.onclick = () => { focus(); n.close(); }; } catch (e) {} }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = baseTitle; turnSeen = turnKey(); } });
+  document.addEventListener('change', async e => { if (e.target.id !== 'turnnote') return; const on = e.target.checked;
+    if (on && typeof Notification === 'undefined') { e.target.checked = false; return toast('This browser can’t show notifications'); }
+    if (on && Notification.permission !== 'granted') { const p = await Notification.requestPermission().catch(() => 'denied'); if (p !== 'granted') { e.target.checked = false; return toast('Notifications are blocked for this page in the browser settings'); } }
+    try { localStorage.setItem(K + '-turnnote', on ? '1' : '0'); } catch (x) {} toast(on ? 'You’ll get a note when it’s your move' : 'Move notes off'); });
   function start() {
     if (!cfg) return landing();
     $('main').innerHTML = `<div id="room"><section id="scene" aria-label="The pavilion" tabindex="-1"></section><section id="table" aria-label="The table"></section></div>`;
@@ -1382,7 +1400,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
       <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
-      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><p>${tourMenu()}<button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button>${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> Tell ${esc(nm(P()))} when one of my Gu grows (name and stage only)</label>` : ''}<button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></p><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
+      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><p>${tourMenu()}<button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button>${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> Tell ${esc(nm(P()))} when one of my Gu grows (name and stage only)</label>` : ''}<label><input type="checkbox" id="turnnote" ${turnNoteOn() ? 'checked' : ''}> Tell me when it’s my move (while the room is open in another tab)</label><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></p><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
         <div class="photopick"><p>Profile picture</p><div class="row">${av(ME(), true)}<label class="filebtn">Choose a photo<input type="file" id="pphoto" accept="image/*" hidden></label>${m.photo ? '<button data-photo-remove="1">Remove photo</button>' : ''}</div><p class="small">It’s shrunk to a small square on your device first. Only the two of you see it.</p></div><div class="avpick"><p>Avatar</p><div class="chips">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${m.avatar === a}">${a}</button>`).join('')}</div></div>
         <div class="colpick"><p>Colour</p><div class="chips">${COLORS.map(c => `<button data-col="${c}" aria-pressed="${m.color === c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
         <label>Pronouns (optional)<input type="text" id="ppro" maxlength="24" value="${esc(m.pronouns || '')}"></label><label>About you<textarea id="pbio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label>
