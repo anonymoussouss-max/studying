@@ -59,3 +59,16 @@ test('room intro labels each person\'s role as "Your part", not "You first"', ()
   assert.ok(u.includes('<p class="first">👉 <b>Your part:</b> ${esc(mine)}</p>'));
   assert.ok(!u.includes('<b>You first:</b>'));
 });
+
+test('review block report: three lines, stronger / still shaky / next dates, from graded questions only (#38)', () => {
+  const m = html.match(/  const threeOf = (ws => \{[\s\S]*?\}; \};)\n/); assert.ok(m, 'threeOf defined');
+  const skills = [{ id: 'a', name: 'Range of a projectile', next: '2026-12-20' }, { id: 'b', name: 'Relative velocity', next: '2026-12-15' }, { id: 'c', name: 'Unit vectors', next: '' }];
+  const C = { V: { confident: { r: 'ok' }, hesitant: { r: 'ok' }, hinted: { r: 'hint' }, guess: { r: 'hint' }, wrong: { r: 'miss' } } };
+  const threeOf = new Function('sk', 'C', 'window', 'return ' + m[1])(id => skills.find(s => s.id === id), C, {});
+  const r = threeOf({ qs: [{ sk: 'a', v: 'confident' }, { sk: 'b', v: 'hesitant' }, { sk: 'b', v: 'hinted' }, { sk: 'c', v: 'wrong' }, { sk: 'a', v: '' }, { sk: 'c', v: 'confident', skipped: true }] });
+  assert.deepStrictEqual(r.stronger, ['Range of a projectile']);
+  assert.deepStrictEqual(r.shaky, ['Relative velocity', 'Unit vectors'], 'any hinted or wrong answer this block keeps it shaky');
+  assert.deepStrictEqual(r.next, [{ n: 'Relative velocity', d: '2026-12-15' }, { n: 'Range of a projectile', d: '2026-12-20' }]);
+  assert.ok(html.includes('    try { rep.three = threeOf(ws); } catch (x) {}'));
+  assert.ok(html.includes('<li><b>Still shaky:</b>'));
+});
