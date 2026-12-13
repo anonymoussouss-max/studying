@@ -308,6 +308,11 @@ test('easy first day back: after 2+ missed days, today keeps the 20 most urgent 
   assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'));
   L.backSpread = null; r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'study' } }) };
   assert.strictEqual(B.check('2026-12-12'), null, 'studied yesterday: nothing moves');
+  const mb = st => { r.win.HabitDesk = { history: () => ({ statuses: st }) }; return B.missedBefore('2026-12-14'); };
+  assert.strictEqual(mb({ '2026-12-11': 'miss', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'a Sunday rest between is stepped over');
+  assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'rest days are not counted');
+  assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'rest', '2026-12-13': 'rest' }), 0, 'more than 2 rest days in a row end the walk');
+  assert.strictEqual(mb({ '2026-12-12': 'study', '2026-12-13': 'rest' }), 0, 'studied before the rest day');
   r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 20);
   assert.strictEqual(B.check('2026-12-12'), null, '20 or fewer due: nothing moves');
 });
