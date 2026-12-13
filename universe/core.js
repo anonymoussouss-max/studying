@@ -111,7 +111,16 @@
     r.counted = true; if (!S.night) S.night = { id: 'n' + now, start: now, target: null, done: 0, closing: false, stay: false };
     S.night.done++; S.night.games = (S.night.games || []).concat(GAME[r.game].title).slice(-30); if (S.night.done === 1) S.evenings = (S.evenings || 0) + 1;
     if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
+    // (13 Dec 2026, idea #72) the rivalry page: a game that names a winner (or ends level) adds to its head-to-head; games without one add nothing
+    if (r.data && (Object.prototype.hasOwnProperty.call(r.data, 'winner') || /\bdraw\b/i.test(String(r.data.result || '')))) { const R = S.rival = S.rival || {}, g = R[r.game] = R[r.game] || { w: {}, d: 0 }, w = r.data.winner;
+      if (w && S.members[w]) g.w[w] = (g.w[w] || 0) + 1; else g.d = (g.d || 0) + 1; g.last = { at: now, w: w && S.members[w] ? w : null }; }
   }
+  // (13 Dec 2026, idea #71) the question of the day: one question per day (from the daily deck), answered on your own time; each answer stays
+  // sealed until both of you have answered, then both show. A day only one of you answered is never opened.
+  function qodToday(S, now) { const d = dayOf(S, now), a = (CL && CL.P && CL.P.daily) || ['What made you smile today?']; return { d, q: a[(dnum(d) + 7) % a.length] }; }
+  const qodBoth = (S, Q) => { const ms = Object.keys(S.members); return ms.length === 2 && ms.every(m => Q && Q.ans && Q.ans[m]); };
+  // (13 Dec 2026, idea #73) the Gu banner: stages in the room's order; a Gu "grows" when it is new or its stage moves up
+  const GU_RANK = { obtained: 1, learning: 2, proof: 3, proven: 4 };
 
   // when an evening ends, keep a small summary of it for the 'tonight we…' card
   function closeNight(S, now) { const N = S.night; if (N && N.games && N.games.length) S.lastNight = { id: N.id, start: N.start, end: now, games: N.games.slice(), n: S.evenings || 1 }; }
@@ -759,7 +768,16 @@
       // ----- Gu -----
       case 'gu.publish': { need(S.members[mid].role === 'ayan', 'only the desk owner publishes earned Gu');
         const seen = new Set(), list = []; (Array.isArray(act.earned) ? act.earned : []).forEach(x => { const k = txt(x && x.k, 120); const a = ABIL_BY_KEY[k]; if (!a || a.p || seen.has(k)) return; seen.add(k); list.push({ k, n: a.n, stage: txt(x.stage, 20) }); });
+        const had = S.gu.at ? Object.fromEntries((S.gu.earned || []).map(x => [x.k, x.stage])) : null;
+        const grew = had ? list.filter(x => !(x.k in had) || (GU_RANK[x.stage] || 1) > (GU_RANK[had[x.k]] || 1)) : [];
+        if (S.guBanner && grew.length) S.guGrow = { id: act.id, at: now, items: grew.slice(0, 5).map(x => ({ k: x.k, n: x.n, stage: x.stage })) };
         S.gu = { earned: list, at: now }; Object.keys(S.comp).forEach(m => { if (S.comp[m] && !seen.has(S.comp[m])) delete S.comp[m]; }); break; }
+      // the banner is Ayan's choice and off until he turns it on; turning it off clears what is showing
+      case 'gu.banner': { need(S.members[mid].role === 'ayan', 'only Ayan chooses this'); S.guBanner = !!act.on; if (!S.guBanner) S.guGrow = null; break; }
+      case 'gu.grow.seen': { S.guGrowSeen = Object.assign({}, S.guGrowSeen, { [mid]: txt(act.grow, 80) }); break; }
+      case 'qod.answer': { const t = txt(act.text, 600); need(t, 'write an answer first'); const T = qodToday(S, now); let Q = S.qod;
+        if (!Q || Q.d !== T.d) { if (Q && qodBoth(S, Q)) S.qodPast = (S.qodPast || []).concat({ d: Q.d, q: Q.q, ans: Object.fromEntries(Object.entries(Q.ans).map(([m, x]) => [m, x.t])) }).slice(-30); Q = S.qod = { d: T.d, q: T.q, ans: {} }; }
+        need(!qodBoth(S, Q), 'you have both answered today; it is sealed in'); Q.ans[mid] = { t, at: now }; break; }
       case 'gu.seen': { const keys = new Set(S.welcomed[mid] || []); (S.gu.earned || []).forEach(x => keys.add(x.k)); S.welcomed[mid] = [...keys]; break; }
       case 'gu.companion': { if (!act.key) { delete S.comp[mid]; break; } need(guUsable(S, act.key), 'that Gu has not been earned'); S.comp[mid] = act.key; break; }
       case 'gu.ribbon': { const a = ABIL_BY_KEY[act.key]; need(a && !earnedKeys(S).has(act.key), 'ribbons go on undiscovered Gu'); S.ribbons = S.ribbons.filter(x => !(x.k === act.key && x.from === mid)); S.ribbons.push({ id: act.id, k: act.key, from: mid, msg: txt(act.msg, 200), at: now }); break; }
@@ -816,6 +834,12 @@
     V.gu = { earned: S.gu.earned, at: S.gu.at, comp: S.comp, newForMe: (S.gu.earned || []).filter(x => !(S.welcomed[mid] || []).includes(x.k)).map(x => x.k), firstVisit: !S.welcomed[mid] };
     V.claireGu = { n: (S.claireGu || {}).n || 0, equip: (S.claireGu || {}).equip || [] }; V.guMode = { mine: (S.guMode || {})[mid] || 'cultivation', now: GE.roundMode(S, S.round), next: GE.mode(S) };
     V.ribbons = S.ribbons;
+    V.rival = clone(S.rival || {});
+    { const T = qodToday(S, now), Q = S.qod && S.qod.d === T.d ? S.qod : { ans: {} }, pm = partnerOf(S, mid), both = qodBoth(S, Q);
+      V.qod = { d: T.d, q: T.q, mine: Q.ans[mid] ? Q.ans[mid].t : null, partnerIn: !!(pm && Q.ans[pm]), both: both ? Object.fromEntries(Object.entries(Q.ans).map(([m, x]) => [m, x.t])) : null,
+        past: clone((S.qodPast || []).slice(-7)).concat(S.qod && S.qod.d !== T.d && qodBoth(S, S.qod) ? [{ d: S.qod.d, q: S.qod.q, ans: Object.fromEntries(Object.entries(S.qod.ans).map(([m, x]) => [m, x.t])) }] : []) }; }
+    V.guBanner = !!S.guBanner;
+    V.guGrow = S.guBanner && S.guGrow && S.members[mid] && S.members[mid].role === 'partner' && now - S.guGrow.at < 3 * 864e5 && (S.guGrowSeen || {})[mid] !== S.guGrow.id ? clone(S.guGrow) : null;
     return V;
   }
   function roundView(r, mid, now) {
