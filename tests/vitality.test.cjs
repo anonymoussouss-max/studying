@@ -482,3 +482,14 @@ test('interruption tap (idea #8): one tap logs a reason with the time; Records s
   for (const x of ['✋ Interruptions · last 7 days', '<b>3</b> tapped during study blocks: phone 2 · people 1. Most around 3 PM–4 PM.', 'The day close said what got in the way: phone 1 evening.', 'never a score']) assert.ok(h.includes(x), x);
   assert.strictEqual(I.card('2027-02-01'), '', 'a quiet week: no card');
 });
+
+test('daily cap guard (idea #12): quiet under 9.5 h, kind at 9.5 h, firm at 10 h, never names a total', () => {
+  let lg = { maths: 300, physics: 200 };
+  const { win } = load(lec('2027-01-20'), { SP: { loggedToday: () => lg } }), C = win.KgCap;
+  assert.strictEqual(C.logged(), 500); assert.strictEqual(C.line(), '');
+  lg = { maths: 300, physics: 200, chem: 75 }; assert.match(C.line(), /Today is full\./);
+  lg = { maths: 400, physics: 210 }; assert.match(C.line(), /most a day holds/);
+  assert.ok(!/\d/.test(C.line().replace(/data-kg="cap"/, '')), 'no numbers, so the veil holds');
+  assert.match(win.KgDue.pinLine(), /data-kg="cap"/);
+  assert.ok(html.includes("x = window.KgCap ? window.KgCap.line() : ''"), 'the quarters card shows it too');
+});

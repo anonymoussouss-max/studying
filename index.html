@@ -20427,7 +20427,7 @@ return (sesCache = { kind: 'none', label: 'Begin studying' });
     return r.s <= now ? `Now · ${sub} block until ${clock(r.e)} · ${t}` : `Next · ${sub} block at ${clock(r.s)} (in ${inDur(r.s - now)}) · ${t}`; }
   window.__kqpBlockLine = blockLine;
   // (14 Dec 2026) from 9:30 PM the quarters card also holds the 60-second day close (idea #2; KgDayClose, same answers as the pinboard)
-  const dayClose = () => { try { return window.KgDayClose ? window.KgDayClose.line() : ''; } catch (e) { return ''; } };
+  const dayClose = () => { let x = ''; try { x = window.KgCap ? window.KgCap.line() : ''; } catch (e) {} try { return x + (window.KgDayClose ? window.KgDayClose.line() : ''); } catch (e) { return x; } };
   const sunHTML = () => { const u = nextUp(); return `<section id="kqp-sun" class="kqp-sun" data-k="${u.k}" aria-label="Next task"><div><h2>Study quarters</h2><p>${u.line}</p>${dayClose()}</div><div class="kqp-sun-b">${u.b}${srBtn()}<button class="kqp-ghost kqp-places" data-kt="doorway" aria-haspopup="dialog">Places</button></div></section>`; };
   // spaced reviews from the quarters (8 Dec 2026): straight to the list of what is due
   const srBtn = () => { let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {} return `<button class="kqp-ghost" data-srs="1">🔁 Spaced reviews${n ? ' · ' + n + ' due' : ''}</button>`; };
@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'After a very long day (9.5 hours logged) the desk says kindly that today is full. It never stops a session.',
     'While a study block runs, ✋ Interrupted logs what pulled you away in one tap; Records shows the week\'s pattern.',
     'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
     'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
@@ -24496,6 +24497,20 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1600); } catch (e) {}
   }
   window.KgInterrupt = { log, week, card, WHY };
+})();
+/* ---------- (14 Dec 2026) Daily cap guard (idea #12): a day holds at most 10 hours of study. From 9.5 hours logged, the quarters card and the
+   pinboard say kindly that the day is full; from 10 hours, that it is the most a day holds. Advice only: it never stops or cuts a running
+   session, and it names no totals, so the daytime veil stays intact. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M) return;
+  const SOFT = 570, HARD = 600;
+  function logged() { const SP = window.StudyPlan; if (!SP || !SP.loggedToday) return 0; try { return Object.values(SP.loggedToday() || {}).reduce((n, x) => n + (+x || 0), 0); } catch (e) { return 0; } }
+  function line(m = logged()) { if (m < SOFT) return '';
+    return m >= HARD ? `<p class="kl-small" data-kg="cap">🛑 <b>That's the most a day holds.</b> Finish the question you're on and stop; tomorrow's plan already counts on a rested you.</p>`
+      : `<p class="kl-small" data-kg="cap">🌙 <b>Today is full.</b> You've studied a whole day. Stop when this block ends; more now costs tomorrow.</p>`; }
+  const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); }; }
+  window.KgCap = { line, logged, SOFT, HARD };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
