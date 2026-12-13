@@ -53,3 +53,9 @@ test('auto-save fingerprint ignores the running session heartbeat', () => {
   assert.notEqual(fpText(b), fpText(c), 'a real change still is');
   assert.match(html, /const fingerprint = \(\) => \{ const s = fpText\(snapshot\(\)\);/);
 });
+
+test('room intro labels each person\'s role as "Your part", not "You first"', () => {
+  const u = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.ok(u.includes('<p class="first">👉 <b>Your part:</b> ${esc(mine)}</p>'));
+  assert.ok(!u.includes('<b>You first:</b>'));
+});
