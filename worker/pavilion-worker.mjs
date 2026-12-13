@@ -1,8 +1,10 @@
 /* Our Little Universe on Cloudflare: a Worker in front of one Durable Object that holds the room.
    Same API as tools/pavilion-server.cjs, same rules (universe/core.js). Secrets: ADMIN_KEY (wrangler secret).
-   Vars: OLU_ORIGINS (comma list), OLU_PAGE (the public universe.html address). */
+   Vars: OLU_ORIGINS (comma list), OLU_PAGE (the public universe.html address).
+   Optional: VAPID_PUBLIC, VAPID_PRIVATE, VAPID_SUBJECT for alerts with the room closed (tools/make-vapid-keys.cjs). */
 import O from '../universe/core.js';
 import DK from '../universe/desk.js';
+import PU from '../universe/webpush.js';
 
 const ROLES = ['ayan', 'partner'], NAMES = { ayan: 'Ayan', partner: 'Claire' };
 const enc = new TextEncoder();
@@ -65,6 +67,16 @@ export class Room {
   send(s, text) { const gone = () => this.drop(s).catch(() => {}); try { s.w.write(enc.encode(text)).catch(gone); } catch (e) { gone(); } }
   // leaving or signing out on one device only marks the person gone when none of their other devices is still open
   async away(mid, th, now) { if (![...this.streams].some(s => s.mid === mid && s.th !== th)) O.presence(this.d.room, mid, 0, now, 'left'); await this.save(); this.push(); }
+  // alerts with the room closed: only for someone with no open room, outside their quiet hours, never more than one a kind every little while
+  vapid() { const v = { pub: this.env.VAPID_PUBLIC, priv: this.env.VAPID_PRIVATE, subject: this.env.VAPID_SUBJECT }; return PU.okKeys(v) ? v : null; }
+  async alert(list, now) {
+    const v = this.vapid(); if (!v || !list.length) return;
+    const sends = PU.due(this.d.auth, this.d.room, list, m => [...this.streams].some(s => s.mid === m), now); if (!sends.length) return;
+    await this.save(); const gone = [];
+    const p = Promise.all(sends.map(x => PU.send(x.sub, x.msg, v).then(st => { if (st === 404 || st === 410) gone.push(x.h); }).catch(() => {})))
+      .then(async () => { if (gone.length) { PU.dropSubs(this.d.auth, (s, h) => gone.includes(h)); await this.save(); } }).catch(() => {});
+    if (this.state.waitUntil) this.state.waitUntil(p); else await p;
+  }
   async drop(s) { if (!this.streams.delete(s)) return; try { s.w.close().catch(() => {}); } catch (e) {} O.presence(this.d.room, s.mid, -1, Date.now()); try { await this.save(); } catch (e) {} this.push(); }
   // a personal invitation works once; a shared one ('either') asks "Ayan or Claire?" and works on any number of devices for 30 days
   async invite(role) { const code = rid(); this.d.auth.invites[await sha(code)] = { role, exp: Date.now() + (role === 'either' ? 30 : 7) * 864e5 }; await this.save(); return code; }
@@ -83,7 +95,7 @@ export class Room {
         if (u.pathname === '/api/admin/invite') return this.json(200, { link: this.link(await this.invite(b.role), base) });
         if (u.pathname === '/api/admin/revoke') { for (const [h, t] of Object.entries(d.auth.tokens)) if (t.mid === b.role) delete d.auth.tokens[h]; // revoking a person also cancels shared links, which could otherwise sign them straight back in
           for (const [h, i] of Object.entries(d.auth.invites)) if (i.role === b.role || i.role === 'either') delete d.auth.invites[h];
-          for (const s of [...this.streams]) if (s.mid === b.role) await this.drop(s);
+          for (const s of [...this.streams]) if (s.mid === b.role) await this.drop(s); PU.dropSubs(d.auth, s => s.mid === b.role);
           // no grace for a revoked person: they are gone at once
           if (d.room.pres[b.role]) { d.room.pres[b.role].on = 0; d.room.pres[b.role].last = 0; O.tick(d.room, now); } await this.save(); this.push(); return this.json(200, { ok: true }); }
         return this.json(404, { err: 'not found' });
@@ -117,6 +129,9 @@ export class Room {
         return new Response(x.data, { headers: { 'content-type': 'text/plain', 'cache-control': 'private, max-age=31536000, immutable' } });
       }
       // short-lived relay (TURN) logins for calls, so you can still reach each other on strict networks; only for people signed in to the room
+      if (u.pathname === '/api/push/key') return this.json(200, { key: this.vapid() ? this.env.VAPID_PUBLIC : null });
+      if (u.pathname === '/api/push/sub' && req.method === 'POST') { const b = await req.json().catch(() => null); if (!b || !PU.okSub(b.sub)) return this.json(400, { err: 'bad request' }); PU.addSub(d.auth, mid, th, b.sub, await sha(b.sub.endpoint), now); await this.save(); return this.json(200, { ok: true }); }
+      if (u.pathname === '/api/push/unsub' && req.method === 'POST') { const b = await req.json().catch(() => ({})), h = await sha(String(b.endpoint || '')); PU.dropSubs(d.auth, (s, k) => k === h && s.mid === mid); await this.save(); return this.json(200, { ok: true }); }
       if (u.pathname === '/api/turn') return this.json(200, { iceServers: await turnServers(this.env) });
       // the two desks: presence, shared study and Claire's shared plan (privacy decided in universe/desk.js)
       if (u.pathname === '/api/desk') {
@@ -140,9 +155,9 @@ export class Room {
         const ts = new TransformStream(), s = { w: ts.writable.getWriter(), mid, th }; this.streams.add(s);
         s.w.closed.catch(() => {}).finally(() => this.drop(s).catch(() => {}));
         if (req.signal) { if (req.signal.aborted) { this.streams.delete(s); return this.json(499, { err: 'closed' }); } req.signal.addEventListener('abort', () => this.drop(s).catch(() => {})); }
-        O.presence(d.room, mid, +1, now);
+        const first = ![...this.streams].some(x => x !== s && x.mid === mid); O.presence(d.room, mid, +1, now);
         try { await this.save(); await this.state.storage.setAlarm(now + 15000); } catch (e) { await this.drop(s); throw e; }
-        this.push();
+        this.push(); if (first) await this.alert([PU.here(d.room, mid)], now).catch(() => {});
         return new Response(ts.readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
       }
       if (u.pathname === '/api/act' && req.method === 'POST') {
@@ -151,12 +166,13 @@ export class Room {
         // a refused or malformed action is a 4xx the page drops; anything else (storage trouble) is a 5xx it retries
         try { out = O.apply(d.room, mid, b.act, now); } catch (e) { return this.json(e.room ? 409 : 400, { err: e.room ? e.message : 'bad request', id: b.act.id }); }
         // keep the old state if it cannot be stored, so the retry applies it again instead of being taken as a duplicate
-        if (!out.dup && !out.stale) { const prev = d.room; d.room = out.S; try { await this.save(); } catch (e) { d.room = prev; throw e; } this.push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) await this.state.storage.setAlarm(pk + 100); }
+        if (!out.dup && !out.stale) { const prev = d.room; d.room = out.S; try { await this.save(); } catch (e) { d.room = prev; throw e; } this.push(); const pk = d.room.round && d.room.round.data && d.room.round.data.peekUntil; if (pk > now) await this.state.storage.setAlarm(pk + 100);
+          await this.alert(PU.alerts(prev, d.room, mid, g => O.GAME[g] && O.GAME[g].title), now).catch(() => {}); }
         return this.json(200, { ok: true, id: b.act.id, seq: d.room.seq, dup: !!out.dup, stale: !!out.stale });
       }
       if (u.pathname === '/api/leave' && req.method === 'POST') { await this.away(mid, th, now); return this.json(200, { ok: true }); }
       // sign out this device only: its token stops working and its streams close
-      if (u.pathname === '/api/signout' && req.method === 'POST') { delete d.auth.tokens[th]; for (const s of [...this.streams]) if (s.th === th) await this.drop(s); await this.away(mid, th, now); return this.json(200, { ok: true }); }
+      if (u.pathname === '/api/signout' && req.method === 'POST') { delete d.auth.tokens[th]; PU.dropSubs(d.auth, s => s.th === th); for (const s of [...this.streams]) if (s.th === th) await this.drop(s); await this.away(mid, th, now); return this.json(200, { ok: true }); }
       return this.json(404, { err: 'not found' });
     } catch (e) { return this.json(500, { err: 'The pavilion hit a snag. Trying again.' }); }
   }

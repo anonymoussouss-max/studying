@@ -1,5 +1,5 @@
 // Keeps the desk opening without internet. The page checks for a new version first; the art rarely changes.
-const CACHE = 'kaguya-desk-q124';
+const CACHE = 'kaguya-desk-q125';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'universe-icon-192.png', 'universe-icon-512.png'].concat(["duo-pet.webp","iroha-desk.webp","iroha-idle.webp","iroha-stern.webp","iroha-stern2.webp","iroha-study.webp","kaguya-annoyed.webp","kaguya-idle.webp","kaguya-late.webp","kaguya-look.webp","kaguya-p-idle.webp","kaguya-p-look.webp","kaguya-p-talk.webp","quarters/room-plate.webp","quarters/destinations.webp","quarters/front-iroha-table.webp","quarters/front-rail.webp","quarters/iroha-desk.webp","quarters/kaguya-still.webp","quarters/serpent-obtained.webp","quarters/serpent-proven.webp"]);
 
 self.addEventListener('install', e => {
@@ -25,7 +25,15 @@ self.addEventListener('fetch', e => {
   // the question bank is cached the first time it's used
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request, /.(js|css)$/.test(url.pathname) ? { cache: 'no-cache' } : {}).then(r => { if (r.ok && url.pathname.endsWith('.json')) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })));
 });
+// (13 Dec 2026, room idea 4) alerts with the room closed: the room server sends one short line, shown as it came
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data ? e.data.json() : {}; } catch (x) { m = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Our Little Universe', { body: String(m.body || '').slice(0, 160), tag: m.tag || 'olu', renotify: true, icon: 'universe-icon-192.png', data: { url: m.url || '' } }));
+});
 self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(w => w.length ? w[0].focus() : self.clients.openWindow('./')));
+  e.notification.close(); const want = e.notification.data && e.notification.data.url;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(w => {
+    if (want) { const hit = w.find(c => c.url.includes(want)); if (hit) return hit.focus(); return self.clients.openWindow(want); }
+    return w.length ? w[0].focus() : self.clients.openWindow('./');
+  }));
 });
