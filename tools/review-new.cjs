@@ -310,7 +310,8 @@ async function run(browser, S, PORT) {
 
   // ---- a midnight run: the page stays open from 23:50 through midnight, 01:25 and 04:10 ----
   const midnight = async () => { cur = 'midnight'; order.push('cross midnight');
-    const step = async (ms, label) => { await ctxA.clock.fastForward(ms).catch(() => {}); await ctxA.clock.runFor(65000).catch(() => {}); await p.waitForTimeout(600); const tn = await now(); order.push(`${label}: ${tn.cal} ${tn.h}:${tn.m} day ${tn.day}`); await check('midnight ' + label); return tn; };
+    // each step goes to the next HH:MM on the page's own clock (earlier probes may have moved the clock on)
+    const step = async (ms, label) => { const t0 = await now(), cm = t0.h * 60 + t0.m, [th, tm] = label.split(':').map(Number); ms = Math.max(60000, (((th * 60 + tm - cm) % 1440 + 1440) % 1440) * 60000 - 65000); await ctxA.clock.fastForward(ms).catch(() => {}); await ctxA.clock.runFor(65000).catch(() => {}); await p.waitForTimeout(600); const tn = await now(); order.push(`${label}: ${tn.cal} ${tn.h}:${tn.m} day ${tn.day}`); await check('midnight ' + label); return tn; };
     const a = await step(15 * 60000, '00:05'); const dim = await ev$(() => document.documentElement.hasAttribute('data-kd-late'));
     const b = await step(80 * 60000, '01:25'); const toast = await ev$(() => [...document.querySelectorAll('.kg-nudge')].map(x => x.textContent).join(' | '));
     order.push('nudges: ' + toast);
@@ -359,9 +360,11 @@ async function run(browser, S, PORT) {
     await c.close(); ok(); };
 
   if (!args.job1only) require('./review-job2.cjs')(P, { p, ev$, bad, ok, order, settle, dueState, evCount, now, night, tap });
+  // (13 Dec 2026) a midnight run crosses midnight at a seeded place among the probes, not always last: order-dependent stale views (B23) show up
+  if (S.midnight && (!ONLY || ONLY.includes('midnight'))) P.midnight = async () => { await midnight(); };
   const names = Object.keys(P).filter(k => !ONLY || ONLY.includes(k)), first = names.filter(k => k === 'back' || k === 'news'), rest = shuffle(names.filter(k => k !== 'back' && k !== 'news'));
+  res.probeOrder = first.concat(rest).join(',');
   for (const k of first.concat(rest)) { cur = k; order.push('probe ' + k); try { await P[k](); } catch (e) { bad('S4', 'harness: probe threw ' + String(e.message).split('\n')[0]); } await check('after ' + k); }
-  if (S.midnight && (!ONLY || ONLY.includes('midnight'))) { try { await midnight(); } catch (e) { bad('S4', 'harness: midnight threw ' + e.message); } }
   if (!ONLY || ONLY.includes('restore')) { try { await restore(); } catch (e) { bad('S4', 'harness: restore threw ' + e.message); } }
   if (!ONLY || ONLY.includes('race')) { try { await race(); } catch (e) { cur = 'cloud.race'; bad('S4', 'harness: race threw ' + e.message); } }
   // remove kg-errlog entries this run's faked clock or synthetic events caused: the profile is thrown away anyway
