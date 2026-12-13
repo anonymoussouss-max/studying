@@ -7093,7 +7093,7 @@ window.KG_RECALL = {
     if (document.getElementById('kl-mood')) return;
     const m = document.createElement('div'); m.id = 'kl-mood'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Mood check-in');
     m.innerHTML = `<div class="kl-mood-card"><p class="kl-eyebrow">🌙 ${new Date().getHours() < 12 && new Date().getHours() >= 5 ? 'MORNING' : new Date().getHours() < 17 && new Date().getHours() >= 5 ? 'AFTERNOON' : 'EVENING'} CHECK-IN</p><h2>How is today feeling?</h2><p>No wrong answer. This only changes how hard we push.</p>
-      <div class="kl-mood-opts"><button data-m="steady">☀️<b>Steady</b><small>Your usual plan</small></button><button data-m="heavy">☁️<b>Heavy</b><small>Maybe a lighter plan</small></button><button data-m="hard">🌧️<b>Really hard</b><small>Gentle mode</small></button><button data-m="lowest">🌑<b>Not okay</b><small>Company first, study later</small></button></div>
+      <div class="kl-mood-opts"><button data-m="steady">☀️<b>Steady</b><small>Your usual plan</small></button><button data-m="heavy">☁️<b>Heavy</b><small>Maybe a lighter plan</small></button><button data-m="hard">🌧️<b>Really hard</b><small>Gentle mode</small></button><button data-m="lowest">🌑<b>Not okay</b><small>Company first, study later</small></button></div>${window.KgMinDay ? window.KgMinDay.html() : ''}
       ${L.wins.length ? `<details><summary>Your recent wins (${L.wins.length})</summary><ul>${L.wins.slice(-6).reverse().map(w => `<li><time>${esc(w.d)}</time> ${esc(w.t)}</li>`).join('')}</ul></details>` : ''}
       <button class="kl-ghost" data-m="later">Ask me later</button></div>`;
     m.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'later') closeMood(); else setMood(b.dataset.m); });
@@ -24038,6 +24038,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Finished sets and full mocks › ☆ Star to re-solve on a question you got right: it comes back as a card to solve again.',
     'Older skills you have passed twice now come first as a Mixed round, taken in turn from each subject, so you pick the method before you calculate.',
     'Just 5 minutes going well? In its last minute the desk offers to make it a full 25- or 50-minute block. Only your tap changes it.',
+    'Mood check-in › Heavy or Really hard? Open "See the smaller day first" to see the exact 6-hour day before you choose.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24695,6 +24696,31 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     M.ACTIONS.kggrowno = () => { try { document.querySelectorAll('[data-kg="rescuegrow"]').forEach(x => x.remove()); } catch (e) {} }; }
   try { setInterval(() => { try { check(); } catch (e) {} }, 10000); } catch (e) {}
   window.KgRescueGrow = { offer, check, LENS };
+})();
+/* ---------- (14 Dec 2026) See the smaller day first (idea #11): in the mood check-in, under Heavy and Really hard, a fold shows the exact
+   6-hour day from now (the planner's own rows, same meals and 1:30 AM bedtime) before you choose. "Heavy, with this day" sets today to
+   6 hours (the writing table's hours button) and checks in as Heavy. Nothing changes unless you tap. A day is never planned below 6 hours. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const H = 6, esc = M.esc;
+  const nowMin = () => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m < 300 ? m + 1440 : m; };
+  function rows(h, d = M.today()) { const P = window.StudyPlan; if (!P || !P.templateDay) return null; const S = (M.L.sched = M.L.sched || {});
+    const hadH = Object.prototype.hasOwnProperty.call(S.hours || {}, d), oldH = hadH ? S.hours[d] : undefined, hadA = Object.prototype.hasOwnProperty.call(S.hoursAt || {}, d), oldA = hadA ? S.hoursAt[d] : undefined;
+    if (h) { S.hours = S.hours || {}; S.hoursAt = S.hoursAt || {}; S.hours[d] = h; S.hoursAt[d] = nowMin(); }
+    try { const t = P.templateDay(M.L, d, new Date(d + 'T12:00:00').getDay(), P.nowClock ? P.nowClock() : -1); return ((t && t.rows) || []).filter(r => r.kind === 'study' && !r.past && r.e > r.s); }
+    catch (e) { return null; }
+    finally { if (h) { if (hadH) S.hours[d] = oldH; else delete S.hours[d]; if (hadA) S.hoursAt[d] = oldA; else delete S.hoursAt[d]; } } }
+  const sum = rs => (rs || []).filter(r => r.subj !== 'german' && r.subj !== 'courses').reduce((n, r) => n + r.e - r.s, 0);
+  // the smallest day a plan may have is 6 hours: when today is already that small, the fold says so and changes nothing
+  function plan(d = M.today()) { const cur = ((M.L.sched || {}).hours || {})[d], small = rows(H, d), full = cur ? null : rows(0, d);
+    if (!small || !small.length) return null; return { rows: small, change: cur ? cur > H : !!full && sum(small) < sum(full) }; }
+  function html() { let o = null; try { o = plan(); } catch (e) {} if (!o) return ''; const P = window.StudyPlan, clk = m => P && P.clk ? P.clk(m) : String(m);
+    return `<details class="kl-small" data-kg="minday" style="text-align:left;margin:.4em 0"><summary>☁️ Heavy or 🌧️ really hard? See the smaller day first</summary><p>${o.change ? `A ${H}-hour day from now, the smallest a day gets. Meals and bedtime stay where they are.` : `Today is already the smallest day (${H} hours). Here is what is left of it.`}</p><ol style="margin:.2em 0 .4em 1.2em;padding:0">${o.rows.map(r => `<li>${esc(clk(r.s))}–${esc(clk(r.e))} ${esc(String(r.title || '').split(' · ').slice(0, 2).join(' · '))}</li>`).join('')}</ol><button type="button" data-kgmin="${o.change ? 'set' : 'keep'}">☁️ Heavy, with this day</button></details>`; }
+  try { document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-kgmin]'); if (!b) return; e.stopPropagation();
+    if (b.dataset.kgmin === 'set') try { M.ACTIONS.kgdhrs && M.ACTIONS.kgdhrs({ dataset: { v: String(H) } }); } catch (x) {}
+    const m = document.querySelector('#kl-mood [data-m="heavy"]'); if (m) m.click(); }, true); } catch (e) {}
+  window.KgMinDay = { rows, plan, html, H };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */

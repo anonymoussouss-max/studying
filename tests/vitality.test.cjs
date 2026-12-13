@@ -603,3 +603,17 @@ test('rescue that grows (idea #10): offered in the last minute of a short run, o
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes("growActive:(id,min)=>{const a=h.active,m=Number(min);if(!a||a.id!==id||!a.running||a.open||a.phase!=='study'||a.targetMs>600000||!(m>=15&&m<=90)||sleeping())return false;"));
 });
+
+test('smaller day first (idea #11): the 6-hour rows from the planner, restores the saved hours, sets them only on a tap', () => {
+  const calls = [];
+  const SP = { nowClock: () => 600, clk: m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'),
+    templateDay: (L, d, dow, now) => { const h = ((L.sched || {}).hours || {})[d]; calls.push(h || 0); const n = h === 6 ? 2 : 3;
+      return { rows: [{ kind: 'life', s: 700, e: 730 }].concat(Array.from({ length: n }, (_, i) => ({ kind: 'study', s: 760 + i * 100, e: 850 + i * 100, title: 'Maths · problems · older', subj: 'maths' }))) }; } };
+  const acts = [];
+  const { win, M } = load(lec('2027-01-20'), { SP, L: { sched: { hours: {} } }, M: { ACTIONS: { kgdhrs: b => acts.push(b.dataset.v) } } }), K = win.KgMinDay;
+  const o = K.plan('2026-12-14');
+  assert.strictEqual(JSON.stringify([o.change, o.rows.length]), '[true,2]'); assert.strictEqual(JSON.stringify(M.L.sched.hours), '{}', 'the saved hours are put back');
+  assert.ok(K.html().includes('data-kgmin="set"') && K.html().includes('the smallest a day gets'));
+  M.L.sched.hours['2026-12-14'] = 6; const k = K.plan('2026-12-14'); assert.strictEqual(k.change, false); assert.strictEqual(M.L.sched.hours['2026-12-14'], 6);
+  assert.strictEqual(acts.length, 0, 'nothing set without a tap');
+});
