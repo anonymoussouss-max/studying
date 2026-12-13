@@ -507,3 +507,19 @@ test('last 10 minutes (idea #28): 9:50 to 10 PM only, today\'s new notes, cards 
   for (const w of ['🕙 <b>Last 10 minutes:</b>', '📖 BMS 21</summary>Gap question: Why does log(a+b) not split?', '🃏 d/dx ln x</summary>1/x', '✗ Mock 5 · Physics Q7', 'nothing is graded']) assert.ok(h.includes(w), w);
   assert.ok(!/data-tq|data-a=|data-ws/.test(h), 'no buttons that grade or reschedule'); assert.strictEqual(JSON.stringify(M.L), before, 'reading changes nothing');
 });
+
+test('monthly letter (idea #59): this month so far or last month, from records only; no grades', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ses = { '2026-12-02': [{ minutes: 120 }, { minutes: 60 }], '2026-12-10': [{ minutes: 90 }], '2026-11-20': [{ minutes: 45 }] };
+  const { win, M } = load(lec('2027-01-20'), { M: { add, PANELS: { records: () => '<rec>' } }, L: {
+    lectures: [{ topic: 'BMS 20', made: '2026-12-03' }, { topic: 'BMS 21', made: '2026-12-11' }, { topic: 'Nov one', made: '2026-11-05' }],
+    attempts: [{ ok: false, q: 'q1', d: '2026-12-04' }, { ok: false, q: 'q2', d: '2026-11-04', retiredOn: '2026-12-09' }],
+    mocks: [{ d: '2026-12-06', p: 60, c: 70, m: 50, max: 100 }], dayClose: { '2026-12-10': {}, '2026-12-11': {} }, interrupts: [{ d: '2026-12-10', r: 'phone' }, { d: '2026-12-11', r: 'phone' }, { d: '2026-12-11', r: 'people' }] } });
+  win.HabitDesk = { sessionsOn: d => ses[d] || [] };
+  const f = win.KgLetter.facts('2026-12');
+  assert.strictEqual(JSON.stringify([f.days, f.mins, f.lec, f.miss, f.ret, f.mocks, f.best, f.closed, f.intr, f.intrTop[0], f.to]), JSON.stringify([2, 270, 2, 1, 1, 1, 60, 2, 3, 'phone', '2026-12-12']));
+  const h = M.PANELS.records();
+  for (const w of ['<section class="kl-card kl-stack" data-kg="letter">', 'DECEMBER 2026 · SO FAR', 'You studied on <b>2 days</b>, 4 h 30 min in all.', 'notes for <b>2 lectures</b>, most recently BMS 20, BMS 21', '1 missed question went into the notebook, and <b>1 retired</b>', 'the best was 60%', 'You closed 2 evenings', '3 interruptions, mostly phone', 'no grades', 'data-v="2026-11">← Last month']) assert.ok(h.includes(w), w);
+  M.L.letterMonth = '2026-11'; const n = M.PANELS.records();
+  assert.ok(n.includes('NOVEMBER 2026</p>') && n.includes('You studied on <b>1 day</b>, 45 min in all.') && n.includes('This month →'), n);
+});

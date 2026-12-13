@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
     'After a very long day (9.5 hours logged) the desk says kindly that today is full. It never stops a session.',
     'While a study block runs, ✋ Interrupted logs what pulled you away in one tap; Records shows the week\'s pattern.',
@@ -24533,6 +24534,44 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     return `<div class="kl-small" data-kg="lastten">🕙 <b>Last 10 minutes:</b> a quick look at today's new things. Read and flip; nothing is graded.<div class="kl-row" style="flex-wrap:wrap;gap:.35em;margin-top:.3em">${xs.map(x => `<details class="kl-small" style="background:#efe6d6;color:#2a2116;padding:.35em .55em;border-radius:4px;max-width:17em"><summary>${K[x.k]} ${esc(cut(x.q))}</summary>${esc(cut(x.a, 220))}</details>`).join('')}</div></div>`; }
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); }; }
   window.KgLastTen = { line, items, isOpen };
+})();
+/* ---------- (14 Dec 2026) Monthly letter (idea #59): Records ends with a one-page letter for this month or last, written only from your own
+   records: days studied and hours, lectures with notes, missed questions logged and retired, mocks, Gu proven, evenings closed, interruptions.
+   No grades, no comparisons with anyone; Print opens it on its own page. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS) return;
+  const esc = M.esc, ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const pad = n => String(n).padStart(2, '0');
+  const monthOf = (d, back = 0) => { const [y, m] = d.split('-').map(Number), t = new Date(y, m - 1 - back, 1); return t.getFullYear() + '-' + pad(t.getMonth() + 1); };
+  const lastDay = ym => { const [y, m] = ym.split('-').map(Number); return ym + '-' + pad(new Date(y, m, 0).getDate()); };
+  const nameOf = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); };
+  const hm = m => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
+  function facts(ym, today = M.today()) { const L = M.L || {}, from = ym + '-01', end = lastDay(ym), to = end < today ? end : today, inM = d => typeof d === 'string' && d >= from && d <= to;
+    let mins = 0, days = 0; const HD = window.HabitDesk;
+    for (let d = from; d <= to && M.add; d = M.add(d, 1)) { const ss = HD && HD.sessionsOn ? HD.sessionsOn(d) : []; const m = ss.reduce((n, x) => n + (+x.minutes || 0), 0); if (m > 0) { days++; mins += m; } }
+    const lec = (L.lectures || []).filter(e => e && !e.notesOnly && inM(e.made)), miss = (L.attempts || []).filter(x => x && x.ok === false && x.q && inM(x.d)), ret = (L.attempts || []).filter(x => x && inM(x.retiredOn));
+    const mocks = (L.mocks || []).filter(k => k && inM(k.d)), pct = k => Math.round(((+k.p || 0) + (+k.c || 0) + (+k.m || 0)) * 100 / ((+k.max || 100) * 3));
+    const closed = Object.keys(L.dayClose || {}).filter(inM).length, intr = (L.interrupts || []).filter(x => x && inM(x.d)), by = {}; for (const x of intr) by[x.r] = (by[x.r] || 0) + 1;
+    let proven = 0; try { proven = (window.KgSylMap ? window.KgSylMap.rows() : []).filter(r => r.proven).length; } catch (e) {}
+    return { ym, name: nameOf(ym), from, to, days, mins, lec: lec.length, lecTopics: lec.slice(-3).map(e => e.topic).filter(Boolean), miss: miss.length, ret: ret.length, mocks: mocks.length, best: mocks.length ? Math.max(...mocks.map(pct)) : null, closed, intr: intr.length, intrTop: Object.entries(by).sort((a, b) => b[1] - a[1])[0] || null, proven }; }
+  function letter(f) { const p = [];
+    p.push(f.days ? `You studied on <b>${f.days} day${f.days === 1 ? '' : 's'}</b>, ${hm(f.mins)} in all.` : 'No study sessions were saved this month.');
+    if (f.lec) p.push(`You saved notes for <b>${f.lec} lecture${f.lec === 1 ? '' : 's'}</b>${f.lecTopics.length ? `, most recently ${f.lecTopics.map(esc).join(', ')}` : ''}.`);
+    if (f.miss || f.ret) p.push(`${f.miss} missed question${f.miss === 1 ? '' : 's'} went into the notebook${f.ret ? `, and <b>${f.ret} retired</b> after five right in a row` : ''}.`);
+    if (f.mocks) p.push(`You sat ${f.mocks} mock${f.mocks === 1 ? '' : 's'}; the best was ${f.best}%.`);
+    if (f.proven) p.push(`${f.proven} Gu ${f.proven === 1 ? 'is' : 'are'} proven so far.`);
+    if (f.closed) p.push(`You closed ${f.closed} evening${f.closed === 1 ? '' : 's'} with the day close.`);
+    if (f.intr) p.push(`You noted ${f.intr} interruption${f.intr === 1 ? '' : 's'}${f.intrTop ? `, mostly ${esc(f.intrTop[0])}` : ''}.`);
+    return `<p class="kl-eyebrow">📜 ${esc(f.name.toUpperCase())}${f.to < lastDay(f.ym) ? ' · SO FAR' : ''}</p><p>Here is ${esc(f.name.split(' ')[0])}, from your own records.</p>${p.map(x => `<p>${x}</p>`).join('')}<p class="kl-small">Only what the desk recorded: no grades, and no comparison with anyone.</p>`; }
+  function card() { const L = M.L || {}, now = monthOf(M.today()), prev = monthOf(M.today(), 1), ym = L.letterMonth === prev ? prev : now, f = facts(ym);
+    return `<section class="kl-card kl-stack" data-kg="letter">${letter(f)}<div class="kl-row" style="flex-wrap:wrap;gap:.4em"><button type="button" class="kl-ghost" data-a="kgletter" data-v="${ym === now ? prev : now}">${ym === now ? '← Last month' : 'This month →'}</button><button type="button" class="kl-ghost" data-a="kgletterprint" data-v="${ym}">🖨 Print</button></div></section>`; }
+  const rec = M.PANELS.records; if (rec) M.PANELS.records = () => { let x = ''; try { x = card(); } catch (e) {} return rec() + x; };
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgletter = b => { M.L.letterMonth = b.dataset.v; M.save(); M.render(); };
+  M.ACTIONS.kgletterprint = b => { try { const w = window.open('', '_blank'); if (!w) return; const v = b.dataset.v; if (!/^\d{4}-\d{2}$/.test(v)) return;
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(nameOf(v))}</title><body style="font:16px/1.6 Georgia,serif;max-width:36em;margin:2em auto;color:#222">${letter(facts(v))}<script>print()<\/script>`); w.document.close(); } catch (e) {} };
+  window.KgLetter = { facts, letter, card, monthOf };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
