@@ -24222,11 +24222,14 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
     for (const [type, id, was, to, hid] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; if (!hid) n++; } }
     L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true }; if (M.save) M.save(); return n; }
-  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); if (M.render) M.render(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
+  M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
   const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || !b.n) return '';
     return `<p class="kl-small">👋 Welcome back. After ${b.missed} missed days, today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days. <button type="button" class="kl-ghost" data-tq="kgbackundo">Undo</button></p>`; };
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
-  setTimeout(() => { try { if (check() && M.render) M.render(); } catch (e) {} }, 2500);
+  // (14 Dec 2026) the spread and its Undo move review dates, so the pinboard (drawn by the habit desk) is redrawn too: its Revive button
+  // still carried the items from before the spread
+  function redrawAll() { try { M.render && M.render(); } catch (e) {} try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} try { window.KgQuarters && window.KgQuarters.remountSun && window.KgQuarters.remountSun(); } catch (e) {} }
+  setTimeout(() => { try { if (check()) redrawAll(); } catch (e) {} }, 2500);
   window.KgBack = { missedBefore, check, undo, line, CAP };
 })();
 /* ---------- (13 Dec 2026) Fang Yuan line of the week: on Mondays the pinboard shows one real Fang Yuan line, taken from the 蝉 popup's own

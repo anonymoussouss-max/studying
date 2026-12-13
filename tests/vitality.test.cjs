@@ -675,3 +675,10 @@ test('skip or attempt (idea #35): per confidence level from 8+ answers in 60 day
   assert.strictEqual(JSON.stringify(r.map(x => [x.k, x.n, x.say])), JSON.stringify([['sure', 10, 'attempt'], ['50-50', 5, 'not enough yet'], ['guess', 9, 'leave it blank']]));
   assert.strictEqual(r[0].ev, 3.5); assert.ok(M.PANELS.overview().startsWith('<ov><section') && M.PANELS.overview().includes('leave it blank'));
 });
+
+test('first day back redraws the pinboard after its spread and Undo (Revive kept the items from before)', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll();'));
+  assert.ok(html.includes("setTimeout(() => { try { if (check()) redrawAll(); } catch (e) {} }, 2500);"));
+  assert.ok(/function redrawAll\(\) \{[^\n]*HabitDesk\.refresh/.test(html));
+});
