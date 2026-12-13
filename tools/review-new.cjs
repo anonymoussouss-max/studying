@@ -1,7 +1,7 @@
 'use strict';
 // Reliability pass for the features added on 13 Dec 2026 (#352–#379), with a realistic synthetic desk, clock sweeps, the shared spots
 // (pinboard, everything that moves review dates, cloud save), data safety (restore into a scratch profile, two devices saving at once)
-// and phone sizes. One run = one seeded scenario; every probe runs in a shuffled order and the invariants are checked after each.
+// and phone sizes; tools/review-job2.cjs adds the probes for Job 2's features (14 Dec) unless --job1only. One run = one seeded scenario; every probe runs in a shuffled order and the invariants are checked after each.
 // Synthetic data only: fresh browser profiles, every outside request stubbed or blocked, no real model, sync or room.
 //   node tools/review-new.cjs --from=1 --to=10 [--out=DIR] [--root=DIR] [--seed=N] [--only=probe1,probe2]
 // Writes DIR/new-runs.jsonl (one line per run) and DIR/evidence-new/run-N/* for each finding.
@@ -358,6 +358,7 @@ async function run(browser, S, PORT) {
     if (!fin.sA || !fin.sB) bad('S2', `a desk session logged on one device is lost after two devices saved at once (A ${fin.sA}, B ${fin.sB}): ame-habit-v1 is replaced whole on Load`);
     await c.close(); ok(); };
 
+  if (!args.job1only) require('./review-job2.cjs')(P, { p, ev$, bad, ok, order, settle, dueState, evCount, now, night, tap });
   const names = Object.keys(P).filter(k => !ONLY || ONLY.includes(k)), first = names.filter(k => k === 'back' || k === 'news'), rest = shuffle(names.filter(k => k !== 'back' && k !== 'news'));
   for (const k of first.concat(rest)) { cur = k; order.push('probe ' + k); try { await P[k](); } catch (e) { bad('S4', 'harness: probe threw ' + String(e.message).split('\n')[0]); } await check('after ' + k); }
   if (S.midnight && (!ONLY || ONLY.includes('midnight'))) { try { await midnight(); } catch (e) { bad('S4', 'harness: midnight threw ' + e.message); } }
