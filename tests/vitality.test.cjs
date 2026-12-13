@@ -631,3 +631,14 @@ test('busy day form (idea #17): validates the day and times, replaces an overlap
   M.L.sched.away['2026-12-01'] = [{ at: 600, len: 60 }]; assert.strictEqual(B.upcoming().length, 1); assert.ok(!M.L.sched.away['2026-12-01']);
   assert.ok(B.del('2026-12-20', 960) && !M.L.sched.away['2026-12-20']);
 });
+
+test('ask about this lecture (idea #39): typed notes first, readable files lettered, unreadable files skipped', () => {
+  const { win } = load(lec('2027-01-20'), { M: { lecApi: { label: e => 'Physics · Kinematics · L4' } } }), A = win.KgLecAsk;
+  const e = { id: 'l1', details: 'Projectile range, max height', gapq: 'Why is range max at 45°?', files: ['f1', 'f2', 'f3'] };
+  const p = A.pack(e, [{ name: 'L4.pdf', parts: [{ text: 'page one', from: 1, to: 1 }, { text: 'page two', from: 2, to: 2 }] }, { name: 'scan.pdf', parts: [] }, { name: 'L4b.pdf', parts: [{ text: 'more', from: 1, to: 1 }] }]);
+  assert.strictEqual(p.name, 'A: L4.pdf, B: L4b.pdf'); assert.strictEqual(p.pages, 4);
+  assert.ok(p.parts[0].text.startsWith('[My notes · Physics · Kinematics · L4]\nProjectile range, max height\nMy gap question: Why is range max at 45°?'));
+  assert.ok(p.parts[1].text.startsWith('[Document A: L4.pdf · Physics · Kinematics · L4]\npage one') && p.parts[3].doc === 'B');
+  const q = A.pack({ id: 'l2', details: 'only typed' }, []); assert.strictEqual(JSON.stringify([q.name, q.pages]), JSON.stringify(['My notes · Physics · Kinematics · L4', 1]));
+  assert.ok(A.btn(e).includes('data-a="kglecask" data-v="l1"'));
+});
