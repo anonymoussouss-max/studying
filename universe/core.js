@@ -51,13 +51,16 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null, stickers: {} };
+      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null, stickers: {}, openWhen: [], meet: { date: null, by: null, at: 0, list: [] }, tzs: {} };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
   const musicOk = (p, l) => typeof l === 'string' && !!MUSIC_ID[p] && MUSIC_ID[p].test(l);
   const MUSIC_LEAD = 4000;
   const REACTS = ['❤️', '😂', '🥺', '✨', '👏', '🫶'];
+  // "Open when…" letters: sealed until the person they are for decides they need one
+  const OPEN_WHEN = ['you’re sad', 'you can’t sleep', 'you miss me', 'you need a laugh', 'you’re stressed', 'you’re proud of yourself', 'it’s raining', 'you’re upset with me', 'you’ve had a long day', 'you need a hug'];
+  const ZONE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$|^UTC$/;
   const others = (S, mid) => Object.keys(S.members).filter(m => m !== mid);
   const partnerOf = (S, mid) => others(S, mid)[0] || null;
   const nameOf = (S, mid) => (S.members[mid] && S.members[mid].name) || 'Someone';
@@ -778,6 +781,22 @@
       case 'qod.answer': { const t = txt(act.text, 600); need(t, 'write an answer first'); const T = qodToday(S, now); let Q = S.qod;
         if (!Q || Q.d !== T.d) { if (Q && qodBoth(S, Q)) S.qodPast = (S.qodPast || []).concat({ d: Q.d, q: Q.q, ans: Object.fromEntries(Object.entries(Q.ans).map(([m, x]) => [m, x.t])) }).slice(-30); Q = S.qod = { d: T.d, q: T.q, ans: {} }; }
         need(!qodBoth(S, Q), 'you have both answered today; it is sealed in'); Q.ans[mid] = { t, at: now }; break; }
+      // ----- "Open when…" letters -----
+      case 'ow.write': { need(P, 'no partner has joined yet'); need(OPEN_WHEN.includes(act.when), 'pick when it should be opened'); const t = txt(act.text, 3000); need(t.length >= 2, 'write the letter first');
+        S.openWhen = S.openWhen || []; if (S.openWhen.some(x => x.id === act.id)) return { S: S0, stale: true }; need(S.openWhen.filter(x => x.from === mid && !x.openedAt).length < 40, 'that is a lot of sealed letters already');
+        S.openWhen.push({ id: act.id, from: mid, to: P, when: act.when, text: t, at: now, openedAt: null }); S.openWhen = S.openWhen.slice(-120); break; }
+      case 'ow.open': { const x = (S.openWhen || []).find(y => y.id === act.ow); need(x && x.to === mid, 'not your letter'); if (x.openedAt) return { S: S0, stale: true }; x.openedAt = now; break; }
+      case 'ow.remove': { const x = (S.openWhen || []).find(y => y.id === act.ow); need(x && x.from === mid && !x.openedAt, 'only an unopened letter you wrote can be taken back'); S.openWhen = S.openWhen.filter(y => y !== x); break; }
+      // ----- the next visit: a date both can set, and a list of things to do together in person -----
+      case 'meet.date': { S.meet = S.meet || { list: [] }; const d = act.date == null || act.date === '' ? null : String(act.date); need(d === null || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'))), 'pick a date');
+        if (d === S.meet.date) return { S: S0, stale: true }; S.meet.date = d; S.meet.by = mid; S.meet.at = now; break; }
+      case 'meet.add': { S.meet = S.meet || { date: null, list: [] }; const t = txt(act.text, 140); need(t, 'write something to do'); if (S.meet.list.some(x => x.id === act.id)) return { S: S0, stale: true }; need(S.meet.list.length < 100, 'the list is full');
+        S.meet.list.push({ id: act.id, by: mid, text: t, at: now, done: false }); break; }
+      case 'meet.done': { const x = ((S.meet || {}).list || []).find(y => y.id === act.item); need(x, 'gone'); x.done = !!act.on; x.doneAt = x.done ? now : null; break; }
+      case 'meet.del': { const L = (S.meet || {}).list || []; const x = L.find(y => y.id === act.item); need(x, 'gone'); S.meet.list = L.filter(y => y !== x); break; }
+      // ----- each person's clock: their time zone, sent by their own device -----
+      case 'tz.set': { const z = String(act.zone || ''); need(ZONE.test(z) && z.length <= 40, 'unknown time zone'); const off = int(act.off, -720, 840); S.tzs = S.tzs || {};
+        if (S.tzs[mid] && S.tzs[mid].zone === z && S.tzs[mid].off === off) return { S: S0, stale: true }; S.tzs[mid] = { zone: z, off, at: now }; break; }
       case 'gu.seen': { const keys = new Set(S.welcomed[mid] || []); (S.gu.earned || []).forEach(x => keys.add(x.k)); S.welcomed[mid] = [...keys]; break; }
       case 'gu.companion': { if (!act.key) { delete S.comp[mid]; break; } need(guUsable(S, act.key), 'that Gu has not been earned'); S.comp[mid] = act.key; break; }
       case 'gu.ribbon': { const a = ABIL_BY_KEY[act.key]; need(a && !earnedKeys(S).has(act.key), 'ribbons go on undiscovered Gu'); S.ribbons = S.ribbons.filter(x => !(x.k === act.key && x.from === mid)); S.ribbons.push({ id: act.id, k: act.key, from: mid, msg: txt(act.msg, 200), at: now }); break; }
@@ -839,6 +858,9 @@
       V.qod = { d: T.d, q: T.q, mine: Q.ans[mid] ? Q.ans[mid].t : null, partnerIn: !!(pm && Q.ans[pm]), both: both ? Object.fromEntries(Object.entries(Q.ans).map(([m, x]) => [m, x.t])) : null,
         past: clone((S.qodPast || []).slice(-7)).concat(S.qod && S.qod.d !== T.d && qodBoth(S, S.qod) ? [{ d: S.qod.d, q: S.qod.q, ans: Object.fromEntries(Object.entries(S.qod.ans).map(([m, x]) => [m, x.t])) }] : []) }; }
     V.guBanner = !!S.guBanner;
+    // a letter for you shows only when it is for and who wrote it, until you open it
+    V.openWhen = (S.openWhen || []).filter(x => x.from === mid || x.to === mid).map(x => x.to === mid && !x.openedAt ? { id: x.id, from: x.from, to: x.to, when: x.when, at: x.at, sealed: true } : clone(x));
+    V.meet = clone(S.meet || { date: null, list: [] }); V.tzs = clone(S.tzs || {});
     V.guGrow = S.guBanner && S.guGrow && S.members[mid] && S.members[mid].role === 'partner' && now - S.guGrow.at < 3 * 864e5 && (S.guGrowSeen || {})[mid] !== S.guGrow.id ? clone(S.guGrow) : null;
     return V;
   }
@@ -854,6 +876,6 @@
     return v;
   }
 
-  const API = { GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { OPEN_WHEN, GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
