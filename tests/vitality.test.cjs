@@ -534,3 +534,16 @@ test('break nudge (idea #66): once per stretch after 90 minutes, never pauses, n
   since = 0; assert.strictEqual(B.check(t0 + 999 * 60000), false, 'nothing running');
   assert.ok(html.includes('runningSince:()=>h.active&&h.active.running?(+h.active.lastStart||0):0'));
 });
+
+test('doubt to card (idea #43): only resolved doubts with a note, one card each, back tomorrow, only on a tap', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const { win, M } = load(lec('2027-01-20'), { M: { add, PANELS: { doubts: () => '<doubts>' } }, L: { cards: [], doubts: [
+    { id: 'd1', t: 'Why is log(a+b) not log a + log b?', n: 'log turns products into sums, not sums into anything', done: true, ch: 'm-basic-mathematics' },
+    { id: 'd2', t: 'open one', done: false }, { id: 'd3', t: 'resolved, no note', done: true, n: '' }] } }), D = win.KgDoubtCard;
+  assert.strictEqual(JSON.stringify(D.ready().map(x => x.id)), '["d1"]'); assert.strictEqual(M.L.cards.length, 0, 'nothing made without a tap');
+  const h = M.PANELS.doubts(); assert.ok(h.startsWith('<doubts><section') && h.includes('data-a="kgdoubtcard" data-v="d1"'), h);
+  const c = D.make('d1', '2026-12-12');
+  assert.strictEqual(JSON.stringify([c.q, c.a, c.due, c.st, c.src, M.L.doubts[0].card === c.id]), JSON.stringify(['Why is log(a+b) not log a + log b?', 'log turns products into sums, not sums into anything', '2026-12-13', 0, 'doubt', true]));
+  assert.strictEqual(D.make('d1'), null, 'one card per doubt'); assert.strictEqual(D.make('d2'), null); assert.strictEqual(D.make('d3'), null);
+  assert.strictEqual(M.PANELS.doubts(), '<doubts>', 'nothing left to offer');
+});
