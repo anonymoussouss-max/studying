@@ -124,8 +124,8 @@ module.exports = function addJob2(P, h) {
     if (!r.restored) bad('S2', 'removing the busy day did not restore the plan'); if (r.left !== 'null') bad('S3', 'the removed busy day left an entry behind'); ok(); };
 
   // #39 ask about this lecture: attaches notes, sends nothing
-  P.lecAsk = async () => { const r = await ev$(async () => { const M = window.MoonLab, e = (M.L.lectures || []).find(x => x.details); if (!e) return { none: true }; const n0 = (JSON.parse(localStorage.getItem('iroha-chat') || '[]') || []).length;
-      const how = await window.KgLecAsk.open(e.id); const i = document.getElementById('iroha-input'); const out = { how, box: i ? i.value.slice(0, 40) : null, owner: window.__kgPdfOwner || '', sent: (JSON.parse(localStorage.getItem('iroha-chat') || '[]') || []).length - n0 };
+  P.lecAsk = async () => { const r = await ev$(async () => { const M = window.MoonLab, e = (M.L.lectures || []).find(x => x.details); if (!e) return { none: true }; const users = () => (JSON.parse(localStorage.getItem('iroha-chat') || '[]') || []).filter(m => m && m.role === 'user').length, n0 = users();
+      const how = await window.KgLecAsk.open(e.id); const i = document.getElementById('iroha-input'); const out = { how, box: i ? i.value.slice(0, 40) : null, owner: window.__kgPdfOwner || '', sent: users() - n0 };
       if (i) i.value = ''; window.__kgDetachPdf && window.__kgDetachPdf(); return out; });
     order.push('lecAsk ' + JSON.stringify(r)); if (!r.none) { if (r.sent) bad('S1', 'Ask about this lecture sent a message by itself'); if (r.box != null && !/^About /.test(r.box)) bad('S3', 'Ask about this lecture did not name the lecture'); } ok(); };
 
