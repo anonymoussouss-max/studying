@@ -468,3 +468,17 @@ test('syllabus map (idea #58): a tile per chapter with watched, notes, kept and 
   assert.ok(h.startsWith('<section class="kl-card kl-stack" data-kg="sylmap">') && h.endsWith('<sky>'), 'map first, the sky below');
   for (const w of ['<b>Maths</b> · 1 of 1 proven · 1 started', '<b>Physics</b> · 0 of 2 proven · 1 started', 'class="kg-syl kg-syl-4" data-qsel="m11:Basic Mathematics"', '▶ 20/23', '📝 2', 'watching is not mastery']) assert.ok(h.includes(w), w);
 });
+
+test('interruption tap (idea #8): one tap logs a reason with the time; Records shows the week by reason, the busiest hour and the day close', () => {
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const { win, M } = load(lec('2026-12-20'), { M: { add, PANELS: { records: () => '<rec>' } }, L: { dayClose: { '2026-12-11': { way: 'phone' }, '2026-12-12': { way: 'nothing' }, '2026-11-01': { way: 'people' } } } }), I = win.KgInterrupt;
+  const at = s => new Date(s).getTime();
+  assert.strictEqual(I.log('sleepy', at('2026-12-12T15:10:00')), null, 'only the four reasons');
+  I.log('phone', at('2026-12-12T15:10:00')); I.log('phone', at('2026-12-12T15:40:00')); I.log('people', at('2026-12-11T11:00:00')); I.log('phone', at('2026-12-01T15:00:00'));
+  assert.strictEqual(M.L.interrupts.length, 4); assert.strictEqual(M.L.interrupts[0].d, '2026-12-12');
+  const w = I.week('2026-12-12');
+  assert.strictEqual(JSON.stringify([w.n, w.by, w.peak, w.way]), JSON.stringify([3, [['phone', 2], ['people', 1]], 15, [['phone', 1]]]));
+  const h = I.card('2026-12-12');
+  for (const x of ['✋ Interruptions · last 7 days', '<b>3</b> tapped during study blocks: phone 2 · people 1. Most around 3 PM–4 PM.', 'The day close said what got in the way: phone 1 evening.', 'never a score']) assert.ok(h.includes(x), x);
+  assert.strictEqual(I.card('2027-02-01'), '', 'a quiet week: no card');
+});
