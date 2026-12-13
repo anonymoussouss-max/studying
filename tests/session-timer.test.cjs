@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 test('sleep or a closed desk is not study: a running session nobody has seen for 3 minutes pauses where it was last seen', () => {
   assert.match(html, /const seen=Math\.max\(\+a\.lastSeen\|\|0,\+a\.lastStart\|\|0\),now=Date\.now\(\);/);
   assert.match(html, /if\(seen&&now-seen>180000\)\{a\.accruedMs=\(\+a\.accruedMs\|\|0\)\+Math\.max\(0,seen-\(\+a\.lastStart\|\|seen\)\);a\.running=false;/);
-  assert.match(html, /else if\(now-\(\+a\.lastSeen\|\|0\)>30000\)\{a\.lastSeen=now;save\(\);\}/);
+  assert.match(html, /else if\(now-\(\+a\.lastSeen\|\|0\)>30000\)\{a\.lastSeen=now;save\(true\);\}/);
 });
 
 test('closing one tab no longer pauses the timer in the others', () => {

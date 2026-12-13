@@ -5,7 +5,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').r
 
 test('a new study day with the page open redraws the page, so the due counts and pinboard are not yesterday\'s', () => {
   const i = html.indexOf('  function tick() {\n    histCache = null;'), body = html.slice(i, i + 900);
-  assert.ok(i > 0); assert.match(body, /if \(tickDay && tickDay !== d && !document\.hidden\) \{ tickDay = d; softRender\(\); \} tickDay = d;/);
+  assert.ok(i > 0); assert.match(body, /if \(tickDay && tickDay !== d\) \{ tickDay = d; if \(window\.KgDesk\) window\.KgDesk\.now\('day'\); else if \(!document\.hidden\) softRender\(\); \} tickDay = d;/);
   assert.ok(body.indexOf('softRender(); } tickDay = d;') < body.indexOf("if (document.hidden || muted() || window.__kgOnBreak) return;"), 'before the early returns (no block at 4 AM)');
 });
 
