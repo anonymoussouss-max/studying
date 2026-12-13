@@ -24032,6 +24032,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'New things now explain themselves once, in one line, the first time you meet them.',
     'Doubts › a resolved doubt can become a review card in one tap: the doubt on the front, what cleared it on the back.',
     'Any logged miss (mock post-mortem, re-solve tally, the recall list) has a 🃏 Card button: one line on what to remember, and it comes back tomorrow as a card.',
+    'Finished sets and full mocks › ☆ Star to re-solve on a question you got right: it comes back as a card to solve again.',
     'After a long stretch without a break, one gentle note says to stand up for two minutes. The session keeps running.',
     'Records › a monthly letter: this month (or last) in one page, from your own records only, with a Print button.',
     'From 9:50 PM, a quick look at what was new today (notes, cards, missed questions) before study ends at 10. Read only, nothing graded.',
@@ -24627,6 +24628,31 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { a = window.prompt('What should you remember next time? (one line for the back of the card)', hint(x)); } catch (e) {}
     const c = make(x.id, a); if (!c) return; M.save(); M.render(); try { M.I && M.I('Card made. First review tomorrow.', { face: 'study' }); } catch (e) {} };
   window.KgMistakeCard = { make, btn };
+})();
+/* ---------- (14 Dec 2026) Star to re-solve (idea #23): a question you got right in a finished set (sprint, proof, raid, full mock) can be
+   starred. It becomes a deck card (the problem on the front, the key and any worked solution on the back) that first comes back in the
+   one rule's "independent but hesitant" band, then on its dates. A card that was never reviewed can be unstarred. Only your tap stars. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L || !M.badRow) return;
+  const esc = M.esc, L4 = 'ABCD', SETS = ['sprint', 'proof', 'raid', 'paper'];
+  const qOf = (kind, i) => SETS.includes(kind) && M.L[kind] && M.L[kind].qs ? M.L[kind].qs[Number(i)] : null;
+  const cardOf = q => q && q.star ? (M.L.cards || []).find(c => c && c.id === q.star) : null;
+  const first = (subj, d) => { try { const C = window.KgReviewCore; if (C && C.again) return C.again({ subj: subj || '' }, 'hesitant', d, true); } catch (e) {} return 3; };
+  function star(kind, i, d = M.today()) { const q = qOf(kind, i); if (!q || !q.ok || q.bad || cardOf(q)) return null;
+    const key = M.keyText ? M.keyText(q) : String(q.a), opts = q.opts ? ' ' + q.opts.map((o, k) => L4[k] + ') ' + o).join(' ') : '', subj = q.sub || q.subj || '';
+    const c = { id: (M.uid ? M.uid() : 'st' + Date.now().toString(36)), ch: q.ch || '', q: ('Re-solve: ' + String(q.t || '') + opts).slice(0, 900), a: ('Key: ' + key + (q.sol ? ' · ' + String(q.sol) : '')).slice(0, 900), st: 0, due: M.add(d, first(subj, d)), n: 0, src: 'star', subj };
+    (M.L.cards = M.L.cards || []).push(c); q.star = c.id; return c; }
+  function unstar(kind, i) { const q = qOf(kind, i), c = cardOf(q); if (!q || !q.star) return false; if (c && (c.n || c.st)) return false;
+    M.L.cards = (M.L.cards || []).filter(x => x !== c); delete q.star; return true; }
+  function btn(kind, i, q) { if (!q || !q.ok || q.bad || !SETS.includes(kind)) return ''; const c = cardOf(q), at = `data-set="${esc(kind)}" data-i="${esc(i)}"`;
+    if (!c) return ` <button type="button" class="kl-ghost kl-tiny" data-a="kgstar" ${at} title="Bring this problem back to re-solve later">☆ Star to re-solve</button>`;
+    return ` <span class="kl-small">⭐ comes back ${esc(c.due)}</span>${c.n || c.st ? '' : ` <button type="button" class="kl-ghost kl-tiny" data-a="kgunstar" ${at}>Unstar</button>`}`; }
+  const br = M.badRow; M.badRow = (kind, i, q) => { let x = ''; try { x = btn(kind, i, q); } catch (e) {} return br(kind, i, q) + x; };
+  M.ACTIONS = M.ACTIONS || {};
+  M.ACTIONS.kgstar = b => { const c = star(b.dataset.set, b.dataset.i); if (!c) return; M.save(); M.render(); try { M.I && M.I('Starred. It comes back on ' + c.due + ' to re-solve.', { face: 'study' }); } catch (e) {} };
+  M.ACTIONS.kgunstar = b => { if (unstar(b.dataset.set, b.dataset.i)) { M.save(); M.render(); } };
+  window.KgStar = { star, unstar, btn };
 })();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
