@@ -4808,6 +4808,7 @@ window.KgDesk = (function () {
     const keepY=(document.scrollingElement||document.documentElement).scrollTop;
     // read the notes scroll before the card is detached: detaching sends every PDF viewer back to page 1 (13 Dec 2026)
     const noteScroll=[...root.querySelectorAll('#hb-session-card .kg-pdfview')].map(b=>b.scrollTop);
+    const noteListY=root.querySelector('#hb-session-card [data-focus-list]')?.scrollTop||0;
     const t=totals(), nextUp=next();
     root.dataset.theme=settings().theme;
     root.innerHTML=`<header class="hb-header"><div><p class="hb-eyebrow">TONIGHT’S BROADCAST FROM THE MOON</p><h1>The moon keeps your seat <span>🌙</span></h1><p>One question. One derivation. A little closer to orbit.</p></div><div class="hb-score"><strong>${t.chain} day chain</strong><span>${t.xp} XP · ${t.freezeLeft} freeze${t.freezeLeft===1?'':'s'} banked${t.graceLeft?' · ✿ grace day ready':''}</span><span>${t.weekDays}/5 study days this week</span></div></header>
@@ -4820,7 +4821,7 @@ window.KgDesk = (function () {
     oldDesk.hidden=!!h.shh;
     if (view==='settings') { const restore=$('hb-restore'); if(restore)restore.addEventListener('change',restoreFile); }
     updateClock();
-    window.__kgMountSessionNotes?.(h.active,noteScroll);
+    window.__kgMountSessionNotes?.(h.active,noteScroll,noteListY);
     // a redraw must not move the reader away from the notes (13 Dec 2026)
     const putY=()=>{const de=document.scrollingElement||document.documentElement;if(keepY>0&&noteScroll.some(Boolean)&&Math.abs(de.scrollTop-keepY)>4)de.scrollTop=keepY;};putY();setTimeout(putY,80);
   }
@@ -10776,22 +10777,69 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   M.ACTIONS.kgnotesattach=b=>{const e=L.lectures.find(x=>x.id===b.dataset.v);if(e)pickLecturePDF(e,{done:()=>M.ACTIONS.kgnotesopen({dataset:{v:e.id}})});};
   // Keep the actual viewer node across timer redraws so pause/resume retains the PDF page.
   let focusNoteNode=null,focusSession='',focusURL='',focusRequest=0;
-  window.__kgMountSessionNotes=(active,keepScroll)=>{
+  window.__kgMountSessionNotes=(active,keepScroll,keepListY)=>{
     if(!active){focusRequest++;if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';focusNoteNode=null;focusSession='';return;}
     const host=document.getElementById('hb-session-card');if(!host)return;
     // moving the node into the new card sends the PDF viewer back to page 1: put its scroll back (13 Dec 2026)
-    if(focusNoteNode&&focusSession===active.id){const keep=Array.isArray(keepScroll)&&keepScroll.some(Boolean)?keepScroll:[...focusNoteNode.querySelectorAll('.kg-pdfview')].map(b=>b.scrollTop);host.append(focusNoteNode);if(keep.some(Boolean)){const put=()=>{if(!focusNoteNode)return;focusNoteNode.querySelectorAll('.kg-pdfview').forEach((b,i)=>{if(keep[i]&&b.scrollTop!==keep[i])b.scrollTop=keep[i];});};requestAnimationFrame(put);setTimeout(put,80);setTimeout(put,250);}return;}
+    if(focusNoteNode&&focusSession===active.id){
+      const keep=Array.isArray(keepScroll)&&keepScroll.some(Boolean)?keepScroll:[...focusNoteNode.querySelectorAll('.kg-pdfview')].map(b=>b.scrollTop);
+      const listEl=focusNoteNode.querySelector('[data-focus-list]'),listY=(keepListY|0)||(listEl?listEl.scrollTop:0);
+      if((L.lectures||[]).length!==focusNoteNode.__lecCount){focusNoteNode.__paint?.();}
+      host.append(focusNoteNode);
+      if(listEl&&listY)listEl.scrollTop=listY;
+      if(keep.some(Boolean)){const put=()=>{if(!focusNoteNode)return;focusNoteNode.querySelectorAll('.kg-pdfview').forEach((b,i)=>{if(keep[i]&&b.scrollTop!==keep[i])b.scrollTop=keep[i];});};requestAnimationFrame(put);setTimeout(put,80);setTimeout(put,250);}
+      if(listEl&&listY){const putL=()=>{if(listEl.isConnected&&listEl.scrollTop!==listY)listEl.scrollTop=listY;};requestAnimationFrame(putL);setTimeout(putL,80);setTimeout(putL,250);}
+      return;
+    }
     focusRequest++;if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';focusSession=active.id;
+    // the lecture scroll lives inside the card now: the same search, subjects and rows as the notes shelf (13 Dec 2026)
+    if(!document.getElementById('kg-ss-css')){const st=document.createElement('style');st.id='kg-ss-css';st.textContent=`
+.kg-ss-lec{border:1px solid #ffffff26;border-radius:12px;padding:10px;margin:8px 0;background:#00000026;min-width:0}
+.kg-ss-head{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}.kg-ss-head b{font-size:13px;letter-spacing:.04em}.kg-ss-head span{flex:1;font-size:11.5px;opacity:.6;text-align:right}
+.kg-ss-search input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;border:1px solid #d9bc7959;background:#0000004d;color:inherit;font:13px inherit}.kg-ss-search input:focus{outline:2px solid #d9bc79;outline-offset:1px}
+.kg-ss-chips{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}.kg-ss-chips button{border:1px solid #efe6d336;background:none;color:inherit;border-radius:999px;padding:4px 9px;font:700 11.5px inherit;cursor:pointer}.kg-ss-chips button[aria-pressed=true]{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}.kg-ss-chips small{opacity:.7}
+.kg-ss-list{list-style:none;margin:0;padding:0;max-height:270px;overflow:auto;overscroll-behavior:contain}
+.kg-ss-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 4px;border-top:1px solid #ffffff14;border-radius:8px}.kg-ss-row.cur{background:#d9bc7920}
+.kg-ss-main{flex:1 1 180px;min-width:0;display:flex;gap:8px;align-items:center;background:none;border:0;color:inherit;text-align:left;font:inherit;cursor:pointer;padding:2px}
+.kg-ss-no{flex:none;min-width:32px;text-align:center;padding:2px 5px;border-radius:7px;background:#d9bc7924;color:#e9d39f;font:800 11.5px inherit}
+.kg-ss-t{min-width:0}.kg-ss-t b{display:block;font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}.kg-ss-t small{display:block;margin-top:2px;opacity:.65;font-size:11px}
+.kg-ss-btns{display:flex;gap:4px;flex:none}.kg-ss-btns button{border:1px solid #efe6e640;background:none;color:inherit;border-radius:999px;padding:4px 9px;font:700 11.5px inherit;cursor:pointer}.kg-ss-btns button:hover{background:#efe6e61a}
+.kg-ss-btns button.kg-ss-use{background:#d9bc79;color:#1b1b17;border-color:#d9bc79}.kg-ss-none{padding:14px 6px;text-align:center;opacity:.75;font-size:12.5px}
+`;document.head.appendChild(st);}
     const node=document.createElement('section');focusNoteNode=node;node.style.cssText='text-align:left;margin-top:24px;border-top:1px solid #ffffff30;padding-top:20px;min-width:0';
     const lectures=(L.lectures||[]).slice().sort((a,b)=>Number(b.subj===active.subject)-Number(a.subj===active.subject)||Number(!!b.due&&b.due<=today())-Number(!!a.due&&a.due<=today()));
-    node.innerHTML=`<h3>Notes for this session</h3><p class="hb-caption">Open your saved PDF here. The timer keeps its current state.</p><label>Lecture<select data-focus-lecture style="width:100%;margin:8px 0">${lectures.map(e=>`<option value="${esc(e.id)}">${esc(label(e))}</option>`).join('')}</select></label><label>Attachment<select data-focus-file style="width:100%;margin:8px 0"></select></label><div data-focus-view aria-live="polite"></div>`;
+    node.__lecCount=lectures.length;
+    node.innerHTML=`<h3>Notes for this session</h3><p class="hb-caption">Open your saved PDF here. The timer keeps its current state.</p>
+      <div class="kg-ss-lec"><div class="kg-ss-head"><b>📜 Lecture scroll</b><span data-focus-count></span></div>
+      <form class="kg-ss-search" data-focus-search role="search"><input type="search" data-focus-find aria-label="Search lectures" placeholder="Search: chem lec 9, kinematics, BMS 21, or words from your notes" autocomplete="off"></form>
+      <div class="kg-ss-chips" role="group" aria-label="Subject"></div>
+      <ul class="kg-ss-list" data-focus-list role="list"></ul></div>
+      <label>Attachment<select data-focus-file style="width:100%;margin:8px 0"></select></label><div data-focus-view aria-live="polite"></div>`;
     host.append(node);
     const upload=document.createElement('div');upload.style.cssText='margin:16px 0;display:grid;gap:10px';
     upload.innerHTML=`<label>New lecture title<input data-new-title maxlength="120" placeholder="e.g. Kinematics · Lec 8" style="width:100%"></label><label>Subject<select data-new-subject>${['Maths','Physics','Chemistry'].map(x=>`<option ${x===active.subject?'selected':''}>${x}</option>`).join('')}</select></label><button type="button" data-new-upload>Upload a new lecture PDF</button><button type="button" data-existing-upload>Attach PDF to selected lecture</button><p data-upload-status role="status"></p>`;
     node.prepend(upload);
+    const findInput=node.querySelector('[data-focus-find]'),chipBox=node.querySelector('.kg-ss-chips'),listBox=node.querySelector('[data-focus-list]'),countEl=node.querySelector('[data-focus-count]'),files=node.querySelector('[data-focus-file]'),view=node.querySelector('[data-focus-view]');
+    let records=[],ssSubj='',ssQ='',pickId=lectures[0]?.id||'';
+    const lecNo=e=>{const m=/\b(?:lec(?:t(?:ure)?)?|l)\s*[.#:\-]?\s*(\d{1,3})\b/i.exec(label(e)||'');return m?m[1]:'';};
+    function paint(){
+      const counts={};lectures.forEach(e=>{const k=e.subj||'Other';counts[k]=(counts[k]||0)+1;});
+      const subjects=[...new Set(lectures.map(e=>e.subj||'Other'))];
+      chipBox.innerHTML=['',...subjects].map(s=>`<button type="button" data-subj="${esc(s)}" aria-pressed="${ssSubj===s}">${s?esc(s):'All'} <small>${s?counts[s]||0:lectures.length}</small></button>`).join('');
+      const pool=lectures.filter(e=>!ssSubj||(e.subj||'Other')===ssSubj),q=ssQ.toLowerCase();
+      const found=q?pool.filter(e=>(label(e)+' '+(e.details||'')).toLowerCase().includes(q)):pool;
+      listBox.innerHTML=found.length?found.map(e=>{const n=e.files?.length||0,no=lecNo(e),cur=e.id===pickId;
+        return `<li class="kg-ss-row${cur?' cur':''}"><button type="button" class="kg-ss-main" data-focus-pick="${esc(e.id)}" aria-pressed="${cur}"><span class="kg-ss-no">${no?'L'+no:'·'}</span><span class="kg-ss-t"><b>${esc(label(e))}</b><small>${esc(e.subj||'Other')} · ${n?n+' file'+(n===1?' ':'s '):'no files '}· ${e.details?'notes written':'no written notes'}</small></span></button><span class="kg-ss-btns"><button type="button" class="kg-ss-use" data-focus-pick="${esc(e.id)}">${cur?'In use':'Use'}</button></span></li>`;}).join(''):`<li class="kg-ss-none">${lectures.length?'No lecture matches your search.':'No lectures saved yet. Use Upload a new lecture PDF above.'}</li>`;
+      countEl.textContent=q?`${found.length} of ${pool.length} match`:`${found.length} lecture${found.length===1?'':'s'}`;
+    }
+    node.__paint=()=>{node.__lecCount=(L.lectures||[]).length;paint();};
+    paint();
+    node.querySelector('[data-focus-search]').addEventListener('submit',ev=>ev.preventDefault());
+    findInput.addEventListener('input',()=>{ssQ=findInput.value.trim();paint();});
+    chipBox.addEventListener('click',ev=>{const b=ev.target.closest('button[data-subj]');if(!b)return;ssSubj=b.dataset.subj;paint();});
+    node.addEventListener('click',ev=>{const b=ev.target.closest('[data-focus-pick]');if(!b)return;const id=b.dataset.focusPick;if(!id||id===pickId)return;pickId=id;paint();load();});
     upload.querySelector('[data-new-upload]').onclick=()=>{const title=upload.querySelector('[data-new-title]').value.trim();const status=upload.querySelector('[data-upload-status]');if(!title){status.textContent='Enter the new lecture title first.';return;}pickLecturePDF(null,{title,subject:upload.querySelector('[data-new-subject]').value,status});};
-    upload.querySelector('[data-existing-upload]').onclick=()=>{const e=L.lectures.find(x=>x.id===node.querySelector('[data-focus-lecture]').value);if(e)pickLecturePDF(e,{status:upload.querySelector('[data-upload-status]')});else upload.querySelector('[data-upload-status]').textContent='Use Upload a new lecture PDF to save your first lecture.';};
-    const select=node.querySelector('[data-focus-lecture]'),files=node.querySelector('[data-focus-file]'),view=node.querySelector('[data-focus-view]');let records=[];
+    upload.querySelector('[data-existing-upload]').onclick=()=>{const e=lectures.find(x=>x.id===pickId);if(e)pickLecturePDF(e,{status:upload.querySelector('[data-upload-status]')});else upload.querySelector('[data-upload-status]').textContent='Use Upload a new lecture PDF to save your first lecture.';};
     function show(){
       if(focusURL)URL.revokeObjectURL(focusURL);focusURL='';view.replaceChildren();
       const rec=records[Number(files.value)]?.rec;if(!rec){view.textContent=records.length?'This file was saved in another browser or on another device. Notes files stay in the browser that saved them (cloud save carries only the lecture), so attach the PDF again here with Attach PDF to selected lecture, or restore a full backup from that device.':'This lecture has no notes attached yet. Use Attach PDF to selected lecture above.';return;}
@@ -10805,12 +10853,13 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     }
     async function load(){
       const token=++focusRequest;view.textContent='Loading saved attachments…';files.disabled=true;
-      const e=lectures.find(e=>e.id===select.value);const result=await Promise.all((e?.files||[]).map(async id=>({id,rec:await getFile(id)})));
+      const e=lectures.find(x=>x.id===pickId);const result=await Promise.all((e?.files||[]).map(async id=>({id,rec:await getFile(id)})));
       if(token!==focusRequest)return;records=result;files.innerHTML=records.length?records.map((x,i)=>`<option value="${i}">${esc(x.rec?.name||'Not on this device (attachment '+(i+1)+')')}</option>`).join(''):'<option value="">No attachment yet</option>';files.disabled=false;show();
     }
-    select.addEventListener('change',load);files.addEventListener('change',show);
-    if(lectures.length)load();else{select.disabled=true;files.disabled=true;view.textContent='No lectures saved yet. Enter a title above and upload your new lecture PDF here.';}
+    files.addEventListener('change',show);
+    if(lectures.length)load();else{files.disabled=true;view.textContent='No lectures saved yet. Enter a title above and upload your new lecture PDF here.';}
   };
+
 
   /* Saved notes: one stable folder per lecture, using exactly the revision title. */
   let noteQuery='',noteSubject='',noteId='',noteFiles=null,noteLoad=0;
