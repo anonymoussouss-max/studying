@@ -24028,6 +24028,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Next to today\'s plan, a Done today list shows what you have finished: saved sessions, lecture notes, reviews and questions tried.',
     'A missed question you get right five reviews in a row retires with a dated stamp and joins its Gu\'s history on the chapter home.',
     'New things now explain themselves once, in one line, the first time you meet them.',
+    'While a study block runs, ✋ Interrupted logs what pulled you away in one tap; Records shows the week\'s pattern.',
     'Progress › Syllabus sky now opens with a syllabus map: every chapter as a tile with lectures watched, notes, kept skills and proven.',
     'Mocks › Mock post-mortem: every wrong or skipped question gets why, minutes and marks lost, and comes back in your missed-questions notebook.',
   ] }, { v: '2026-12-13', t: '13 Dec', items: [
@@ -24454,6 +24455,48 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { const st = document.createElement('style'); st.textContent = '.kg-sylsub{margin:.3em 0}.kg-sylsub>summary{cursor:pointer;padding:.3em 0}.kg-sylmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr));gap:.4em}button.kg-syl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.6em;row-gap:.1em;text-align:left;padding:.45em .55em;border-radius:8px;border:1px solid #0002;font:inherit;font-size:12px;cursor:pointer;min-height:44px;color:#2a2116}.kg-syl b{flex-basis:100%;font-size:12.5px;line-height:1.2}.kg-syl span{opacity:.85}button.kg-syl.kg-syl-0{background:#e7e2d8!important}button.kg-syl.kg-syl-1{background:#d6e4f0!important}button.kg-syl.kg-syl-2{background:#d9ecd6!important}button.kg-syl.kg-syl-3{background:#f3e2a6!important}button.kg-syl.kg-syl-4{background:#e0b850!important}'; document.head.appendChild(st); } catch (e) {}
   window.KgSylMap = { rows, map };
 })();
+/* ---------- (14 Dec 2026) Interruption tap (idea #8): while a study block runs, ✋ Interrupted sits above Park it. One tap and a reason
+   (people, phone, tired, other) logs it with the time; the block keeps running. Records shows the last 7 days: counts by reason, the busiest hour,
+   and what the day close said got in the way. A record of patterns only, never a score. ---------- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.L) return;
+  const esc = M.esc, WHY = [['people', 'People'], ['phone', 'Phone'], ['tired', 'Tired'], ['other', 'Other']];
+  const dayOf = (t = Date.now()) => window.kgLocalDay ? window.kgLocalDay(t, true) : M.today();
+  function log(r, t = Date.now()) { if (!WHY.some(x => x[0] === r)) return null; const x = { d: dayOf(t), t, r }; const a = M.L.interrupts = M.L.interrupts || []; a.push(x); if (a.length > 400) M.L.interrupts = a.slice(-400); return x; }
+  const hr = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+  function week(d = dayOf()) { const from = M.add ? M.add(d, -6) : d, xs = (M.L.interrupts || []).filter(x => x && x.d >= from && x.d <= d), by = {}, hours = {};
+    for (const x of xs) { by[x.r] = (by[x.r] || 0) + 1; const h = new Date(x.t).getHours(); hours[h] = (hours[h] || 0) + 1; }
+    const peak = Object.entries(hours).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0], way = {};
+    for (const [k, v] of Object.entries(M.L.dayClose || {})) if (k >= from && k <= d && v && v.way && v.way !== 'nothing') way[v.way] = (way[v.way] || 0) + 1;
+    return { n: xs.length, by: Object.entries(by).sort((a, b) => b[1] - a[1]), peak: peak && peak[1] > 1 ? +peak[0] : null, way: Object.entries(way).sort((a, b) => b[1] - a[1]) }; }
+  const lab = (k, xs) => (xs.find(x => x[0] === k) || [, k])[1];
+  function card(d) { const w = week(d); if (!w.n && !w.way.length) return '';
+    const WAY = window.KgDayClose ? window.KgDayClose.WAY : [];
+    return `<section class="kl-card kl-stack" data-kg="interrupts"><h3>✋ Interruptions · last 7 days</h3>
+      ${w.n ? `<p><b>${w.n}</b> tapped during study blocks: ${w.by.map(([k, n]) => `${esc(lab(k, WHY).toLowerCase())} ${n}`).join(' · ')}${w.peak != null ? `. Most around ${hr(w.peak)}–${hr((w.peak + 1) % 24)}.` : '.'}</p>` : '<p class="kl-small">None tapped during study blocks this week.</p>'}
+      ${w.way.length ? `<p class="kl-small">The day close said what got in the way: ${w.way.map(([k, n]) => `${esc(lab(k, WAY).toLowerCase())} ${n} evening${n === 1 ? '' : 's'}`).join(' · ')}.</p>` : ''}
+      <p class="kl-small">A pattern to notice, never a score.</p></section>`; }
+  const rec = M.PANELS && M.PANELS.records; if (rec) M.PANELS.records = () => { let x = ''; try { x = card(); } catch (e) {} return rec() + x; };
+  if (typeof document !== 'undefined' && document.createElement && typeof setInterval === 'function') {
+    let btn = null, menu = null; const MB = 'min-height:40px;padding:.35em .8em;border-radius:8px;border:1px solid #f6efe299;background:transparent;color:#f6efe2;font:inherit;cursor:pointer';
+    const close = () => { if (menu) { menu.remove(); menu = null; } };
+    const sync = () => { let on = false; try { on = !!(M.inStudy && M.inStudy()) && !document.getElementById('kg-cap'); } catch (e) {}
+      if (on && !btn) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'kg-intr'; btn.className = 'kl-ghost'; btn.textContent = '✋ Interrupted';
+        btn.title = 'Log an interruption with its reason; the block keeps running'; btn.setAttribute('aria-haspopup', 'menu');
+        btn.style.cssText = 'position:fixed;left:12px;bottom:116px;z-index:9990;border-radius:999px;padding:.45em .9em;background:rgba(20,16,40,.88);color:#f6efe2;border:1px solid #f6efe266';
+        btn.addEventListener('click', () => { if (menu) return close(); menu = document.createElement('div'); menu.id = 'kg-intr-menu'; menu.setAttribute('role', 'menu');
+          menu.style.cssText = 'position:fixed;left:12px;bottom:160px;z-index:9991;display:flex;flex-wrap:wrap;gap:.35em;max-width:min(92vw,22em);padding:.5em;border-radius:12px;background:#1f1a14;color:#f6efe2;box-shadow:0 8px 30px #0008';
+          menu.innerHTML = '<span class="kl-small" style="flex-basis:100%">What interrupted you?</span>' + WHY.map(([k, l]) => `<button type="button" class="kl-ghost" role="menuitem" data-intr="${k}" style="${MB}">${esc(l)}</button>`).join('') + `<button type="button" class="kl-ghost" data-intr="" style="${MB};opacity:.75">Cancel</button>`;
+          menu.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-intr]'); if (!b) return; const r = b.dataset.intr; close();
+            if (r && log(r)) { try { M.save(); } catch (x) {} if (btn) { btn.textContent = '✓ Noted · back to the block'; setTimeout(() => { if (btn) btn.textContent = '✋ Interrupted'; }, 2500); } } });
+          document.body.appendChild(menu); });
+        document.body.appendChild(btn); }
+      else if (!on && btn) { btn.remove(); btn = null; close(); } };
+    try { setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1600); } catch (e) {}
+  }
+  window.KgInterrupt = { log, week, card, WHY };
+})();
 /* ---------- (13 Dec 2026) Exam-eve card: the day before an exam day you reserved (an exam time in the schedule), the pinboard opens with
    the exam and when to leave, a light review (at most 3 due items, nothing new), what to pack, and the usual 1:30 AM bedtime. ---------- */
 (function () {
@@ -24481,7 +24524,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const sync = () => { let on = false; try { on = !!M.inStudy() && !document.getElementById('kg-cap'); } catch (e) {}
     if (on && !btn) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'kg-park'; btn.className = 'kl-ghost'; btn.textContent = '📥 Park it';
       btn.title = 'Send a stray thought to the inbox and stay in the block (Alt+N)'; btn.setAttribute('aria-label', 'Park a thought in the inbox');
-      btn.style.cssText = 'position:fixed;left:12px;bottom:72px;z-index:9990;border-radius:999px;padding:.45em .9em;background:rgba(20,16,40,.88)';
+      btn.style.cssText = 'position:fixed;left:12px;bottom:72px;z-index:9990;border-radius:999px;padding:.45em .9em;background:rgba(20,16,40,.88);color:#f6efe2;border:1px solid #f6efe266';
       btn.addEventListener('click', () => { M.capture('', 'note'); setTimeout(sync, 0); }); document.body.appendChild(btn); }
     else if (!on && btn) { btn.remove(); btn = null; } };
   setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1500);
