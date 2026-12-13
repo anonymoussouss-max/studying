@@ -155,7 +155,11 @@ test('the action syntax survives a long desk status: the tail carries the exact 
   const done = block(); done.plan = 1; done.qs.push({ id: 'q1', n: 1, sk: 's1', text: 'x', turn: 0, v: 'confident' });
   assert.ok(C.tail(done, 'done').includes('<<act {"op":"finish","block":"wB1"'), 'and the finish line');
   assert.doesNotMatch(html, /last\.content\.slice\(0, 9500\)/, 'the old head-only cut is gone');
-  assert.match(html, /raw\.length > keep \+ 9000 \? raw\.slice\(0, keep\)[\s\S]{0,200}raw\.slice\(-9000\)/, 'an over-long message keeps its start and its end');
+  // 13 Dec 2026: the backend keeps the first 14000 characters of the last message; the PDF note and this tail were added after a
+  // 13000-character body and fell off, so the body is now trimmed to leave room for them, and postChat cuts the middle as a last guard
+  assert.match(html, /const LAST_CAP = 13000, fitLast = \(raw, suffix\) =>[\s\S]{0,600}raw\.slice\(0, keep\) \+ mark \+ \(end \? raw\.slice\(-end\) : ""\) \+ suffix/, 'an over-long message keeps its start, and its end always survives');
+  assert.match(html, /lm\.content = fitLast\(lm\.content, note \+ t\)/, 'the PDF note and the review tail are the protected end');
+  assert.match(html, /MAXL = 13900;[\s\S]{0,300}l\.content\.slice\(0, 3000\) \+ mark \+ l\.content\.slice\(-\(MAXL - 3000 - mark\.length\)\)/, 'postChat never sends a last message the backend would cut at the end');
 });
 
 test('a prose-only reply that leaves the desk with nothing gets one small repair call (it stalled at 0 of 5)', () => {
