@@ -36,7 +36,7 @@ module.exports = function addJob2(P, h) {
   P.retire = async () => { await guard('retirement stamp', async () => { const r = await ev$(() => { const M = window.MoonLab, R = window.KgRetire, d = M.today();
         M.L.attempts.push({ id: 'rv-ret5', d: M.add(d, -40), ok: false, q: 'retire probe', st: 5, due: '', seen: d, src: 'set' }, { id: 'rv-ret3', d: M.add(d, -10), ok: false, q: 'keep probe', st: 3, due: M.add(d, 5), src: 'set' });
         R.stamp(d); const a = M.L.attempts.find(x => x.id === 'rv-ret5'), b = M.L.attempts.find(x => x.id === 'rv-ret3'); const out = { a: a.retiredOn, b: b.retiredOn || '', d };
-        M.L.attempts = M.L.attempts.filter(x => !/^rv-ret/.test(x.id)); return out; });
+        M.L.attempts = M.L.attempts.filter(x => !/^rv-ret/.test(x.id)); M.save(); return out; });
       order.push('retire ' + JSON.stringify(r)); if (r.a !== r.d) bad('S2', 'a 5-times-right miss was not stamped today'); if (r.b) bad('S1', 'a miss right only 3 times was retired'); }); ok(); };
 
   // #90 intros: at most one line at a time, once per device
@@ -49,7 +49,7 @@ module.exports = function addJob2(P, h) {
         const e1 = K.add({ mock: m.id, n: '91', subj: 'Physics', res: 'wrong', why: K.WHY[0][0], lost: '', t: '4' }), e2 = K.add({ mock: m.id, n: '92', subj: 'Maths', res: 'skipped', why: K.WHY[1][0], lost: '', t: '' });
         const at = (M.L.attempts || []).filter(x => /-9[12]$/.test(x.id) && x.mock === m.id), s = K.sum(m);
         const tot = s.total; K.del(m.id + '|Physics|91'); K.del(m.id + '|Maths|92');
-        const left = (M.L.attempts || []).filter(x => /-9[12]$/.test(x.id) && x.mock === m.id).length; M.L.attempts = M.L.attempts.filter(x => !(/-9[12]$/.test(x.id) && x.mock === m.id)); if (made) M.L.mocks = M.L.mocks.filter(x => x !== m);
+        const left = (M.L.attempts || []).filter(x => /-9[12]$/.test(x.id) && x.mock === m.id).length; M.L.attempts = M.L.attempts.filter(x => !(/-9[12]$/.test(x.id) && x.mock === m.id)); if (made) M.L.mocks = M.L.mocks.filter(x => x !== m); M.save();
         return { err: [e1, e2].filter(Boolean), added: (n0 + 2 === n0 + at.length), due: at.map(x => x.due), d, tot, left }; });
       order.push('postMortem ' + JSON.stringify(r)); if (r.err.length) bad('S2', 'post-mortem refused a valid row: ' + r.err.join('; '));
       if (r.due.some(x => !x || x <= r.d)) bad('S2', 'a post-mortem miss is not due after today: ' + r.due.join(','));
@@ -61,7 +61,7 @@ module.exports = function addJob2(P, h) {
 
   // #8 interruption tap: logs with the study day, never pauses or ends a session
   P.interrupt = async () => { const r = await ev$(() => { const I = window.KgInterrupt, M = window.MoonLab, HD = window.HabitDesk, a0 = HD && HD.hasActive(), n0 = (M.L.interrupts || []).length;
-      const x = I.log('phone'); const w = I.week(); const out = { x: !!x, n: (M.L.interrupts || []).length - n0, a0, a1: HD && HD.hasActive(), d: x && x.d, today: M.today(), phone: ((w.by || []).find(y => y[0] === 'phone') || [0, 0])[1] }; M.L.interrupts = (M.L.interrupts || []).filter(y => y !== x); return out; });
+      const x = I.log('phone'); const w = I.week(); const out = { x: !!x, n: (M.L.interrupts || []).length - n0, a0, a1: HD && HD.hasActive(), d: x && x.d, today: M.today(), phone: ((w.by || []).find(y => y[0] === 'phone') || [0, 0])[1] }; M.L.interrupts = (M.L.interrupts || []).filter(y => y !== x); M.save(); return out; });
     order.push('interrupt ' + JSON.stringify(r)); if (r.n !== 1) bad('S2', 'interruption tap did not log exactly one entry'); if (r.d !== r.today) bad('S2', `interruption logged on ${r.d}, study day is ${r.today}`);
     if (r.a0 !== r.a1) bad('S1', 'interruption tap changed the running session'); if (!r.phone) bad('S3', "the week's interruptions do not count the new one"); ok(); };
 
@@ -93,7 +93,7 @@ module.exports = function addJob2(P, h) {
         const keep = M.L.sprint; M.L.sprint = { state: 'done', chs: [], score: 1, qs: [{ t: 'Probe star question', a: 2, ok: true, x: '2', tol: .01 }] };
         const st = window.KgStar.star('sprint', 0), st2 = window.KgStar.star('sprint', 0), un = window.KgStar.unstar('sprint', 0);
         const out = { dc: dc && dc.due, dc2: !!dc2, mc: mc && mc.due, mc2: !!mc2, mc3: !!mc3, st: st && st.due, st2: !!st2, un, d, made: M.L.cards.length - c0 };
-        M.L.cards = M.L.cards.filter(c => c !== dc && c !== mc); M.L.doubts = M.L.doubts.filter(x => x.id !== 'rv-doubt'); M.L.attempts = M.L.attempts.filter(x => x.id !== 'rv-miss'); if (keep) M.L.sprint = keep; else delete M.L.sprint; return out; });
+        M.L.cards = M.L.cards.filter(c => c !== dc && c !== mc); M.L.doubts = M.L.doubts.filter(x => x.id !== 'rv-doubt'); M.L.attempts = M.L.attempts.filter(x => x.id !== 'rv-miss'); if (keep) M.L.sprint = keep; else delete M.L.sprint; M.save(); return out; });
       order.push('cards ' + JSON.stringify(r));
       if (r.dc !== null && r.dc <= r.d) bad('S2', 'doubt card due today or earlier'); if (r.dc2 || r.mc2 || r.st2) bad('S2', 'a second card was made from the same item');
       if (r.mc3) bad('S2', 'an empty back line made a card'); if (!r.st || r.st <= r.d) bad('S2', 'starred question not scheduled after today'); if (!r.un) bad('S2', 'an unreviewed star could not be unstarred');
