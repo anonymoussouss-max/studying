@@ -41,3 +41,15 @@ test('mood check-in waits: not after 10 PM and not over another dialog', () => {
   assert.match(src, /setTimeout\(\(\) => moodTry\(0\), 4000\);/);
   assert.doesNotMatch(src, /!isNight\(\) && !window\.__kgOnBreak && !window\.StudyPlan\?\.gentleOf\?\.\(L\.sched, today\(\)\)\) openMood\(\); \}, 4000\)/);
 });
+
+test('auto-save fingerprint ignores the running session heartbeat', () => {
+  const m = html.match(/const fpText = (st => JSON\.stringify\(st\)\.replace\([^\n]+\));\n/);
+  assert.ok(m, 'fpText defined');
+  const fpText = eval(m[1]);
+  const a = { 'ame-habit-v1': JSON.stringify({ active: { id: 's1', lastSeen: 1000, running: true }, sessions: [] }) };
+  const b = { 'ame-habit-v1': JSON.stringify({ active: { id: 's1', lastSeen: 31000, running: true }, sessions: [] }) };
+  const c = { 'ame-habit-v1': JSON.stringify({ active: { id: 's1', lastSeen: 31000, running: false }, sessions: [] }) };
+  assert.equal(fpText(a), fpText(b), 'heartbeat alone is not a change');
+  assert.notEqual(fpText(b), fpText(c), 'a real change still is');
+  assert.match(html, /const fingerprint = \(\) => \{ const s = fpText\(snapshot\(\)\);/);
+});
