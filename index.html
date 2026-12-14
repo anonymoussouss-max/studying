@@ -1468,16 +1468,24 @@ body.habit-shh #hb-session-card {text-align:center;}
     // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
     // Physics + Chemistry day); with a started lecture on both sides, or none, the day's focus decides as before
     const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&t.cont&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
-    // (14 Dec 2026) a subject whose last recorded lecture is two or more days older than another's gets a day of its own:
-    // Maths went 3 days with no lecture because its package (lecture + revision + TAH/KCLS + KTK) never fit beside Physics
-    const lastLec=s=>{let m='';for(const x of (syl.revs||[]).concat(syl.hw||[])){if(!x||x.subj!==s)continue;const d=String(x.made||x.doneD||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>m)m=d;}
+    // (14 Dec 2026) a subject 2+ days without a lecture gets a day of its own (Maths went 3 days with no lecture because its
+    // package never fit beside Physics). The date of the last FINISHED lecture decides, not any revision: marking a revision done
+    // must not make a subject look fresh. Older data keeps the record dates as a fallback.
+    const lastLec=s=>{const lf=(syl.lastFin||{})[s];
+      let m='';
+      if(typeof lf==='number'&&lf>1e11)m=new Date(lf).toISOString().slice(0,10);
+      else{const q=String(lf||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(q))m=q;}
+      if(m)return m;
+      for(const x of (syl.revs||[]).concat(syl.hw||[])){if(!x||x.subj!==s)continue;const d=String(x.made||x.doneD||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>m)m=d;}
       const a=(syl.pos||{})[s],pa=String((a&&(a.at||a.since||''))||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(pa)&&pa>m)m=pa;return m;};
-    const seen=SUB3.map(s=>({s,d:lastLec(s),n:nextLecture(syl,s)})).filter(x=>x.d&&x.n&&!x.n.missing).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
-    const stale=dayIso&&seen.length>1&&(Date.parse(dayIso)-Date.parse(seen[seen.length-1].d))/864e5>=2&&seen.slice(0,2).some(x=>x.s==='maths')?'maths':null;
+    // (14 Dec 2026) Maths' own last finished lecture decides, not the newest of all three: finishing Physics today must not
+    // hide a Maths gap. A subject 2+ days without a lecture takes the next day, beside the other subjects.
+    const mGap=dayIso&&(()=>{const d=lastLec('maths'),n=nextLecture(syl,'maths');return !!d&&!!n&&!n.missing&&(Date.parse(dayIso)-Date.parse(d))/864e5>=2;})();
+    const stale=mGap?'maths':null;
     const mDay=bm!==bpc?bm:focus==='maths'||(stale==='maths'&&!!nextLecture(syl,'maths'));
     const set0=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
-    // only when the day would plan no Maths at all: a day of its own is what gets its lecture back on the plan
-    const set=stale==='maths'&&!set0.includes('maths')?['maths']:set0;
+    // a day of its own is what gets the stale subject's lecture back on the plan
+    const set=stale==='maths'?['maths']:set0;
     const six=!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
