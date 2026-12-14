@@ -1457,6 +1457,9 @@ body.habit-shh #hb-session-card {text-align:center;}
       }
     }
     const deferred=pool.filter(x=>owes(x)&&!x.sim&&(x.type!=='lecture'||x.cont||x.started)).map(x=>({type:x.type,subj:x.subj,title:x.title,min:Math.round(x.rem)}));
+    // (14 Dec 2026) a lecture the day only partly holds is named, not lost: the rest waits for the next study day
+    {const part={};for(const r of rows)if(r.kind==='study'&&r.task&&r.task.type==='lecture'&&r.e>r.s){const m=/(\d+):(\d\d):(\d\d) video runtime/.exec(String(r.title));if(!m)continue;const full=Math.ceil((+m[1]*3600+ +m[2]*60+ +m[3])/60);(part[r.title]=part[r.title]||{n:0,subj:r.subj,full}).n+=r.e-r.s;}
+      for(const k in part){const p=part[k];if(p.n<p.full-1&&!deferred.some(x=>x.title===k&&x.type==='lecture'))deferred.push({type:'lecture',subj:p.subj,title:k,min:p.full-p.n});}}
     if(o.firstOfDay){const r=rows.find(x=>x.kind==='study'&&!x.past&&x.task&&!['german','explore','diploma'].includes(x.task.type));if(r)r.entry=true;}
     return {rows,deferred};
   }
@@ -15926,8 +15929,15 @@ window.KgReviewCore = (() => {
   function checkAsk(ws, o, turn) {
     if (!ws) return { err: 'no review block is open' };
     if (String(o.block || '') !== ws.id) return { err: 'that reply is for another block' };
-    const skill = String(o.skill || ''), q = String(o.q || '').replace(/\s+/g, ' ').trim();
-    if (!ws.sk.includes(skill)) return { err: 'the skill is not in this block' };
+    let skill = String(o.skill || ''); const q = String(o.q || '').replace(/\s+/g, ' ').trim();
+    if (!ws.sk.includes(skill)) {
+      // (14 Dec 2026) Iroha named "Basic Concepts lecture 9 notes" while the block held the lecture's skills under ids:
+      // the ask was refused, the answer could not be graded, and she asked the same question again. A clear name match keeps it.
+      const words = t => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+      const want = words(skill), best = ws.sk.map(id => ({ id, n: want.filter(w => words(id).includes(w)).length })).sort((a, b) => b.n - a.n)[0];
+      if (!best || !best.n) return { err: 'the skill is not in this block' };
+      skill = best.id;
+    }
     if (q.length < 8) return { err: 'the question text is missing' };
     if (!(turn >= 0)) return { err: 'no turn' };
     return { skill, q: q.slice(0, 400), page: String(o.page || '').slice(0, 24) };
