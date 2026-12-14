@@ -195,9 +195,9 @@ test('what Iroha may and may not do on the desk', () => {
   assert.doesNotMatch(ops, /\n    (delete|remove|cultivation|breakthrough|account|settings|master)\(/);
   assert.match(mod, /if \(who === 'iroha'\) \{/, 'her acts apply even on a reply to the kickoff; grading still needs a typed answer');
   assert.match(mod, /'Provisional AI assessment \(Iroha\)'/);
-  const now = (html.match(/const IROHA_NOW = new Set\(\[([^\]]*)\]\)/) || [])[1] || '';
-  for (const k of ['plan', 'food', 'block', 'focus']) assert.ok(now.includes(`'${k}'`), k);
-  for (const k of ['set', 'dayoff', 'meds', 'exam', 'examday', 'progress', 'lecturedone', 'addchapter', 'german', 'diploma']) assert.ok(!now.includes(`'${k}'`), k + ' still waits for Apply');
+  assert.match(html, /Iroha now has the whole desk/, 'every desk change she writes applies, not only for today');
+  assert.doesNotMatch(html, /IROHA_NOW\.has/, 'no per-op allowlist is left');
+  assert.match(html, /if \(who === 'iroha'\) \{/, 'her changes apply at once, on any day');
 });
 
 test('"next question" during a block ends the message with a reminder that the block is running (Haiku took the resent PDF parts for a new upload)', () => {

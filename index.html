@@ -4051,7 +4051,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
     if (i >= 0 && out[i].role === "user" && wantsTalk(who, String(conv[conv.length - 1]?.content || ""))) out[i].content += `\n\n[I'm bringing ${who === "iroha" ? "Kaguya" : "Iroha"} into this. She will answer right after you, so speak to her as well as to me.]`;
         // one line before all the site's notes: they're background, the typed message comes first
     if (i >= 0 && out[i].role === "user") { const FR = "\n\n[background from the website, not typed by me. Answer what I actually said first. Use any of it only if it's relevant, and don't steer the conversation toward study unless I did.]", c = String(out[i].content), k = c.indexOf("\n\n["); out[i].content = k < 0 ? c + FR : c.slice(0, k) + FR + c.slice(k); }
-    if (i >= 0 && out[i].role === "user") out[i].content += (window.__kgOnBreak ? "" : window.__kgScheduleNote ? window.__kgScheduleNote() : planNote()) + sessionNote() + dreamNote() + (window.__kgCoachNote?.() || "") + (who === "iroha" ? (window.__kgTutorNote?.() || "") + (window.__kgProofNote?.() || "") : "");
+    if (i >= 0 && out[i].role === "user") out[i].content += (window.__kgOnBreak ? "" : window.__kgScheduleNote ? window.__kgScheduleNote() : planNote()) + sessionNote() + dreamNote() + (window.__kgCoachNote?.() || "") + (who === "iroha" ? (window.__kgTutorNote?.() || "") + (window.__kgProofNote?.() || "") + (window.__kgPlannerNote?.() || "") : "");
     if (i >= 0 && out[i].role === "user" && who === "iroha" && window.__kgOnce) { out[i].content += "\n\n" + window.__kgOnce; window.__kgOnce = null; }
     if (i >= 0 && out[i].role === "user") out[i].content += (window.__kgBondNote?.(who) || "") + crossNote(who) + (window.__kgNoteExtra && window.__kgNoteExtra[who] ? "\n\n" + window.__kgNoteExtra[who] : "") + (window.__kgAdminNote?.[who] || "") + (window.__kgSharedMemNote?.(who, String(conv[conv.length - 1]?.content || "")) || "");
     return out;
@@ -15612,6 +15612,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     food: o => { const d = dayOf(o.date), c = o.at ? clockOf(o.at, 'food break') : Math.ceil(SP().nowClock() / 5) * 5, len = Math.max(10, Math.min(45, +o.len || 20)), sc = S(); (sc.food[d] = sc.food[d] || []).push({ at: c, len }); L().sched = sc; return `food break ${clk(c)} for ${len} min`; },
     piano: o => { const d = dayOf(o.date), sc = S(); if (o.at == null || o.at === '') delete sc.piano[d]; else sc.piano[d] = clockOf(o.at, 'piano'); if (o.len) sc.pianoLen = +o.len === 30 ? 30 : 45; L().sched = sc; return `piano ${sc.piano[d] != null ? 'at ' + clk(sc.piano[d]) : 'after the last study block'}`; },
     german: o => { const m = Math.round(+o.min / 15) * 15; need(m >= 15 && m <= 90, 'German is 15 to 90 minutes'); const sc = S(); sc.german = m; L().sched = sc; return `German ${m} min a day (inside the study total)`; },
+    hours: o => { const d = dayOf(o.date), h = o.hours != null ? Math.round(+o.hours) : Math.round(+o.value || 0); need(h === 0 || [4, 5, 6, 7, 8, 10].includes(h), 'study hours must be 4, 5, 6, 7, 8 or 10, or 0 for the plan default'); const sc = S(); sc.hours = sc.hours || {}; if (h) sc.hours[d] = h; else delete sc.hours[d]; delete sc.switches[d]; L().sched = sc; return `study target ${h ? h + ' h' : 'plan default'} on ${d}`; },
     focus: o => { const d = dayOf(o.date), sc = S(); if (!o.subj || o.subj === 'auto') delete sc.focus[d]; else sc.focus[d] = subjOf(o.subj); L().sched = sc; return `heavy subject ${sc.focus[d] ? SN[sc.focus[d]] : 'auto'}`; },
     diploma: o => { need(false, 'diploma time now comes only from assignments Ayan adds with a due date (Settings → diploma assignments)'); const m = Math.round(+o.week / 15) * 15; need(m >= 0 && m <= 600, 'diploma week 0 to 10 h'); const sc = S(), mon = SP().schedCtx(today()).monday; if (o.default) sc.diploma.week = m; else sc.diploma.heavy[mon] = m; L().sched = sc; return `diploma this week ${m} min`; },
     exam: o => { need(o.from && o.end && o.end >= o.from, 'exam period needs from and end dates'); const sc = S(); sc.exams.push({ id: 'ex' + Date.now().toString(36), name: String(o.name || 'Diploma exams').slice(0, 60), from: dayOf(o.from), end: dayOf(o.end), days: [] }); if (['light', 'pause', 'normal'].includes(o.german)) sc.germanExam = o.german; L().sched = sc; return `exam period ${o.from} to ${o.end}`; },
@@ -15649,7 +15650,6 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     const typed = String(u.content || '').split('\n\n[')[0].trim();
     return !!typed && !typed.startsWith('[');
   }
-  const IROHA_NOW = new Set(['plan', 'wake', 'extend', 'food', 'piano', 'focus', 'block', 'lecture', 'revisiondone', 'homework', 'hwdone', 'doubt']);
   function applyFromReply(who, reply, messages) {
     const found = [...String(reply || '').matchAll(DESK_RE)]; if (!found.length) return reply;
     let clean = String(reply).replace(DESK_RE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -15658,9 +15658,8 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     for (const m of found.slice(0, 5)) {
       let o; try { o = JSON.parse(m[1]); } catch (_) { failed.push('unreadable change'); continue; }
       const k = String(o && o.op || '').toLowerCase(); if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(OPS, k)) { failed.push('unknown change ' + String(o && o.op).slice(0, 20)); continue; }
-      // Iroha runs today's study (8 Dec 2026, Ayan's plan): her routine changes to today apply at once, each with its own snapshot for Undo.
-      // Anything about another day, settings, exams, days off, lecture counts or reminders still waits for Apply.
-      if (who === 'iroha' && IROHA_NOW.has(k) && (!o.date || String(o.date).slice(0, 10) === today())) {
+      // (14 Dec 2026) Iroha now has the whole desk: every change she writes, for any day, applies at once, each with its own snapshot for Undo.
+      if (who === 'iroha') {
         let snap = null;
         try { snap = snapshot(who, describe(o)); const msg = OPS[k](o); const u = getUndo(), top = u[u.length - 1]; if (top && top.id === snap.id) { top.summary = String(msg).slice(0, 300); putUndo(u); } audit('Iroha changed', msg); applied.push(msg); window.__kgIrohaLog?.(msg, top && top.id === snap.id ? snap.id : ''); }
         catch (e) { const u = getUndo(); if (snap && u.length && u[u.length - 1].id === snap.id) { const s = u.pop(); for (const k2 of SNAP_KEYS) { if (s.data[k2] === undefined) delete L()[k2]; else L()[k2] = s.data[k2]; } putUndo(u); M.save(); } failed.push(k + ': ' + String(e && e.message || e).slice(0, 80)); }
@@ -15717,9 +15716,33 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     return `\n\n[not typed by me: today's desk schedule. Plan: ${name}, woke ${clk(v.info.wake)}. Planned study ${dur(v.planned)} (German ${sc.german} min included). Actually studied today by my timer: ${dur(v.done)}${v.a ? `; a session timer is ${v.a.running ? 'running' : 'paused'} at ${v.sess} min` : ''}. Now: ${cur}.${pick ? ` My Pick up here notes: ${pick}.` : ''} Next protected break: ${v.nextBreak ? `${v.nextBreak.title} at ${hm(v.nextBreak.start)}` : 'none left'}. Still ahead: ${left}.${def ? ` Deferred to the next study day: ${def}.` : ''} Diploma this week: ${wk.diplomaDone} of ${wk.diplomaTarget} min${v.info.examPrep ? `; diploma exam period (${v.info.examPrep}): diploma first, new PCM lectures paused` : ''}. Bedtime 1:30 AM never moves. Planned minutes are not studied minutes: never claim or invent study time.]`;
   };
   { const base = window.__kgScheduleNote; window.__kgScheduleNote = () => (base() || '') + (window.__kgAstroNote?.() || ''); }
-  const ADMIN = `\n\n[Desk admin: you may change the study desk's saved data, but only when the user's own typed message in this turn asks for it (or plainly agrees to your suggestion). To make a change, put one line per change in your reply, exactly like <<desk {"op":"food","at":"5:30 PM","len":20}>> (max 5). The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done. Ops: plan {plan: auto|normal|early|late|later|verylate|sunday|gentle|reduced|stop} · wake {at} · extend {on} · food {at,len} · block {block: id or its start time, start, end} for moving a lecture, break or rest · piano {at,len} · german {min 15-90, replaces PCM time} · focus {subj} · diploma {week minutes} · exam {from,end,name,german: light|pause|normal} · examday {date,at,len,travel} · lecture {subj,at:"1:02:30"} · lecturedone {subj} · revisiondone {subj} · homework {subj,title,mins,essential} · hwdone {title} · doubt {text} · progress {course,chapter,done,count} · addchapter {course,name,count} · dayoff {date} · meds {at} · set {path:"sched.x" or "syl.x" or "deskSettings.x", value}. Never log study minutes (planned time is not study), never schedule past 1:30 AM, and never claim a change is made: the user applies it. Ordinary switching is on the Today card; the user never needs your permission to rest, eat or stop.]`;
+  // (14 Dec 2026) the planner's own account of the plan: packages, hours, lectures and what moved. The companions can tell a
+  // planner bug from a deliberate choice, and Iroha may fix a clear mistake.
+  window.__kgPlannerNote = () => {
+    try {
+      const sp = SP(), L0 = L(), S0 = S(), nm = s => SN[s] || s, lines = [];
+      for (const d of [today(), M.add(today(), 1)]) {
+        const hrs = sp.dayHours(S0, d) || 0;
+        const t = sp.templateDay(L0, d, new Date(d + 'T12:00:00').getDay(), -1) || {};
+        const pk = (Array.isArray(t.packages) ? t.packages : []).map(nm);
+        const rows = (t.rows || []).filter(r => r && r.kind === 'study' && SUB.includes(r.subj));
+        const mins = rows.reduce((n, r) => n + Math.max(0, r.e - r.s), 0);
+        const lec = rows.filter(r => r.task && r.task.type === 'lecture');
+        const mv = (t.moved || []).map(x => `${nm(x.subj)} lecture, ${Math.round(x.lec)} min, waits for a day it fits`);
+        lines.push(`${d === today() ? 'Today' : 'Tomorrow'}: ${hrs ? hrs + ' h study target' : 'no hours set, so the plan default'}; packages ${pk.length ? pk.join(' + ') : 'none'}; ${mins} min of Maths, Physics and Chemistry blocks${lec.length ? `; lectures: ${lec.map(r => String(r.title).slice(0, 60)).join('; ')}` : ''}${mv.length ? `; ${mv.join('; ')}` : ''}`);
+      }
+      lines.push(`Next lectures: ${SUB.map(s => { const n = sp.nextLecture(syl(), s); return n && !n.missing ? `${nm(s)} ${n.chapter} lecture ${n.lec} of ${n.of}` : `${nm(s)} none left`; }).join('; ')}`);
+      const lf = syl().lastFin || {}, last = SUB.map(s => { const v = lf[s]; return typeof v === 'number' && v > 1e11 ? `${nm(s)} ${new Date(v).toISOString().slice(0, 10)}` : ''; }).filter(Boolean);
+      if (last.length) lines.push(`Last finished lecture: ${last.join(', ')}`);
+      const hw = (syl().hw || []).filter(x => x && x.status === 'open').length, rv = (syl().revs || []).filter(x => x && !x.done).length, sk = (syl().skipRev || []).length;
+      lines.push(`Syllabus: ${rv} open revision${rv === 1 ? '' : 's'}, ${hw} open homework${hw === 1 ? '' : 's'}${sk ? `, ${sk} revision${sk === 1 ? '' : 's'} marked finished by hand` : ''}`);
+      return `\n\n[not typed by me: the planner's own account of the plan, so you can see why a subject is on or off it. ${lines.join('. ')}. Use this only if I ask about the plan or a subject is missing. You may fix a clear mistake with a <<desk …>> line.]`;
+    } catch (e) { return ''; }
+  };
+  const ADMIN = `\n\n[Desk admin: you may change the study desk's saved data, but only when the user's own typed message in this turn asks for it (or plainly agrees to your suggestion). To make a change, put one line per change in your reply, exactly like <<desk {"op":"food","at":"5:30 PM","len":20}>> (max 5). The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done. Ops: plan {plan: auto|normal|early|late|later|verylate|sunday|gentle|reduced|stop} · wake {at} · hours {date, hours 4-10 or 0} · extend {on} · food {at,len} · block {block: id or its start time, start, end} for moving a lecture, break or rest · piano {at,len} · german {min 15-90, replaces PCM time} · focus {subj} · diploma {week minutes} · exam {from,end,name,german: light|pause|normal} · examday {date,at,len,travel} · lecture {subj,at:"1:02:30"} · lecturedone {subj} · revisiondone {subj} · homework {subj,title,mins,essential} · hwdone {title} · doubt {text} · progress {course,chapter,done,count} · addchapter {course,name,count} · dayoff {date} · meds {at} · set {path:"sched.x" or "syl.x" or "deskSettings.x", value}. Never log study minutes (planned time is not study), never schedule past 1:30 AM, and never claim a change is made: the user applies it. Ordinary switching is on the Today card; the user never needs your permission to rest, eat or stop.]`;
+  const ADMIN_IROHA = ADMIN.split("The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done.").join("The line itself is hidden and every change applies at once, with an Undo in your activity log. Say what you changed in one short line.").split("and never claim a change is made: the user applies it.").join("and never claim a change you did not make.");
   window.__kgAdminNote = {
-    iroha: ADMIN + `\n\n[Difficult days, when the user says starting is hard: suggest 15 minutes of Physics and then reassessing (op plan gentle). Those 15 minutes are real study and can be the whole day; don't push for more. If they sound ill, exhausted or distressed, offer a lighter day (plan reduced) or a full day off (dayoff), with no catch-up. If it's unclear, ask one gentle question. You have no authority to grant or refuse rest: if they stop, that is final.]`,
+    iroha: ADMIN_IROHA + `\n\n[Difficult days, when the user says starting is hard: suggest 15 minutes of Physics and then reassessing (op plan gentle). Those 15 minutes are real study and can be the whole day; don't push for more. If they sound ill, exhausted or distressed, offer a lighter day (plan reduced) or a full day off (dayoff), with no catch-up. If it's unclear, ask one gentle question. You have no authority to grant or refuse rest: if they stop, that is final.]`,
     kaguya: ADMIN
   };
   // ---- "Talk to Iroha about today" ----
@@ -16321,7 +16344,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk)), s = sk(open ? open.sk : ws.sk.find(id => !shown.has(id)) || ws.sk[0]);
     if (!s) return []; const titles = new Set(ws.items.filter(it => (s.lectures || []).includes(it.lec) || (it.skills || []).includes(s.id)).map(it => it.title));
     return ws.pdf.docs.filter(d => d.status === 'readable' && titles.has(d.lec)).map(d => d.k); };
-  if (window.__kgAdminNote && typeof window.__kgAdminNote.iroha === 'string') window.__kgAdminNote.iroha += '\n\n[Your desk changes to today (plan, wake, extend, food, piano, focus, block, lecture timestamp, revisiondone, homework, hwdone, doubt) now apply at once and can be undone. The others still wait for my Apply tap.]';
+  if (window.__kgAdminNote && typeof window.__kgAdminNote.iroha === 'string') window.__kgAdminNote.iroha += '\n\n[You now have the whole desk: every <<desk …>> change you write, for any day, applies at once with an Undo in your activity log. Say what you changed in one short line.]';
 
   // ---- reading <<act>> lines out of Iroha's replies; each reply to something you typed is one turn ----
   const lastTyped = msgs => { const u = (msgs || []).filter(m => m && m.role === 'user').pop(); const t = u ? String(u.content || '').split('\n\n[')[0].trim() : ''; return t.startsWith('[') ? '' : t; };
