@@ -1447,9 +1447,11 @@ body.habit-shh #hb-session-card {text-align:center;}
         // a lecture longer than this block carries its remaining watch time into the next eligible block (or the next day)
         if(k.type==='lecture'&&k.rem>0)k.started=true;
         if(k.rem<=0&&k.type==='lecture'){ // its whole-lecture revision becomes possible after this, never before
-          const rk='sim:rv:'+(o.dayNo||0)+':'+(n++);pool.push({type:'revision',subj:k.subj,rem:revMin(o.syl,k.subj),title:`Revise ${k.ref?.chapter||SNAME[k.subj]} · lecture ${k.ref?.lec||''} · re-solve ALL class examples (once the lecture is finished)`,ref:k.ref,sim:true,key:rk});
+          // a revision marked finished by hand for a lecture with no record is never simulated again (14 Dec 2026)
+          const rvT=`Revise ${k.ref?.chapter||SNAME[k.subj]} · lecture ${k.ref?.lec||''}`,rvSkip=(o.syl&&o.syl.skipRev)||[],rk='sim:rv:'+(o.dayNo||0)+':'+(n++),rvOff=rvSkip.some(x=>{const k=String(x).trim().toLowerCase().replace(/^revise\s+/,'');return k===rvT.toLowerCase().replace(/^revise\s+/,'');});
+          if(!rvOff)pool.push({type:'revision',subj:k.subj,rem:revMin(o.syl,k.subj),title:`Revise ${k.ref?.chapter||SNAME[k.subj]} · lecture ${k.ref?.lec||''} · re-solve ALL class examples (once the lecture is finished)`,ref:k.ref,sim:true,key:rk});
           if(o.week&&k.ref&&k.ref.course!=null){const nx=nextAfter(o.syl,Object.assign({subj:k.subj},k.ref));if(nx)pool.push(lectureTask(o.syl,k.subj,nx));}
-          if(k.subj==='maths'&&!o.noSimHomework){const lt=`${k.ref?.chapter||'Maths'} · lecture ${k.ref?.lec||''}`,tk=rk+':tah';
+          if(k.subj==='maths'&&!o.noSimHomework&&!rvOff){const lt=`${k.ref?.chapter||'Maths'} · lecture ${k.ref?.lec||''}`,tk=rk+':tah';
             pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'tah','maths'),title:`Homework · TAH/KCLS · ${lt}`,sim:true,key:tk,after:rk});
             pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'ktk','maths'),title:`Homework · KTK · ${lt}`,sim:true,key:rk+':ktk',after:tk});}}
       }
@@ -1460,14 +1462,22 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // the day's packages from its size (29 Nov 2026): 6 h is Maths, or Physics + Chemistry, by which is further behind its share;
   // 8 h is Maths + whichever of Physics or Chemistry is further behind; 10 h is all three. A lighter week is one 2-hour package.
-  function packagesFor(L,S,hrs,budget,tasks,focus,actual14){
+  function packagesFor(L,S,hrs,budget,tasks,focus,actual14,dayIso){
     const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=L.syl||{};
     const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
     // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
     // Physics + Chemistry day); with a started lecture on both sides, or none, the day's focus decides as before
     const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&t.cont&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
-    const mDay=bm!==bpc?bm:focus==='maths';
-    const set=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    // (14 Dec 2026) a subject whose last recorded lecture is two or more days older than another's gets a day of its own:
+    // Maths went 3 days with no lecture because its package (lecture + revision + TAH/KCLS + KTK) never fit beside Physics
+    const lastLec=s=>{let m='';for(const x of (syl.revs||[]).concat(syl.hw||[])){if(!x||x.subj!==s)continue;const d=String(x.made||x.doneD||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>m)m=d;}
+      const a=(syl.pos||{})[s],pa=String((a&&(a.at||a.since||''))||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(pa)&&pa>m)m=pa;return m;};
+    const seen=SUB3.map(s=>({s,d:lastLec(s),n:nextLecture(syl,s)})).filter(x=>x.d&&x.n&&!x.n.missing).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+    const stale=dayIso&&seen.length>1&&(Date.parse(dayIso)-Date.parse(seen[seen.length-1].d))/864e5>=2&&seen.slice(0,2).some(x=>x.s==='maths')?'maths':null;
+    const mDay=bm!==bpc?bm:focus==='maths'||(stale==='maths'&&!!nextLecture(syl,'maths'));
+    const set0=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    // only when the day would plan no Maths at all: a day of its own is what gets its lecture back on the plan
+    const set=stale==='maths'&&!set0.includes('maths')?['maths']:set0;
     const six=!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
@@ -1622,7 +1632,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const focus=dayFocus(L,dayIso,ctx.actual14||{});
     // the day's focus may have a second lecture; another subject that finished one today gets none (8 Dec 2026)
     const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
-    const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{}):null;
+    const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{},dayIso):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
     const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(away,food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
@@ -4871,7 +4881,8 @@ window.KgDesk = (function () {
     const nowOff=(n=>(n.getHours()*60+n.getMinutes()-630+1440)%1440)(new Date());
     const blockBtns=b=>{const s=h.sessions.find(s=>s.date===today()&&s.block===b.id);if(s)return `<span class="hb-done" role="status">✓ Done${window.kgVeil?.()?'':' · '+Math.round(s.minutes)+'m'}</span>`;
       if(b.past&&b.minutes<5)return ''; // a leftover sliver of an earlier slot: nothing to log or time (7 Dec 2026)
-      return `<span class="hb-block-btns">${b.start<=nowOff?button('✓ Done','block-done','data-block="'+esc(b.id)+'" aria-label="Mark '+esc(b.title)+' as done"'):''}${button('Start timer','block-task','data-block="'+esc(b.id)+'" aria-label="Choose '+esc(b.title)+'"')}</span>`;};
+      const fin=b.kind==='study'&&/^\s*(Revise .*· lecture |Homework · )/.test(b.title||'');
+      return `<span class="hb-block-btns">${b.start<=nowOff?button('✓ Done','block-done','data-block="'+esc(b.id)+'" aria-label="Mark '+esc(b.title)+' as done"'):''}${fin?button('✓ Finished','block-finish','data-block="'+esc(b.id)+'" aria-label="Mark '+esc(b.title)+' as finished" title="Mark it finished for good: revision, homework or TAH/KCLS left out of the plan"'):''}${button('Start timer','block-task','data-block="'+esc(b.id)+'" aria-label="Choose '+esc(b.title)+'"')}</span>`;};
     return `<article class="hb-day-map hb-card" id="hb-day-map"><div class="hb-section-heading"><div><p class="hb-eyebrow">${esc(C.date(today()).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))} · YOUR DAY</p><h2>${focus?esc(focus)+' is today’s focus.':'Sunday belongs to you.'}</h2><p>${focus&&window.StudyPlan.need(true)===0?'Gentle return · nothing is owed today · bedtime 01:30':focus?`${(h=>h%1?'about '+Math.round(h):h)(window.StudyPlan.shortHours())+'-hour plan'} · ${window.StudyPlan.need(true)} min today keeps the chain · bedtime 01:30`:'A full rest day. You do not owe the desk a session.'}</p></div>${focus?(window.StudyPlan.hours()<12?'':button(short?'8h fallback on · switch to 12h':'Switch to 8h fallback','fallback','aria-pressed="'+short+'"')):button('Mark today rested','rest')}</div>
     ${(()=>{try{const u=window.KgQuarters?.nextUp?.();if(!u)return '';const b=u.b.replace(/<button class="[^"]*" data-kt-go="table">[^<]*<.button>/g,'');return `<div class="hb-next" data-k="${u.k}"><p class="hb-eyebrow">NEXT</p><p>${u.line}</p>${b?`<div class="hb-next-b">${b}</div>`:''}</div>`;}catch(e){return '';}})()}${focus?`<div class="hb-day-progress"><strong>${Math.round(logged)} / ${target} min logged</strong><span>${(p=>p.counts?'Today counts 🌙':p.text.charAt(0).toUpperCase()+p.text.slice(1))(window.StudyPlan.dayProgress(logged))}</span></div><progress max="100" value="${pct}" aria-label="Today’s study progress">${pct}%</progress><details open><summary>See the ${short?(m=>m%60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m/60+'-hour')(Math.round(window.StudyPlan.shortHours()*60)):'12-hour'} schedule · ${study.length} study blocks</summary>${window.StudyPlan.oldDelay?.()?'<p class="hb-old-delay">An earlier delay was recorded; fixed times now stay put.</p>':''}<ol class="hb-timeline">${blocks.map(b=>`<li class="hb-block-${b.kind}"><time>${time(b.start)}–${time(b.end)}</time><span><strong>${esc(b.title)}</strong><small>${b.minutes}m · ${esc(b.kind==='study' && b.id==='focus'?'today’s priority':b.kind)}${b.kind!=='study'&&b.start<=nowOff&&nowOff<b.end?' · in progress · '+(b.end-nowOff)+' min remaining':''}</small></span>${b.kind==='study'?blockBtns(b):''}</li>`).join('')}</ol><p class="hb-caption">A plan is a guide. Only saved work counts. Switching keeps your logs; each plan caps its own blocks.</p></details>`:'<p>Walk, eat, see someone, do something with no score attached. ♡</p>'}${(()=>{try{return window.__kgTableCtl?.()||'';}catch(e){return '';}})()}</article>`;
   }
@@ -5037,6 +5048,10 @@ window.KgDesk = (function () {
       const lk=swapped||/^(Finish|Watch) .*· lecture /.test(b.title||'')?({Maths:'maths',Physics:'physics',Chemistry:'chem'}[sub]||null):null;
       if(lk&&window.__kgFinishLecture&&confirm(swapped?'Did you finish a whole '+sub+' lecture in this block?\n\nOK marks the current '+sub+' lecture finished and puts its revision and homework on the plan.':'Did you finish the whole lecture?\n'+b.title+'\n\nOK marks it finished and puts its revision and homework on the plan.'))window.__kgFinishLecture(lk);
       setTimeout(()=>window.__kgAutoShift?.(),0);},
+    // a revision, homework or TAH/KCLS block marked finished: it leaves today's and tomorrow's plan
+    'block-finish':el=>{const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(x=>x.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}
+      const t=b.title||'',r=/^Revise /.test(t)?window.__kgRevDone?.(t):/^Homework /.test(t)?window.__kgHwDone?.(t):'';
+      if(!r){toast('No saved revision or homework matches this block any more.');return;}render();},
     fallback:()=>{const form=$('hb-start'),draft=form?formObject(form):null;patchDay(today(),{shortDay:!days()[today()]?.shortDay});render();if(draft){const fresh=$('hb-start');for(const [name,value] of Object.entries(draft)){const el=fresh.elements[name];if(el)el.type==='checkbox'?el.checked=true:el.value=value;}}toast(days()[today()]?.shortDay?'Eight hours. Today’s focus stays protected; enjoy the breaks.':'Twelve-hour plan restored. Your saved work is intact.');},
     'block-task':el=>{if(h.active){window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Your current timer is already open. Finish it before starting another block.');return;}const b=window.StudySchedule(!!days()[today()]?.shortDay,C.date(today()).getDay()).find(b=>b.id===el.dataset.block);if(!b){toast('This block is no longer in today’s plan. Refresh and try again.');return;}const subject=blockSubject(b);window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';render();try{begin({phone:true,subject:subject==='Mathematics'?'Maths':subject,task:b.title,topic:b.title,kind:b.id==='errors'?'mistakes':'recall',minutes:Math.min(180,b.minutes),hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);window.__kgRevStart&&window.__kgRevStart(b.title);}catch(e){}$('hb-session-card')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(err){toast(err.message||'Could not start the timer.');}},
     rescue:()=>{const f=$('hb-start');f.elements.minutes.value=5;f.elements.kind.value='review';f.elements.hard.checked=false;f.elements.task.value='Open my notes, choose one question, and attempt the first step';f.elements.phone.focus();say('you don’t have to feel ready. open the page, try one step for five minutes, then decide. tiny steps still count!');window.__irohaSay?.('Just five minutes. If it\'s awful after that, we\'ll talk.',{face:'stern'});},
@@ -10164,6 +10179,20 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     if (+r.spent >= 10) { const t = syl().took = syl().took || {}; ((t.re = t.re || {})[r.subj] = t.re[r.subj] || []).push(Math.round(+r.spent)); t.re[r.subj] = t.re[r.subj].slice(-30); }
     audit('revision done', SN[r.subj] + ' · ' + r.title + ' (from the schedule)'); redo('revision marked done 🌙'); return true;
   };
+  // (14 Dec 2026) mark a revision lecture, homework or TAH/KCLS finished from the day's blocks. A revision the plan only
+  // simulated for a lecture with no record is cleared by name, so it is not planned again.
+  const revName = t => { const m = /^\s*Revise\s+(.+?\s·\s*lecture\s+\S+)/i.exec(String(t || '')); return m ? m[1].trim() : ''; };
+  window.__kgRevDone = title => { const name = revName(title); if (!name) return ''; const sy = syl();
+    const r = (sy.revs || []).find(x => x && !x.done && String(x.title || '').trim().toLowerCase() === name.toLowerCase());
+    if (r) { if (!confirm('Mark "' + r.title + '" as revised?\n\nIt leaves today and tomorrow from the plan.')) return 'cancel';
+      r.done = true; r.doneD = today(); audit('revision done', SN[r.subj] + ' · ' + r.title + ' (by hand)'); redo('revision marked finished 🌙'); return 'done'; }
+    sy.skipRev = sy.skipRev || []; const key = name.toLowerCase(); if (sy.skipRev.includes(key)) return 'done';
+    if (!confirm('This revision block is on the plan because ' + name + ' is expected.\n\nNo finished lecture is recorded for it. Mark it finished anyway? It will not be planned again.')) return 'cancel';
+    sy.skipRev.push(key); audit('revision cleared', name + ' (no lecture record)'); redo('revision block cleared 🌙'); return 'skip'; };
+  window.__kgHwDone = title => { const t = String(title || ''), sy = syl();
+    const h = (sy.hw || []).find(x => x && x.status === 'open' && t.includes(String(x.title || ''))); if (!h) return '';
+    if (!confirm('Mark this finished?\n' + h.title + '\n\nIt leaves today and tomorrow from the plan.')) return 'cancel';
+    h.status = 'done'; h.doneD = today(); audit('homework done', h.title + ' (by hand)'); redo('homework marked finished 🌙'); return 'done'; };
   window.__kgFinishLecture = subj => { syncLectureTime(); const t = finishLecture(subj, timerTake(subj)); if (t) redo(`${t} finished. Its revision and homework are on the plan now.`); return t; };
   window.__kgAutoShift = autoShift;
   setInterval(() => { if (!document.hidden) autoShift(); }, 30000);
@@ -16732,7 +16761,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   let tv = 'day';
   const span = r => `<time>${SP().clk(r.s)}</time><time>${SP().clk(r.e)}</time>`;
   function dayLedger(t) {
-    return `<ol class="kt-ledger">${t.rows.slice().sort((a, b) => a.s - b.s).map(r => `<li data-k="${esc(r.kind || '')}"${/read/i.test(r.title || r.id || '') ? ' data-read="1"' : ''}>${span(r)}<span class="kt-l-t">${esc(r.title || '')}${r.optional ? ' <i>(optional)</i>' : ''}</span><span class="kt-l-d">${hmLen(r.e - r.s)}</span></li>`).join('')}</ol>`;
+    return `<ol class="kt-ledger">${t.rows.slice().sort((a, b) => a.s - b.s).map(r => `<li data-k="${esc(r.kind || '')}"${/read/i.test(r.title || r.id || '') ? ' data-read="1"' : ''}>${span(r)}<span class="kt-l-t">${esc(r.title || '')}${r.optional ? ' <i>(optional)</i>' : ''}</span><span class="kt-l-d">${hmLen(r.e - r.s)}${/^\s*(Revise .*· lecture |Homework · )/.test(r.title || '') ? ` <button type="button" class="kt-fin" data-tmrwdone="${esc(r.title)}" aria-label="Mark ${esc(r.title)} as finished" title="Mark it finished by hand: it leaves the plan" style="font:inherit;font-size:11px;padding:2px 6px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;margin-left:6px">✓ Finished</button>` : ''}</span></li>`).join('')}</ol>`;
   }
   function weekView(d0) {
     const days = Array.from({ length: 7 }, (_, i) => M.add(d0, i)), A = 360, Z = 1560, pc = m => Math.max(0, Math.min(100, (m - A) / (Z - A) * 100));
@@ -16751,7 +16780,9 @@ You may not delete notes or history, change cultivation progress, or touch accou
   }
   let tvDay = '';
   const anchorOf = () => document.querySelector(`#moon-lab .kt-wk-row[data-kt-date="${tvDay}"]`) || document.querySelector('#moon-lab .kt-ledger');
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ktv]'); if (!b) return; const was = anchorOf(), y = was && was.getBoundingClientRect().top; tv = b.dataset.ktv; M.render();
+  document.addEventListener('click', e => { const f = e.target.closest && e.target.closest('[data-tmrwdone]'); if (f) { const t = f.dataset.tmrwdone, r = /^Revise /.test(t) ? window.__kgRevDone?.(t) : window.__kgHwDone?.(t);
+      if (!r) M.K?.('No saved revision or homework matches this block any more.'); setTimeout(() => M.render(), 60); return; }
+    const b = e.target.closest && e.target.closest('[data-ktv]'); if (!b) return; const was = anchorOf(), y = was && was.getBoundingClientRect().top; tv = b.dataset.ktv; M.render();
     setTimeout(() => { const a = anchorOf(); if (a && y != null) { scrollTo(0, scrollY + a.getBoundingClientRect().top - y); window.KtMotion?.move(a.closest('.kt-week,.kt-ledger'), { opacity: .4, clipPath: tv === 'week' ? 'inset(0 0 60% 0)' : 'inset(0 100% 0 0)' }, 200); }
       document.querySelector(`[data-ktv="${tv}"]`)?.focus(); }, 30); });
   function card() {
