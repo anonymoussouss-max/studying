@@ -1456,7 +1456,7 @@ body.habit-shh #hb-session-card {text-align:center;}
             pool.push({type:'homework',subj:'maths',rem:stageMin(o.syl,'ktk','maths'),title:`Homework · KTK · ${lt}`,sim:true,key:rk+':ktk',after:tk});}}
       }
     }
-    const deferred=pool.filter(x=>owes(x)&&!x.sim&&(x.type!=='lecture'||x.cont||x.started)).map(x=>({type:x.type,subj:x.subj,title:x.title,min:Math.round(x.rem)}));
+    const deferred=pool.filter(x=>owes(x)&&!x.sim).map(x=>({type:x.type,subj:x.subj,title:x.title,min:Math.round(x.rem)}));
     // (14 Dec 2026) a lecture the day only partly holds is named, not lost: the rest waits for the next study day
     {const part={};for(const r of rows)if(r.kind==='study'&&r.task&&r.task.type==='lecture'&&r.e>r.s){const m=/(\d+):(\d\d):(\d\d) video runtime/.exec(String(r.title));if(!m)continue;const full=Math.ceil((+m[1]*3600+ +m[2]*60+ +m[3])/60);(part[r.title]=part[r.title]||{n:0,subj:r.subj,full}).n+=r.e-r.s;}
       for(const k in part){const p=part[k];if(p.n<p.full-1&&!deferred.some(x=>x.title===k&&x.type==='lecture'))deferred.push({type:'lecture',subj:p.subj,title:k,min:p.full-p.n});}}

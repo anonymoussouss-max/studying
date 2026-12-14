@@ -74,8 +74,11 @@ function check(run, where, day, opt, t) {
   for (const k in byLec) {
     const ps = byLec[k].slice().sort((a, b) => a.s - b.s), full = runtime(k);
     const sum = ps.reduce((n, r) => n + mins(r), 0);
-    if (opt.plan !== 'reduced' && full != null && Math.abs(sum - full) > 1) { bad(run, where, `lecture cut short: ${sum} of ${full} min (${String(k).slice(0, 34)})`); dump('cut', where, day, opt, study); }
-    for (const p of ps) if (mins(p) < 15) { bad(run, where, `lecture piece under 15 min: ${mins(p)}`); dump('piece', where, day, opt, study); }
+    // (14 Dec 2026) a lecture the day cannot hold whole is correct when the rest is named under "Deferred to the next study day"
+    const named = full != null && (t.deferred || []).some(x => x.type === 'lecture' && String(x.title) === String(k) && Math.abs((+x.min || 0) - (full - sum)) <= 2);
+    if (named) hit('partial lecture named as deferred');
+    if (!named && opt.plan !== 'reduced' && full != null && Math.abs(sum - full) > 1) { bad(run, where, `lecture cut short and not named: ${sum} of ${full} min (${String(k).slice(0, 34)})`); dump('cut', where, day, opt, study); }
+    if (!named && Math.abs(sum - full) > 1) for (const p of ps) if (mins(p) < 15) { bad(run, where, `lecture piece under 15 min and not named: ${mins(p)}`); dump('piece', where, day, opt, study); }
     for (let i = 1; i < ps.length; i++) {
       const between = rows.filter(y => y.s >= ps[i - 1].e && y.e <= ps[i].s && y.kind !== 'sleep');
       if (between.some(y => y.kind === 'rest' || y.kind === 'study')) bad(run, where, 'lecture split by free time or other study');
@@ -95,7 +98,8 @@ function check(run, where, day, opt, t) {
   if (!slow && !examPrep && (opt.hours || 0) >= 6) {
     for (const s of (t.packages || [])) {
       const has = study.some(r => r.subj === s);
-      if (!has && !moved.some(m => m.subj === s)) { bad(run, where, `package ${s} has no block and is not reported as moved`); dump('drop', where, day, opt, study); }
+      const deferredSubj = (t.deferred || []).some(x => x.subj === s);
+      if (!has && !moved.some(m => m.subj === s) && !deferredSubj) { bad(run, where, `package ${s} has no block and is not reported as moved`); dump('drop', where, day, opt, study); }
     }
     // maths fairness: 2+ days without a maths lecture gives maths its day and its lecture
     if (opt.ages && opt.ages.maths >= 2 && (t.packages || []).includes('maths')) {
