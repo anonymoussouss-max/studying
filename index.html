@@ -7666,8 +7666,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   // Writes small batches, double-checks each, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
     // the bank comes first: checked problems, free and instant
-    const good = M.bankPick && !o.focus ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
+    const good = M.bankPick && !o.focus && !o.fromNotes ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
     progress?.(good.length);
+    // a mastery proof uses only the checked bank: no written problem fills the gaps
+    if (o.bankOnly) {
+      if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
+      return good.length ? { qs: good.slice(0, n) } : { error: 'bank' };
+    }
     while (good.length < n && tries < Math.ceil(n / 2) + 3) {
       tries++;
       const r = await writeSet(chs, Math.min(4, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
@@ -7678,7 +7683,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     }
     for (const q of unsure) if (good.length < n) { q.unv = true; good.push(q); }
     // the AI is down or busy: reuse older bank problems rather than fail
-    if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
+    if (good.length < n && M.bankPick && !o.fromNotes) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
     return good.length ? { qs: good.slice(0, n) } : { error: lastErr || 'json' };
   }
   /* (13 Dec 2026) "the questions being asked aren't part of my syllabus": a chapter name alone ("Basic Mathematics") let the model
@@ -7739,10 +7744,17 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const q = set.qs[Number(e.target.dataset.qi)]; if (!q || q.s || !q.x) return;
     const now = Date.now(); q.s = Math.round((now - (set.lastAns || set.start || now)) / 1000); set.lastAns = now; save();
   });
+  // Basic Mathematics and Basic Concepts have my own notes (Iroha writes those papers from them). Every other chapter proves from her bank.
+  // In the syllabus these two are "Basic Mathematics" (m-basic-mathematics) and "Mole Concept", the chapter the course calls Basic Concepts (c-mole-concept).
+  const NOTES_ONLY = /^(basic mathematics|basic concepts|mole concept)$/i;
+  const NOTES_ONLY_IDS = ['m-basic-mathematics', 'c-mole-concept'];
+  const bankOnlyChapter = id => !NOTES_ONLY_IDS.includes(id) && !NOTES_ONLY.test(String(chName(id) || '').trim());
+  M.bankOnlyChapter = bankOnlyChapter;
+  M.proofSource = id => bankOnlyChapter(id) ? 'bank' : 'notes';
   async function startSet(kind, chs, n, limitMin, extra = {}) {
     if (!chs.length) return I('Pick a chapter first, so I know what to ask.', { face: 'stern' });
     L[kind] = Object.assign({ state: 'loading', chs, limit: limitMin * 60000 }, extra); save(); M.render();
-    const r = await getSet(chs, n, null, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard });
+    const r = await getSet(chs, n, null, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard, bankOnly: kind === 'proof' && chs.every(bankOnlyChapter), fromNotes: kind === 'proof' && !chs.every(bankOnlyChapter) });
     if (r.error) { L[kind] = Object.assign(L[kind], { state: 'error', err: r.error }); save(); return M.render(); }
     Object.assign(L[kind], { state: 'open', qs: r.qs, start: Date.now() }); save(); M.render();
   }
@@ -7771,7 +7783,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>Iroha is writing your proof paper…</p>`;
-    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>Couldn't get a valid paper from the AI backend (${esc(p.err)}).</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
       <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
     return html + '</section>' + sparring();
@@ -19313,8 +19325,8 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
     const key = b.dataset.k, st = read(), need = st.skills[key] && st.skills[key].status === 'approved' ? st.skills[key].list : null; if (!need) return;
     const name = key.split(':').slice(1).join(':'), ch = (window.KgCult.LINKS[name] || [])[0];
     if (!ch || !M.getSet) return alert('No question source is mapped for this chapter yet, so a proof paper can\'t be made. Nothing was changed.');
-    const r = await M.getSet([ch], need.length, null, { hard: true });
-    if (!r || r.error || !r.qs) return alert("Couldn't get a proof paper right now. Nothing was changed.");
+    const r = await M.getSet([ch], need.length, null, { hard: true, bankOnly: M.bankOnlyChapter ? M.bankOnlyChapter(ch) : false, fromNotes: M.bankOnlyChapter ? !M.bankOnlyChapter(ch) : false });
+    if (!r || r.error || !r.qs) return alert(r && r.error === 'bank' ? 'Her question bank has no unseen problems left for this chapter, so a proof paper cannot be made. Nothing was changed.' : "Couldn't get a proof paper right now. Nothing was changed.");
     const ex = st.exposure || {}, qs = r.qs.filter(q => eligible(ex, q.bid || q.t, 'proof')).slice(0, need.length).map((q, i) => ({ id: 'q' + i, t: q.t, bid: q.bid || '', a: q.a, skills: [] }));
     if (qs.length < need.length) return alert('Not enough unseen questions for this chapter. Nothing was changed.');
     st.proof = newSession({ id: 'pf' + Date.now().toString(36), gu: key, ch, qs, limit: Math.max(15, need.length * 8) * 60000, now: Date.now() });
@@ -19330,8 +19342,8 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
     if (!ch || !M.getSet) return alert('No question source is mapped for this chapter yet, so a check can\'t be made. Nothing was changed.');
     retBusy = true;
     try {
-      const r = await M.getSet([ch], due.length, null, { hard: true });
-      if (!r || r.error || !r.qs) return alert("Couldn't get fresh questions right now. Nothing was changed.");
+      const r = await M.getSet([ch], due.length, null, { hard: true, bankOnly: M.bankOnlyChapter ? M.bankOnlyChapter(ch) : false, fromNotes: M.bankOnlyChapter ? !M.bankOnlyChapter(ch) : false });
+      if (!r || r.error || !r.qs) return alert(r && r.error === 'bank' ? 'Her question bank has no unseen problems left for this chapter, so a check cannot be made. Nothing was changed.' : "Couldn't get fresh questions right now. Nothing was changed.");
       const st2 = read(); if (st2.proof) return;
       const ex = st2.exposure || {}, qs = r.qs.filter(q => eligible(ex, q.bid || q.t, 'retention')).slice(0, due.length).map((q, i) => ({ id: 'q' + i, t: q.t, bid: q.bid || '', a: q.a, skills: [] }));
       if (qs.length < due.length) return alert('Not enough unseen questions for this check. Nothing was changed.');
