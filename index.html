@@ -4804,13 +4804,23 @@ window.KgDesk = (function () {
   function questStatus(date=today()) { const s=h.sessions.filter(s=>s.date===date), reviews=h.mistakes.reduce((n,m)=>n+m.reviews.filter(r=>r.date===date).length,0); return [s.filter(s=>s.kind==='recall').reduce((n,s)=>n+s.attempts,0)>=10,reviews>=3,C.minutes(h,days(),date)>=5]; }
   function questXP() { let n=0; for(const [d,chosen] of Object.entries(h.quests)) if (Array.isArray(chosen)) { const done=questStatus(d); chosen.forEach(q=>{if(done[q])n+=5;}); } return n; }
   function next() { if(h.next && h.next.date<=today())return h.next; const task=C.nextTask(h,today());if(task.subject!=='Mixed')return task;const subject=window.StudyPlan.focus[C.date(today()).getDay()];return subject?{task:'Solve one question on a weak '+subject+' topic',topic:'Today’s focus',subject:subject==='Mathematics'?'Maths':subject,kind:'recall',reason:'Today’s focus · start with one question, then explain why it works.'}:task; }
+  // (14 Dec 2026) a redraw must not move the page. The card is wiped and the notes node goes back a moment later,
+  // so the page is shorter for a beat and the browser pulls the scroll up. Hold the old height, then put the scroll back.
+  // A wheel, a tap, a key press or the app's own scrollIntoView means the move is wanted: then we do not touch it.
+  let holdScrollUntil=0;
+  for(const ev of ['wheel','touchmove','keydown']) addEventListener(ev,()=>{holdScrollUntil=Date.now()+400;},{passive:true,capture:true});
+  {const si=Element.prototype.scrollIntoView,st=window.scrollTo;
+    Element.prototype.scrollIntoView=function(...a){holdScrollUntil=Date.now()+900;return si.apply(this,a);};
+    window.scrollTo=function(...a){holdScrollUntil=Date.now()+900;return st.apply(window,a);};}
   function render() {
-    const keepY=(document.scrollingElement||document.documentElement).scrollTop;
+    const de=document.scrollingElement||document.documentElement;
+    const keepY=de.scrollTop, holdH=root.offsetHeight;
     // read the notes scroll before the card is detached: detaching sends every PDF viewer back to page 1 (13 Dec 2026)
     const noteScroll=[...root.querySelectorAll('#hb-session-card .kg-pdfview')].map(b=>b.scrollTop);
     const noteListY=root.querySelector('#hb-session-card [data-focus-list]')?.scrollTop||0;
     const t=totals(), nextUp=next();
     root.dataset.theme=settings().theme;
+    if(holdH>0)root.style.minHeight=holdH+'px';
     root.innerHTML=`<header class="hb-header"><div><p class="hb-eyebrow">TONIGHT’S BROADCAST FROM THE MOON</p><h1>The moon keeps your seat <span>🌙</span></h1><p>One question. One derivation. A little closer to orbit.</p></div><div class="hb-score"><strong>${t.chain} day chain</strong><span>${t.xp} XP · ${t.freezeLeft} freeze${t.freezeLeft===1?'':'s'} banked${t.graceLeft?' · ✿ grace day ready':''}</span><span>${t.weekDays}/5 study days this week</span></div></header>
       <nav class="hb-tabs" aria-label="Habit desk">${[['start','Today'],['review','Mistakes'],['progress','Progress'],['plan','Plan'],['settings','Cozy & backup']].map(([id,label])=>`<button type="button" data-view="${id}" aria-current="${view===id?'page':'false'}">${label}${id==='review' && due().length ? ` <span>${due().length}</span>`:''}</button>`).join('')}</nav>
       <div id="hb-content">${view==='start'?startView(nextUp):view==='review'?reviewView():view==='progress'?progressView():view==='plan'?planView():settingsView()}</div>
@@ -4822,8 +4832,10 @@ window.KgDesk = (function () {
     if (view==='settings') { const restore=$('hb-restore'); if(restore)restore.addEventListener('change',restoreFile); }
     updateClock();
     window.__kgMountSessionNotes?.(h.active,noteScroll,noteListY);
-    // a redraw must not move the reader away from the notes (13 Dec 2026)
-    const putY=()=>{const de=document.scrollingElement||document.documentElement;if(keepY>0&&noteScroll.some(Boolean)&&Math.abs(de.scrollTop-keepY)>4)de.scrollTop=keepY;};putY();setTimeout(putY,80);
+    // a redraw must not move the reader away from the notes (13 Dec 2026), wherever on the card they are reading (14 Dec 2026)
+    root.style.minHeight='';
+    const putY=()=>{if(Date.now()<holdScrollUntil)return;const max=de.scrollHeight-de.clientHeight,want=Math.max(0,Math.min(keepY,max));if(Math.abs(de.scrollTop-want)>2)de.scrollTop=want;};
+    putY();requestAnimationFrame(putY);setTimeout(putY,80);setTimeout(putY,250);
   }
   function startView(n) {
     const history=C.history(h,days(),today()), active=h.active;
