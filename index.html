@@ -1484,7 +1484,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     // (14 Dec 2026) Maths' own last finished lecture decides, not the newest of all three: finishing Physics today must not
     // hide a Maths gap. A subject 2+ days without a lecture takes the next day, beside the other subjects.
     const mGap=dayIso&&(()=>{const d=lastLec('maths'),n=nextLecture(syl,'maths');return !!d&&!!n&&!n.missing&&(Date.parse(dayIso)-Date.parse(d))/864e5>=2;})();
-    const stale=mGap?'maths':null;
+    // (14 Dec 2026) if the Maths package moved whole on the day before, tomorrow gives Maths its own day too:
+    // otherwise a 5-hour Maths package is pushed aside day after day and the lecture never reaches the plan.
+    const movedBefore=dayIso&&(()=>{try{const o=JSON.parse(localStorage.getItem('kg-moved-v1')||'{}')||{};
+      return (Array.isArray(o[addDays(dayIso,-1)])?o[addDays(dayIso,-1)]:[]).some(x=>x&&x.subj==='maths');}catch(e){return false;}})();
+    const nlM=(()=>{const n=nextLecture(syl,'maths');return !!n&&!n.missing;})();
+    const stale=mGap||(movedBefore&&nlM)?'maths':null;
     const mDay=bm!==bpc?bm:focus==='maths'||(stale==='maths'&&!!nextLecture(syl,'maths'));
     const set0=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     // a day of its own is what gets the stale subject's lecture back on the plan
