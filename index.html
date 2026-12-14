@@ -1490,7 +1490,10 @@ body.habit-shh #hb-session-card {text-align:center;}
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
-      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,owed:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu,title:lt?lt.title:''};};
+      // (14 Dec 2026) the stale subject's day is for its lecture first: its own revision and homework stay owed and wait for room
+      // after it, instead of filling the day and pushing the lecture whole to tomorrow again
+      const st=s==='maths'&&stale==='maths';
+      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,stale:st,owed:st?0:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu:st?0:fu,title:lt?lt.title:''};};
     // 12 Dec 2026: when no lecture of the chosen 6- or 8-hour set fits today, Physics + Chemistry (or Maths) is tried before the day becomes all revision
     // an 8-hour set whose Maths has no lecture to give tries all three subjects inside its hours, so 8 h never plans fewer lectures than 6 h
     // (12 Dec 2026: a 1 PM wake, Maths owed only revision: 6 h planned Physics + Chemistry lectures, 8 h only Physics)
