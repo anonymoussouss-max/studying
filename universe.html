@@ -2049,11 +2049,20 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   // relay logins from the room (Cloudflare TURN) for networks where a direct connection is blocked; refreshed hourly, and a call still starts without them
   async function freshIce() { if (Date.now() - iceAt < 3600e3 || !cfg) return; const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
     try { const j = await fetch(cfg.server + '/api/turn', { headers: { authorization: 'Bearer ' + cfg.token }, signal: c.signal }).then(r => r.ok ? r.json() : null); if (j && Array.isArray(j.iceServers)) { ICE = ICE0.concat(j.iceServers); iceAt = Date.now(); } } catch (e) {} clearTimeout(t); }
-  let pc = null, callId = null, local = null, screen = null, myRev = 0, doneRev = 0, ringT = null, ringSeen = null, camOff = false, micOff = false, liveAt = 0;
-  const gathered = p => new Promise(ok => { if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 3500); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+  let pc = null, callId = null, local = null, screen = null, myRev = 0, doneRev = 0, ringT = null, ringSeen = null, camOff = false, micOff = false, liveAt = 0, iceRetry = 0, discT = null;
+  // a relay takes longer to gather than a direct address: wait for it instead of sending an offer without one
+  const gathered = p => new Promise(ok => { if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, ICE.length > ICE0.length ? 8000 : 3500); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+  // a call that fails to connect is tried again on a fresh set of addresses before the page gives up (15 Dec 2026)
+  async function retryIce() { if (!pc || !V || !V.call || V.call.st !== 'live' || iceRetry >= 2) return; iceRetry++;
+    try { pc.restartIce(); await renego(); } catch (e) {} }
   function newPC() { const p = new RTCPeerConnection({ iceServers: ICE });
     p.ontrack = e => { const s = e.streams[0] || new MediaStream([e.track]); const kind = e.track.kind; const el = kind === 'audio' ? $('callaudio') : $('callremote'); if (el && el.srcObject !== s) { el.srcObject = s; el.play && el.play().catch(() => {}); } drawCall(); };
-    p.onconnectionstatechange = () => drawCall(); return p; }
+    p.onconnectionstatechange = () => { const s = p.connectionState;
+      if (s === 'failed') retryIce();
+      else if (s === 'disconnected') { clearTimeout(discT); discT = setTimeout(() => { if (p === pc && p.connectionState === 'disconnected') retryIce(); }, 6000); }
+      else { clearTimeout(discT); if (s === 'connected') iceRetry = 0; }
+      drawCall(); };
+    return p; }
   async function media(kind) { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: kind === 'video' ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false }); }
   async function startCall(kind) { try { if (!navigator.mediaDevices || !window.RTCPeerConnection) return toast('This browser can’t make calls.'); closeSheetQuiet(); toast(kind === 'video' ? '🎥 Starting a video call…' : '📞 Calling…');
       local = await media(kind); await freshIce(); pc = newPC(); local.getTracks().forEach(t => pc.addTrack(t, local)); if (kind === 'voice') pc.addTransceiver('video', { direction: 'recvonly' });
@@ -2077,7 +2086,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   async function sharp(sender, on) { if (!sender || !sender.getParameters) return; try { const p = sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
       for (const e of p.encodings) { if (on) { e.maxBitrate = 10e6; e.scaleResolutionDownBy = 1; } else { delete e.maxBitrate; delete e.scaleResolutionDownBy; } }
       await sender.setParameters(p); } catch (e) {} try { const p = sender.getParameters(); p.degradationPreference = on ? 'maintain-resolution' : 'balanced'; await sender.setParameters(p); } catch (e) {} }
-  function cleanup() { clearTimeout(ringT); try { pc && pc.close(); } catch (e) {} pc = null; [local, screen].forEach(s => s && s.getTracks().forEach(t => t.stop())); local = screen = null; callId = null; myRev = doneRev = 0; camOff = micOff = false; const b = $('callbar'); if (b) b.remove(); }
+  function cleanup() { clearTimeout(ringT); clearTimeout(discT); iceRetry = 0; try { pc && pc.close(); } catch (e) {} pc = null; [local, screen].forEach(s => s && s.getTracks().forEach(t => t.stop())); local = screen = null; callId = null; myRev = doneRev = 0; camOff = micOff = false; const b = $('callbar'); if (b) b.remove(); }
   function closeSheetQuiet() { try { if (sheet.open) sheet.close(); } catch (e) {} }
   // follow the room's call state: ring, connect, renegotiate, end
   async function followCall() { const c = V.call, me = ME();
@@ -2099,13 +2108,14 @@ dialog[data-kind=journal] .in{background:#fff3e4}
     const cs = pc && pc.connectionState, state = ringing ? `${esc(nm(c.by))} is calling${c.kind === 'video' ? ' (video)' : ''}…` : c.st === 'ring' ? `Calling ${esc(nm(other))}…` : cs === 'connected' ? `On a call with ${esc(nm(other))}${c.screen ? ` · ${c.screen === me ? 'you are' : esc(nm(c.screen)) + ' is'} sharing a screen` : ''}` : cs === 'failed' ? 'Couldn’t connect. Your networks may need a relay; try again or switch to Wi‑Fi.' : 'Connecting…';
     b.querySelector('.cstate').innerHTML = state;
     b.querySelector('.cctl').innerHTML = ringing ? `<button class="pri" data-callctl="accept-voice">📞 Answer</button>${c.kind === 'video' ? '<button data-callctl="accept-video">🎥 Answer with video</button>' : ''}<button data-callctl="decline">Decline</button>`
-      : `<button data-callctl="mic" aria-pressed="${micOff}">${micOff ? '🔇 Unmute' : '🎙 Mute'}</button>${local && local.getVideoTracks().length ? `<button data-callctl="cam" aria-pressed="${camOff}">${camOff ? '📷 Camera on' : '📷 Camera off'}</button>` : ''}${c.st === 'live' && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? `<button data-callctl="screen" aria-pressed="${!!screen}">${screen ? '🖥 Stop sharing' : '🖥 Share screen'}</button>` : ''}<button class="end" data-callctl="hang">Hang up</button>`; }
+      : `${cs === 'failed' ? '<button class="pri" data-callctl="retry">↻ Try again</button>' : ''}<button data-callctl="mic" aria-pressed="${micOff}">${micOff ? '🔇 Unmute' : '🎙 Mute'}</button>${local && local.getVideoTracks().length ? `<button data-callctl="cam" aria-pressed="${camOff}">${camOff ? '📷 Camera on' : '📷 Camera off'}</button>` : ''}${c.st === 'live' && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? `<button data-callctl="screen" aria-pressed="${!!screen}">${screen ? '🖥 Stop sharing' : '🖥 Share screen'}</button>` : ''}<button class="end" data-callctl="hang">Hang up</button>`; }
   document.addEventListener('click', e => { const t = e.target.closest('[data-call],[data-callctl],[data-watch],[data-open="profile"],#sheetin [data-react]'); if (!t || !V) return; const d = t.dataset;
     if (d.react) { act('react', { e: d.react }); return toast(d.react + ' sent'); } // the room's own handler only listens inside the main view
     if (d.open === 'profile') { ui.profileWho = d.who || null; if (t.closest('#sheetin')) openSheet('profile'); return; } // in the main view the ordinary sheet opener shows it
     if (d.call) return startCall(d.call);
     if (d.callctl) { const c = V.call; if (d.callctl === 'accept-voice') return answerCall('voice'); if (d.callctl === 'accept-video') return answerCall('video');
       if (d.callctl === 'decline') return c && act('call.end', { call: c.id, why: 'declined' });
+      if (d.callctl === 'retry') { if (!c) return; const kind = c.kind, old = c.id; cleanup(); act('call.end', { call: old }); return startCall(kind); }
       if (d.callctl === 'hang') { if (c) act('call.end', { call: c.id }); cleanup(); return drawCall(); }
       if (d.callctl === 'mic') { micOff = !micOff; local && local.getAudioTracks().forEach(x => x.enabled = !micOff); return drawCall(); }
       if (d.callctl === 'cam') { camOff = !camOff; local && local.getVideoTracks().forEach(x => x.enabled = !camOff); return drawCall(); }
