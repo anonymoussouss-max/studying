@@ -93,8 +93,8 @@ dialog .sealed{background:rgb(255 255 255 / .06);border-color:rgb(228 213 183 / 
 #chat button{border-color:#bfa98a;background:#fbf4e6;color:var(--ink)}#chat button.pri{background:var(--jade2);color:#fff}
 #chatlog{flex:1;overflow:auto;padding:.6rem .8rem}
 .msg{max-width:85%;margin:.3rem 0;padding:.45em .7em;border-radius:12px;background:#fffaf0;border:1px solid #e3d3b5;word-wrap:break-word;white-space:pre-wrap}.msg .meta,.msg p{white-space:normal}
-.msg.me{margin-left:auto;background:#e3efe8;border-color:#bcd6c8}.msg .meta{font-size:.72rem;color:#7a6a58;display:flex;gap:.5rem;align-items:center}
-.msg .meta button{min-height:28px;padding:0 .4em;font-size:.72rem}
+.msg.me{margin-left:auto;background:#e3efe8;border-color:#bcd6c8}.msg .meta{font-size:.72rem;color:#7a6a58;display:flex;gap:.5rem;row-gap:.25rem;align-items:center;flex-wrap:wrap}
+.msg .meta button{min-height:28px;padding:0 .4em;font-size:.72rem;white-space:nowrap}
 .divider{display:flex;align-items:center;gap:.5rem;color:var(--rose);font-size:.8rem;margin:.6rem 0}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid var(--rose)}
 #chat form{display:flex;gap:.4rem;padding:.5rem;border-top:1px solid var(--paper2)}#chat textarea{min-height:44px;height:44px}
 /* arrival */
@@ -1693,8 +1693,15 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   function renderChat() {
     if (!V) return; const n = unread(), quiet = R() && (O.GAME[R().game].kind === 'deep' || (MOOD[R().mood] || {}).deep);
     chatbtn.innerHTML = n ? `💬<span class="lbl"> Chat · ${n} new message${n === 1 ? '' : 's'}</span><span class="ph" aria-hidden="true"> ${n}</span>${quiet ? '' : '<span class="dot"></span>'}` : '💬<span class="lbl"> Chat</span>';
-    if (!chatOpen) return; const log = $('chatlog'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
+    if (!chatOpen) return; const log = $('chatlog'), fromBottom = log.scrollHeight - log.scrollTop - log.clientHeight, atBottom = fromBottom < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
     const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
+    // the same conversation drawn again is left alone: a redraw for presence or a heartbeat must not touch the log,
+    // because rebuilding it is what made pictures blink and the reading position jump (15 Dec 2026)
+    const sig = [V.aiReads ? 1 : 0, V.chat.length >= 80 ? 1 : 0, chatOlder.length, firstNew ? firstNew.id : '', n, (V.stickers || []).length,
+      ui.memSel ? [...ui.memSel].sort().join(',') : '', mine.map(a => a.id + (a.failed ? '!' : '')).join(','),
+      V.chat.map(c => c.id + (c.del ? 'x' : '') + (c.img && imgSrc.has(c.img) ? 'i' : '')).join(',')].join('|');
+    if (sig === log.__sig) { $('jumpnew').hidden = !(firstNew && !atBottom); markRead(); return; }
+    log.__sig = sig; log.__fromBottom = fromBottom;
     log.innerHTML = (V.aiReads ? `<p class="small aion">👂 ${seatedG().map(g => GNAME[g]).join(' & ')} can read this chat. <button data-aisheet="1">Change</button></p>` : '') + (V.chat.length >= 80 ? '<button id="older">Show older messages</button>' : '') + chatOlder.concat(V.chat).map(c => `${firstNew && c.id === firstNew.id ? `<div class="divider" id="newdiv">${n} new message${n === 1 ? '' : 's'}</div>` : ''}<div class="msg${c.from === ME() && !c.guest ? ' me' : ''}${c.guest ? ' gmsg' : ''}${ui.memSel && ui.memSel.has(c.id) ? ' picked' : ''}${c.stk && !c.del ? ' stkmsg' : ''}" data-n="${c.n}">${ui.memSel && !c.del && !c.guest ? `<label class="memchk"><input type="checkbox" data-mempick="${c.id}" ${ui.memSel.has(c.id) ? 'checked' : ''}> remember</label>` : ''}${c.del ? '<i class="small">removed</i>' : msgBody(c)}<div class="meta">${esc(c.guest ? GNAME[c.guest] + (c.game ? ' · explaining ' + ((O.GAME[c.game] || {}).title || 'a game') : '') : c.from === ME() ? 'You' : nm(c.from))} · ${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${!c.del && (c.from === ME() || c.guest) ? ` <button data-del="${c.id}">Remove</button>` : ''}${!c.del ? ` <button data-chatre="${c.id}">Reply</button>` : ''}${!c.del && c.img && !(V.stickers || []).includes(c.img) ? ` <button data-savestk="${esc(c.img)}">☆ Save sticker</button>` : ''}${!c.del && !c.img ? ` <button data-keepmsg="${c.id}">Save to keepsakes</button>` : ''}</div></div>`).join('')
       + mine.map(a => `<div class="msg me">${a.img ? (a.stk ? '🙂 sticker' : '📷 picture') : esc(a.text)}<div class="meta">${a.failed ? 'Not sent · <button data-retry="1">Retry</button>' : 'Sending…'}</div></div>`).join('');
     loadImgs(log); const nd = $('newdiv'); if (ui.chatJump && nd) { nd.scrollIntoView({ block: 'start' }); ui.chatJump = false; } else if (atBottom) log.scrollTop = log.scrollHeight;
@@ -1728,7 +1735,7 @@ dialog[data-kind=journal] .in{background:#fff3e4}
   $('chatin').addEventListener('focus', () => setTimeout(fitChat, 250)); $('chatin').addEventListener('blur', () => setTimeout(fitChat, 100));
   $('chatbig').onclick = () => { const on = $('chat').classList.toggle('big'); $('chatbig').setAttribute('aria-pressed', String(on)); $('chatbig').textContent = on ? 'Smaller' : 'Expand'; fitChat(); };
   chatbtn.onclick = () => chatOpen ? closeChat() : openChat(); $('chatclose').onclick = closeChat; $('jumpnew').onclick = () => { ui.chatJump = true; renderChat(); };
-  $('chatlog').addEventListener('scroll', () => { markRead(); const nd = $('newdiv'); $('jumpnew').hidden = !nd || nd.getBoundingClientRect().top > 0 && nd.getBoundingClientRect().top < $('chatlog').getBoundingClientRect().bottom; });
+  $('chatlog').addEventListener('scroll', () => { const lg = $('chatlog'); lg.__fromBottom = lg.scrollHeight - lg.scrollTop - lg.clientHeight; markRead(); const nd = $('newdiv'); $('jumpnew').hidden = !nd || nd.getBoundingClientRect().top > 0 && nd.getBoundingClientRect().top < $('chatlog').getBoundingClientRect().bottom; });
   $('chatlog').addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.del) return act('chat.del', { msg: t.dataset.del });
     if (t.dataset.keepmsg) { const c = V.chat.concat(chatOlder).find(x => x.id === t.dataset.keepmsg); if (c) { act('keep.propose', { kind: 'line', title: 'A line worth keeping', body: c.text }); toast('Offered to keepsakes · kept once you both agree'); } return; }
@@ -1986,14 +1993,26 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 
   // ----- pictures and stickers: the room server keeps each one apart from the chat; a sticker can be kept in your drawer and sent again -----
   const imgCache = new Map(); let replyTo = null;
+  // a picture already fetched on this device is drawn at once on every redraw, and its box is reserved, so the
+  // chat never blinks or jumps when the log is rebuilt (15 Dec 2026)
+  const imgSrc = new Map(), imgSize = new Map();
   function loadImgs(root) { (root || document).querySelectorAll('img[data-img]:not([data-ld])').forEach(async el => { const id = el.dataset.img; el.dataset.ld = '1';
-    el.addEventListener('load', () => { const lg = el.closest('#chatlog'); if (lg && lg.scrollHeight - lg.scrollTop - lg.clientHeight < el.clientHeight + 80) lg.scrollTop = lg.scrollHeight; }, { once: true });
-    try { let p = imgCache.get(id); if (!p) { p = fetch(cfg.server + '/api/img?id=' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => r.ok ? r.text() : Promise.reject(new Error('gone'))); imgCache.set(id, p); } el.src = await p; }
+    el.__h0 = el.getBoundingClientRect().height;
+    el.addEventListener('load', () => { if (el.naturalWidth && el.naturalHeight) imgSize.set(id, { w: el.naturalWidth, h: el.naturalHeight }); keepPlace(el); }, { once: true });
+    try { let p = imgCache.get(id); if (!p) { p = fetch(cfg.server + '/api/img?id=' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => r.ok ? r.text() : Promise.reject(new Error('gone'))); imgCache.set(id, p); }
+      const src = await p; imgSrc.set(id, src); if (el.src !== src) el.src = src; }
     catch (e) { imgCache.delete(id); el.alt = 'picture unavailable'; } }); }
+  // a picture that finishes loading after the log was drawn must not move what you are reading
+  function keepPlace(el) { const lg = el.closest('#chatlog'); if (!lg) return; const from = lg.__fromBottom;
+    if (from != null && from < 40) { lg.scrollTop = lg.scrollHeight; return; }
+    const grew = el.getBoundingClientRect().height - (el.__h0 || 0);
+    if (grew > 0 && el.getBoundingClientRect().bottom < lg.getBoundingClientRect().top) lg.scrollTop += grew; }
+  const imgTag = c => { const id = c.img, src = imgSrc.get(id), sz = imgSize.get(id);
+    return `<img class="cimg${c.stk ? ' stk' : ''}" data-img="${esc(id)}"${src ? ` src="${esc(src)}"` : ''}${sz ? ` width="${sz.w}" height="${sz.h}"` : ''} alt="${c.stk ? 'sticker' : 'picture'}">`; };
   const snip = c => c.del ? 'a removed message' : c.img ? (c.stk ? 'a sticker' : 'a picture') : String(c.text || '').slice(0, 70);
   function msgBody(c) { const q = c.re ? V.chat.concat(chatOlder).find(x => x.id === c.re) : null;
     return (c.re ? `<div class="req">↩ ${q ? esc((q.guest ? GNAME[q.guest] : q.from === ME() ? 'You' : nm(q.from)) + ': ' + snip(q)) : 'an earlier message'}</div>` : '')
-      + (c.img ? `<img class="cimg${c.stk ? ' stk' : ''}" data-img="${esc(c.img)}" alt="${c.stk ? 'sticker' : 'picture'}">` : '') + (c.text ? esc(c.text) : ''); }
+      + (c.img ? imgTag(c) : '') + (c.text ? esc(c.text) : ''); }
   function setReply(id) { replyTo = id || null; const c = id ? V.chat.concat(chatOlder).find(x => x.id === id) : null, rb = $('replybar'); if (!c) replyTo = null;
     if (rb) { rb.hidden = !c; rb.innerHTML = c ? `<span>↩ Replying to ${esc(c.guest ? GNAME[c.guest] : c.from === ME() ? 'yourself' : nm(c.from))}: ${esc(snip(c))}</span><button type="button" data-unreply="1" aria-label="Cancel the reply">×</button>` : ''; }
     const wi = $('wreplyin'); if (wi) wi.placeholder = c ? 'Reply to: ' + snip(c) : 'Message…'; }
