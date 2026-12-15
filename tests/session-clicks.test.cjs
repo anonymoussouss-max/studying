@@ -30,3 +30,14 @@ test('practice painting objects fall back to their Study tab during a session', 
   assert.ok(src.includes("M?.SECTIONS?.study"), 'the Study tabs are consulted');
   assert.ok(src.includes("if (hit && M.go) M.go('study', hit[0]);"), 'the object opens its own Study tab when no tab button is on screen');
 });
+
+test('the lecture scroll never traps the wheel: the page keeps scrolling past the list', () => {
+  const css = html.slice(html.indexOf("st.id='kg-ss-css'"), html.indexOf("document.head.appendChild(st);", html.indexOf("st.id='kg-ss-css'")));
+  assert.ok(css, 'the lecture scroll styles are on the page');
+  const list = /\.kg-ss-list\{([^}]*)\}/.exec(css);
+  assert.ok(list, '.kg-ss-list is styled');
+  assert.ok(!/overscroll-behavior:contain/.test(list[1]), 'the list does not swallow the scroll at its end');
+  assert.ok(/overscroll-behavior:auto/.test(list[1]), 'the page chains after the list reaches its end');
+  assert.ok(!/max-height/.test(list[1]), 'a short window lets the list grow so the page scrolls instead of nesting');
+  assert.match(css, /@media\(min-height:760px\)\{\.kg-ss-list\{max-height:270px\}\}/, 'only a tall window keeps the compact list');
+});
