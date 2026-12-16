@@ -7822,10 +7822,23 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   M.getSet = getSet;
   M.attemptLog = o => attempt(o);
+  // (16 Dec 2026) a proof answer often carries the working ("total length = 4", "product = -16/5"): read the final
+  // answer after the last "=" or "is", and handle a fraction like -16/5, instead of only a number at the start
+  const answerNum = s => {
+    const raw = String(s ?? '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g, c => SUPD[c]).replace(/−/g, '-').replace(/,/g, '');
+    const tail = raw.split(/=| is /i).pop();
+    const fm = /([-+]?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/.exec(tail);
+    if (fm) return Number(fm[1]) / Number(fm[2]);
+    const v = M.num(tail);
+    if (Number.isFinite(v)) return v;
+    const all = raw.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);
+    return all && all.length ? Number(all[all.length - 1]) : NaN;
+  };
+  M.answerNum = answerNum;
   const right = M.right = (q, x) => {
     if (q.type === 'mcq') return String(x ?? '') === String(q.a);
     if (q.type === 'multi') return String(x || '').split(',').filter(s => s !== '').sort().join() === q.a.map(String).sort().join();
-    const v = M.num(x); return Number.isFinite(v) && Math.abs(v - q.a) <= Math.max(Math.abs(q.a) * q.tol, 1e-9); };
+    const v = answerNum(x); return Number.isFinite(v) && Math.abs(v - q.a) <= Math.max(Math.abs(q.a) * q.tol, 1e-9); };
   const sets = { sprint: () => L.sprint, proof: () => L.proof, raid: () => L.raid };
   /* ---------- key and answer text for every question type (here, so a card drawn while the page is still loading can show them) ---------- */
   const L4 = 'ABCD';
@@ -7895,7 +7908,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>Iroha is writing your proof paper…</p>`;
     else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
-      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
+      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>${p.state === 'done' ? '<button class="kl-ghost" data-a="proofremark" title="Re-read my answers with the working included (e.g. total length = 4)">Re-mark this paper</button>' : ''}`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
     return html + '</section>' + sparring();
   };
 
@@ -8083,6 +8096,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     setgrade: b => grade(b.dataset.set),
     setclose: b => { L[b.dataset.set] = null; save(); M.render(); },
     proofnew: () => { const id = L.proof && L.proof.ch; if (id) startSet('proof', [id], 10, 60, { ch: id }); },
+    proofremark: () => { const p = L.proof; if (!p || p.state !== 'done') return; for (const q of p.qs) { if (q.disputed) continue; q.ok = right(q, q.x); } p.score = p.qs.filter(q => q.ok).length; save(); proofResult(false); M.render(); M.checkStickers(); },
     qconf: b => { const set = L[b.dataset.set]; if (set && set.qs) { set.qs[Number(b.dataset.i)].conf = b.dataset.v; save(); for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } },
     qdispute: async b => {
       const set = L[b.dataset.set], q = set.qs[Number(b.dataset.i)]; b.disabled = true; b.textContent = 'Re-checking…';
