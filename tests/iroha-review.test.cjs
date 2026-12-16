@@ -187,6 +187,11 @@ test('actions are read as data: LaTeX survives, the lines are hidden, junk is re
   assert.deepStrictEqual(r.bad, ['unreadable action']);
   const r2 = C.parseActs('<<act {"op":"ask","q":"\\\\theta and \\nu with \\"quotes\\"\\nnext line"}>>');
   assert.strictEqual(r2.acts[0].q, '\\theta and \\nu with "quotes"\nnext line');
+  // (16 Dec 2026) the model sometimes writes [[act {...}]] instead of <<act {...}>>: parse it and hide the line
+  const r3 = C.parseActs('Question 2: how many grams?\n[[act {"op":"ask","block":"b1","skill":"s1","q":"How many grams of O3?","page":"A p. 19"}]]');
+  assert.strictEqual(r3.acts[0].op, 'ask');
+  assert.strictEqual(r3.acts[0].q, 'How many grams of O3?');
+  assert.strictEqual(r3.clean, 'Question 2: how many grams?');
 });
 
 test('what Iroha may and may not do on the desk', () => {

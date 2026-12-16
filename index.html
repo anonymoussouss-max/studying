@@ -16268,7 +16268,9 @@ window.KgReviewCore = (() => {
     if (later) return { err: `undo "${later.text}" first: it changed the same thing` };
     return { ok: true, e };
   }
-  const ACT_RE = /<<\s*act\s+(\{[\s\S]*?\})\s*>>/gi;
+  // (16 Dec 2026) the model sometimes writes [[act {...}]] instead of <<act {...}>>; accept both so the line is
+  // parsed and hidden instead of showing raw in the chat
+  const ACT_RE = /(?:<<|\[\[)\s*act\s+(\{[\s\S]*?\})\s*(?:>>|\]\])/gi;
   function parseActs(reply) {
     const acts = [], bad = [];
     for (const m of String(reply || '').matchAll(ACT_RE)) {
