@@ -21,3 +21,15 @@ test('a finished proof can be re-marked with the working included', () => {
   assert.match(html, /proofremark: \(\) => \{/);
   assert.match(html, /data-a="proofremark"/);
 });
+
+test('a proof stuck on loading can be retried or closed', () => {
+  assert.match(html, /p\.state === 'loading'\) html \+= `<h3>\$\{esc\(c\.name\)\}<\/h3><p>\$\{p\.at && Date\.now\(\) - p\.at > 120000/);
+  assert.match(html, /data-a="proofnew">Try again<\/button>/);
+  assert.match(html, /for \(const k of \['proof', 'sprint', 'raid'\]\) if \(L\[k\] && L\[k\]\.state === 'loading'\)/);
+});
+
+test('a failed new proof can restore the last finished one', () => {
+  assert.match(html, /if \(L\[kind\] && L\[kind\]\.state === 'done' && Array\.isArray\(L\[kind\]\.qs\)\) L\[kind \+ 'Prev'\] = L\[kind\];/);
+  assert.match(html, /proofrestore: \(\) => \{/);
+  assert.match(html, /data-a="proofrestore">Restore the last proof<\/button>/);
+});
