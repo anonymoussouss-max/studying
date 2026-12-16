@@ -2144,11 +2144,14 @@ body.habit-shh #hb-session-card {text-align:center;}
     // every study chunk counts, whichever plan it came from: capped at its known length, or 180 minutes if the plan has changed since
     const isStudy = id => (!!subject(id) && !/^(astro|german)/.test(id)) || /-(chunk|sp|rev|hw)\b/.test(id); // Courses, Astrophysics and German sit outside the study budget
     for (const [id, min] of Object.entries(d.completed || {})) if (isStudy(id) && Number.isFinite(min)) schedule += Math.max(0, Math.min(P.limits[id] ?? limits[id] ?? P.full?.[id] ?? 180, min));
-    const sessions = h.sessions.filter(s=>s.date === iso && !['Other','Astrophysics','German'].includes(s.subject)).reduce((n,s)=>n+s.minutes,0); // "Other stuff" (projects) isn't study
+    const study = h.sessions.filter(s=>s.date === iso && !['Other','Astrophysics','German'].includes(s.subject)); // "Other stuff" (projects) isn't study
+    // a session started from a planned block and that block marked done are two views of the same work, so the larger is
+    // used; an independent session is work of its own and always adds (16 Dec 2026)
+    const timed = study.filter(s=>!s.free).reduce((n,s)=>n+s.minutes,0);
+    const free = study.filter(s=>s.free).reduce((n,s)=>n+s.minutes,0);
     // course lectures: seconds the video actually played (never while a desk timer was running, which already counts it)
     const lectures = 0; // course-library videos are outside the study budget (29 Nov 2026)
-    // These are two views of study; use the larger total to avoid double counting.
-    return Math.max(schedule, Math.round(sessions + lectures));
+    return Math.max(schedule, Math.round(timed + lectures)) + Math.round(free);
   }
   // each chapter medal from the Moon Lab adds a banked freeze
   function medalFreezes() { try { return Object.keys(labData().medals || {}).length; } catch (e) { return 0; } }
@@ -2157,7 +2160,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   function history(h, days, today) {
     const dates = [...Object.keys(days), ...h.sessions.map(s=>s.date), ...h.rests].filter(d=>validDate(d) && d<=today).sort();
     const sessionMinutes = new Map(); for (const s of h.sessions) sessionMinutes.set(s.date,(sessionMinutes.get(s.date) || 0)+s.minutes);
-    const total = iso => Math.max(minutes({sessions:[]},days,iso),sessionMinutes.get(iso) || 0);
+    // the same rule as the day's total: planned blocks and timed sessions are two views of one day, independent sessions add
+    const total = iso => minutes(h, days, iso);
     const restSet = new Set(h.rests);
     const first = dates.find(d=>total(d)>=P.need(!!days[d]?.shortDay,d) || restSet.has(d) || days[d]?.rested);
     const statuses = {}, freezes = {}, rests = {}, graces = {}; let chain = 0, run = 0, bank = Math.min(3, medalFreezes()); const breaks = doctorBreaks();
@@ -2219,6 +2223,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     const score=values.score===''?null:Number(values.score), max=Number(values.max || 300);
     if (a.kind==='mock' && (!Number.isFinite(score)||score<0||!Number.isFinite(max)||max<=0||score>max)) throw new Error('Enter a mock score between zero and its maximum.');
     const s={id:a.id,date:a.date,task:a.task,topic:a.topic,subject:a.subject,kind:a.kind,hard:!!a.hard,comeback:!!a.comeback,minutes:Math.floor(elapsed(a,now)/60000*10)/10,endedAt:now,attempts,correct,win:values.win.trim(),discovery:String(values.discovery || '').trim().slice(0,6000),distractions:(a.distractions || []).slice(0,20),mood:values.mood,recall:recall.filter(Boolean),score,max};
+    // an independent session is work of its own: it adds to the day instead of being folded into the planned blocks (16 Dec 2026)
+    if (a.free) s.free = true;
     s.xp=xp(s); return s;
   }
   function compare(h,days,today) {
@@ -5263,7 +5269,7 @@ window.KgDesk = (function () {
     // study done away from the timer (16 Dec 2026): an ordinary session, so the day's total matches what really happened
     logStudy(subject,minutes){const m=Math.round(+minutes);if(!(m>=5&&m<=600))return false;
       const subj=['Maths','Physics','Chemistry','Mixed'].includes(subject)?subject:'Mixed';
-      const s={id:'log-'+Date.now().toString(36),date:today(),task:'Logged by hand',topic:subj,subject:subj,kind:'study',noRecall:true,hard:false,comeback:false,minutes:m,endedAt:Date.now(),attempts:0,correct:0,win:'Logged by hand',discovery:'',distractions:[],mood:'calm',recall:[],score:null,max:300,manual:true};
+      const s={id:'log-'+Date.now().toString(36),date:today(),task:'Logged by hand',topic:subj,subject:subj,kind:'study',noRecall:true,hard:false,comeback:false,minutes:m,endedAt:Date.now(),attempts:0,correct:0,win:'Logged by hand',discovery:'',distractions:[],mood:'calm',recall:[],score:null,max:300,manual:true,free:true};
       s.xp=C.xp?C.xp(s):0;h.sessions.push(s);save();render();return true;},
     // independent session from the Study tab: just a timer, no method and no recall at the end
     startFree(v){if(h.active)throw new Error('Finish your current session first.');const topic=String(v.topic||'').trim()||'Independent study';
