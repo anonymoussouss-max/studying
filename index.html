@@ -3608,6 +3608,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
         // "I can't see a new message from you, only the reference pages and site notes" while my answer sat in the chat.
         if (text && !String(lm.content || "").startsWith(text)) lm.content = text + "\n\n" + String(lm.content || ""); }
       else if (Array.isArray(image) && image.strips) msgs[msgs.length - 1].content += `\n\n[not typed by me: I sent one tall picture; it comes as ${image.length} strips, top to bottom. Read all of them.]`;
+      else if (Array.isArray(image) && image.length > 1) msgs[msgs.length - 1].content += `\n\n[not typed by me: I sent ${image.length} pictures; read all of them.]`;
       if (typed) window.__kgTypedAt = Date.now();
       const long = !image && (!!ipdf || !!window.KgIroha?.ws?.());
       const r = await postMine(msgs, ameContext(), "iroha", image ? 45000 : long ? 50000 : 15000, image, long);
@@ -3646,14 +3647,23 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   // what a chat picture is shrunk to: small enough that the model takes it with a long conversation
   const CHAT_PIC = { maxPx: 1024, q: .7, budget: 150000, maxStrips: 2 };
   window.__kgStripsFor = stripsFor;
-  const pinput = document.createElement("input"); pinput.type = "file"; pinput.accept = "image/*"; pinput.hidden = true;
-  const pbtn = document.createElement("button"); pbtn.type = "button"; pbtn.id = "iroha-photo"; pbtn.textContent = "📷"; pbtn.title = "Send a photo of your working"; pbtn.setAttribute("aria-label", "Send a photo of your working");
+  const pinput = document.createElement("input"); pinput.type = "file"; pinput.accept = "image/*"; pinput.multiple = true; pinput.hidden = true;
+  const pbtn = document.createElement("button"); pbtn.type = "button"; pbtn.id = "iroha-photo"; pbtn.textContent = "📷"; pbtn.title = "Send photos of your working (up to 3)"; pbtn.setAttribute("aria-label", "Send photos of your working");
   isend.parentNode.insertBefore(pbtn, isend); isend.parentNode.appendChild(pinput);
   pbtn.addEventListener("click", () => pinput.click());
   pinput.addEventListener("change", async () => {
-    const f = pinput.files[0]; pinput.value = ""; if (!f) return;
-    try { iSend(iinput.value.trim() || "Check the working in this photo. Point to the exact line where it breaks.", await shrink(f, CHAT_PIC)); }
-    catch (e) { iAdd("ame", "I couldn't read that image. Try a JPG or PNG."); }
+    // (16 Dec 2026) more than one photo at a time: up to 3, each as one image (the backend takes 3 images at once)
+    const files = [...pinput.files]; pinput.value = ""; if (!files.length) return;
+    try {
+      const imgs = [];
+      for (const f of files.slice(0, 3)) {
+        const s = await shrink(f, files.length > 1 ? Object.assign({}, CHAT_PIC, { maxStrips: 1 }) : CHAT_PIC);
+        if (Array.isArray(s)) imgs.push(...s); else imgs.push(s);
+      }
+      if (!imgs.length) return;
+      const image = imgs.length === 1 ? imgs[0] : imgs;
+      iSend(iinput.value.trim() || (imgs.length > 1 ? "Check the working in these photos. Point to the exact line where it breaks." : "Check the working in this photo. Point to the exact line where it breaks."), image);
+    } catch (e) { iAdd("ame", "I couldn't read that image. Try a JPG or PNG."); }
   });
   /* ---------- pasting an image (Ctrl+V) attaches it; it goes with the next message ---------- */
   let pasted = null;
