@@ -2,7 +2,7 @@
 // B24 (13 Dec 2026): the mood check-in never promises an "8-hour plan" (a short day does not shrink the plan), and Heavy shows the real 80% number.
 const test = require('node:test'), assert = require('node:assert');
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(process.env.KG_INDEX || path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(process.env.KG_INDEX || path.join(__dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const start = html.indexOf('function setMood('), end = html.indexOf('function openMood(');
 const src = html.slice(start, end);
 test('mood check-in copy promises no 8-hour plan', () => {
