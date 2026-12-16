@@ -7876,7 +7876,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   M.proofSource = id => bankOnlyChapter(id) ? 'bank' : 'notes';
   async function startSet(kind, chs, n, limitMin, extra = {}) {
     if (!chs.length) return I('Pick a chapter first, so I know what to ask.', { face: 'stern' });
-    L[kind] = Object.assign({ state: 'loading', chs, limit: limitMin * 60000 }, extra); save(); M.render();
+    // (16 Dec 2026) keep the last finished paper so a failed new one can be restored
+    if (L[kind] && L[kind].state === 'done' && Array.isArray(L[kind].qs)) L[kind + 'Prev'] = L[kind];
+    const at = Date.now();
+    L[kind] = Object.assign({ state: 'loading', chs, limit: limitMin * 60000, at }, extra); save(); M.render();
+    // (16 Dec 2026) a reload or a dropped request left the paper stuck on "writing…" forever: after 3 minutes it
+    // becomes an error with Try again, and the loading card always offers Try again / Close
+    setTimeout(() => { if (L[kind] && L[kind].state === 'loading' && L[kind].at === at) { L[kind].state = 'error'; L[kind].err = 'timeout'; save(); M.render(); } }, 180000);
     const r = await getSet(chs, n, null, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard, bankOnly: kind === 'proof' && chs.every(bankOnlyChapter), fromNotes: kind === 'proof' && !chs.every(bankOnlyChapter) });
     if (r.error) { L[kind] = Object.assign(L[kind], { state: 'error', err: r.error }); save(); return M.render(); }
     Object.assign(L[kind], { state: 'open', qs: r.qs, start: Date.now() }); save(); M.render();
@@ -7905,8 +7911,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const p = L.proof, c = p && chap(p.ch);
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
-    else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>Iroha is writing your proof paper…</p>`;
-    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
       <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>${p.state === 'done' ? '<button class="kl-ghost" data-a="proofremark" title="Re-read my answers with the working included (e.g. total length = 4)">Re-mark this paper</button>' : ''}`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
     return html + '</section>' + sparring();
@@ -8097,6 +8103,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     setclose: b => { L[b.dataset.set] = null; save(); M.render(); },
     proofnew: () => { const id = L.proof && L.proof.ch; if (id) startSet('proof', [id], 10, 60, { ch: id }); },
     proofremark: () => { const p = L.proof; if (!p || p.state !== 'done') return; for (const q of p.qs) { if (q.disputed) continue; q.ok = right(q, q.x); } p.score = p.qs.filter(q => q.ok).length; save(); proofResult(false); M.render(); M.checkStickers(); },
+    proofrestore: () => { if (!L.proofPrev) return; L.proof = L.proofPrev; delete L.proofPrev; save(); M.render(); M.checkStickers(); },
     qconf: b => { const set = L[b.dataset.set]; if (set && set.qs) { set.qs[Number(b.dataset.i)].conf = b.dataset.v; save(); for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } },
     qdispute: async b => {
       const set = L[b.dataset.set], q = set.qs[Number(b.dataset.i)]; b.disabled = true; b.textContent = 'Re-checking…';
@@ -8175,6 +8182,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const ex = examDate(), left = ex ? gap(ex, d) : null;
     if (left !== null && left <= 30 && left >= 0 && !L.finalMonth) { L.finalMonth = ex; save(); I("Thirty days left. From here, new chapters cost more than they give. Let's switch to timed papers and old misses.", { face: 'stern' }); }
   }, 60000);
+  // (16 Dec 2026) a reload while a paper was being written leaves it on "loading…" forever: reset it so Try again shows
+  for (const k of ['proof', 'sprint', 'raid']) if (L[k] && L[k].state === 'loading') { L[k].state = 'error'; L[k].err = 'reload'; }
   M.render();
 })();
 
