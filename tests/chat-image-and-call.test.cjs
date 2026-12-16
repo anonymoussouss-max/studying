@@ -12,8 +12,15 @@ test('a chat picture is shrunk to a byte budget, so the model can take it with t
   assert.ok(fn[1].includes('data.length > budget'), 'the picture is re-encoded until it fits');
   assert.ok(fn[1].includes('opt.maxStrips'), 'the number of strips can be capped');
   assert.match(html, /const CHAT_PIC = \{ maxPx: 1024, q: \.7, budget: 150000, maxStrips: 2 \};/, 'chat pictures have their own size');
-  assert.ok(html.includes('await shrink(f, CHAT_PIC)'), 'the photo button uses it');
+  assert.ok(html.includes('await shrink(f, files.length > 1 ? Object.assign({}, CHAT_PIC, { maxStrips: 1 }) : CHAT_PIC)'), 'the photo button uses it');
   assert.ok(html.includes('await shrink(file, CHAT_PIC)'), 'a pasted picture uses it');
+});
+
+test('more than one photo can be sent to Iroha at once', () => {
+  assert.match(html, /pinput\.multiple = true/);
+  assert.match(html, /for \(const f of files\.slice\(0, 3\)\)/);
+  assert.match(html, /const image = imgs\.length === 1 \? imgs\[0\] : imgs;/);
+  assert.match(html, /I sent \$\{image\.length\} pictures; read all of them/);
 });
 
 test('a picture message sends only the last few messages, so the picture has room', () => {
