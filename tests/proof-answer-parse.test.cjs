@@ -22,11 +22,6 @@ test('proof answers with working are read from the final answer', () => {
   assert.strictEqual(answerNum('1 + root 3'), 1 + Math.sqrt(3));
 });
 
-test('a finished proof can be re-marked with the working included', () => {
-  assert.match(html, /proofremark: \(\) => \{/);
-  assert.match(html, /data-a="proofremark"/);
-});
-
 test('a proof stuck on loading can be retried or closed', () => {
   assert.match(html, /p\.state === 'loading'\) html \+= `<h3>\$\{esc\(c\.name\)\}<\/h3><p>\$\{p\.at && Date\.now\(\) - p\.at > 120000/);
   assert.match(html, /data-a="proofnew">Try again<\/button>/);
@@ -39,10 +34,22 @@ test('a failed new proof can restore the last finished one', () => {
   assert.match(html, /data-a="proofrestore">Restore the last proof<\/button>/);
 });
 
-test('a wrong question can be marked correct and a chapter marked as mastered', () => {
-  assert.match(html, /qmark: b => \{/);
-  assert.match(html, /data-a="qmark"/);
-  assert.match(html, /proofmaster: b => \{/);
-  assert.match(html, /data-a="proofmaster"/);
-  assert.match(html, /data-a="proofmaster" data-id="\$\{x\.id\}" title="Mark this chapter as mastered \(medal\)">🏅 Mastered<\/button>/);
+test('self-marking is gone: Iroha analyses the paper instead', () => {
+  assert.ok(!html.includes('data-a="qmark"'), 'no Mark correct button');
+  assert.ok(!html.includes('data-a="proofmaster"'), 'no Mark as mastered button');
+  assert.ok(!html.includes('data-a="proofremark"'), 'no Re-mark this paper button');
+  assert.match(html, /async function analyzeProof\(set\) \{/);
+  assert.match(html, /IROHA'S ANALYSIS/);
+  assert.match(html, /if \(kind === 'proof'\) \{ proofResult\(true\); analyzeProof\(set\); \}/);
+});
+
+test('a failed proof has a 24-hour cooldown before the next attempt', () => {
+  assert.match(html, /set\.doneAt = Date\.now\(\)/);
+  assert.match(html, /p\.doneAt \+ 24 \* 3600 \* 1000 - Date\.now\(\)/);
+  assert.match(html, /Next proof in \$\{cdH\} h/);
+  assert.match(html, /The cooldown stops retrying on a bad day/);
+});
+
+test('Abandon closes the proof/sprint, not the lecture study set', () => {
+  assert.match(html, /setclose: b => \{ if \(b && b\.dataset && b\.dataset\.set\) \{ L\[b\.dataset\.set\] = null; save\(\); M\.render\(\); return; \} setId = ''; setCards = \[\]; M\.render\(\); \},/);
 });

@@ -7510,7 +7510,7 @@ function pDoubts() {
       else cur = `<article class="kl-card kl-q ${e.passed ? 'kl-pass' : ''}">${head}<h3 class="kl-big">${e.score ?? '?'}<small>/100 · ${e.passed ? 'passed sparring (the medal needs the timed proof)' : e.score === null ? 'no score found in the grading' : 'not yet'}</small></h3><pre class="kl-paper">${esc(e.result)}</pre>
         <div class="kl-row"><button data-a="exnew">New exam on ${esc(c.name)}</button><button class="kl-ghost" data-a="exclose">Close</button></div></article>`;
     }
-    return cur + `<div class="kl-grid2"><div class="kl-card"><h3>Ready for an exam</h3>${ready.map(x => `<div class="kl-li"><span>${esc(x.name)}<small>${esc(x.subj)} · complete ${esc(L.ch[x.id].done)}</small></span><button data-a="exam" data-id="${x.id}">Take exam</button><button class="kl-ghost" data-a="proofmaster" data-id="${x.id}" title="Mark this chapter as mastered (medal)">🏅 Mastered</button></div>`).join('') || '<p class="kl-small">Chapters you mark complete with 🎓 wait here.</p>'}</div>
+    return cur + `<div class="kl-grid2"><div class="kl-card"><h3>Ready for an exam</h3>${ready.map(x => `<div class="kl-li"><span>${esc(x.name)}<small>${esc(x.subj)} · complete ${esc(L.ch[x.id].done)}</small></span><button data-a="exam" data-id="${x.id}">Take exam</button></div>`).join('') || '<p class="kl-small">Chapters you mark complete with 🎓 wait here.</p>'}</div>
       <div class="kl-card"><h3>Chapter medals <small>${medals.length}</small></h3>${medals.map(([id, m]) => `<div class="kl-li"><span>🏅 ${esc(chName(id))}<small>${m.score}/100 · ${esc(m.d)}</small></span><button class="kl-ghost" data-a="medaldel" data-id="${esc(id)}" aria-label="Remove this medal" title="Remove this score">✕</button></div>`).join('') || '<p class="kl-small">Earn a medal with 70+ on a chapter exam, or 8/10 on a timed chapter test.</p>'}</div></div>`;
   }
   /* ---------- mock analyser ---------- */
@@ -7898,7 +7898,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function qCard(kind, set, i) {
     const q = set.qs[i], done = set.state === 'done';
     return `<div class="kl-qitem ${done ? (q.ok ? 'ok' : 'bad') : ''}"><p><b>${i + 1}.</b> ${esc(q.t)}</p>${M.optRow ? M.optRow(kind, i, q, done) : ''}${done
-      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button><button class="kl-ghost" data-a="qmark" data-set="${kind}" data-i="${i}" title="I checked my working: this answer is right">Mark correct</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
+      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
       : q.opts ? '' : `<div class="kl-row"><input data-qset="${kind}" data-qi="${i}" inputmode="decimal" placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" value="${esc(q.x || '')}" aria-label="Answer to question ${i + 1}"><span class="kl-conf" role="group" aria-label="How sure are you?">${['sure', '50-50', 'guess'].map(c => `<button type="button" data-a="qconf" data-set="${kind}" data-i="${i}" data-v="${c}" aria-pressed="${q.conf === c}">${c}</button>`).join('')}</span></div>`}</div>`;
   }
   // (13 Dec 2026) JEE Main marking for a finished set: +4 right, −1 wrong, 0 blank; wrong guesses are what blank would have saved
@@ -7941,8 +7941,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function grade(kind) {
     const set = L[kind]; if (!set || set.state !== 'open') return;
     for (const q of set.qs) { q.ok = right(q, q.x); attempt({ src: kind, ch: q.ch, ok: q.ok, conf: q.conf || '', q: q.ok ? '' : q.t.slice(0, 240), a: q.a, secs: q.s || 0, recog: q.recog || '' }); }
-    set.state = 'done'; set.score = set.qs.filter(q => q.ok).length; save();
-    if (kind === 'proof') proofResult(true);
+    set.state = 'done'; set.score = set.qs.filter(q => q.ok).length; set.doneAt = Date.now(); save();
+    if (kind === 'proof') { proofResult(true); analyzeProof(set); }
     else if (kind === 'sprint') I(`${set.score}/${set.qs.length}. Misses are in your recall deck for tomorrow.`, { face: set.score >= set.qs.length * .8 ? 'approve' : 'stern' });
     M.render(); M.checkStickers();
   }
@@ -7955,6 +7955,16 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       burst(24);
     } else if (first && score < 8) I(`${score}/10. The medal needs 8. Dispute a key if you're sure, otherwise fix the misses and take a fresh proof tomorrow.`, { face: 'stern' });
   }
+  // (16 Dec 2026) after a proof, Iroha reads the paper and says where the mistakes were, what improved or
+  // degraded, and what to study next. The marks stay as they are; this is analysis, not re-marking.
+  async function analyzeProof(set) {
+    if (!set || set.state !== 'done') return;
+    set.analysis = 'Iroha is reading your paper…'; save(); M.render();
+    const rows = set.qs.map((q, i) => `${i + 1}. ${q.t}\n   My answer: ${q.x || '(blank)'}\n   Key: ${M.keyText(q)}\n   Marked: ${q.ok ? 'right' : 'wrong'}`).join('\n');
+    const r = await ask('iroha', `[proof analysis, not typed by me] I just finished a closed-book chapter proof on ${chName(set.ch)}. Score: ${set.score}/10. Here are the questions, my answers, the keys and the marks:\n${rows}\n\nAnalyse my paper in your own voice, in at most 8 short lines:\n1. Where I made mistakes (name the question numbers and the kind of mistake: formula, algebra, interpretation, approach or concept).\n2. Where I improved or degraded compared with my earlier work (if you can tell from the marks and my answers).\n3. Which parts need more studying, in priority order.\nDo not re-mark the paper; the marks are final. Be specific and kind.`);
+    set.analysis = r.reply || "Iroha couldn't analyse the paper right now.";
+    save(); M.render();
+  }
 
   /* ---------- Exams page: the timed proof (medal) above the written sparring exam ---------- */
   const sparring = M.PANELS.exams;
@@ -7964,8 +7974,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
-    else html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
-      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>${p.state === 'done' ? '<button class="kl-ghost" data-a="proofremark" title="Re-read my answers with the working included (e.g. total length = 4)">Re-mark this paper</button>' : ''}${p.state === 'done' && !L.medals[p.ch] ? '<button class="kl-ghost" data-a="proofmaster" title="Mark this chapter as mastered (medal)">Mark as mastered</button>' : ''}`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
+    else {
+      const cdLeft = p.state === 'done' && !L.medals[p.ch] && p.doneAt ? Math.max(0, p.doneAt + 24 * 3600 * 1000 - Date.now()) : 0;
+      const cdH = Math.ceil(cdLeft / 3600000);
+      html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
+      ${p.state === 'done' && p.analysis ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">IROHA'S ANALYSIS</p><pre class="kl-paper">${esc(p.analysis)}</pre></section>` : ''}
+      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : cdLeft > 0 ? `<span class="kl-small">Next proof in ${cdH} h — the cooldown stops retrying on a bad day.</span>` : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
+    }
     return html + '</section>' + sparring();
   };
 
@@ -8152,10 +8167,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     },
     setgrade: b => grade(b.dataset.set),
     setclose: b => { L[b.dataset.set] = null; save(); M.render(); },
-    proofnew: () => { const id = L.proof && L.proof.ch; if (id) startSet('proof', [id], 10, 60, { ch: id }); },
-    proofremark: () => { const p = L.proof; if (!p || p.state !== 'done') return; for (const q of p.qs) { if (q.disputed) continue; q.ok = right(q, q.x); } p.score = p.qs.filter(q => q.ok).length; save(); proofResult(false); M.render(); M.checkStickers(); },
+    proofnew: () => { const id = L.proof && L.proof.ch; if (!id) return; const p = L.proof; if (p && p.state === 'done' && !L.medals[id] && p.doneAt && Date.now() - p.doneAt < 24 * 3600 * 1000) { I(`Next proof in ${Math.ceil((p.doneAt + 24 * 3600 * 1000 - Date.now()) / 3600000)} h. The cooldown stops retrying on a bad day.`, { face: 'stern' }); return; } startSet('proof', [id], 10, 60, { ch: id }); },
     proofrestore: () => { if (!L.proofPrev) return; L.proof = L.proofPrev; delete L.proofPrev; save(); M.render(); M.checkStickers(); },
-    proofmaster: b => { const id = (b && b.dataset && b.dataset.id) || (L.proof && L.proof.ch); if (!id) return; if (!L.medals[id]) { L.medals[id] = { d: today(), score: 80, manual: true }; const c = L.ch[id] = L.ch[id] || {}; c.c = 5; c.done = c.done || today(); c.last = today(); save(); } M.render(); M.checkStickers(); },
     qconf: b => { const set = L[b.dataset.set]; if (set && set.qs) { set.qs[Number(b.dataset.i)].conf = b.dataset.v; save(); for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } },
     qdispute: async b => {
       const set = L[b.dataset.set], q = set.qs[Number(b.dataset.i)]; b.disabled = true; b.textContent = 'Re-checking…';
@@ -8167,7 +8180,6 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       if (b.dataset.set === 'proof') proofResult(false);
       M.render();
     },
-    qmark: b => { const set = L[b.dataset.set], q = set && set.qs && set.qs[Number(b.dataset.i)]; if (!q || q.ok) return; q.ok = true; q.marked = true; const x = L.attempts.filter(a => a.src === b.dataset.set && a.q === q.t.slice(0, 240)).pop(); if (x) { x.ok = true; x.due = ''; } set.score = set.qs.filter(y => y.ok).length; save(); if (b.dataset.set === 'proof') proofResult(false); M.render(); M.checkStickers(); },
     bossload: async b => { const id = b.dataset.id; L.bossQ[id] = { loading: true }; M.render(); const r = await getSet([id], 8); L.bossQ[id] = r.qs ? { qs: r.qs, i: 0 } : null; if (!r.qs) I("Couldn't load questions. Use the ✔/✘ buttons with your own.", { face: 'stern' }); save(); M.render(); },
     raidstart: async () => { const d = today(), chs = CHAPS.filter(c => L.ch[c.id]?.last && gap(d, L.ch[c.id].last) <= 7).map(c => c.id).slice(0, 6); L.raid = { d, state: 'loading', hp: 7, i: 0 }; M.render(); const r = await getSet(chs, 12); Object.assign(L.raid, r.qs ? { state: 'open', qs: r.qs } : { state: 'error' }); save(); M.render(); },
     skyjump: b => { M.setSubj(b.dataset.s); window.dispatchEvent(new CustomEvent('moonlab:go', { detail: { section: 'study', tab: 'chapters' } })); },
@@ -13487,7 +13499,7 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   };
   Object.assign(M.ACTIONS, {
     lecset: b => openSet(b.dataset.v),
-    setclose: () => { setId = ''; setCards = []; M.render(); },
+    setclose: b => { if (b && b.dataset && b.dataset.set) { L[b.dataset.set] = null; save(); M.render(); return; } setId = ''; setCards = []; M.render(); },
     setflow: b => { const e = lecOf(setId); if (e) M.flowStart?.({ act: b.dataset.act, lec: e.id, subj: e.subj, topic: e.topic }); },
     setcards: async () => {
       const e = lecOf(setId); if (!e || setBusy) return; setBusy = true; M.render();
