@@ -11578,7 +11578,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     // one due list for every screen, so the header and this card cannot disagree
     const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
     const all = due ? due.total : n + lec.length + skDue.length;
-    // the daily ceiling: today keeps the 20 most urgent, the rest moved on (with Undo)
+    // the daily ceiling: today keeps the 5 most urgent, the rest moved on (with Undo)
     const back = (() => { try { return window.KgBack?.line?.() || ''; } catch (e) { return ''; } })();
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -23723,7 +23723,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     }
     return out.length ? `<p class="kl-small">Warm-up before your next lecture · 2 minutes</p><div class="kl-row" style="flex-wrap:wrap;gap:.4em">${out.slice(0, 4).join('')}</div>` : ''; }
   // catch-up: after missed days, spread the overdue wall over the next days (at most CAP a day), oldest first
-  const CAP = 20;
+  // (16 Dec 2026) CAP is 5, not 20: each review item is a lecture check or skill that asks about four questions, so
+  // 20 items meant ~80 questions a day. Five keeps a day to about twenty questions.
+  const CAP = 5;
   function spreadPlan(cards, d, cap = CAP) { const due = cards.filter(c => c.due && c.due <= d).sort((a, b) => a.due.localeCompare(b.due)), moves = [];
     due.slice(cap).forEach((c, i) => moves.push([c, M.add(d, 1 + Math.floor(i / cap))])); return moves; }
   M.spreadPlan = spreadPlan;
@@ -24536,7 +24538,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     'Gu cabinet: a thin ring at each Gu\'s feet, one segment per essential skill, gold once that skill is kept.',
     'Progress › Cultivator rank: what your current stage still needs is a checklist, with a button to where you can work on it.',
     'Day chain: one grace day a week now keeps your chain (✿ on the heatmap). Rest and Gentle Return days already never break it.',
-    'First day back: after 2 or more missed days, today keeps the 20 most urgent reviews and the rest move to the next few days, with Undo.',
+    'First day back: after 2 or more missed days, today keeps the 5 most urgent reviews and the rest move to the next few days, with Undo.',
     'The day before a reserved exam time, the pinboard opens with when to leave, a light review, what to pack and your usual bedtime.',
     'After midnight the night colours dim a little more until 5 AM. Day mode is never dimmed.',
     'Press ? to see the keyboard shortcuts. While a study block runs, 📥 Park it sends a stray thought to the inbox.'] }];
@@ -24670,13 +24672,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (b) x = `<p class="kl-small">🌱 Revive ${esc(name(b.gu))}${b.label ? ' (' + esc(b.label.toLowerCase()) + ')' : ''}: ${b.xs.length} overdue <button type="button" class="kl-ghost" data-ws="start" data-v="" data-only="${esc(b.only)}">Revive this Gu</button></p>`; } catch (e) {} return pl() + x; };
   window.KgRevive = { pick };
 })();
-/* ---------- (13 Dec 2026) Easy first day back: after 2 or more missed days, your first visit of the day keeps the 20 most urgent reviews
+/* ---------- (13 Dec 2026) Easy first day back: after 2 or more missed days, your first visit of the day keeps the 5 most urgent reviews
    and spreads the rest over the next days with the existing catch-up spread (Gu checks never move: your successes date them).
    Once a day; the pinboard says so and offers Undo, which puts back only items that still sit on their moved date. ---------- */
 (function () {
   'use strict';
   const M = window.MoonLab, KD = window.KgDue; if (!M || !KD || !KD.items || !KD.pinLine) return;
-  const CAP = 20, KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] }, MISSED = new Set(['miss', 'grace', 'freeze']);
+  const CAP = 5, KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] }, MISSED = new Set(['miss', 'grace', 'freeze']);
   const add = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   function missedBefore(d) { const H = window.HabitDesk; if (!H || !H.history) return 0; let st = {};
     try { const desk = JSON.parse(localStorage.getItem('desk-needy-v1') || 'null'); st = (H.history((desk && desk.days) || {}, d) || {}).statuses || {}; } catch (e) { return 0; }
