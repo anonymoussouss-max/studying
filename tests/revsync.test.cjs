@@ -48,7 +48,7 @@ test('the writing table shows "Prepare tomorrow" and "Can\'t study today?" with 
 
 test('Change today is folded by default, remembers how you left it, and the Planner\'s notes stay visible', () => {
   for (const w of ['<details class="kg-tq-fold"${tqOpen() ? \' open\' : \'\'}>', "localStorage.getItem('kg-tq-open') === '1'", "localStorage.setItem('kg-tq-open', e.target.open ? '1' : '0')",
-    '<section class="kg-tq" aria-label="Change today">${pl}<details', '</div></div></details></section>`;']) assert.ok(html.includes(w), w);
+    '<section class="kg-tq" aria-label="Change today">${pl}<details', '</form></div></details></section>`;']) assert.ok(html.includes(w), w);
   assert.ok(html.includes('M.excuseCard = () => excuseCard();') && html.includes('M.tomorrowCard = () => tomorrowCard();'));
 });
 
