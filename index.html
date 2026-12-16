@@ -1022,8 +1022,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   const PLAN_NAME={normal:'Normal day',early:'Early day',late:'Late day',later:'Later day',verylate:'Very late day',sunday:'Sunday · light exploration',gentle:'Difficult day · 15 minutes of Physics',reduced:'Reduced day',stop:'Stopped for today'};
   const PLAN_WAKE={normal:720,early:600,late:780,later:840,verylate:900};
   const T_RD=[1430,1520]; // protected reading after dinner, 11:50 PM-1:20 AM (moved 29 Nov 2026; was 9:20-11:20 PM)
-  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{}},(L&&L.sched)||{});
-    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift'])if(!s[k]||typeof s[k]!=='object')s[k]={};
+  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{},hoursPattern:{},studyStart:{},templates:{}},(L&&L.sched)||{});
+    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates'])if(!s[k]||typeof s[k]!=='object')s[k]={};
     if(!s.diploma||typeof s.diploma!=='object')s.diploma={week:120,heavy:{}};if(!s.diploma.heavy)s.diploma.heavy={};if(!Array.isArray(s.diploma.due))s.diploma.due=[];if(!Array.isArray(s.exams))s.exams=[];
     s.german=Math.max(15,Math.min(90,Math.round((+s.german||30)/5)*5));return s;}
   // ---- diploma assignments (8 Dec 2026): diploma time is planned only for assignments Ayan adds, never from a weekly amount.
@@ -1046,8 +1046,13 @@ body.habit-shh #hb-session-card {text-align:center;}
     // the real day's fixed times (29 Nov 2026) apply with reading on: tea 45 min, lunch 4:30-5, evening tea 7:30-7:45,
     // the IRL commitment 8:30-9 PM (Fridays 9-9:30 PM, none on Sundays), dinner 11:20; reading off keeps the old layout
     const PK=!!o.reading,TEA=PK?45:30,LUN=PK?[990,1020]:T_LUNCH,PER=!PK?T_PERSONAL:o.dow===0?null:o.dow===5?[1260,1290]:T_PERSONAL;
-    add(W,W+TEA,'life','tea','Tea and freshening up');
-    const start=W+TEA,G=o.german===0?0:Math.max(15,Math.min(90,o.german||30)),Gb=Math.min(G,30);
+    // (16 Dec 2026) a day with an hours target ends when the hours are used up (6 h by ~7:30 PM, 8 h by ~9:30 PM
+    // from a noon wake) instead of always running to 10 PM; the tea stays after waking and the breaks are shorter
+    const HRS=+o.hours||0;
+    // (16 Dec 2026) "study starts at": wake time and study start are separate; empty means right after the tea
+    const SS=o.studyStart!=null?Math.max(W,Math.min(1440,Math.round(+o.studyStart/5)*5)):null;
+    if(SS==null||SS>=W+TEA)add(W,W+TEA,'life','tea','Tea and freshening up');
+    const start=SS!=null?SS:W+TEA,G=o.german===0?0:Math.max(15,Math.min(90,o.german||30)),Gb=Math.min(G,30);
     // German above the 30-minute slot replaces the latest other study of the given roles; the day's total never changes
     const topUp=(study,roles)=>{let extra=G-study.filter(x=>x.role==='G').reduce((n,x)=>n+x.e-x.s,0);
       for(const role of roles)for(const x of study.slice().reverse()){if(extra<5)break;if(x.role!==role||x.ext)continue;const take=Math.min(extra,x.e-x.s);
@@ -1062,10 +1067,10 @@ body.habit-shh #hb-session-card {text-align:center;}
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:50 PM-1:20 AM is protected reading; study ends by dinner (11:20 PM),
     // the extended evening can run before dinner, but the after-dinner study block and piano are off,
     // and study the block displaces is simply not scheduled (no catch-up, no squeezed breaks, gaps stay free)
-    const RD=!!o.reading,END=Math.min(RD?T_DINNER[0]:T_READY,STUDY_END);if(RD)add(Math.max(T_RD[0],start),T_RD[1],'rest','free-open','Free time · open for planning'); // 5 Dec 2026: protected reading removed from the routine at Ayan's request; dinner and bedtime keep their own times
+    const RD=!!o.reading,budget0=Math.max(60,Math.min(HRS?600:RD?480:360,+o.budget||(RD&&o.extend?480:360))),studyEnd=HRS?Math.min(STUDY_END,W+budget0+90):STUDY_END,END=Math.min(RD?T_DINNER[0]:T_READY,studyEnd);if(RD)add(Math.max(T_RD[0],start),T_RD[1],'rest','free-open','Free time · open for planning'); // 5 Dec 2026: protected reading removed from the routine at Ayan's request; dinner and bedtime keep their own times
     const study=[],put=(s,e,role,x={})=>{if(e-s>=5)study.push(Object.assign({s,e,role},x));};
     // with reading after dinner the evening (9:00-10:30, 10:50-11:20 PM) is ordinary budgeted study, so the old fixed extension stays for reading-off days only
-    const ext=!!o.extend&&!RD;
+    const ext=!!o.extend&&!RD&&!HRS;
     if(plan==='sunday'){
       // Sunday (handoff 25 Nov): 90 minutes in total, never a catch-up day. 60 min of the PCM subject furthest below its
       // share (unfinished examples or assigned questions first), then 30 min of German. Lowering or stopping stays available.
@@ -1081,27 +1086,35 @@ body.habit-shh #hb-session-card {text-align:center;}
     }
     if(PK&&Array.isArray(o.pkgs))return packDay(seg,o,W,start,END,PER);
     // before lunch: 90 + 60 minutes of lecture (an early day also fits revision and homework), 20-minute breaks between
-    const early=W<=630,budget0=Math.max(60,Math.min(RD?480:360,+o.budget||(RD&&o.extend?480:360))),gRes=o.german===0?0:30,preCap=Math.min(early?270:150,budget0-gRes),sizes=[[90,'L'],[60,'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
+    const early=W<=630,gRes=o.german===0?0:30,preCap=Math.min(early?270:HRS?240:150,budget0-gRes),sizes=[[90,'L'],[60,'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
     if(start<T_LUNCH[0]){
       while(i<sizes.length&&used<preCap){const room=T_LUNCH[0]-t;if(room<15)break;const [sz,role]=sizes[i];const m=Math.min(sz,room,preCap-used);
         put(t,t+m,role);if(m<sz)carry={role,m:sz-m};used+=m;t+=m;i++;
-        if(used<preCap&&T_LUNCH[0]-t>=35){add(t,t+20,'life','brk-'+t,'Break · away from the desk',{brk:true});t+=20;}else break;}
+        if(used<preCap&&T_LUNCH[0]-t>=35){const br=HRS?5:20;add(t,t+br,'life','brk-'+t,'Break · away from the desk',{brk:true});t+=br;}else break;}
       if(t<T_LUNCH[0])add(t,T_LUNCH[0],'rest','buffer-'+t,'Buffer · unscheduled');
     }
     // after lunch: fixed slots, filled until the day's study budget (6 hours) is used
     const budget=budget0;let left=budget-used,gDone=G===0,reached3=false;
-    const slots=[[1020,1110,sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R'],[1130,1170,'H'],[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
+    let slots;
+    if(HRS){
+      // (16 Dec 2026) an hours target packs the afternoon into the free windows up to the day's end time instead of
+      // the fixed 5:00/6:30/7:45/9:00/10:50 slots, so 6 h from noon finishes around 7 PM and 8 h around 9 PM
+      const busy=seg.filter(x=>x.kind==='life'&&x.s>=T_LUNCH[1]&&x.s<END).map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);
+      const wins=[];let t0=T_LUNCH[1];for(const [a,b] of busy){if(a>t0&&t0<END)wins.push([t0,Math.min(a,END)]);t0=Math.max(t0,b);}if(t0<END)wins.push([t0,END]);
+      const raw=[];for(const [a,b] of wins){let t1=a;while(t1+15<=b){const len=Math.min(90,b-t1);raw.push([t1,t1+len]);t1+=len+5;}}
+      const roles=['P','H','G','P','P','P','P','P'];slots=raw.map((x,k)=>[x[0],x[1],roles[k]||'P']);
+    } else slots=[[1020,1110,sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R'],[1130,1170,'H'],[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
     for(const [s0,e0,role] of slots){const s=Math.max(s0,start);if(left<5)break;
       if(s0===1260){reached3=true;if(ext)break;}
       if(RD&&s0===1370)add(Math.max(1350,start),1370,'life','brk-1350','Break · away from the desk',{brk:true});
       if(role==='G'){if(G===0){put(s,e0,'P');left-=e0-s;continue;}const g=Math.min(Gb,e0-s);put(s,s+g,'G');if(e0-s-g>=5)put(s+g,e0,'P');gDone=true;left-=e0-s;continue;}
       const gLater=slots.some(x=>x[2]==='G'&&x[0]>s0);
       let len=Math.min(e0-s,gDone||!gLater?left:left-gRes),p=s;
-      if(carry&&s0===1020){const c=Math.min(carry.m,len);put(p,p+c,carry.role,{carry:true});p+=c;len-=c;left-=c;carry=null;}
+      if(carry&&s0===slots[0][0]){const c=Math.min(carry.m,len);put(p,p+c,carry.role,{carry:true});p+=c;len-=c;left-=c;carry=null;}
       // German that won't be reached later today (an early day ends before 7:45 PM) goes into this block
       if(!gDone&&!gLater&&Gb&&len>=Gb){put(p,p+Gb,'G');p+=Gb;len-=Gb;left-=Gb;gDone=true;}
       if(len>=5){put(p,p+len,role);left-=len;}
-      if(s0===1020&&left>=5&&slots.some(x=>x[0]===1130))add(1110,1130,'life','brk-1110','Break · away from the desk',{brk:true});
+      if(s0===slots[0][0]&&left>=5&&slots.some(x=>x[0]===1130))add(1110,1130,'life','brk-1110','Break · away from the desk',{brk:true});
     }
     if(ext){
       if(reached3){put(Math.max(1260,start),STUDY_END,'P',{ext:true});add(Math.max(STUDY_END,start),1470,'rest','free-ext','Free time · study ends at 10 PM');
@@ -1659,7 +1672,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
     const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{},dayIso):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
-    const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,blockers:examDays.concat(away,food),edits:((S.edits||{})[dayIso]||[])});
+    const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,hours:hrs||0,studyStart:(S.studyStart||{})[dayIso],blockers:examDays.concat(away,food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
     const sw=((S.switches||{})[dayIso]||[]).filter(x=>x&&x.at>W).sort((a,b)=>a.at-b.at);let segs;
     const pkInfo={moved:[],noRoom:[]};
@@ -1773,7 +1786,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     return Math.floor(Math.max(ses,blk)+1e-6);}
   // A day's own hours choice wins; otherwise a passed weekly review (S.allow8) makes eight hours the normal allowance from
   // its start day. It is capacity, not a quota; Gentle Return (GR) and Sunday ignore it where dayHours is read.
-  const dayHours=(S,d)=>{const h=+((S&&S.hours)||{})[d];if(OK_HOURS.includes(h))return h;const a=S&&S.allow8;return a&&a.from&&d>=a.from?8:0;};
+  const dayHours=(S,d)=>{const h=+((S&&S.hours)||{})[d];if(OK_HOURS.includes(h))return h;const p=S&&S.hoursPattern;if(p){const w=+p[new Date(d+'T12:00:00').getDay()];if(OK_HOURS.includes(w))return w;}const a=S&&S.allow8;return a&&a.from&&d>=a.from?8:0;};
   // ---- Weekly review for six to eight hours (handoff 25 Nov). R = S.review = {from, reports:{[week]:{feel,ready8,note,at}},
   // paused, stopped, ack112}. Week k runs from+7k .. from+7k+6; its report can be given only during the following seven
   // days, so older missing reports stay missing. A pass needs day 28+, four completed weeks, the four most recent all
@@ -9610,7 +9623,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const done = Math.round(window.HabitDesk?.minutes?.(d) || M.mins?.(d) || 0);
     const a = window.__kgSession?.(), sess = a ? Math.round(Math.min(a.targetMs, a.accruedMs + (a.running ? Math.max(0, Date.now() - a.lastStart) : 0)) / 60000) : null;
     const ahead = rows.filter(r => r.kind === 'study' && r.end > now);
-    return { d, dow, info, rows, now, kind, cur, nextBreak, planned, done, a, sess, ahead };
+    const skipPreview = !!(L.skipPreview && L.skipPreview.d === d && L.skipPreview.id === ((cur && cur.kind === 'study' ? cur : ahead[0]) || {}).id);
+    return { d, dow, info, rows, now, kind, cur, nextBreak, planned, done, a, sess, ahead, skipPreview };
   }
   const planLabel = v => v.kind === 'rest' ? 'Day off' : v.kind === 'college' ? 'College day' : v.kind === 'exam' ? 'Exam day' : (SP().PLAN_NAME[v.info.plan] || 'Your day') + (v.info.extend ? ' · extended evening' : '');
   // ---- plan choice: buttons show the real study total and times for today's wake-up ----
@@ -9769,6 +9783,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const head = v.kind === 'rest' ? '<p><b>Day off.</b> Nothing is owed today.</p>' : !next ? `<p><b>Today's planned study is over.</b>${v.done ? ` Your timer recorded ${dur(v.done)}.` : ''} Nothing carries into the night.</p><p class="kl-row"><a class="kl-ghost kg-visit" href="universe.html?arrive=1" target="_blank" rel="noopener">🌹 Visit Claire</a><span class="kl-small"> If you'd like. Nothing needs to be earned first.</span></p>`
       : `<p class="kg-now-t"><b>${esc(next.title)}</b></p><p class="kl-small">${c ? `${hm(c.start)}–${hm(c.end)} · ${dur(c.end - v.now)} left on the planner` : `planned at ${hm(next.start)}`}</p>`;
     const start = v.a ? `<button type="button" class="kl-primary" data-a="kgdgo" data-v="resume">⏱ Your timer · ${v.sess} min${v.a.running ? '' : ' (paused)'}</button>` : next && v.kind !== 'rest' ? `<button type="button" class="kl-primary" data-a="kgdgo" data-v="${esc(next.id)}">▶ ${c ? 'Start the timer' : 'Start early'}</button>` : '';
+    const skipBtn = next && v.kind !== 'rest' ? `<button type="button" class="kl-ghost" data-a="kgdskip" data-v="${esc(next.id)}" aria-pressed="${v.skipPreview}">If I skip this…</button>` : '';
+    const skipPreview = v.skipPreview ? `<div class="kg-day-note"><p class="kl-small"><b>If you skip this block:</b> ${v.ahead.filter(r => r.id !== next.id).map(r => `${hm(r.start)}–${hm(r.end)} ${esc(short(r.title))}`).join(' · ') || 'nothing else is planned today'}. The skipped work moves to the next study day.</p></div>` : '';
     let tools = '';
     if (next && t.type === 'lecture' && SN[subj]) {
       const pos = syl().pos[subj], n = (pos && pos.lec) || (t.ref && t.ref.lec), ln = lecNotes(subj, n);
@@ -9785,7 +9801,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const gentleEnded = v.info.plan === 'gentle' && v.rows.some(r => r.task?.type === 'gentle' && r.end <= v.now), gentleDone = gentleEnded && v.done >= 15;
     const g = gentleEnded ? `<div class="kg-day-note"><p class="kl-small">${gentleDone ? '<b>Fifteen minutes done.</b> Your timer recorded it, and it counts as real study. Stopping now is a complete day.' : `<b>Your planned window has ended.</b> ${window.kgVeil?.() ? 'Your timer has it all recorded.' : `Your timer shows ${v.done} min today.`} Stopping is fine; or start the 15 minutes now if you'd like.`}</p><div class="kl-row"><button type="button" class="kl-primary" data-a="kgdplan" data-v="stop">Stop here for today</button><button type="button" data-a="kgdplan" data-v="reduced">One more block, then decide</button></div></div>` : '';
     const nb = v.nextBreak;
-    return `<div class="kg-now3"><div class="kg-now kg-now-main"><p class="kl-eyebrow">DO THIS NOW</p>${head}${v.info && v.info.gentle ? '' : reasonHTML(v)}<div class="kl-row" style="flex-wrap:wrap">${start}</div>${tools}${flow}${g}</div>
+    return `<div class="kg-now3"><div class="kg-now kg-now-main"><p class="kl-eyebrow">DO THIS NOW</p>${head}${v.info && v.info.gentle ? '' : reasonHTML(v)}<div class="kl-row" style="flex-wrap:wrap">${start}${skipBtn}</div>${skipPreview}${tools}${flow}${g}</div>
       <div class="kg-now"><p class="kl-eyebrow">NEXT PROTECTED BREAK</p><p><b>${nb ? esc(nb.title) : 'None left today'}</b></p>${nb ? `<p class="kl-small">${hm(nb.start)}–${hm(nb.end)} · in ${dur(nb.start - v.now)}</p>` : ''}<p class="kl-small">Done today: <b>${dur(v.done)}</b> on your timer · planned ${dur(v.planned)}</p></div>
       <div class="kg-now"><p class="kl-eyebrow">CHANGE TODAY</p><div class="kl-row" style="flex-wrap:wrap"><button type="button" data-a="kgdtalk">💬 Talk to Iroha</button><button type="button" class="kl-ghost" data-a="kgdplanner">🧭 Ask the Planner</button><button type="button" class="kl-ghost" data-a="kgdplanchat">🗣 Talk to the Planner</button><button type="button" class="kl-ghost" data-a="kgdfood">🍽 Food break now</button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now" title="Lays out what's left (and what you didn't get to) from now, around meals, keeping your blocks.">↻ Re-plan from now</button><button type="button" class="kl-ghost" data-a="kgdplan" data-v="stop" title="Ends today's plan now. No permission needed.">Stop for today</button></div><details class="kg-logtime"><summary class="kl-small">➕ Log study time</summary><form data-f="kgdlog" class="kl-row" style="flex-wrap:wrap"><select name="subject" aria-label="Subject"><option>Maths</option><option>Physics</option><option>Chemistry</option><option>Mixed</option></select><input name="minutes" type="number" min="5" max="600" step="5" placeholder="minutes" style="width:7em" aria-label="Minutes"><button>Log it</button></form><p class="kl-small">For study you did away from the timer. It counts like a timed session, so the day's total matches what you actually did.</p></details><details${ko('plan')}><summary class="kl-small">Plan, wake time, heavy subject</summary>${pickerHTML(v)}</details></div></div>`;
   }
@@ -9866,7 +9882,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   function timelineHTML(v) {
     const li = v.rows.filter(r => r.minutes > 0 && r.kind !== 'sleep').map(r => {
       const pastCls = r.end <= v.now ? ' style="opacity:.55"' : r.start <= v.now ? ' style="font-weight:700"' : '';
-      return `<li${pastCls}><span class="kg-tl-t">${hm(r.start)}–${hm(r.end)}</span> ${r.kind === 'study' ? '📘 ' : r.kind === 'life' ? '🫖 ' : ''}${esc(r.title)}${r.kind === 'study' ? ` <small>(${r.minutes} min${r.optional ? ', optional' : ''})</small>` : ''}${r.entry ? ' <small>· starts with an easy entry</small>' : ''}</li>`;
+      return `<li${pastCls}><span class="kg-tl-t">${hm(r.start)}–${hm(r.end)}</span> ${r.kind === 'study' ? '📘 ' : r.kind === 'life' ? '🫖 ' : ''}${esc(r.title)}${r.kind === 'study' ? ` <small>(${r.minutes} min${r.optional ? ', optional' : ''})</small>` : ''}${r.entry ? ' <small>· starts with an easy entry</small>' : ''}${r.kind === 'study' ? ` <button type="button" class="kl-ghost" data-a="kgdmove" data-v="${esc(r.id)}" data-d="-15" title="Move this block 15 minutes earlier">◀</button><button type="button" class="kl-ghost" data-a="kgdmove" data-v="${esc(r.id)}" data-d="15" title="Move this block 15 minutes later">▶</button>` : ''}</li>`;
     }).join('');
     return `<details${ko('tl')}><summary class="kl-small">Today's plan, block by block · bedtime 1:30 AM</summary><ul class="kl-list kg-tl">${li}</ul></details>`;
   }
@@ -9879,7 +9895,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     return `<div class="kg-plan-row" role="group" aria-label="Today's plan">${PRESETS.map(btn).join('')}${ext}<button type="button" data-a="kgdoff" aria-pressed="${v.kind === 'rest'}"><b>Day off</b><small>no study credit, no catch-up</small></button></div>
       <form data-f="kgdwake" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Woke at <input type="time" name="at" value="${woke != null ? timeVal(+woke) : ''}"></label><button>Set</button>${quick}<button type="button" class="kl-ghost" data-a="kgdwake" data-v="now">Now</button></form>
       <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned${sc.shiftAuto && sc.shiftAuto[v.d] ? ' on its own' : ''} from ${clk(typeof sc.shift[v.d] === 'object' ? +sc.shift[v.d].at : +sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1320)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit today: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '. An unfinished lecture or revision comes back on the next study day, and the week\'s diploma hours spread over the days left; nothing else is owed.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 10 PM.`}</p>
-      <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>`;
+      <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>
+      <form data-f="kgdsavetpl" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Day templates</label><input name="name" maxlength="24" placeholder="e.g. college day" required><button>Save today as template</button>${Object.entries(sc.templates || {}).map(([name]) => `<button type="button" class="kl-ghost" data-a="kgdapplytpl" data-v="${esc(name)}">Apply “${esc(name)}”</button><button type="button" class="kl-ghost" data-a="kgddeltpl" data-v="${esc(name)}" title="Delete this template">✕</button>`).join('')}<span class="kl-small">Saves plan, wake time, hours, heavy subject and extended evening.</span></form>`;
   }
   // question tracker (handoff §7): unique questions, not pages; attempts, checking and doubts are kept apart
   const QHOW = { unattempted: 'not attempted', independent: 'attempted on your own', help: 'needed help', retry: 'retry on your own later' };
@@ -9914,6 +9931,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const exam = sc.exams.filter(x => x && x.end >= v.d).map((x, i) => `<li>${esc(x.name || 'Diploma exams')} · preparation ${esc(x.from)} to ${esc(x.end)}${(x.days || []).map(dd => ` · exam ${esc(dd.d)} ${clk(+dd.at)} (${dd.len} min + ${dd.travel} min travel each way)`).join('')} <button type="button" class="kl-ghost" data-a="kgdexamdel" data-v="${esc(x.id || '')}">Remove</button></li>`).join('');
     return `<details><summary class="kl-small">German, piano, night meds, diploma and exams</summary>
       <form data-f="kgdgerman" class="kl-row"><label class="kl-small">German each day <select name="min">${[15, 30, 45, 60, 75, 90].map(m => `<option ${m === sc.german ? 'selected' : ''}>${m}</option>`).join('')}</select> min</label><button>Save</button><span class="kl-small">Included in the study total. More German replaces PCM time; it never extends the day or moves bedtime. It doesn't rise by itself.</span></form>
+      <form data-f="kgdhpattern" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Weekly hours pattern</label>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((n, i) => `<label class="kl-small">${n} <select name="d${i}">${[0, 4, 5, 6, 7, 8, 10].map(h => `<option value="${h}" ${((sc.hoursPattern || {})[i] || 0) === h ? 'selected' : ''}>${h ? h + 'h' : 'off'}</option>`).join('')}</select></label>`).join('')}<button>Save pattern</button><span class="kl-small">Used on days without their own hours choice. 0 = plan default.</span></form>
+      <form data-f="kgdstart" class="kl-row"><label class="kl-small">Study starts at <input type="time" name="at" value="${(sc.studyStart || {})[v.d] != null ? timeVal(+sc.studyStart[v.d]) : ''}"></label><button>Save</button><span class="kl-small">Empty = right after your tea. Wake time stays separate.</span></form>
       ${sc.reading !== false ? '<p class="kl-small">Reading 11:50 PM–1:20 AM, after dinner, is protected. Study ends by dinner at 11:20 PM; piano is off while this is on.</p>' : ''}<form data-f="kgdpiano" class="kl-row"${sc.reading !== false ? ' hidden' : ''}><label class="kl-small">Piano at <input type="time" name="at" value="${sc.piano[v.d] != null ? timeVal(+sc.piano[v.d]) : ''}"></label><label class="kl-small">for <select name="len"><option ${sc.pianoLen === 30 ? 'selected' : ''}>30</option><option ${sc.pianoLen !== 30 ? 'selected' : ''}>45</option></select> min</label><button>Save</button><span class="kl-small">Empty = straight after your last study block.</span></form>
       <form data-f="kgmeds" class="kl-row"><label class="kl-small">Night meds reminder at <input type="time" name="at" value="${L.medsAt != null ? timeVal(630 + L.medsAt) : ''}"></label><button>${L.medsAt != null ? 'Change' : 'Set'}</button><span class="kl-small">A reminder only.</span></form>
       <div data-kg="dipdue"><p class="kl-small"><b>Diploma assignments.</b> Diploma time is planned only for assignments added here, spread over the days before each is due, in place of PCM time. With none added, there are no diploma blocks.</p>
@@ -9933,6 +9952,34 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     return weeks.slice(-4);
   }
   M.weeksHistory = weeksHistory; // the terrace's forecast reads the same logged weeks as the progress page
+  // (16 Dec 2026) plan vs reality: planned blocks against the desk's completed map, by time slot and block type
+  function adherence(days = 14) {
+    const out = { days: 0, planned: 0, actual: 0, skipped: 0, overrun: 0, bySlot: {}, byType: {} };
+    let desk = {}; try { desk = JSON.parse(localStorage.getItem('desk-needy-v1') || '{}') || {}; } catch (_) {}
+    const dd = desk.days || {};
+    for (let i = 1; i <= days; i++) {
+      const d = M.add(today(), -i), day = dd[d]; if (!day) continue;
+      let rows = []; try { rows = SP().templateDay(L, d, dowOf(d), -1, { actual14: {}, loggedAny: true, noCExam: true }).rows.filter(r => r.kind === 'study'); } catch (_) { continue; }
+      if (!rows.length) continue; out.days++;
+      const comp = day.completed || {};
+      for (const r of rows) {
+        const got = Math.min(r.minutes, +comp[r.id] || 0);
+        out.planned += r.minutes; out.actual += got; if (!got) out.skipped++; if (got > r.minutes) out.overrun++;
+        const slot = Math.floor((630 + r.start) / 60), s = out.bySlot[slot] = out.bySlot[slot] || { planned: 0, actual: 0, n: 0, skipped: 0 };
+        s.planned += r.minutes; s.actual += got; s.n++; if (!got) s.skipped++;
+        const t = (r.task && r.task.type) || r.role || 'study', ty = out.byType[t] = out.byType[t] || { planned: 0, actual: 0, n: 0, skipped: 0 };
+        ty.planned += r.minutes; ty.actual += got; ty.n++; if (!got) ty.skipped++;
+      }
+    }
+    return out;
+  }
+  function adherenceHTML() {
+    const a = adherence(14); if (!a.days) return '';
+    const pct = a.planned ? Math.round(a.actual / a.planned * 100) : 0;
+    const slots = Object.entries(a.bySlot).sort((x, y) => x[0] - y[0]).map(([h, s]) => `${h}:00 ${Math.round(s.actual / s.planned * 100)}%${s.skipped ? ` (${s.skipped} skipped)` : ''}`).join(' · ');
+    const types = Object.entries(a.byType).map(([t, s]) => `${t} ${Math.round(s.actual / s.planned * 100)}%`).join(' · ');
+    return `<details><summary class="kl-small">Plan vs reality · last ${a.days} days · ${pct}% of planned minutes done</summary><p class="kl-small">Planned ${dur(a.planned)} · done ${dur(a.actual)} · ${a.skipped} block${a.skipped === 1 ? '' : 's'} skipped · ${a.overrun} overran.</p><p class="kl-small">By time: ${slots}</p><p class="kl-small">By type: ${types}</p></details>`;
+  }
   function understanding() {
     const from = M.add(today(), -14), log = L.log || [], fl = L.flowLog || [];
     const indep = log.filter(e => e.d >= from && e.ok && (e.t === 'pyq' || e.t === 'recall' || e.mix)).length + fl.filter(f => f.d >= from && f.ev === 'indep').length;
@@ -10000,6 +10047,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       ${f.complete ? '' : `<p class="kl-small" data-kg="fc-incomplete"><b>Not a completion date.</b> ${f.absent.length ? 'Missing lecture counts: ' + esc(f.absent.join('; ')) + '. ' : ''}${f.provisionalCounts.length ? 'Provisional counts: ' + esc(f.provisionalCounts.join('; ')) + '. ' : ''}The ranges below cover the counted lectures only.</p>`}
       <p class="kl-small" data-kg="fc-pace"><b>Hypothetical pace</b> (your selected capacity, ${dur(f.pace.weekly)} PCM a week after German, astrophysics and ${dur(f.capacity.diploma)} diploma, if it were kept): ${f.pace.weekly ? span(f.pace) : 'no PCM capacity is selected this week'}.</p>
       <p class="kl-small" data-kg="fc-actual"><b>Forecast from real study</b>: ${f.actual ? `your last ${f.actual.weeksUsed} weeks averaged ${dur(f.actual.weekly)} PCM, so ${span(f.actual)}` : 'not yet: it needs at least two full weeks of logged PCM study'}.</p>
+      <form data-f="kgdwhatif" class="kl-row"><label class="kl-small">What if I study <input name="h" type="number" min="1" max="14" step="0.5" value="${(L.whatIf || {}).h || 8}" style="width:5em"> h/day?</label><button>Show finish</button></form>
+      ${(L.whatIf && L.whatIf.h) ? `<p class="kl-small" data-kg="whatif"><b>What if:</b> at ${L.whatIf.h} h/day, the counted lectures finish in about ${L.whatIf.weeksLow}–${L.whatIf.weeksHigh} weeks (around ${fmt(L.whatIf.weeksLow)} to ${fmt(L.whatIf.weeksHigh)}).</p>` : ''}
+      <form data-f="kgdgoal" class="kl-row"><label class="kl-small">Goal: finish by <input type="date" name="date" value="${(S().goal || {}).date || ''}"></label><button>Save goal</button></form>
+      ${(S().goal && S().goal.date) ? (() => { const g = S().goal.date, wks = Math.max(1, Math.round((Date.parse(g + 'T12:00:00') - Date.parse(today() + 'T12:00:00')) / (7 * 864e5))), needLow = Math.round(f.minutesLow / wks / 60 * 10) / 10, needHigh = Math.round(f.minutesHigh / wks / 60 * 10) / 10; return `<p class="kl-small" data-kg="goal"><b>Goal:</b> finish by ${esc(g)} (${wks} weeks). That needs about ${needLow}–${needHigh} h of PCM a week; your current plan is ${dur(f.pace.weekly)} a week.</p>`; })() : ''}
       <p class="kl-small">Remaining work for the counted lectures: lectures ${pr('lecture')}, class re-attempts ${pr('revision')}, homework (Maths: TAH/KCLS + KTK) ${pr('homework')}, plus extra retries of missed questions ${pr('reattempt')}. The low end uses the same per-stage times the planner schedules with, refined from your real records. Uncertainty: ${esc(f.uncertainty)}.</p>
       <p class="kl-small">Assumptions: ${f.assumptions.map(esc).join('; ')}.</p>
       ${f.missing.length ? `<p class="kl-small"><b>Uncertain or missing:</b> ${f.missing.map(esc).join('; ')}.</p>` : ''}
@@ -10034,7 +10085,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <details class="kg-more"${ko('more')}><summary>More: today's blocks, this week, homework and German, readiness, settings</summary>
       ${timelineHTML(v)}${weekHTML(v)}${workHTML()}${readyHTML()}
       <p class="kl-small">Six hours is a complete normal day. Late days are shorter by design, not failed. Meals, your commitment, breaks and bedtime come before any task; unfinished work moves on, it is never squeezed in.</p>
-      ${settingsHTML(v)}${forecastHTML()}</details></section>`;
+      ${settingsHTML(v)}${forecastHTML()}${adherenceHTML()}</details></section>`;
   };
   // the writing table is daily-only, so the targets and the full forecast also live on the calendar terrace
   // the habit desk's heading names the same focus subject as the plan (the Planner or a manual pick can change it)
@@ -10044,6 +10095,18 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   const toast = t => M.K?.(t);
   Object.assign(M.ACTIONS, {
     kgdplan: b => switchPlan(b.dataset.v),
+    kgdskip: b => { const d = today(), id = String(b.dataset.v || ''); if (L.skipPreview && L.skipPreview.d === d && L.skipPreview.id === id) delete L.skipPreview; else L.skipPreview = { d, id }; audit('skip preview', id); redo(); },
+    kgdsavetpl: v => { const name = String(v.name || '').trim().slice(0, 24); if (!name) return toast('give the template a name 🌙'); const d = today(), sc = S(); sc.templates = sc.templates || {}; sc.templates[name] = { plan: sc.plan[d] || 'auto', wake: sc.wake[d], hours: (sc.hours || {})[d], focus: (sc.focus || {})[d], extend: !!(sc.extend || {})[d] }; audit('save template', name); redo(`saved “${name}” as a day template 🌙`); },
+    kgdapplytpl: b => { const name = String(b.dataset.v || ''), d = today(), sc = S(), t = (sc.templates || {})[name]; if (!t) return; if (t.plan) sc.plan[d] = t.plan; if (t.wake != null) sc.wake[d] = t.wake; if (t.hours) { sc.hours = sc.hours || {}; sc.hours[d] = t.hours; } else if (sc.hours) delete sc.hours[d]; if (t.focus) { sc.focus = sc.focus || {}; sc.focus[d] = t.focus; } else if (sc.focus) delete sc.focus[d]; if (t.extend != null) { sc.extend = sc.extend || {}; sc.extend[d] = !!t.extend; } delete sc.switches[d]; audit('apply template', name); redo(`applied “${name}” to today 🌙`); },
+    kgddeltpl: b => { const name = String(b.dataset.v || ''); if (S().templates) delete S().templates[name]; audit('delete template', name); redo(); },
+    kgdmove: b => { const d = today(), id = String(b.dataset.v || ''), delta = +b.dataset.d || 0; if (!delta) return;
+      const rows = SP().fallback(dowOf(d)), r = rows.find(x => x.id === id); if (!r || r.kind !== 'study') return toast('that block can no longer be moved 🌙');
+      const from = 630 + r.start, s = from + delta, e = 630 + r.end + delta;
+      if (s < 630 + 30 || e > 1530) return toast('that would run past bedtime 🌙');
+      const sc = S(); sc.edits = sc.edits || {}; sc.edits[d] = (sc.edits[d] || []).filter(x => x.from !== from).concat([{ from, s, e }]);
+      const after = SP().fallback(dowOf(d)).find(x => 630 + x.start === s && x.kind === r.kind);
+      if (!after) { sc.edits[d] = sc.edits[d].filter(x => x.from !== from); return toast('that time overlaps a meal, break or another block 🌙'); }
+      audit('move block', r.title + ' ' + clk(s) + '–' + clk(e)); redo(`moved ${short(r.title)} to ${clk(s)}–${clk(e)} 🌙`); },
     kgdext: () => { const d = today(); S().extend[d] = !S().extend[d]; audit('extended evening', S().extend[d] ? 'on' : 'off'); redo(S().extend[d] ? 'extended evening on. it’s voluntary: six hours was already a full day 🌙' : 'back to the normal evening 🌙'); },
     kgdoff: () => { const d = today(); if ((L.dayTypes || {})[d]?.t === 'rest') { delete L.dayTypes[d]; audit('day off', 'undone'); return redo(); }
       window.HabitDesk?.pauseActive?.(); (L.dayTypes = L.dayTypes || {})[d] = { t: 'rest' }; audit('day off', 'chosen by you'); redo('day off. nothing is owed and nothing gets added to tomorrow 🌙'); },
@@ -10117,6 +10180,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       if (v.claire) { try { if (JSON.parse(localStorage.getItem('ame-habit-v1') || '{}')?.active?.running) (window.HabitDesk?.pauseActive ? window.HabitDesk.pauseActive() : document.getElementById('hb-session-card')?.querySelector('[data-action="pause"]')?.click()); } catch (x) {} S().visit = { d: today(), from: Date.now(), hw: h.id }; window.open('universe.html?arrive=1', '_blank'); return redo('paused and saved. this is a break: enjoy it 🌹'); } redo(fresh ? 'saved. the stuck question is in Doubts, so the rest can go on 🌙' : 'progress saved. it carries over with what is left 🌙'); },
     kgdreadyset: v => { const k = String(v.key || ''); if (!finishedChapters().some(x => x.key === k)) return; const ok = [!!v.c0, !!v.c1, !!v.c2], sy = syl(); (sy.ready = sy.ready && typeof sy.ready === 'object' ? sy.ready : {})[k] = { d: today(), ok, n: ok.filter(Boolean).length }; audit('readiness result', k + ' ' + ok.filter(Boolean).length + '/3'); redo(ok.every(Boolean) ? 'all three on your own: that chapter is ready 🌙' : 'saved. the ones to recheck are listed with the chapter 🌙'); },
     kgdgerman: v => { const m = +v.min; if (![15, 30, 45, 60, 75, 90].includes(m)) return; S().german = m; audit('German minutes', m); redo(`German ${m} min a day, inside the same study total 🌙`); },
+    kgdhpattern: v => { const p = {}; for (let i = 0; i < 7; i++) { const h = +v['d' + i]; if ([4, 5, 6, 7, 8, 10].includes(h)) p[i] = h; } S().hoursPattern = p; audit('weekly hours pattern', JSON.stringify(p)); redo('weekly hours pattern saved. Days without their own hours choice follow it 🌙'); },
+    kgdstart: v => { const d = today(), c = v.at ? readClock(v.at) : null; S().studyStart = S().studyStart || {}; if (c == null) delete S().studyStart[d]; else S().studyStart[d] = c; audit('study start', c == null ? 'after tea' : clk(c)); redo(c == null ? 'study starts after your tea again 🌙' : `study starts at ${clk(c)} today 🌙`); },
+    kgdwhatif: v => { const h = +v.h; if (!(h >= 1 && h <= 14)) return toast('enter 1 to 14 hours a day 🌙'); const f = SP().forecast(L, { weeks: weeksHistory() }), w = h * 60; L.whatIf = { h, weeksLow: Math.round(f.minutesLow / w), weeksHigh: Math.round(f.minutesHigh / (w * 0.6)) }; audit('what if', h + ' h/day'); redo(); },
+    kgdgoal: v => { const d = String(v.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { delete S().goal; audit('goal', 'cleared'); return redo('goal cleared 🌙'); } S().goal = { date: d }; audit('goal', d); redo(`goal set: finish by ${d} 🌙`); },
     kgdpiano: v => { const d = today(), c = v.at ? readClock(v.at) : null; if (c == null) delete S().piano[d]; else S().piano[d] = c; S().pianoLen = +v.len === 30 ? 30 : 45; redo(); },
     kgmeds: v => { const s = String(v.at || '').trim(); if (!s) { delete L.medsAt; return redo(); } const c = readClock(s); if (c == null || c < 1080 || c > 1525) return toast('pick a time between 6 PM and 1:25 AM 🌙'); L.medsAt = c - 630; redo(`reminder at ${clk(c)} 🌙`); },
     kgddue: v => { const what = String(v.what || '').trim().slice(0, 60), m = +v.min; if (!what || !/^\d{4}-\d{2}-\d{2}$/.test(v.due || '')) return toast('an assignment needs a name and a due date 🌙'); if (v.due < today()) return toast('that due date has passed 🌙');
@@ -24684,15 +24751,23 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { const desk = JSON.parse(localStorage.getItem('desk-needy-v1') || 'null'); st = (H.history((desk && desk.days) || {}, d) || {}).statuses || {}; } catch (e) { return 0; }
     // a rest day or two in between (a Sunday) is stepped over without counting: missed Fri and Sat, rest Sun, back Mon is 2 missed days
     let n = 0, rest = 0; for (let x = add(d, -1); n < 60; x = add(x, -1)) { if (MISSED.has(st[x])) { n++; rest = 0; } else if (st[x] === 'rest' && rest < 2) rest++; else break; } return n; }
-  function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll || (L.backSpread && L.backSpread.d === d)) return null;
-    const missed = missedBefore(d); let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
+  function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll) return null;
+    const prev = L.backSpread;
+    // (16 Dec 2026) a spread made earlier today with a larger cap must be re-run when the cap shrinks: otherwise the
+    // 20 reviews kept by the old cap stay on today and the 5-a-day ceiling never takes effect until tomorrow
+    if (prev && prev.d === d && prev.cap === CAP) return null;
+    const missed = missedBefore(d); let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; }
+    if (n <= CAP) { if (prev && prev.d === d && prev.cap !== CAP) { prev.cap = CAP; prev.n = 0; if (M.save) M.save(); } return null; }
     // a ceiling for every day (16 Dec 2026), not only the first day back: today keeps the CAP most urgent reviews and the
     // rest move to the next few days, once a day, with Undo
-    const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
-    L.backSpread = { d, missed, n: undo.filter(u => !u[4]).length, undo }; if (M.save) M.save(); return L.backSpread; }
+    const oldUndo = prev && prev.d === d && Array.isArray(prev.undo) ? prev.undo : [];
+    const oldWas = new Map(oldUndo.map(u => [u[0] + ':' + u[1], u[2]]));
+    const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { const key = x.type + ':' + x.id, was = oldWas.has(key) ? oldWas.get(key) : o[k[1]]; undo.push([x.type, x.id, was, day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
+    const reMoved = new Set(undo.map(u => u[0] + ':' + u[1]));
+    L.backSpread = { d, missed, n: undo.filter(u => !u[4]).length, undo: oldUndo.filter(u => !reMoved.has(u[0] + ':' + u[1])).concat(undo), cap: CAP }; if (M.save) M.save(); return L.backSpread; }
   function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
     for (const [type, id, was, to, hid] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; if (!hid) n++; } }
-    L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true }; if (M.save) M.save(); return n; }
+    L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true, cap: CAP }; if (M.save) M.save(); return n; }
   M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
   const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || !b.n) return '';
     const head = b.missed >= 2 ? `👋 Welcome back. After ${b.missed} missed days, ` : '';
