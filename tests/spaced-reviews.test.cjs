@@ -13,6 +13,14 @@ test('the Spaced reviews tab sits after Recall and lists all three kinds of revi
   assert.match(html, /Paused for your break/);
 });
 
+test('a range of lectures can be taken off the spaced schedule without deleting the notes', () => {
+  assert.match(html, /data-f="kglecbatch"/);
+  assert.match(html, /M\.FORMS\.kglecbatch = v => \{/);
+  assert.match(html, /for \(const e of hit\) \{ e\.due = ''; e\.stage = GAPS\.length; \}/);
+  assert.match(html, /L\.skills = \(L\.skills \|\| \[\]\)\.filter\(s => !\(s\.lectures \|\| \[\]\)\.some\(id => ids\.has\(id\)\)\);/);
+  assert.match(html, /kglecoff: b => \{/);
+});
+
 test('a review session keeps serving due questions and ends when none are left', () => {
   assert.match(html, /const srStart = \(\) => \{/);
   assert.match(html, /const d = today\(\), n = srDueN\(\);/);
