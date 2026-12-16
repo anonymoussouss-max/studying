@@ -119,6 +119,15 @@ test('study starts at: a chosen start time moves the first study block, wake tim
   assert.ok(t.rows.some(r => r.id === 'tea' && r.s === 720), 'wake time and tea stay');
 });
 
+test('only subject today: other subjects are replaced with this subject\'s revision and homework', () => {
+  const D = '2026-11-24';
+  const L = { syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, onlySubj: { [D]: 'maths' }, noNewLec: { [D]: true } } };
+  const t = SP.templateDay(L, D, 2, -1, C0), st = study(t);
+  assert.ok(st.length, 'has study blocks');
+  assert.ok(st.every(r => ['maths', 'german', 'courses'].includes(r.subj)), 'only maths (plus German/Courses)');
+  assert.ok(!st.some(r => r.task && r.task.type === 'lecture' && !r.task.cont), 'no new lecture');
+});
+
 test('retired (27 Nov 2026): replaced by the Coursera courses — no course time, no deadline proposals, no Study tab; records are kept', () => {
   const L = lab({ min: 30 }); L.astro.retired = { at: '2026-11-27' }; L.astro.tasks = [{ id: 't1', title: 'Quiz 1', due: '2026-11-26', dueOk: true, mins: 240, done: false }];
   assert.strictEqual(SP.astroConflicts(L, MON).length, 0);

@@ -1022,8 +1022,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   const PLAN_NAME={normal:'Normal day',early:'Early day',late:'Late day',later:'Later day',verylate:'Very late day',sunday:'Sunday · light exploration',gentle:'Difficult day · 15 minutes of Physics',reduced:'Reduced day',stop:'Stopped for today'};
   const PLAN_WAKE={normal:720,early:600,late:780,later:840,verylate:900};
   const T_RD=[1430,1520]; // protected reading after dinner, 11:50 PM-1:20 AM (moved 29 Nov 2026; was 9:20-11:20 PM)
-  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{},hoursPattern:{},studyStart:{},templates:{}},(L&&L.sched)||{});
-    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates'])if(!s[k]||typeof s[k]!=='object')s[k]={};
+  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{},hoursPattern:{},studyStart:{},templates:{},onlySubj:{},noNewLec:{}},(L&&L.sched)||{});
+    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates','onlySubj','noNewLec'])if(!s[k]||typeof s[k]!=='object')s[k]={};
     if(!s.diploma||typeof s.diploma!=='object')s.diploma={week:120,heavy:{}};if(!s.diploma.heavy)s.diploma.heavy={};if(!Array.isArray(s.diploma.due))s.diploma.due=[];if(!Array.isArray(s.exams))s.exams=[];
     s.german=Math.max(15,Math.min(90,Math.round((+s.german||30)/5)*5));return s;}
   // ---- diploma assignments (8 Dec 2026): diploma time is planned only for assignments Ayan adds, never from a weekly amount.
@@ -1382,7 +1382,9 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const h of syl.hw||[])if(h&&h.status==='open'&&h.essential!==false&&SUB3.includes(h.subj)){const dep=h.after?(String(h.after).startsWith('rv')?'rv:':'hw:')+h.after:'',after=dep&&(openRv.has(dep)||openHw.has(dep))?dep:'';
       out.push({type:'homework',subj:h.subj,rem:Math.max(10,(+h.mins||stageMin(syl,h.stage,h.subj))-(+h.spent||0)),title:`Homework · ${h.title}${h.next&&!/^parked/.test(h.next)?' · next: '+h.next:''}`,ref:h,key:'hw:'+h.id,after});}
     if(!opts.noNewLectures)for(const s of SUB3){if(out.some(x=>x.type==='lecture'&&x.subj===s)||(!opts.week&&s!==(opts.focus||(schedOf(L).focus||{})[day])&&finishedToday(syl,s,day)))continue;const n=nextLecture(syl,s);if(n&&!n.missing)out.push(lectureTask(syl,s,n));}
-    return out;
+    // (16 Dec 2026) "only this subject today": the planner can replace the other subjects' blocks with this subject's
+    // revision and homework (no new lecture when noNewLectures is set)
+    const only=opts.onlySubj||'';return only?out.filter(t=>t.subj===only):out;
   }
   // the day's heavy subject: chosen, or the one furthest below its share of the last 14 days of real study
   function dayFocus(L,day,actual14){const f=(schedOf(L).focus||{})[day];if(SUB3.includes(f))return f;const sp=schedOf(L).split,tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1;
@@ -1478,7 +1480,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   // the day's packages from its size (29 Nov 2026): 6 h is Maths, or Physics + Chemistry, by which is further behind its share;
   // 8 h is Maths + whichever of Physics or Chemistry is further behind; 10 h is all three. A lighter week is one 2-hour package.
-  function packagesFor(L,S,hrs,budget,tasks,focus,actual14,dayIso){
+  function packagesFor(L,S,hrs,budget,tasks,focus,actual14,dayIso,onlySubj,noNewLec){
     const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=L.syl||{};
     const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
     // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
@@ -1510,12 +1512,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     const nlM=(()=>{const n=nextLecture(syl,'maths');return !!n&&!n.missing;})();
     const stale=mGap||(movedBefore&&nlM)?'maths':null;
     const mDay=bm!==bpc?bm:focus==='maths'||(stale==='maths'&&!!nextLecture(syl,'maths'));
-    const set0=hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    const set0=onlySubj?[onlySubj]:hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     // a day of its own is what gets the stale subject's lecture back on the plan
-    const set=stale==='maths'?['maths']:set0;
-    const six=!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
+    const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
+    const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
-      const lt=mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture'),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
+      const lt=noNewLec?null:(mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture')),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
       // (14 Dec 2026) the stale subject's day is for its lecture first: its own revision and homework stay owed and wait for room
       // after it, instead of filling the day and pushing the lecture whole to tomorrow again
@@ -1669,8 +1671,11 @@ body.habit-shh #hb-session-card {text-align:center;}
     const GR=gentleOf(S,dayIso),hrs=GR?0:dayHours(S,dayIso),rd=S.reading!==false;
     const focus=dayFocus(L,dayIso,ctx.actual14||{});
     // the day's focus may have a second lecture; another subject that finished one today gets none (8 Dec 2026)
-    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep,focus});
-    const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{},dayIso):null;
+    // (16 Dec 2026) "only this subject today": the planner can replace the other subjects' blocks with this subject's
+    // revision and homework (no new lecture when noNewLec is set)
+    const onlySubj=(S.onlySubj||{})[dayIso]||'',noNewLec=!!(S.noNewLec||{})[dayIso];
+    const tasks=ctx.pool?[]:buildTasks(L,dayIso,{noNewLectures:!!prep||noNewLec,focus,onlySubj});
+    const pkgs=rd&&!prep?packagesFor(L,S,hrs,WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],ctx.pool||tasks,focus,ctx.actual14||{},dayIso,onlySubj,noNewLec):null;
     const wb=WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]],pkgCap=hrs?hrs*60+30:wb||390; // the day size's ceiling, with 30 min for real lecture lengths
     const opt=p=>({dow,pkgNow:(S.hoursAt||{})[dayIso]!=null&&(S.hours||{})[dayIso]?+S.hoursAt[dayIso]:null,pkgCap,pkgFocus:focus,pkgs:pkgs&&!['sunday','gentle','reduced','stop'].includes(p)?pkgs:undefined,courses:prep&&prep.only?0:S.courses,astro:prep&&prep.only?0:astroMinutes(S,dayIso),reading:rd,extend:(GR?true:hrs?hrs>=7:!!(S.extend||{})[dayIso])&&!['sunday','gentle','reduced','stop'].includes(p),german:prep&&prep.only?0:GR&&!(GR.cap&&GR.picks.includes('german'))?0:prep?(S.germanExam==='pause'?0:S.germanExam==='light'?15:S.german):S.german,pianoAt:(S.piano||{})[dayIso],pianoLen:S.pianoLen,budget:hrs?hrs*60:WEEK_BUDGET[(S.weekSize||{})[mondayOf(dayIso)]]||undefined,hours:hrs||0,studyStart:(S.studyStart||{})[dayIso],blockers:examDays.concat(away,food),edits:((S.edits||{})[dayIso]||[])});
     // switching plan mid-day keeps everything before the switch as it was and re-plans only what is left
@@ -9896,6 +9901,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <form data-f="kgdwake" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Woke at <input type="time" name="at" value="${woke != null ? timeVal(+woke) : ''}"></label><button>Set</button>${quick}<button type="button" class="kl-ghost" data-a="kgdwake" data-v="now">Now</button></form>
       <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned${sc.shiftAuto && sc.shiftAuto[v.d] ? ' on its own' : ''} from ${clk(typeof sc.shift[v.d] === 'object' ? +sc.shift[v.d].at : +sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1320)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit today: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '. An unfinished lecture or revision comes back on the next study day, and the week\'s diploma hours spread over the days left; nothing else is owed.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 10 PM.`}</p>
       <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>
+      <p class="kl-small">Only this subject today: <span role="group">${['all', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdonly" data-v="${s}" aria-pressed="${s === 'all' ? !(sc.onlySubj || {})[v.d] : (sc.onlySubj || {})[v.d] === s}">${s === 'all' ? 'All' : SN[s]}</button>`).join(' ')}</span>${(sc.onlySubj || {})[v.d] ? ` <button type="button" class="kl-ghost" data-a="kgdonly" data-v="lectures" aria-pressed="${!!(sc.noNewLec || {})[v.d]}">${(sc.noNewLec || {})[v.d] ? '✓ ' : ''}revision &amp; homework only</button>` : ''}</p>
       <form data-f="kgdsavetpl" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Day templates</label><input name="name" maxlength="24" placeholder="e.g. college day" required><button>Save today as template</button>${Object.entries(sc.templates || {}).map(([name]) => `<button type="button" class="kl-ghost" data-a="kgdapplytpl" data-v="${esc(name)}">Apply “${esc(name)}”</button><button type="button" class="kl-ghost" data-a="kgddeltpl" data-v="${esc(name)}" title="Delete this template">✕</button>`).join('')}<span class="kl-small">Saves plan, wake time, hours, heavy subject and extended evening.</span></form>`;
   }
   // question tracker (handoff §7): unique questions, not pages; attempts, checking and doubts are kept apart
@@ -10096,6 +10102,10 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   Object.assign(M.ACTIONS, {
     kgdplan: b => switchPlan(b.dataset.v),
     kgdskip: b => { const d = today(), id = String(b.dataset.v || ''); if (L.skipPreview && L.skipPreview.d === d && L.skipPreview.id === id) delete L.skipPreview; else L.skipPreview = { d, id }; audit('skip preview', id); redo(); },
+    kgdonly: b => { const d = today(), sc = S(), v = String(b.dataset.v || ''); sc.onlySubj = sc.onlySubj || {}; sc.noNewLec = sc.noNewLec || {};
+      if (v === 'lectures') { sc.noNewLec[d] = !sc.noNewLec[d]; audit('only subject', 'lectures ' + (sc.noNewLec[d] ? 'off' : 'on')); return redo(sc.noNewLec[d] ? 'today is revision and homework only 🌙' : 'new lectures are back on today 🌙'); }
+      if (v === 'all') { delete sc.onlySubj[d]; delete sc.noNewLec[d]; audit('only subject', 'all'); return redo('all subjects back on the plan 🌙'); }
+      if (SUB.includes(v)) { sc.onlySubj[d] = v; audit('only subject', v); return redo(`today is ${SN[v]}-only: the other subjects' blocks are replaced with ${SN[v]} revision and homework 🌙`); } },
     kgdsavetpl: v => { const name = String(v.name || '').trim().slice(0, 24); if (!name) return toast('give the template a name 🌙'); const d = today(), sc = S(); sc.templates = sc.templates || {}; sc.templates[name] = { plan: sc.plan[d] || 'auto', wake: sc.wake[d], hours: (sc.hours || {})[d], focus: (sc.focus || {})[d], extend: !!(sc.extend || {})[d] }; audit('save template', name); redo(`saved “${name}” as a day template 🌙`); },
     kgdapplytpl: b => { const name = String(b.dataset.v || ''), d = today(), sc = S(), t = (sc.templates || {})[name]; if (!t) return; if (t.plan) sc.plan[d] = t.plan; if (t.wake != null) sc.wake[d] = t.wake; if (t.hours) { sc.hours = sc.hours || {}; sc.hours[d] = t.hours; } else if (sc.hours) delete sc.hours[d]; if (t.focus) { sc.focus = sc.focus || {}; sc.focus[d] = t.focus; } else if (sc.focus) delete sc.focus[d]; if (t.extend != null) { sc.extend = sc.extend || {}; sc.extend[d] = !!t.extend; } delete sc.switches[d]; audit('apply template', name); redo(`applied “${name}” to today 🌙`); },
     kgddeltpl: b => { const name = String(b.dataset.v || ''); if (S().templates) delete S().templates[name]; audit('delete template', name); redo(); },
@@ -10301,7 +10311,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   let pcMsgs = []; try { pcMsgs = JSON.parse(localStorage.getItem(PC_KEY) || '[]') || []; } catch (e) {}
   const pcSave = () => { try { localStorage.setItem(PC_KEY, JSON.stringify(pcMsgs.slice(-24))); } catch (e) {} };
   let pcUndo = null, pcBusy = false;
-  const PC_SCHEMA = '{"reply":"one or two sentences to Ayan","actions":[{"type":"focus","day":"today"|"tomorrow","value":"maths"|"physics"|"chem"|"auto"},{"type":"hours","value":4|5|6|7|8|10},{"type":"rest"},{"type":"shift"},{"type":"week","value":"full"|"lighter"|"minimal"}]}';
+  const PC_SCHEMA = '{"reply":"one or two sentences to Ayan","actions":[{"type":"focus","day":"today"|"tomorrow","value":"maths"|"physics"|"chem"|"auto"},{"type":"hours","value":4|5|6|7|8|10},{"type":"rest"},{"type":"shift"},{"type":"week","value":"full"|"lighter"|"minimal"},{"type":"only","value":"maths"|"physics"|"chem"|"all","lectures":true|false}]}';
   const PC_MANUAL = `You are the Planner for Ayan's study desk, and Ayan is talking to you directly to ask for a change.
 You can change only these things, and only when Ayan asks for it:
 - focus: the day's focus subject (maths, physics, chem, or auto). "today" or "tomorrow".
@@ -10309,6 +10319,7 @@ You can change only these things, and only when Ayan asks for it:
 - rest: make today a day off (nothing is owed, nothing moves to tomorrow).
 - shift: lay out the rest of today again from now, around meals, keeping the blocks.
 - week: the size of this week (full, lighter about 4 h 30 a day, minimal about 2 h 30 a day).
+- only: replace the other subjects' blocks today with one subject's revision and homework. value is maths, physics, chem, or all (back to the normal mix). Set "lectures": false when Ayan wants revision and homework only (no new lecture). Use this when Ayan says "replace physics/chemistry with maths revision/ktk/kcls" or "only maths today".
 Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's study allowance is a hard ceiling. If Ayan asks for something you cannot do, say so plainly in "reply" and return no actions. Never invent a change. Reply with JSON only.`;
   function pcBrief(text) {
     const v = view(), sc = S(), d = today(), sp = SP(), add = (iso, n) => window.HabitCore.add(iso, n);
@@ -10323,7 +10334,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   function pcApply(actions) {
     if (!Array.isArray(actions) || !actions.length) return [];
     const d = today(), sc = S(), out = [];
-    const snap = { focus: Object.assign({}, sc.focus), dayHours: Object.assign({}, L.dayHours || {}), dayTypes: JSON.parse(JSON.stringify(L.dayTypes || {})), weekSize: Object.assign({}, sc.weekSize || {}), shift: JSON.parse(JSON.stringify(sc.shift || {})), shiftWas: JSON.parse(JSON.stringify(sc.shiftWas || {})) };
+    const snap = { focus: Object.assign({}, sc.focus), dayHours: Object.assign({}, L.dayHours || {}), dayTypes: JSON.parse(JSON.stringify(L.dayTypes || {})), weekSize: Object.assign({}, sc.weekSize || {}), shift: JSON.parse(JSON.stringify(sc.shift || {})), shiftWas: JSON.parse(JSON.stringify(sc.shiftWas || {})), onlySubj: Object.assign({}, sc.onlySubj || {}), noNewLec: Object.assign({}, sc.noNewLec || {}) };
     let changed = false;
     for (const a of actions.slice(0, 4)) {
       if (!a || typeof a !== 'object') continue;
@@ -10342,6 +10353,11 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
       } else if (t === 'week') {
         const k = String(a.value || '');
         if (['full', 'lighter', 'minimal'].includes(k)) { M.ACTIONS.kgdweek({ dataset: { v: k } }); out.push('this week is ' + k); changed = true; }
+      } else if (t === 'only') {
+        const val = String(a.value || '').toLowerCase();
+        sc.onlySubj = sc.onlySubj || {}; sc.noNewLec = sc.noNewLec || {};
+        if (val === 'all' || val === '') { delete sc.onlySubj[d]; delete sc.noNewLec[d]; out.push('all subjects back on the plan'); changed = true; }
+        else if (SUB.includes(val)) { sc.onlySubj[d] = val; if (a.lectures === false) sc.noNewLec[d] = true; else delete sc.noNewLec[d]; out.push('today is ' + SN[val] + '-only' + (a.lectures === false ? ', revision and homework only' : '')); changed = true; }
       }
     }
     if (changed) { pcUndo = snap; redo(); }
@@ -10350,7 +10366,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   function pcUndoNow() {
     if (!pcUndo) return;
     const sc = S();
-    sc.focus = pcUndo.focus; L.dayHours = pcUndo.dayHours; L.dayTypes = pcUndo.dayTypes; sc.weekSize = pcUndo.weekSize; sc.shift = pcUndo.shift; sc.shiftWas = pcUndo.shiftWas;
+    sc.focus = pcUndo.focus; L.dayHours = pcUndo.dayHours; L.dayTypes = pcUndo.dayTypes; sc.weekSize = pcUndo.weekSize; sc.shift = pcUndo.shift; sc.shiftWas = pcUndo.shiftWas; sc.onlySubj = pcUndo.onlySubj || {}; sc.noNewLec = pcUndo.noNewLec || {};
     pcUndo = null; redo('Put back the way it was.');
   }
   function pcRender() {
@@ -15872,6 +15888,10 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
     german: o => { const m = Math.round(+o.min / 15) * 15; need(m >= 15 && m <= 90, 'German is 15 to 90 minutes'); const sc = S(); sc.german = m; L().sched = sc; return `German ${m} min a day (inside the study total)`; },
     hours: o => { const d = dayOf(o.date), h = o.hours != null ? Math.round(+o.hours) : Math.round(+o.value || 0); need(h === 0 || [4, 5, 6, 7, 8, 10].includes(h), 'study hours must be 4, 5, 6, 7, 8 or 10, or 0 for the plan default'); const sc = S(); sc.hours = sc.hours || {}; if (h) sc.hours[d] = h; else delete sc.hours[d]; delete sc.switches[d]; L().sched = sc; return `study target ${h ? h + ' h' : 'plan default'} on ${d}`; },
     focus: o => { const d = dayOf(o.date), sc = S(); if (!o.subj || o.subj === 'auto') delete sc.focus[d]; else sc.focus[d] = subjOf(o.subj); L().sched = sc; return `heavy subject ${sc.focus[d] ? SN[sc.focus[d]] : 'auto'}`; },
+    only: o => { const d = dayOf(o.date), sc = S(), v = String(o.subj || o.value || '').toLowerCase(); sc.onlySubj = sc.onlySubj || {}; sc.noNewLec = sc.noNewLec || {};
+      if (v === 'all' || v === '') { delete sc.onlySubj[d]; delete sc.noNewLec[d]; L().sched = sc; return 'all subjects back on the plan'; }
+      need(SUB.includes(v), 'unknown subject'); sc.onlySubj[d] = v; if (o.lectures === false) sc.noNewLec[d] = true; else delete sc.noNewLec[d]; L().sched = sc;
+      return `only ${SN[v]}${o.lectures === false ? ' (revision and homework only)' : ''} on ${d}`; },
     diploma: o => { need(false, 'diploma time now comes only from assignments Ayan adds with a due date (Settings → diploma assignments)'); const m = Math.round(+o.week / 15) * 15; need(m >= 0 && m <= 600, 'diploma week 0 to 10 h'); const sc = S(), mon = SP().schedCtx(today()).monday; if (o.default) sc.diploma.week = m; else sc.diploma.heavy[mon] = m; L().sched = sc; return `diploma this week ${m} min`; },
     exam: o => { need(o.from && o.end && o.end >= o.from, 'exam period needs from and end dates'); const sc = S(); sc.exams.push({ id: 'ex' + Date.now().toString(36), name: String(o.name || 'Diploma exams').slice(0, 60), from: dayOf(o.from), end: dayOf(o.end), days: [] }); if (['light', 'pause', 'normal'].includes(o.german)) sc.germanExam = o.german; L().sched = sc; return `exam period ${o.from} to ${o.end}`; },
     examday: o => { const d = dayOf(o.date || o.d), at = clockOf(o.at, 'exam'), sc = S(); let x = sc.exams.find(e => e.from <= d && d <= e.end); if (!x) { x = { id: 'ex' + Date.now().toString(36), name: 'Diploma exams', from: M.add(d, -10), end: d, days: [] }; sc.exams.push(x); }
@@ -15997,7 +16017,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
       return `\n\n[not typed by me: the planner's own account of the plan, so you can see why a subject is on or off it. ${lines.join('. ')}. Use this only if I ask about the plan or a subject is missing. You may fix a clear mistake with a <<desk …>> line.]`;
     } catch (e) { return ''; }
   };
-  const ADMIN = `\n\n[Desk admin: you may change the study desk's saved data, but only when the user's own typed message in this turn asks for it (or plainly agrees to your suggestion). To make a change, put one line per change in your reply, exactly like <<desk {"op":"food","at":"5:30 PM","len":20}>> (max 5). The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done. Ops: plan {plan: auto|normal|early|late|later|verylate|sunday|gentle|reduced|stop} · wake {at} · hours {date, hours 4-10 or 0} · extend {on} · food {at,len} · block {block: id or its start time, start, end} for moving a lecture, break or rest · piano {at,len} · german {min 15-90, replaces PCM time} · focus {subj} · diploma {week minutes} · exam {from,end,name,german: light|pause|normal} · examday {date,at,len,travel} · lecture {subj,at:"1:02:30"} · lecturedone {subj} · revisiondone {subj} · homework {subj,title,mins,essential} · hwdone {title} · doubt {text} · progress {course,chapter,done,count} · addchapter {course,name,count} · dayoff {date} · meds {at} · set {path:"sched.x" or "syl.x" or "deskSettings.x", value}. Never log study minutes (planned time is not study), never schedule past 1:30 AM, and never claim a change is made: the user applies it. Ordinary switching is on the Today card; the user never needs your permission to rest, eat or stop.]`;
+  const ADMIN = `\n\n[Desk admin: you may change the study desk's saved data, but only when the user's own typed message in this turn asks for it (or plainly agrees to your suggestion). To make a change, put one line per change in your reply, exactly like <<desk {"op":"food","at":"5:30 PM","len":20}>> (max 5). The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done. Ops: plan {plan: auto|normal|early|late|later|verylate|sunday|gentle|reduced|stop} · wake {at} · hours {date, hours 4-10 or 0} · extend {on} · food {at,len} · block {block: id or its start time, start, end} for moving a lecture, break or rest · piano {at,len} · german {min 15-90, replaces PCM time} · focus {subj} · only {subj: maths|physics|chem|all, lectures: true|false} to replace the other subjects' blocks today with this subject's revision and homework (lectures:false = no new lecture) · diploma {week minutes} · exam {from,end,name,german: light|pause|normal} · examday {date,at,len,travel} · lecture {subj,at:"1:02:30"} · lecturedone {subj} · revisiondone {subj} · homework {subj,title,mins,essential} · hwdone {title} · doubt {text} · progress {course,chapter,done,count} · addchapter {course,name,count} · dayoff {date} · meds {at} · set {path:"sched.x" or "syl.x" or "deskSettings.x", value}. Never log study minutes (planned time is not study), never schedule past 1:30 AM, and never claim a change is made: the user applies it. Ordinary switching is on the Today card; the user never needs your permission to rest, eat or stop.]`;
   const ADMIN_IROHA = ADMIN.split("The line itself is hidden; the site shows it to the user as a proposal with an Apply button, and nothing changes until they tap it. So say you've proposed it, never that it's done.").join("The line itself is hidden and every change applies at once, with an Undo in your activity log. Say what you changed in one short line.").split("and never claim a change is made: the user applies it.").join("and never claim a change you did not make.");
   window.__kgAdminNote = {
     iroha: ADMIN_IROHA + `\n\n[Difficult days, when the user says starting is hard: suggest 15 minutes of Physics and then reassessing (op plan gentle). Those 15 minutes are real study and can be the whole day; don't push for more. If they sound ill, exhausted or distressed, offer a lighter day (plan reduced) or a full day off (dayoff), with no catch-up. If it's unclear, ask one gentle question. You have no authority to grant or refuse rest: if they stop, that is final.]`,
