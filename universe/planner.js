@@ -34,15 +34,16 @@ Good orders: anything due soonest first, especially overdue work; then work that
   }
   const reason = r => String(r == null ? '' : r).replace(/\s+/g, ' ').trim().slice(0, 200);
 
-  function prompt(desk, brief, schema) {
-    return MANUAL[desk] + '\n\nBRIEF (from the desk, as JSON):\n' + JSON.stringify(brief) + '\n\nYOUR CHOICES: ' + schema + '\n\nReply with JSON only.';
+  function prompt(desk, brief, schema, manualText) {
+    return (manualText || MANUAL[desk]) + '\n\nBRIEF (from the desk, as JSON):\n' + JSON.stringify(brief) + '\n\nYOUR CHOICES: ' + schema + '\n\nReply with JSON only.';
   }
 
-  // ask(desk, brief, schema, { manual }) → the parsed object, or null when not allowed, offline or unreadable
+  // ask(desk, brief, schema, { manual, manualText }) → the parsed object, or null when not allowed, offline or unreadable
+  // manualText replaces the desk manual for one ask (the desk's own "talk to the Planner" conversation)
   async function ask(desk, brief, schema, o = {}) {
     if (!MANUAL[desk] || (!o.manual && !allowed(desk))) return null;
     if (!o.manual) note(desk); // only automatic asks count toward the day's limit; pressing the button is unlimited
-    const content = prompt(desk, brief, schema).slice(0, 13500);
+    const content = prompt(desk, brief, schema, o.manualText).slice(0, 13500);
     try {
       const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
       const r = await (o.fetch || fetch)(URL, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: c.signal, body: JSON.stringify({ purpose: 'plan', messages: [{ role: 'user', content }] }) });

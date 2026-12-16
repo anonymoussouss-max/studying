@@ -8,8 +8,10 @@ const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 test('sleep or a closed desk is not study: a running session nobody has seen for 3 minutes pauses where it was last seen', () => {
-  assert.match(html, /const seen=Math\.max\(\+a\.lastSeen\|\|0,\+a\.lastStart\|\|0\),now=Date\.now\(\);/);
-  assert.match(html, /if\(seen&&now-seen>180000\)\{a\.accruedMs=\(\+a\.accruedMs\|\|0\)\+Math\.max\(0,seen-\(\+a\.lastStart\|\|seen\)\);a\.running=false;/);
+  assert.match(html, /const seen=Math\.max\(\+a\.lastSeen\|\|0,\+a\.lastStart\|\|0\),now=Date\.now\(\),gap=seen\?now-seen:0;/);
+  // a hidden tab is not a sleeping laptop: while the page is hidden the timer keeps counting, and a gap over two hours
+  // always pauses (16 Dec 2026)
+  assert.match(html, /if\(gap>180000&&\(!document\.hidden\|\|gap>7200000\)\)\{a\.accruedMs=\(\+a\.accruedMs\|\|0\)\+Math\.max\(0,seen-\(\+a\.lastStart\|\|seen\)\);a\.running=false;/);
   assert.match(html, /else if\(now-\(\+a\.lastSeen\|\|0\)>30000\)\{a\.lastSeen=now;save\(true\);\}/);
 });
 

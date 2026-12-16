@@ -5243,8 +5243,11 @@ window.KgDesk = (function () {
   setInterval(()=>{
     updateClock();
     const a=h.active;
-    if(a?.running){const seen=Math.max(+a.lastSeen||0,+a.lastStart||0),now=Date.now();
-      if(seen&&now-seen>180000){a.accruedMs=(+a.accruedMs||0)+Math.max(0,seen-(+a.lastStart||seen));a.running=false;a.lastSeen=seen;stopAudio();save();render();say('Paused while the desk was asleep or closed. The time away was not counted; press Resume when you are back.');}
+    if(a?.running){const seen=Math.max(+a.lastSeen||0,+a.lastStart||0),now=Date.now(),gap=seen?now-seen:0;
+      // a hidden tab is not a sleeping laptop: while the page is hidden you are studying elsewhere, so the timer keeps
+      // counting. Only a gap while the page was visible (the machine slept) pauses it, and a gap over two hours always
+      // does, so a night's sleep can never be counted (16 Dec 2026)
+      if(gap>180000&&(!document.hidden||gap>7200000)){a.accruedMs=(+a.accruedMs||0)+Math.max(0,seen-(+a.lastStart||seen));a.running=false;a.lastSeen=seen;stopAudio();save();render();say('Paused while the desk was asleep or closed. The time away was not counted; press Resume when you are back.');}
       else if(now-(+a.lastSeen||0)>30000){a.lastSeen=now;save(true);}} // the 30 s heartbeat changes nothing you see
     if(a?.running) {
       if(C.elapsed(a)>=a.targetMs){end();say('time! close the books and tell me three things that stayed.');window.__irohaSay?.('Try it from memory first, no peeking. Then note one thing you got wrong.',{face:'stern'});return;}
@@ -5257,6 +5260,11 @@ window.KgDesk = (function () {
   },1000);
   // Keep the original schedule, floating companion and dashboard on the same rule.
   window.HabitDesk={startBlock(id){actions['block-task']({dataset:{block:id}});return !!h.active;},
+    // study done away from the timer (16 Dec 2026): an ordinary session, so the day's total matches what really happened
+    logStudy(subject,minutes){const m=Math.round(+minutes);if(!(m>=5&&m<=600))return false;
+      const subj=['Maths','Physics','Chemistry','Mixed'].includes(subject)?subject:'Mixed';
+      const s={id:'log-'+Date.now().toString(36),date:today(),task:'Logged by hand',topic:subj,subject:subj,kind:'study',noRecall:true,hard:false,comeback:false,minutes:m,endedAt:Date.now(),attempts:0,correct:0,win:'Logged by hand',discovery:'',distractions:[],mood:'calm',recall:[],score:null,max:300,manual:true};
+      s.xp=C.xp?C.xp(s):0;h.sessions.push(s);save();render();return true;},
     // independent session from the Study tab: just a timer, no method and no recall at the end
     startFree(v){if(h.active)throw new Error('Finish your current session first.');const topic=String(v.topic||'').trim()||'Independent study';
       window.__ktWant='session';window.MoonLab?.go('today');document.body.classList.add('kg-session');view='start';
@@ -5293,6 +5301,8 @@ window.KgDesk = (function () {
   window.HabitDesk.journal=journalSnap;
   window.addEventListener('storage',e=>{if(e.key===C.KEY){h=C.normalize(read(C.KEY,null));if(!document.activeElement?.closest('#habit-desk form'))render();}if(e.key===DK && !document.activeElement?.closest('#habit-desk form'))render();});
   window.addEventListener('pagehide',()=>{if(h.active?.running){h.active.lastSeen=Date.now();save();}stopAudio();});
+  // coming back to the page (or out of a frozen tab) is not a sleep: the heartbeat restarts so the gap is not read as one
+  for(const ev of ['visibilitychange','resume','pageshow'])document.addEventListener(ev,()=>{const a=h.active;if(!document.hidden&&a?.running){a.lastSeen=Date.now();save(true);}});
   // Wake the schedule once its bundled store is ready, without rewriting saved days.
   let attempts=0;const attach=setInterval(()=>{const store=window.DeskStore;if(!store?.getState().hydrated){if(++attempts>100)clearInterval(attach);return;}clearInterval(attach);store.setState({habitRevision:Date.now()});store.subscribe((s,p)=>{if(s.sound!==p.sound){startAudio();if(!s.sound){window.DeskMusic?.stop();window.__kgAmbientOff?.();}}if(s.days!==p.days){const map=$('hb-day-map');if(map)map.outerHTML=dayMap();}});render();if(h.active)focus(true);},100);
   render();
@@ -9771,7 +9781,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     const nb = v.nextBreak;
     return `<div class="kg-now3"><div class="kg-now kg-now-main"><p class="kl-eyebrow">DO THIS NOW</p>${head}${v.info && v.info.gentle ? '' : reasonHTML(v)}<div class="kl-row" style="flex-wrap:wrap">${start}</div>${tools}${flow}${g}</div>
       <div class="kg-now"><p class="kl-eyebrow">NEXT PROTECTED BREAK</p><p><b>${nb ? esc(nb.title) : 'None left today'}</b></p>${nb ? `<p class="kl-small">${hm(nb.start)}–${hm(nb.end)} · in ${dur(nb.start - v.now)}</p>` : ''}<p class="kl-small">Done today: <b>${dur(v.done)}</b> on your timer · planned ${dur(v.planned)}</p></div>
-      <div class="kg-now"><p class="kl-eyebrow">CHANGE TODAY</p><div class="kl-row" style="flex-wrap:wrap"><button type="button" data-a="kgdtalk">💬 Talk to Iroha</button><button type="button" class="kl-ghost" data-a="kgdplanner">🧭 Ask the Planner</button><button type="button" class="kl-ghost" data-a="kgdfood">🍽 Food break now</button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now" title="Lays out what's left (and what you didn't get to) from now, around meals, keeping your blocks.">↻ Re-plan from now</button><button type="button" class="kl-ghost" data-a="kgdplan" data-v="stop" title="Ends today's plan now. No permission needed.">Stop for today</button></div><details${ko('plan')}><summary class="kl-small">Plan, wake time, heavy subject</summary>${pickerHTML(v)}</details></div></div>`;
+      <div class="kg-now"><p class="kl-eyebrow">CHANGE TODAY</p><div class="kl-row" style="flex-wrap:wrap"><button type="button" data-a="kgdtalk">💬 Talk to Iroha</button><button type="button" class="kl-ghost" data-a="kgdplanner">🧭 Ask the Planner</button><button type="button" class="kl-ghost" data-a="kgdplanchat">🗣 Talk to the Planner</button><button type="button" class="kl-ghost" data-a="kgdfood">🍽 Food break now</button><button type="button" class="kl-ghost" data-a="kgdshift" data-v="now" title="Lays out what's left (and what you didn't get to) from now, around meals, keeping your blocks.">↻ Re-plan from now</button><button type="button" class="kl-ghost" data-a="kgdplan" data-v="stop" title="Ends today's plan now. No permission needed.">Stop for today</button></div><details class="kg-logtime"><summary class="kl-small">➕ Log study time</summary><form data-f="kgdlog" class="kl-row" style="flex-wrap:wrap"><select name="subject" aria-label="Subject"><option>Maths</option><option>Physics</option><option>Chemistry</option><option>Mixed</option></select><input name="minutes" type="number" min="5" max="600" step="5" placeholder="minutes" style="width:7em" aria-label="Minutes"><button>Log it</button></form><p class="kl-small">For study you did away from the timer. It counts like a timed session, so the day's total matches what you actually did.</p></details><details${ko('plan')}><summary class="kl-small">Plan, wake time, heavy subject</summary>${pickerHTML(v)}</details></div></div>`;
   }
   // ---- weekly check: estimated vs actual, one bottleneck, one change you apply (never more hours) ----
   function weeklyCheck(v) {
@@ -10211,11 +10221,138 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
     audit('planner', ans.focus + ' · ' + r); redo();
   }
   window.__kgPlanner = runPlanner;
+  // ---- talk to the Planner (16 Dec 2026): a short conversation where Ayan asks for a change in his own words. The
+  // Planner answers and may apply one of a small, safe set of changes; nothing else on the plan can move, and Undo is
+  // always there. It sees only the plan, never mood, journal or chats.
+  const PC_KEY = 'kg-planchat-v1';
+  let pcMsgs = []; try { pcMsgs = JSON.parse(localStorage.getItem(PC_KEY) || '[]') || []; } catch (e) {}
+  const pcSave = () => { try { localStorage.setItem(PC_KEY, JSON.stringify(pcMsgs.slice(-24))); } catch (e) {} };
+  let pcUndo = null, pcBusy = false;
+  const PC_SCHEMA = '{"reply":"one or two sentences to Ayan","actions":[{"type":"focus","day":"today"|"tomorrow","value":"maths"|"physics"|"chem"|"auto"},{"type":"hours","value":4|5|6|7|8|10},{"type":"rest"},{"type":"shift"},{"type":"week","value":"full"|"lighter"|"minimal"}]}';
+  const PC_MANUAL = `You are the Planner for Ayan's study desk, and Ayan is talking to you directly to ask for a change.
+You can change only these things, and only when Ayan asks for it:
+- focus: the day's focus subject (maths, physics, chem, or auto). "today" or "tomorrow".
+- hours: the size of today's study day (4, 5, 6, 7, 8 or 10 hours).
+- rest: make today a day off (nothing is owed, nothing moves to tomorrow).
+- shift: lay out the rest of today again from now, around meals, keeping the blocks.
+- week: the size of this week (full, lighter about 4 h 30 a day, minimal about 2 h 30 a day).
+Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's study allowance is a hard ceiling. If Ayan asks for something you cannot do, say so plainly in "reply" and return no actions. Never invent a change. Reply with JSON only.`;
+  function pcBrief(text) {
+    const v = view(), sc = S(), d = today(), sp = SP(), add = (iso, n) => window.HabitCore.add(iso, n);
+    return { today: d, weekday: DN[dowOf(d)], now: clk(nowC()), planHours: sp.hours(), focus: sc.focus[d] || 'auto',
+      shortDay: !!window.DeskStore?.getState?.().days?.[d]?.shortDay, rest: (L.dayTypes || {})[d]?.t === 'rest',
+      weekSize: (sc.weekSize || {})[sp.mondayOf(d)] || 'full',
+      blocks: v.rows.filter(r => r.kind === 'study').map(r => hm(r.start) + '-' + hm(r.end) + ' ' + String(r.title || '').slice(0, 70)),
+      deferred: (v.info.deferred || []).map(x => x.title).slice(0, 8),
+      nextDays: [1, 2, 3].map(k => { const x = add(d, k); return { day: DN[dowOf(x)], focus: sc.focus[x] || 'auto' }; }),
+      message: text };
+  }
+  function pcApply(actions) {
+    if (!Array.isArray(actions) || !actions.length) return [];
+    const d = today(), sc = S(), out = [];
+    const snap = { focus: Object.assign({}, sc.focus), dayHours: Object.assign({}, L.dayHours || {}), dayTypes: JSON.parse(JSON.stringify(L.dayTypes || {})), weekSize: Object.assign({}, sc.weekSize || {}), shift: JSON.parse(JSON.stringify(sc.shift || {})), shiftWas: JSON.parse(JSON.stringify(sc.shiftWas || {})) };
+    let changed = false;
+    for (const a of actions.slice(0, 4)) {
+      if (!a || typeof a !== 'object') continue;
+      const t = String(a.type || '');
+      if (t === 'focus') {
+        const day = a.day === 'tomorrow' ? window.HabitCore.add(d, 1) : d, val = String(a.value || '').toLowerCase();
+        if (val === 'auto') { if (sc.focus[day]) { delete sc.focus[day]; out.push((day === d ? 'today' : 'tomorrow') + ' back to auto'); changed = true; } }
+        else if (SUB.includes(val) && sc.focus[day] !== val) { sc.focus[day] = val; out.push((day === d ? 'today' : 'tomorrow') + ' is ' + SN[val] + '-focused'); changed = true; }
+      } else if (t === 'hours') {
+        const h = +a.value;
+        if ([4, 5, 6, 7, 8, 10].includes(h)) { (L.dayHours = L.dayHours || {})[d] = h; out.push('today is a ' + h + '-hour day'); changed = true; }
+      } else if (t === 'rest') {
+        (L.dayTypes = L.dayTypes || {})[d] = { t: 'rest' }; out.push('today is a day off'); changed = true;
+      } else if (t === 'shift') {
+        M.ACTIONS.kgdshift({ dataset: { v: 'now' } }); out.push('the rest of today re-planned from now'); changed = true;
+      } else if (t === 'week') {
+        const k = String(a.value || '');
+        if (['full', 'lighter', 'minimal'].includes(k)) { M.ACTIONS.kgdweek({ dataset: { v: k } }); out.push('this week is ' + k); changed = true; }
+      }
+    }
+    if (changed) { pcUndo = snap; redo(); }
+    return out;
+  }
+  function pcUndoNow() {
+    if (!pcUndo) return;
+    const sc = S();
+    sc.focus = pcUndo.focus; L.dayHours = pcUndo.dayHours; L.dayTypes = pcUndo.dayTypes; sc.weekSize = pcUndo.weekSize; sc.shift = pcUndo.shift; sc.shiftWas = pcUndo.shiftWas;
+    pcUndo = null; redo('Put back the way it was.');
+  }
+  function pcRender() {
+    const dlg = document.getElementById('kg-planchat'); if (!dlg) return;
+    const log = dlg.querySelector('#pc-log');
+    log.innerHTML = (pcMsgs.length ? pcMsgs.map(m => `<div class="pc-msg ${m.who === 'you' ? 'you' : 'planner'}">${esc(m.text).replace(/\n/g, '<br>')}</div>`).join('')
+      : `<p class="pc-empty">Ask for a change in your own words: “make today lighter”, “Maths first tomorrow”, “I’m going out at 5, re-plan from then”, “day off on Sunday”.</p>`)
+      + (pcBusy ? `<div class="pc-msg planner pc-thinking">Thinking…</div>` : '')
+      + (pcUndo ? `<div class="pc-undo"><button type="button" data-pc="undo">↩ Undo the last change</button></div>` : '');
+    log.scrollTop = log.scrollHeight;
+  }
+  async function pcSend(text) {
+    pcMsgs.push({ who: 'you', text }); pcSave(); pcRender();
+    const P = window.KDPlanner;
+    if (!P) { pcMsgs.push({ who: 'planner', text: 'The Planner is not available on this page.' }); pcSave(); pcRender(); return; }
+    pcBusy = true; pcRender();
+    let ans = null;
+    try { ans = await P.ask('ayan', pcBrief(text), PC_SCHEMA, { manual: true, manualText: PC_MANUAL }); } catch (e) {}
+    pcBusy = false;
+    if (!ans) { pcMsgs.push({ who: 'planner', text: 'I could not reach the Planner just now (offline or busy). Nothing changed; try again in a minute.' }); pcSave(); pcRender(); return; }
+    const applied = pcApply(ans.actions);
+    const reply = P.reason(ans.reply) || 'Done.';
+    pcMsgs.push({ who: 'planner', text: reply + (applied.length ? '\n\nApplied: ' + applied.join('; ') + '.' : '\n\nNothing changed.') });
+    pcSave(); pcRender();
+  }
+  function pcOpen() {
+    let dlg = document.getElementById('kg-planchat');
+    if (!document.getElementById('kg-planchat-css')) {
+      const st = document.createElement('style'); st.id = 'kg-planchat-css';
+      st.textContent = `#kg-planchat{position:fixed;inset:0;margin:auto;width:min(560px,calc((100vw - 24px) / var(--kgz, 1)));max-height:min(84vh,660px);padding:0;border:1px solid #d9bc7959;border-radius:18px;background:#1c1838;color:#f2eeff;font:14px/1.5 system-ui;overflow:hidden}
+#kg-planchat::backdrop{background:#0b0918cc}
+#kg-planchat .pc-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #ffffff1f}
+#kg-planchat .pc-head b{font-size:15px;letter-spacing:.02em}
+#kg-planchat .pc-head button{border:0;background:none;color:inherit;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
+#kg-planchat .pc-log{max-height:min(54vh,430px);overflow:auto;padding:12px 16px;display:grid;gap:8px}
+#kg-planchat .pc-msg{padding:8px 12px;border-radius:12px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
+#kg-planchat .pc-msg.you{margin-left:auto;background:#d9bc79;color:#1b1b17}
+#kg-planchat .pc-msg.planner{background:#ffffff14}
+#kg-planchat .pc-thinking{opacity:.7;font-style:italic}
+#kg-planchat .pc-empty{opacity:.75;font-size:13px;margin:0}
+#kg-planchat .pc-undo button{border:1px solid #ffffff33;background:none;color:inherit;border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer}
+#kg-planchat .pc-form{display:flex;gap:8px;padding:10px 16px;border-top:1px solid #ffffff1f}
+#kg-planchat .pc-form input{flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid #d9bc7959;background:#0000004d;color:inherit;font:inherit}
+#kg-planchat .pc-hint{padding:0 16px 12px;font-size:11.5px;opacity:.65;margin:0}`;
+      document.head.appendChild(st);
+    }
+    if (!dlg) {
+      dlg = document.createElement('dialog'); dlg.id = 'kg-planchat'; dlg.setAttribute('aria-label', 'Talk to the Planner');
+      dlg.innerHTML = `<div class="pc-head"><b>🗣 Planner</b><button type="button" data-pc="close" aria-label="Close">×</button></div>
+        <div class="pc-log" id="pc-log" aria-live="polite"></div>
+        <form id="pc-form" class="pc-form"><input id="pc-in" maxlength="400" placeholder="Ask for a change, in your own words" autocomplete="off" aria-label="Your message to the Planner"><button class="kl-primary" type="submit">Send</button></form>
+        <p class="pc-hint">It can change today's focus, the size of the day, a day off, this week's size, or re-plan the rest of today. Meals, commitments and bedtime never move. Undo is always there.</p>`;
+      document.body.appendChild(dlg);
+      dlg.querySelector('[data-pc="close"]').onclick = () => dlg.close();
+      dlg.addEventListener('click', e => { if (e.target.closest('[data-pc="undo"]')) pcUndoNow(); });
+      dlg.querySelector('#pc-form').onsubmit = e => { e.preventDefault(); const i = dlg.querySelector('#pc-in'); const t = i.value.trim(); if (!t || pcBusy) return; i.value = ''; pcSend(t); };
+    }
+    pcRender();
+    try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+    setTimeout(() => dlg.querySelector('#pc-in')?.focus(), 60);
+  }
   Object.assign(M.ACTIONS, {
     kgdplanner: () => runPlanner('Ayan asked', true),
+    kgdplanchat: () => pcOpen(),
     kgdplannerundo: () => { const d = today(), sc = S(), p = (sc.planner || {})[d]; if (!p || p.undone) return; if (p.was === 'auto') delete sc.focus[d]; else sc.focus[d] = p.was; p.undone = true; audit('planner', 'undone'); redo(); },
     kgdplanneroff: () => { const P = window.KDPlanner; if (!P) return; P.setOn('ayan', !P.on('ayan')); save(); setTimeout(() => M.render(), 30); }
   });
+  // study done away from the timer: it becomes an ordinary session, so the day's total matches what really happened
+  M.FORMS.kgdlog = v => {
+    const m = Math.round(+v.minutes);
+    if (!(m >= 5 && m <= 600)) return M.K?.('Enter between 5 and 600 minutes.');
+    const ok = window.HabitDesk?.logStudy?.(v.subject, m);
+    if (!ok) return M.K?.('The desk is still loading. Try again in a moment.');
+    M.K?.(`Logged ${m} min of ${v.subject}. The day's total now matches what you did.`);
+  };
   // the first look at a day: the Planner sets the day's focus once (later asks follow automatic re-plans)
   const plannerMorning = () => { try { if (!document.hidden && !(S().planner || {})[today()]) runPlanner('the first look at today'); } catch (e) {} };
   setTimeout(plannerMorning, 4000);
@@ -10265,7 +10402,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       ${ex ? `<div class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><span>Every study block today is <b>${esc(ex.name)}</b> preparation.</span>${b('kgdexamdel', ex.id, 'Back to the normal plan')}</div>`
         : `<form data-tqf="kgdexamonly" class="kg-tq-row"><span class="kg-tq-h">EXAM ONLY</span><input name="name" maxlength="60" required placeholder="Exam name, e.g. Applied Physics" aria-label="Exam name"><button>Only exam prep today</button></form>`}
       ${ap}
-      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplanner', null, '🧭 Ask the Planner', null, 'The Planner picks today\'s focus subject from your forecast, exams and owed work. Undo puts it back.')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div></div></details></section>`;
+      <div class="kg-tq-row"><span class="kg-tq-h">NOW</span>${b('kgdwake', 'now', 'I just woke up')}${b('kgdshift', 'now', '↻ Re-plan from now', null, 'Lays out what\'s left (and what you didn\'t get to) from now, around meals, keeping your blocks. Blocks are only dropped if the day would run past 10 PM.')}${sc.shift && sc.shift[d] != null ? b('kgdshift', 'undo', 'Undo re-plan', null, 'Back to the plan before the last re-plan') : ''}${b('kgdfood', null, '🍽 Food break now')}${b('kgdtalk', null, '💬 Talk to Iroha')}${b('kgdplanner', null, '🧭 Ask the Planner', null, 'The Planner picks today\'s focus subject from your forecast, exams and owed work. Undo puts it back.')}${b('kgdplanchat', null, '🗣 Talk to the Planner', null, 'Say what you want changed in your own words: a lighter day, Maths first tomorrow, a day off, re-plan from now. It applies only what you ask, and Undo is always there.')}${b('kgdplan', 'stop', 'Stop for today', null, 'Ends today\'s plan now')}${b('kgdoff', null, rest ? 'Undo day off' : 'Day off', rest)}</div>
+      <form data-tqf="kgdlog" class="kg-tq-row"><span class="kg-tq-h">LOG</span><select name="subject" aria-label="Subject"><option>Maths</option><option>Physics</option><option>Chemistry</option><option>Mixed</option></select><input name="minutes" type="number" min="5" max="600" step="5" required placeholder="minutes" aria-label="Minutes studied"><button>Log study time</button><span class="kl-small">Study done away from the timer counts like a timed session.</span></form></div></details></section>`;
   };
   document.addEventListener('click', e => { const t = e.target.closest?.('[data-tq]'); if (!t) return; const a = t.dataset.tq;
     if ((a === 'kgdoff' && !t.matches('[aria-pressed="true"]') || a === 'kgdplan') && !confirm(a === 'kgdoff' ? 'Make today a day off? Nothing is owed and nothing moves to tomorrow.' : 'Stop today\'s plan now?')) return;
