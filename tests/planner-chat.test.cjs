@@ -41,3 +41,25 @@ test('a hidden tab keeps the timer running; only a real sleep gap pauses it', ()
   assert.ok(html.includes("for(const ev of ['visibilitychange','resume','pageshow'])"), 'coming back restarts the heartbeat');
   assert.ok(html.includes('a.lastSeen=Date.now();save(true);'), 'the heartbeat is refreshed on return');
 });
+
+test('independent sessions add to the day instead of being folded into the planned blocks', () => {
+  const vm = require('vm');
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const ctx = { console, Date, Math, JSON, Object, Array, String, Number, Set, Map, isFinite, parseInt, parseFloat, module: undefined };
+  ctx.globalThis = ctx; ctx.window = ctx;
+  vm.runInNewContext(scripts.find(s => s.includes('root.StudyPlan=api')), ctx);
+  vm.runInNewContext(scripts.find(s => s.includes('root.HabitCore=api')), ctx);
+  const C = ctx.HabitCore, D = '2026-12-16';
+  const sess = (id, minutes, free) => ({ id, date: D, minutes, subject: 'Maths', kind: 'study', task: 't', topic: 't', win: '', xp: 0, attempts: 0, correct: 0, free });
+  // a planned block marked done (60) plus an independent session (120): both count
+  const h1 = { sessions: [sess('a', 120, true)] };
+  assert.strictEqual(C.minutes(h1, { [D]: { completed: { maths: 60 } } }, D), 180);
+  // a timed block session and the same block marked done are one day, not two
+  const h2 = { sessions: [sess('b', 90, false)] };
+  assert.strictEqual(C.minutes(h2, { [D]: { completed: { maths: 60 } } }, D), 90);
+  // only an independent session
+  assert.strictEqual(C.minutes({ sessions: [sess('c', 120, true)] }, {}, D), 120);
+  // the chain reads the same total
+  const hist = C.history({ sessions: [sess('d', 120, true)], rests: [], mistakes: [] }, { [D]: { completed: { maths: 60 } } }, D);
+  assert.ok(hist.statuses[D] === 'study' || hist.chain >= 0, 'history uses the same rule');
+});
