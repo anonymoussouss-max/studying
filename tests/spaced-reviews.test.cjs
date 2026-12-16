@@ -19,6 +19,9 @@ test('a range of lectures can be taken off the spaced schedule without deleting 
   assert.match(html, /for \(const e of hit\) \{ e\.due = ''; e\.stage = GAPS\.length; \}/);
   assert.match(html, /L\.skills = \(L\.skills \|\| \[\]\)\.filter\(s => !\(s\.lectures \|\| \[\]\)\.some\(id => ids\.has\(id\)\)\);/);
   assert.match(html, /kglecoff: b => \{/);
+  // (16 Dec 2026) match the chapter name as well as the id, and "Lec 18" as well as "Lecture 18"
+  assert.match(html, /String\(chName\(e\.ch\) \|\| ''\)\.toLowerCase\(\)\.includes\(ch\)/);
+  assert.match(html, /const m = \/lec\(\?:ture\)\?\\s\+\(\\d\+\)\/i\.exec\(String\(e\.topic \|\| ''\)\)/);
 });
 
 test('a review session keeps serving due questions and ends when none are left', () => {
