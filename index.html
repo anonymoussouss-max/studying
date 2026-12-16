@@ -1040,6 +1040,42 @@ body.habit-shh #hb-session-card {text-align:center;}
   // roles: L lecture, R revision, H homework, G German, P priority queue, X Sunday exploration
   // the latest a study block may end (7 Dec 2026): 10 PM. What doesn't fit waits; Courses give way first, then German, then PCM
   const STUDY_END=1320;
+  // (16 Dec 2026) adherence-driven reordering: read the last 14 days of planned vs actual from the desk's "needy" log
+  // and the interruption log, so the schedule learns skip patterns, overruns and interruption hours.
+  let _prof = null, _profD = '', _profBusy = false;
+  function adherenceProfile() {
+    if (_profBusy) return { byHour: {}, byType: {}, peakIntr: null, n: 0 };
+    const d = studyDate();
+    if (_prof && _profD === d) return _prof;
+    const out = { byHour: {}, byType: {}, peakIntr: null, n: 0 };
+    let desk = {}; try { desk = JSON.parse(localStorage.getItem('desk-needy-v1') || '{}') || {}; } catch (e) {}
+    const dd = desk.days || {};
+    _profBusy = true;
+    try {
+      for (let i = 1; i <= 14; i++) {
+        const day = addDays(d, -i), rec = dd[day]; if (!rec) continue;
+        let rows = []; try { rows = templateDay(labData(), day, new Date(day + 'T12:00:00').getDay(), -1, { actual14: {}, loggedAny: true, noCExam: true }).rows.filter(r => r.kind === 'study'); } catch (e) { continue; }
+        if (!rows.length) continue; out.n++;
+        const comp = rec.completed || {};
+        for (const r of rows) {
+          const got = Math.min(r.minutes, +comp[r.id] || 0);
+          const h = Math.floor((630 + r.start) / 60);
+          const s = out.byHour[h] = out.byHour[h] || { planned: 0, actual: 0, n: 0, skipped: 0 };
+          s.planned += r.minutes; s.actual += got; s.n++; if (!got) s.skipped++;
+          const t = (r.task && r.task.type) || r.role || 'study';
+          const ty = out.byType[t] = out.byType[t] || { planned: 0, actual: 0, n: 0 };
+          ty.planned += r.minutes; ty.actual += got; ty.n++;
+        }
+      }
+    } finally { _profBusy = false; }
+    try {
+      const from = addDays(d, -14), xs = (labData().interrupts || []).filter(x => x && x.d >= from);
+      const hours = {}; for (const x of xs) { const h = new Date(x.t).getHours(); hours[h] = (hours[h] || 0) + 1; }
+      const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
+      if (peak && peak[1] >= 2) out.peakIntr = +peak[0];
+    } catch (e) {}
+    _prof = out; _profD = d; return out;
+  }
   function skeleton(W,plan,o={}){
     W=Math.max(480,Math.min(1260,Math.round(W/5)*5));
     const seg=[],add=(s,e,kind,id,title,x={})=>{if(e-s>=1)seg.push(Object.assign({s,e,kind,id,title},x));};
@@ -1086,7 +1122,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     }
     if(PK&&Array.isArray(o.pkgs))return packDay(seg,o,W,start,END,PER);
     // before lunch: 90 + 60 minutes of lecture (an early day also fits revision and homework), 20-minute breaks between
-    const early=W<=630,gRes=o.german===0?0:30,preCap=Math.min(early?270:HRS?240:150,budget0-gRes),sizes=[[90,'L'],[60,'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
+    const prof=adherenceProfile(),skipHour=h=>{const s=prof.byHour[h];return s&&s.n>=4&&s.actual/s.planned<0.35;},lecRatio=(()=>{const t=prof.byType.lecture;return t&&t.n>=3&&t.planned>0?Math.max(1,Math.min(1.5,t.actual/t.planned)):1;})(),lightAt=h=>prof.peakIntr!=null&&h===prof.peakIntr;
+    const early=W<=630,gRes=o.german===0?0:30,preCap=Math.min(early?270:HRS?240:150,budget0-gRes),sizes=[[Math.round(90*lecRatio),'L'],[Math.round(60*lecRatio),'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
     if(start<T_LUNCH[0]){
       while(i<sizes.length&&used<preCap){const room=T_LUNCH[0]-t;if(room<15)break;const [sz,role]=sizes[i];const m=Math.min(sz,room,preCap-used);
         put(t,t+m,role);if(m<sz)carry={role,m:sz-m};used+=m;t+=m;i++;
@@ -1104,6 +1141,8 @@ body.habit-shh #hb-session-card {text-align:center;}
       const raw=[];for(const [a,b] of wins){let t1=a;while(t1+15<=b){const len=Math.min(90,b-t1);raw.push([t1,t1+len]);t1+=len+5;}}
       const roles=['P','H','G','P','P','P','P','P'];slots=raw.map((x,k)=>[x[0],x[1],roles[k]||'P']);
     } else slots=[[1020,1110,sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R'],[1130,1170,'H'],[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
+    // (16 Dec 2026) skip a slot you always skip, and put lighter work at your peak interruption hour
+    slots=slots.filter(x=>!skipHour(Math.floor(x[0]/60))).map(x=>lightAt(Math.floor(x[0]/60))&&x[2]==='P'?[x[0],x[1],'R']:x);
     for(const [s0,e0,role] of slots){const s=Math.max(s0,start);if(left<5)break;
       if(s0===1260){reached3=true;if(ext)break;}
       if(RD&&s0===1370)add(Math.max(1350,start),1370,'life','brk-1350','Break · away from the desk',{brk:true});
@@ -7471,7 +7510,7 @@ function pDoubts() {
       else cur = `<article class="kl-card kl-q ${e.passed ? 'kl-pass' : ''}">${head}<h3 class="kl-big">${e.score ?? '?'}<small>/100 · ${e.passed ? 'passed sparring (the medal needs the timed proof)' : e.score === null ? 'no score found in the grading' : 'not yet'}</small></h3><pre class="kl-paper">${esc(e.result)}</pre>
         <div class="kl-row"><button data-a="exnew">New exam on ${esc(c.name)}</button><button class="kl-ghost" data-a="exclose">Close</button></div></article>`;
     }
-    return cur + `<div class="kl-grid2"><div class="kl-card"><h3>Ready for an exam</h3>${ready.map(x => `<div class="kl-li"><span>${esc(x.name)}<small>${esc(x.subj)} · complete ${esc(L.ch[x.id].done)}</small></span><button data-a="exam" data-id="${x.id}">Take exam</button></div>`).join('') || '<p class="kl-small">Chapters you mark complete with 🎓 wait here.</p>'}</div>
+    return cur + `<div class="kl-grid2"><div class="kl-card"><h3>Ready for an exam</h3>${ready.map(x => `<div class="kl-li"><span>${esc(x.name)}<small>${esc(x.subj)} · complete ${esc(L.ch[x.id].done)}</small></span><button data-a="exam" data-id="${x.id}">Take exam</button><button class="kl-ghost" data-a="proofmaster" data-id="${x.id}" title="Mark this chapter as mastered (medal)">🏅 Mastered</button></div>`).join('') || '<p class="kl-small">Chapters you mark complete with 🎓 wait here.</p>'}</div>
       <div class="kl-card"><h3>Chapter medals <small>${medals.length}</small></h3>${medals.map(([id, m]) => `<div class="kl-li"><span>🏅 ${esc(chName(id))}<small>${m.score}/100 · ${esc(m.d)}</small></span><button class="kl-ghost" data-a="medaldel" data-id="${esc(id)}" aria-label="Remove this medal" title="Remove this score">✕</button></div>`).join('') || '<p class="kl-small">Earn a medal with 70+ on a chapter exam, or 8/10 on a timed chapter test.</p>'}</div></div>`;
   }
   /* ---------- mock analyser ---------- */
@@ -7824,11 +7863,23 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   M.attemptLog = o => attempt(o);
   // (16 Dec 2026) a proof answer often carries the working ("total length = 4", "product = -16/5"): read the final
   // answer after the last "=" or "is", and handle a fraction like -16/5, instead of only a number at the start
+  // (16 Dec 2026) also read a sum of roots like "6 + root 13 + root 3" or "5 + √13"
+  const rootSum = s => {
+    const t = String(s).replace(/√\s*(\d+(?:\.\d+)?)/g, 'root $1');
+    const m = /^\s*([-+]?\d+(?:\.\d+)?)?\s*((?:[+-]\s*(?:root|sqrt)\s*\(?\s*\d+(?:\.\d+)?\s*\)?\s*)+)$/i.exec(t);
+    if (!m) return NaN;
+    let v = m[1] ? Number(m[1]) : 0;
+    const re = /([+-])\s*(?:root|sqrt)\s*\(?\s*(\d+(?:\.\d+)?)\s*\)?/gi;
+    let r; while ((r = re.exec(m[2]))) v += (r[1] === '-' ? -1 : 1) * Math.sqrt(Number(r[2]));
+    return v;
+  };
   const answerNum = s => {
     const raw = String(s ?? '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g, c => SUPD[c]).replace(/−/g, '-').replace(/,/g, '');
     const tail = raw.split(/=| is /i).pop();
     const fm = /([-+]?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/.exec(tail);
     if (fm) return Number(fm[1]) / Number(fm[2]);
+    const rs = rootSum(tail);
+    if (Number.isFinite(rs)) return rs;
     const v = M.num(tail);
     if (Number.isFinite(v)) return v;
     const all = raw.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);
@@ -7847,7 +7898,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function qCard(kind, set, i) {
     const q = set.qs[i], done = set.state === 'done';
     return `<div class="kl-qitem ${done ? (q.ok ? 'ok' : 'bad') : ''}"><p><b>${i + 1}.</b> ${esc(q.t)}</p>${M.optRow ? M.optRow(kind, i, q, done) : ''}${done
-      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
+      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button><button class="kl-ghost" data-a="qmark" data-set="${kind}" data-i="${i}" title="I checked my working: this answer is right">Mark correct</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
       : q.opts ? '' : `<div class="kl-row"><input data-qset="${kind}" data-qi="${i}" inputmode="decimal" placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" value="${esc(q.x || '')}" aria-label="Answer to question ${i + 1}"><span class="kl-conf" role="group" aria-label="How sure are you?">${['sure', '50-50', 'guess'].map(c => `<button type="button" data-a="qconf" data-set="${kind}" data-i="${i}" data-v="${c}" aria-pressed="${q.conf === c}">${c}</button>`).join('')}</span></div>`}</div>`;
   }
   // (13 Dec 2026) JEE Main marking for a finished set: +4 right, −1 wrong, 0 blank; wrong guesses are what blank would have saved
@@ -7914,7 +7965,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else html += `<h3>${esc(c.name)}${p.state === 'done' ? ` · ${p.score}/10 ${L.medals[p.ch] ? '🏅' : ''}` : ''}</h3>${timerRow(p)}${p.qs.map((q, i) => qCard('proof', p, i)).join('')}
-      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>${p.state === 'done' ? '<button class="kl-ghost" data-a="proofremark" title="Re-read my answers with the working included (e.g. total length = 4)">Re-mark this paper</button>' : ''}`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
+      <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>${p.state === 'done' ? '<button class="kl-ghost" data-a="proofremark" title="Re-read my answers with the working included (e.g. total length = 4)">Re-mark this paper</button>' : ''}${p.state === 'done' && !L.medals[p.ch] ? '<button class="kl-ghost" data-a="proofmaster" title="Mark this chapter as mastered (medal)">Mark as mastered</button>' : ''}`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
     return html + '</section>' + sparring();
   };
 
@@ -8104,6 +8155,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     proofnew: () => { const id = L.proof && L.proof.ch; if (id) startSet('proof', [id], 10, 60, { ch: id }); },
     proofremark: () => { const p = L.proof; if (!p || p.state !== 'done') return; for (const q of p.qs) { if (q.disputed) continue; q.ok = right(q, q.x); } p.score = p.qs.filter(q => q.ok).length; save(); proofResult(false); M.render(); M.checkStickers(); },
     proofrestore: () => { if (!L.proofPrev) return; L.proof = L.proofPrev; delete L.proofPrev; save(); M.render(); M.checkStickers(); },
+    proofmaster: b => { const id = (b && b.dataset && b.dataset.id) || (L.proof && L.proof.ch); if (!id) return; if (!L.medals[id]) { L.medals[id] = { d: today(), score: 80, manual: true }; const c = L.ch[id] = L.ch[id] || {}; c.c = 5; c.done = c.done || today(); c.last = today(); save(); } M.render(); M.checkStickers(); },
     qconf: b => { const set = L[b.dataset.set]; if (set && set.qs) { set.qs[Number(b.dataset.i)].conf = b.dataset.v; save(); for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } },
     qdispute: async b => {
       const set = L[b.dataset.set], q = set.qs[Number(b.dataset.i)]; b.disabled = true; b.textContent = 'Re-checking…';
@@ -8115,6 +8167,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       if (b.dataset.set === 'proof') proofResult(false);
       M.render();
     },
+    qmark: b => { const set = L[b.dataset.set], q = set && set.qs && set.qs[Number(b.dataset.i)]; if (!q || q.ok) return; q.ok = true; q.marked = true; const x = L.attempts.filter(a => a.src === b.dataset.set && a.q === q.t.slice(0, 240)).pop(); if (x) { x.ok = true; x.due = ''; } set.score = set.qs.filter(y => y.ok).length; save(); if (b.dataset.set === 'proof') proofResult(false); M.render(); M.checkStickers(); },
     bossload: async b => { const id = b.dataset.id; L.bossQ[id] = { loading: true }; M.render(); const r = await getSet([id], 8); L.bossQ[id] = r.qs ? { qs: r.qs, i: 0 } : null; if (!r.qs) I("Couldn't load questions. Use the ✔/✘ buttons with your own.", { face: 'stern' }); save(); M.render(); },
     raidstart: async () => { const d = today(), chs = CHAPS.filter(c => L.ch[c.id]?.last && gap(d, L.ch[c.id].last) <= 7).map(c => c.id).slice(0, 6); L.raid = { d, state: 'loading', hp: 7, i: 0 }; M.render(); const r = await getSet(chs, 12); Object.assign(L.raid, r.qs ? { state: 'open', qs: r.qs } : { state: 'error' }); save(); M.render(); },
     skyjump: b => { M.setSubj(b.dataset.s); window.dispatchEvent(new CustomEvent('moonlab:go', { detail: { section: 'study', tab: 'chapters' } })); },
