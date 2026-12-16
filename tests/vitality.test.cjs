@@ -309,7 +309,10 @@ test('easy first day back: after 2+ missed days, today keeps the 20 most urgent 
   assert.strictEqual(B.undo(), 4); assert.strictEqual(lectures[24].due, '2026-12-01'); assert.strictEqual(lectures[23].due, '2026-12-20');
   assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'));
   L.backSpread = null; r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'study' } }) };
-  assert.strictEqual(B.check('2026-12-12'), null, 'studied yesterday: nothing moves');
+  // (16 Dec 2026) the ceiling is every day, not only the first day back: today keeps the 20 most urgent, the rest move on
+  const b2 = B.check('2026-12-12'); assert.ok(b2, 'a full day still keeps the ceiling'); assert.strictEqual(b2.n, 5);
+  assert.match(r.win.KgDue.pinLine(), /today keeps the 20 most urgent reviews; the other 5 moved/);
+  assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'), 'no welcome-back line when nothing was missed');
   const mb = st => { r.win.HabitDesk = { history: () => ({ statuses: st }) }; return B.missedBefore('2026-12-14'); };
   assert.strictEqual(mb({ '2026-12-11': 'miss', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'a Sunday rest between is stepped over');
   assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'rest days are not counted');

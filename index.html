@@ -11578,9 +11578,11 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     // one due list for every screen, so the header and this card cannot disagree
     const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
     const all = due ? due.total : n + lec.length + skDue.length;
+    // the daily ceiling: today keeps the 20 most urgent, the rest moved on (with Undo)
+    const back = (() => { try { return window.KgBack?.line?.() || ''; } catch (e) { return ''; } })();
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-    return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p><h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">One rule for everything since 12 Dec 2026: the next date comes from how the last answer went and how long it had been (wrong: tomorrow; needed help: 1 to 3 days; recalled it yourself: 3 to 7; sure, checked by Iroha: 1 to 2 weeks, then up to 2 months). Whatever you don't reach today is still due tomorrow.</p></section>
+    return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p>${back}<h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">One rule for everything since 12 Dec 2026: the next date comes from how the last answer went and how long it had been (wrong: tomorrow; needed help: 1 to 3 days; recalled it yourself: 3 to 7; sure, checked by Iroha: 1 to 2 weeks, then up to 2 months). Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
@@ -24680,7 +24682,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     // a rest day or two in between (a Sunday) is stepped over without counting: missed Fri and Sat, rest Sun, back Mon is 2 missed days
     let n = 0, rest = 0; for (let x = add(d, -1); n < 60; x = add(x, -1)) { if (MISSED.has(st[x])) { n++; rest = 0; } else if (st[x] === 'rest' && rest < 2) rest++; else break; } return n; }
   function check(d = M.today()) { const L = M.L; if (!L || !M.spreadAll || (L.backSpread && L.backSpread.d === d)) return null;
-    const missed = missedBefore(d); if (missed < 2) return null; let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
+    const missed = missedBefore(d); let n = 0; try { n = (KD.items() || []).length; } catch (e) { return null; } if (n <= CAP) return null;
+    // a ceiling for every day (16 Dec 2026), not only the first day back: today keeps the CAP most urgent reviews and the
+    // rest move to the next few days, once a day, with Undo
     const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { undo.push([x.type, x.id, o[k[1]], day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
     L.backSpread = { d, missed, n: undo.filter(u => !u[4]).length, undo }; if (M.save) M.save(); return L.backSpread; }
   function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
@@ -24688,7 +24692,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     L.backSpread = { d: b.d, missed: b.missed, n: 0, undone: true }; if (M.save) M.save(); return n; }
   M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
   const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || !b.n) return '';
-    return `<p class="kl-small">👋 Welcome back. After ${b.missed} missed days, today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days. <button type="button" class="kl-ghost" data-tq="kgbackundo">Undo</button></p>`; };
+    const head = b.missed >= 2 ? `👋 Welcome back. After ${b.missed} missed days, ` : '';
+    return `<p class="kl-small">${head}today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days. <button type="button" class="kl-ghost" data-tq="kgbackundo">Undo</button></p>`; };
   const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = line(); } catch (e) {} return x + pl(); };
   // (14 Dec 2026) the spread and its Undo move review dates, so the pinboard (drawn by the habit desk) is redrawn too: its Revive button
   // still carried the items from before the spread
