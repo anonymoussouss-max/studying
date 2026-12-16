@@ -11326,7 +11326,9 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   // drops the skills that only those lectures fed
   M.FORMS.kglecbatch = v => {
     const subj = String(v.subj || '').toLowerCase(), ch = String(v.chapter || '').trim().toLowerCase(), from = Math.max(1, Math.round(+v.from || 1)), to = Math.max(from, Math.round(+v.to || from));
-    const hit = L.lectures.filter(e => !e.astro && String(e.subj || '').toLowerCase() === subj && (!ch || String(e.ch || '').toLowerCase().includes(ch) || String(e.topic || '').toLowerCase().includes(ch)) && (() => { const m = /lecture\s+(\d+)/i.exec(String(e.topic || '')); return m && +m[1] >= from && +m[1] <= to; })());
+    // (16 Dec 2026) match the chapter name as well as the id ("m-basic-mathematics" vs "Basic Mathematics"), and
+    // accept "Lec 18" as well as "Lecture 18"
+    const hit = L.lectures.filter(e => !e.astro && String(e.subj || '').toLowerCase() === subj && (!ch || String(e.ch || '').toLowerCase().includes(ch) || String(chName(e.ch) || '').toLowerCase().includes(ch) || String(e.topic || '').toLowerCase().includes(ch)) && (() => { const m = /lec(?:ture)?\s+(\d+)/i.exec(String(e.topic || '')); return m && +m[1] >= from && +m[1] <= to; })());
     if (!hit.length) return M.K?.('No lectures matched that subject, chapter and range.');
     const ids = new Set(hit.map(e => e.id));
     for (const e of hit) { e.due = ''; e.stage = GAPS.length; }
