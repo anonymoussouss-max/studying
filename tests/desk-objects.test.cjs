@@ -49,14 +49,14 @@ test('a card missed 5 times is offered for a rewrite or a 2-week pause; a rewrit
   assert.strictEqual(L.cards[1].paused, true); assert.ok(!/KEEPS FAILING/.test(M.PANELS.inbox()));
 });
 
-test('after missed days the overdue wall spreads 20 a day, oldest first, with a 14-day forecast', () => {
+test('after missed days the overdue wall spreads 5 a day, oldest first, with a 14-day forecast', () => {
   const cards = []; for (let i = 0; i < 47; i++) cards.push({ id: 'c' + i, q: 'q' + i, a: 'a', due: '2026-12-' + String(1 + (i % 11)).padStart(2, '0') });
   const L = { cards, inbox: [] }, M = load(L);
-  const t = M.table(); assert.match(t, /Backlog: <b>47<\/b>/); assert.match(t, /Spread over 3 days/); assert.match(t, /Next 14 days: 47 · 0/);
+  const t = M.table(); assert.match(t, /Backlog: <b>47<\/b>/); assert.match(t, /Spread over 10 days/); assert.match(t, /Next 14 days: 47 · 0/);
   M.ACTIONS.kgspread();
   const by = {}; for (const c of cards) by[c.due <= '2026-12-12' ? 'today' : c.due] = (by[c.due <= '2026-12-12' ? 'today' : c.due] || 0) + 1;
-  assert.strictEqual(JSON.stringify(by), JSON.stringify({ today: 20, '2026-12-13': 20, '2026-12-14': 7 }));
-  assert.ok(cards.filter(c => c.due <= '2026-12-12').every(c => c.due <= '2026-12-05')); // the oldest 20 (1-5 Dec) stay for today
+  assert.strictEqual(JSON.stringify(by), JSON.stringify({ today: 5, '2026-12-13': 5, '2026-12-14': 5, '2026-12-15': 5, '2026-12-16': 5, '2026-12-17': 5, '2026-12-18': 5, '2026-12-19': 5, '2026-12-20': 5, '2026-12-21': 2 }));
+  assert.ok(cards.filter(c => c.due <= '2026-12-12').every(c => c.due <= '2026-12-05')); // the oldest 5 (1 Dec) stay for today
 });
 
 test('the warm-up offers cards from the chapter you are in, or a recall prompt from its last lecture', () => {
@@ -98,17 +98,17 @@ test('Keeps failing covers skills, missed questions and lecture checks missed 5+
     "{ ok: src === 'flow' ? 'confident' : 'hesitant', hint: 'hinted', miss: 'wrong' }[result]"]) assert.ok(html.includes(w), w);
 });
 
-test('catch-up spreads every kind from the one list: the 20 most urgent stay (Gu checks never move), the rest go 20 a day in order', () => {
+test('catch-up spreads every kind from the one list: the 5 most urgent stay (Gu checks never move), the rest go 5 a day in order', () => {
   const L = { lectures: [], skills: [], attempts: [], cards: [], inbox: [] }, items = [{ type: 'gu', id: 'g' }];
   for (let i = 0; i < 44; i++) { const k = ['lecture', 'skill', 'miss', 'card'][i % 4], arr = { lecture: 'lectures', skill: 'skills', miss: 'attempts', card: 'cards' }[k];
     L[arr].push(k === 'skill' ? { id: 'x' + i, next: '2026-12-05' } : { id: 'x' + i, due: '2026-12-05' }); items.push({ type: k, id: 'x' + i }); }
   L.cards.push({ id: 'later', due: '2026-12-14' });
   const M = load3(L, { KgDue: { items: () => items, pinLine: () => '' } }), t = M.table();
-  assert.match(t, /Backlog: <b>45<\/b> due across lecture checks, skills, missed questions, cards and Gu checks/); assert.match(t, /Spread over 3 days/); assert.match(t, /Next 14 days: 45 · 0 · 1 · 0/);
+  assert.match(t, /Backlog: <b>45<\/b> due across lecture checks, skills, missed questions, cards and Gu checks/); assert.match(t, /Spread over 9 days/); assert.match(t, /Next 14 days: 45 · 0 · 1 · 0/);
   M.ACTIONS.kgspread();
   const all = [...L.lectures.map(e => e.due), ...L.skills.map(s => s.next), ...L.attempts.map(x => x.due), ...L.cards.filter(c => c.id !== 'later').map(c => c.due)], by = {};
   for (const d of all) by[d] = (by[d] || 0) + 1;
-  assert.strictEqual(JSON.stringify(by), JSON.stringify({ '2026-12-05': 19, '2026-12-13': 20, '2026-12-14': 5 }), '19 + the Gu check stay today');
+  assert.strictEqual(JSON.stringify(by), JSON.stringify({ '2026-12-05': 4, '2026-12-13': 5, '2026-12-14': 5, '2026-12-15': 5, '2026-12-16': 5, '2026-12-17': 5, '2026-12-18': 5, '2026-12-19': 5, '2026-12-20': 5 }), '4 + the Gu check stay today');
   assert.strictEqual(L.lectures[0].due, '2026-12-05', 'the first in the order stays');
 });
 
@@ -123,7 +123,7 @@ test('warm-up: the last lecture\'s own skills first, plus one skill from an earl
   assert.match(t, /title="A self-check: it doesn't count as evidence"/);
 });
 
-test('(13 Dec 2026) a lecture moved by catch-up takes its own due skills along, so today keeps the 20 it promised', () => {
+test('(13 Dec 2026) a lecture moved by catch-up takes its own due skills along, so today keeps the 5 it promised', () => {
   // each lecture check hides its due skills while it is due; moving the lecture must not leave them due today
   const L = { lectures: [], skills: [], attempts: [], cards: [], inbox: [] }, items = [];
   for (let i = 0; i < 30; i++) { L.lectures.push({ id: 'l' + i, due: '2026-12-05' }); items.push({ type: 'lecture', id: 'l' + i });
@@ -131,12 +131,12 @@ test('(13 Dec 2026) a lecture moved by catch-up takes its own due skills along, 
   L.skills.push({ id: 'snoozed', next: '2026-12-01', snooze: '2026-12-20', lectures: ['l29'] });
   const M = load3(L, { KgDue: { items: () => items, pinLine: () => '' } });
   const moves = M.spreadAll('2026-12-12');
-  assert.strictEqual(moves.filter(m => !m[0].hidden).length, 10);
-  for (let i = 20; i < 30; i++) assert.ok(moves.some(([x, d]) => x.type === 'skill' && x.id === 's' + i && d === '2026-12-13'), 's' + i + ' moves with l' + i);
+  assert.strictEqual(moves.filter(m => !m[0].hidden).length, 25);
+  for (let i = 5; i < 30; i++) { const day = '2026-12-' + String(13 + Math.floor((i - 5) / 5)); assert.ok(moves.some(([x, d]) => x.type === 'skill' && x.id === 's' + i && d === day), 's' + i + ' moves with l' + i); }
   assert.ok(!moves.some(([x]) => x.id === 's0' || x.id === 'snoozed'), 'skills of lectures kept today, and snoozed ones, stay put');
   M.ACTIONS.kgspread();
   const dueLec = new Set(L.lectures.filter(e => e.due <= '2026-12-12').map(e => e.id));
-  assert.strictEqual(dueLec.size, 20);
+  assert.strictEqual(dueLec.size, 5);
   assert.strictEqual(L.skills.filter(s => s.next <= '2026-12-12' && !(s.snooze > '2026-12-12') && !s.lectures.some(id => dueLec.has(id))).length, 0, 'no skill surfaces today');
-  assert.strictEqual(L.skills.filter(s => s.next === '2026-12-13').length, 10);
+  assert.strictEqual(L.skills.filter(s => s.next === '2026-12-13').length, 5);
 });

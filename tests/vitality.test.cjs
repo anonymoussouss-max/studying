@@ -295,7 +295,7 @@ test('next-gate checklist: each missing criterion of the current stage links to 
   assert.ok(html.includes("(g.kind === 'current' && window.KgGate ? window.KgGate.list(g.left) : `<p class=\"kl-small\">Remaining: "), 'only the current stage becomes a checklist');
 });
 
-test('easy first day back: after 2+ missed days, today keeps the 20 most urgent reviews, the rest spread once, with Undo', () => {
+test('easy first day back: after 2+ missed days, today keeps the 5 most urgent reviews, the rest spread once, with Undo', () => {
   const lectures = Array.from({ length: 25 }, (_, i) => ({ id: 'e' + i, due: '2026-12-01', ch: 'm-basic-mathematics' }));
   const r = load(lec('2026-12-30'), { L: { lectures } }), B = r.win.KgBack, L = r.M.L;
   r.M.spreadAll = d => lectures.slice(20).map((x, i) => [{ type: 'lecture', id: x.id }, '2026-12-1' + (3 + Math.floor(i / 20))]);
@@ -304,22 +304,22 @@ test('easy first day back: after 2+ missed days, today keeps the 20 most urgent 
   assert.strictEqual(B.missedBefore('2026-12-12'), 2);
   const b = B.check('2026-12-12'); assert.ok(b); assert.strictEqual(b.n, 5); assert.strictEqual(lectures[24].due, '2026-12-13'); assert.strictEqual(lectures[0].due, '2026-12-01');
   assert.strictEqual(B.check('2026-12-12'), null, 'once a day');
-  assert.match(r.win.KgDue.pinLine(), /👋 Welcome back\. After 2 missed days, today keeps the 20 most urgent reviews; the other 5 moved/);
+  assert.match(r.win.KgDue.pinLine(), /👋 Welcome back\. After 2 missed days, today keeps the 5 most urgent reviews; the other 5 moved/);
   lectures[23].due = '2026-12-20'; // reviewed or moved since: Undo leaves it alone
   assert.strictEqual(B.undo(), 4); assert.strictEqual(lectures[24].due, '2026-12-01'); assert.strictEqual(lectures[23].due, '2026-12-20');
   assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'));
   L.backSpread = null; r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'study' } }) };
-  // (16 Dec 2026) the ceiling is every day, not only the first day back: today keeps the 20 most urgent, the rest move on
+  // (16 Dec 2026) the ceiling is every day, not only the first day back: today keeps the 5 most urgent, the rest move on
   const b2 = B.check('2026-12-12'); assert.ok(b2, 'a full day still keeps the ceiling'); assert.strictEqual(b2.n, 5);
-  assert.match(r.win.KgDue.pinLine(), /today keeps the 20 most urgent reviews; the other 5 moved/);
+  assert.match(r.win.KgDue.pinLine(), /today keeps the 5 most urgent reviews; the other 5 moved/);
   assert.ok(!r.win.KgDue.pinLine().includes('Welcome back'), 'no welcome-back line when nothing was missed');
   const mb = st => { r.win.HabitDesk = { history: () => ({ statuses: st }) }; return B.missedBefore('2026-12-14'); };
   assert.strictEqual(mb({ '2026-12-11': 'miss', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'a Sunday rest between is stepped over');
   assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'rest days are not counted');
   assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'rest', '2026-12-13': 'rest' }), 0, 'more than 2 rest days in a row end the walk');
   assert.strictEqual(mb({ '2026-12-12': 'study', '2026-12-13': 'rest' }), 0, 'studied before the rest day');
-  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 20);
-  assert.strictEqual(B.check('2026-12-12'), null, '20 or fewer due: nothing moves');
+  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 5);
+  assert.strictEqual(B.check('2026-12-12'), null, '5 or fewer due: nothing moves');
 });
 
 test('hint cost: the review block says a hinted answer comes back sooner but is not evidence, matching the grading', () => {
