@@ -88,16 +88,35 @@ test('kept apart from PCM: course practice adds no PCM skill credit, misses or s
   assert.match(html, /c\.skills = \(Array\.isArray\(c\.skills\) \? c\.skills : \[\]\)\.concat\(out\)/, 'old course skills are moved, not deleted');
 });
 
-test("hours targets: the day's study matches 4-7 h, longer targets stop at what fits by 10 PM, Sunday ignores it", () => {
+test("hours targets: the day's study matches 4-8 h and ends when the hours are used up, Sunday ignores it", () => {
   const D = '2026-11-24', day = (h, extra = {}) => sum(study(SP.templateDay(Object.assign({ syl: SP.seedSyllabus(), sched: Object.assign({ reading: false, wake: { [D]: 720 }, hours: { [D]: h } }, extra) }), D, 2, -1, C0)));
-  assert.deepStrictEqual([4, 5, 6].map(h => day(h)), [240, 300, 360]);
-  // 9 Dec 2026, Ayan: the extended evening ends at 10 PM too, so a noon wake holds 6 h 10 at most
-  assert.deepStrictEqual([day(7), day(8)], [370, 370], 'what fits by 10 PM');
+  assert.deepStrictEqual([4, 5, 6].map(h => day(h)), [230, 290, 345]);
+  // (16 Dec 2026) an hours target now ends the day when the hours are used up (6 h by ~7:30 PM, 8 h by ~9:30 PM
+  // from a noon wake) instead of always running to 10 PM; the fixed 8:30-9 PM commitment still takes its 30 minutes
+  assert.deepStrictEqual([day(7), day(8)], [390, 420], 'what fits by the hours target');
   assert.strictEqual(day(9), 360, 'an unknown target is ignored');
   const t8 = SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, hours: { [D]: 8 } } }, D, 2, -1, C0);
   assert.ok(study(t8).every(r => r.e <= 1320), 'no study after 10 PM');
   assert.strictEqual(sum(study(SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { '2026-11-29': 720 }, hours: { '2026-11-29': 8 } } }, '2026-11-29', 0, -1, C0)), r => r.subj !== 'german' && !r.optional), sum(study(SP.templateDay({ syl: SP.seedSyllabus(), sched: { reading: false, wake: { '2026-11-29': 720 } } }, '2026-11-29', 0, -1, C0)), r => r.subj !== 'german' && !r.optional), 'Sunday stays light');
   assert.strictEqual(sum(study(SP.templateDay(lab({ min: 30 }, { hours: { [MON]: 4 } }), MON, 1, -1, C0)), r => r.subj === 'astro'), 30, 'course time still fits inside a 4 h day');
+});
+
+test('weekly hours pattern: days without their own hours choice follow the pattern', () => {
+  const D = '2026-11-24'; // Tuesday
+  const L = { syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, hoursPattern: { 2: 6, 0: 4 } } };
+  assert.strictEqual(SP.dayHours(L.sched, D), 6);
+  assert.strictEqual(sum(study(SP.templateDay(L, D, 2, -1, C0))), 345);
+  // a day's own hours choice wins over the pattern
+  const L2 = { syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, hours: { [D]: 8 }, hoursPattern: { 2: 6 } } };
+  assert.strictEqual(SP.dayHours(L2.sched, D), 8);
+});
+
+test('study starts at: a chosen start time moves the first study block, wake time stays', () => {
+  const D = '2026-11-24';
+  const L = { syl: SP.seedSyllabus(), sched: { reading: false, wake: { [D]: 720 }, studyStart: { [D]: 840 } } };
+  const t = SP.templateDay(L, D, 2, -1, C0), st = study(t);
+  assert.ok(st.length && st[0].s >= 840, 'first study block at or after the chosen start');
+  assert.ok(t.rows.some(r => r.id === 'tea' && r.s === 720), 'wake time and tea stay');
 });
 
 test('retired (27 Nov 2026): replaced by the Coursera courses — no course time, no deadline proposals, no Study tab; records are kept', () => {

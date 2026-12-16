@@ -322,6 +322,21 @@ test('easy first day back: after 2+ missed days, today keeps the 5 most urgent r
   assert.strictEqual(B.check('2026-12-12'), null, '5 or fewer due: nothing moves');
 });
 
+test('a spread made earlier today with the old 20 cap re-runs when the cap is 5', () => {
+  const lectures = Array.from({ length: 25 }, (_, i) => ({ id: 'e' + i, due: '2026-12-01', ch: 'm-basic-mathematics' }));
+  const r = load(lec('2026-12-30'), { L: { lectures } }), B = r.win.KgBack, L = r.M.L;
+  r.win.KgDue.items = () => lectures.slice(0, 20).map(x => ({ type: 'lecture', id: x.id }));
+  r.M.spreadAll = d => lectures.slice(5, 20).map((x, i) => [{ type: 'lecture', id: x.id }, '2026-12-1' + (3 + Math.floor(i / 5))]);
+  L.backSpread = { d: '2026-12-12', missed: 0, n: 5, undo: [], cap: 20 };
+  const b = B.check('2026-12-12');
+  assert.ok(b, 're-runs when the cap changed');
+  assert.strictEqual(b.cap, 5);
+  assert.strictEqual(b.n, 15);
+  assert.strictEqual(lectures[5].due, '2026-12-13');
+  assert.strictEqual(lectures[0].due, '2026-12-01');
+  assert.strictEqual(B.check('2026-12-12'), null, 'then once a day at the new cap');
+});
+
 test('hint cost: the review block says a hinted answer comes back sooner but is not evidence, matching the grading', () => {
   assert.ok(html.includes("<p class=\"kws-f\">💡 Hints are fine to ask for. A hinted answer brings that question back sooner, but it doesn't count as evidence for your Gu.</p>"));
   assert.ok(html.includes("hinted: { r: 'hint', score: 45, label: 'right after real hints' }"), 'hinted answers are graded hint, never ok');
