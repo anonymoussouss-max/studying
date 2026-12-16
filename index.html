@@ -23260,8 +23260,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   if (typeof document === 'undefined' || !document.body) return;
 
   // read, advance and save in one step; with several tabs open the browser lock lets only one tab take at a time
-  // a new quote from midnight (Ayan, 7 Dec 2026): a quote at 11:59 PM and another at 12:01 AM are both fine
-  const day = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+  // (16 Dec 2026) the quote belongs to the study day, which starts at noon with the schedule, not to the calendar day:
+  // opening the desk at 12:30 AM is still last night, so the new quote waits for the first writing-table open after noon
+  const day = () => { const n = new Date(); if (n.getHours() < 12) n.setDate(n.getDate() - 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
   function take() {
     const run = () => { let st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (st && st.day === day()) return null; // today's quote was already shown
@@ -23355,7 +23356,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   }
   window.KgMotto.show = show;
   // once a day, the first time the writing table opens (opening it is a tap, so the narrator may play); other places never show it.
-  // With the table open as midnight passes, the new day's quote comes then.
+  // The day turns at noon with the schedule, so a table left open as the clock passes noon gets the new quote then.
   let atTable = false;
   const check = () => { const now = B.classList.contains('kt-p-table'); if (now && !atTable) setTimeout(() => { if (B.classList.contains('kt-p-table')) show(); }, 700); atTable = now; };
   new MutationObserver(check).observe(B, { attributes: true, attributeFilter: ['class'] }); setTimeout(check, 900);

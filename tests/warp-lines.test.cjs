@@ -61,8 +61,18 @@ test('long quotes break at sentences and stay up longer; shown once a study day 
   assert.ok(mottoSrc.includes("if (st && st.day === day()) return null; // today's quote was already shown") && mottoSrc.includes('r.st.day = day();'), 'once a study day, kept in the synced rotation');
   assert.ok(mottoSrc.includes('st.i -= 1; st.last = st.i > 0 ? st.order[st.i - 1] : null; delete st.day;'), 'a quote given back can still be shown today');
   assert.ok(mottoSrc.includes('if (!r) { showing = false; return; }'));
-  assert.ok(mottoSrc.includes("const day = () => { const n = new Date(); return n.getFullYear()") && !/getHours() < 4/.test(mottoSrc), 'a new quote from midnight, not 4 AM');
-  assert.ok(mottoSrc.includes("if (B.classList.contains('kt-p-table')) setTimeout(show, 60000); }, 20000);"), 'with the table open, the new day brings its quote at 12:01');
+  assert.ok(mottoSrc.includes("const day = () => { const n = new Date(); if (n.getHours() < 12) n.setDate(n.getDate() - 1); return n.getFullYear()"), 'the quote day turns at noon with the schedule, not at midnight');
+  assert.ok(!/getHours\(\) < 4/.test(mottoSrc), 'not the 4 AM desk day either');
+  assert.ok(mottoSrc.includes("if (B.classList.contains('kt-p-table')) setTimeout(show, 60000); }, 20000);"), 'with the table open, the new day brings its quote just after noon');
+  // the quote's day turns at noon: 12:30 AM is still last night, 12:30 PM is the new study day
+  {
+    const body = /const day = \(\) => \{([\s\S]*?)\};/.exec(mottoSrc)[1];
+    const at = iso => { const F = class extends Date { constructor(...a) { super(...(a.length ? a : [iso])); } }; return new Function('Date', 'return () => {' + body + '}')(F)(); };
+    assert.strictEqual(at('2026-12-16T00:30:00'), '2026-12-15', '12:30 AM is still the previous study day');
+    assert.strictEqual(at('2026-12-16T11:59:00'), '2026-12-15', 'before noon is still the previous study day');
+    assert.strictEqual(at('2026-12-16T12:00:00'), '2026-12-16', 'noon starts the new study day');
+    assert.strictEqual(at('2026-12-16T23:59:00'), '2026-12-16', 'late evening is the same study day');
+  }
   assert.ok(html.includes('body.habit-shh #kg-motto,body.kg-flow-on #kg-motto{display:none}'));
   assert.ok(mottoSrc.includes("if (busy() || showing) return;"), 'nothing is used up while a session runs');
   assert.ok(html.includes('html[data-kd-time="night"] #kg-motto{') && html.includes('(prefers-reduced-motion:no-preference){#kg-motto.ink'));
