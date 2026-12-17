@@ -11820,6 +11820,20 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   window.__kgDueAll = dueAll;
   window.__kgSrDue = () => dueAll().total;
   M.lecApi = { getFile, grade, label, readNotes, needsRead, lecDue };
+  // ---- the revision classroom: pick any lectures from one subject, 6 questions each, hardest first ----
+  let customSel = { subj: 'Maths', ids: [] };
+  const customClassroomHTML = () => {
+    const esc = M.esc || (s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const list = (L.lectures || []).filter(e => !e.astro && (e.subj || '') === customSel.subj);
+    const lab = e => (M.lecApi && M.lecApi.label ? M.lecApi.label(e) : (e.topic || e.id));
+    return `<section class="kl-card" data-kg="custom-classroom"><p class="kl-eyebrow">🏫 REVISION CLASSROOM</p><h3>Pick lectures to revise</h3><p class="kl-small">One subject per session. Each lecture gets 6 questions, hardest first.</p>
+      <div class="kl-row" role="group" aria-label="Subject">${['Maths', 'Physics', 'Chemistry'].map(s => `<button type="button" data-a="kgcustomsubj" data-v="${s}" aria-pressed="${customSel.subj === s}">${s}</button>`).join('')}</div>
+      <div class="kl-row" style="flex-wrap:wrap">${list.length ? list.map(e => `<label class="kl-small"><input type="checkbox" data-kgcustomlec value="${esc(e.id)}"${customSel.ids.includes(e.id) ? ' checked' : ''}> ${esc(lab(e))}</label>`).join('') : '<span class="kl-small">No lectures for this subject yet.</span>'}</div>
+      <div class="kl-row"><button type="button" class="kl-primary" data-a="kgcustomstart"${customSel.ids.length ? '' : ' disabled'}>Start revision</button><span class="kl-small" data-kgcustomcount>${customSel.ids.length} lecture${customSel.ids.length === 1 ? '' : 's'} · ${customSel.ids.length * 6} questions</span></div></section>`;
+  };
+  M.ACTIONS.kgcustomsubj = b => { customSel.subj = b.dataset.v; customSel.ids = []; M.render(); };
+  M.ACTIONS.kgcustomstart = () => { if (customSel.ids.length) window.__kgStartCustom?.(customSel.subj, customSel.ids.slice()); };
+  document.addEventListener('change', e => { const c = e.target.closest?.('[data-kgcustomlec]'); if (!c) return; const id = c.value; if (c.checked) { if (!customSel.ids.includes(id)) customSel.ids.push(id); } else customSel.ids = customSel.ids.filter(x => x !== id); M.render(); });
   M.PANELS.srs = () => {
     if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
     const due = window.__kgDueAll ? window.__kgDueAll() : null, d = today(), miss = due ? due.misses : (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = due ? due.cards : (L.cards || []).filter(c => c.due && c.due <= d), lec = due ? due.lectures : lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length;
@@ -11832,6 +11846,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p>${back}<h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">One rule for everything since 12 Dec 2026: the next date comes from how the last answer went and how long it had been (wrong: tomorrow; needed help: 1 to 3 days; recalled it yourself: 3 to 7; sure, checked by Iroha: 1 to 2 weeks, then up to 2 months). Whatever you don't reach today is still due tomorrow.</p></section>
       <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
+      ${customClassroomHTML()}
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
       ${mix.length ? `<section class="kl-card kl-mini"><h3>Older skills to mix in</h3><p class="kl-small">${mix.map(esc).join(' · ')}</p></section>` : ''}`;
@@ -16493,7 +16508,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     // A block that finishes with a skill still untested leaves its lecture due, so the session's work is lost for it:
     // one question per missing skill first, then the assessment.
     const untested = ws.sk.filter(id => !done.some(q => q.sk === id));
-    if (done.length >= ws.plan) out.push(untested.length
+    if (done.length >= ws.plan) out.push(untested.length && !ws.custom
       ? `The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet: ${untested.map(id => ((c.skills || []).find(s => s.id === id) || { name: id }).name).join('; ')}. Ask one question on each with an ask action, then finish.`
       : 'The planned questions are done: give your assessment and finish the block, unless I want more.');
 
@@ -16525,7 +16540,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
 
     if (open) return head + ` Q${open.n} (id ${open.id}, skill ${open.sk}) is still open.${openT}${askT}${tries >= 2 ? ` It was answered ${tries} times with no verdict. Settle it now with the exact grade line above. Do not ask another follow-up.` : tries === 1 ? ' If my message answers it again, settle it now with the grade line: do not ask a second follow-up.' : ' If my message answers it, judge it by the rules above and use that exact grade line.'} If I asked for the next one instead, ask a new question with an ask action; the open one is skipped, not graded.]`;
     if (graded >= ws.plan) { const untested = ws.sk.filter(id => !ws.qs.some(q => q.v && q.sk === id));
-      return head + (untested.length ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ` ${askT} ${finishT}`; }
+      return head + (untested.length && !ws.custom ? ` The planned questions are done, but ${untested.length === 1 ? 'one skill has' : untested.length + ' skills have'} no evidence yet (${untested.join(', ')}): ask one question on each with an ask action, then finish.` : ' The planned questions are done: if I want more, ask one with an ask action; otherwise give your assessment and finish the block.') + ` ${askT} ${finishT}`; }
     return head + (wants ? ` No question is open and I asked for the next one: ask Q${ws.qs.length + 1} now, on the weakest skill not yet shown, with an ask action in this reply. ${askT}` : ' No question is open: answer me first, then ask the next question with an ask action in this reply, so the desk can record and grade it.') + ` ${askT}`;
 
   }
@@ -16676,6 +16691,15 @@ You may not delete notes or history, change cultivation progress, or touch accou
   };
 
   // ---- starting, finishing ----
+  async function openBlock(ws, subjName) {
+    L().ws = ws; log('start', 'opened a review block: ' + ws.title, [], { noUndo: true }); M.save(); M.render(); paint(true);
+    const H = window.HabitDesk, a0 = active();
+    if (H && !H.hasActive()) { try { H.startFree({ subject: subjName, topic: 'Review block · ' + ws.title, minutes: Math.min(600, ws.plan * 6) }); const a = active(); if (a) { ws.sess = a.id; ws.ownSession = true; ws.sess0 = 0; } } catch (e) {} }
+    else { if (a0) { ws.sess = a0.id; ws.sess0 = elapsed(a0); } location.hash = 'session'; }
+    M.save();
+    await attachPdf();
+    window.__irohaAsk?.('Start my review block.');
+  }
   async function start(subj, only) {
     try {
     if (L().ws) { openChat(); return say('Your review block is already open.'); }
@@ -16698,18 +16722,43 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const subjs = use.map(i => i.subj).filter(Boolean), subjName = subjs.sort((a, b) => subjs.filter(x => x === b).length - subjs.filter(x => x === a).length)[0] || 'Mixed';
     const ws = { id: uid(), kind: 'review', d, start: Date.now(), title: use.length === 1 ? use[0].title : `${use[0].title} and ${use.length - 1} more`, subjName, items: use, sk: ids,
       plan: Math.max(2, Math.min(20, 2 * (use.filter(i => i.lec).length + ids.filter(id => extra.includes(id)).length))), qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '' };
-    L().ws = ws; log('start', 'opened a review block: ' + ws.title, [], { noUndo: true }); M.save(); M.render(); paint(true);
-    const H = window.HabitDesk, a0 = active();
-    if (H && !H.hasActive()) { try { H.startFree({ subject: subjName, topic: 'Review block · ' + ws.title, minutes: ws.plan * 6 }); const a = active(); if (a) { ws.sess = a.id; ws.ownSession = true; ws.sess0 = 0; } } catch (e) {} }
-    else { if (a0) { ws.sess = a0.id; ws.sess0 = elapsed(a0); } location.hash = 'session'; }
-    M.save();
-    await attachPdf();
-    window.__irohaAsk?.('Start my review block.');
+    await openBlock(ws, subjName);
     } catch (err) {
       console.error('[start]', err);
       try { say('Start failed: ' + (err.message || 'unknown')); } catch (e2) {}
     }
   }
+  // Revise any lectures from one subject: 6 questions per lecture, hardest first.
+  async function startCustom(subj, ids) {
+    try {
+      if (L().ws) { openChat(); return say('Your review block is already open.'); }
+      if (window.__kgLateGate && !window.__kgLateGate('an Iroha review block')) return say('Study is closed after 10 PM. The evening is yours.');
+      const api = M.lecApi; if (!api) return say('The lecture notes are still loading. Try again in a moment.');
+      const d = today();
+      const list = (ids || []).map(id => (L().lectures || []).find(e => e.id === id)).filter(Boolean);
+      if (!list.length) return say('Pick at least one lecture.');
+      const subjs = [...new Set(list.map(e => e.subj || ''))];
+      if (subjs.length > 1) return say('One subject per session. Pick lectures from one subject only.');
+      if (subj && subjs[0] && subjs[0] !== subj) return say('One subject per session. Pick lectures from ' + subj + ' only.');
+      for (const e of list) {
+        if (!(L().skills || []).some(s => (s.lectures || []).includes(e.id))) (L().skills = L().skills || []).push({ id: 'sk-' + e.id, name: String(e.topic || api.label(e)).slice(0, 120), subj: e.subj, ch: e.ch || '', lectures: [e.id], made: e.made || d, strength: 'new' });
+      }
+      const items = list.map(e => ({ lec: e.id, title: api.label(e), subj: e.subj || '', skills: (L().skills || []).filter(s => (s.lectures || []).includes(e.id)).map(s => s.id) }));
+      const avg = it => { const ss = it.skills.map(sk).filter(Boolean); return ss.length ? ss.reduce((n, s) => n + C.pctOf(s), 0) / ss.length : 0; };
+      items.sort((a, b) => avg(a) - avg(b));
+      const skIds = [];
+      for (const it of items) {
+        const ss = it.skills.map(sk).filter(Boolean).sort((a, b) => C.pctOf(a) - C.pctOf(b)).slice(0, 6);
+        for (const s of ss) if (!skIds.includes(s.id)) skIds.push(s.id);
+      }
+      const ws = { id: uid(), kind: 'review', d, start: Date.now(), title: `${subj || subjs[0] || 'Mixed'} · ${items.length} lecture${items.length === 1 ? '' : 's'}`, subjName: subj || subjs[0] || 'Mixed', items, sk: skIds, plan: 6 * items.length, qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '', custom: true };
+      await openBlock(ws, ws.subjName);
+    } catch (err) {
+      console.error('[startCustom]', err);
+      try { say('Start failed: ' + (err.message || 'unknown')); } catch (e2) {}
+    }
+  }
+  window.__kgStartCustom = startCustom;
   // notes uploaded while a block is open become readable documents of that block (they don't change its skills)
   window.__kgWsDoc = async id => { const ws = L().ws; if (!ws || !id) return false; const d = ws.docLecs || (ws.docLecs = []); if (!d.includes(id)) d.push(id); M.save(); await attachPdf(); return true; };
   async function attachPdf() {
