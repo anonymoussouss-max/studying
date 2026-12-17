@@ -26,6 +26,8 @@ $icon = Join-Path $PSScriptRoot '..\..\icon-192.png'
 if (Test-Path $icon) { Copy-Item $icon (Join-Path $dest 'icon.png') -Force }
 $discordId = Join-Path $PSScriptRoot 'discord-client-id.txt'
 if (Test-Path $discordId) { Copy-Item $discordId $dest -Force }
+$bridge = Join-Path $PSScriptRoot '..\openjarvis-bridge.cjs'
+if (Test-Path $bridge) { Copy-Item $bridge $dest -Force }
 
 $script = Join-Path $dest 'KaguyaDeskHelper.ps1'
 $shell = New-Object -ComObject WScript.Shell

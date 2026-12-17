@@ -215,6 +215,22 @@ function Find-Browser {
 }
 $Browser = Find-Browser
 
+# Local AI services: OpenJarvis and the desk bridge, started at login and kept alive.
+$JarvisExe = Join-Path $env:LOCALAPPDATA 'OpenJarvis\src\.venv\Scripts\jarvis.exe'
+$NodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
+if (-not $NodeExe) { $NodeExe = 'C:\Program Files\nodejs\node.exe' }
+$BridgeScript = Join-Path $PSScriptRoot 'openjarvis-bridge.cjs'
+function Start-AiServices {
+  if (Test-Path $JarvisExe) {
+    $running = Get-CimInstance Win32_Process -Filter "Name='jarvis.exe'" | Where-Object { $_.CommandLine -like '*serve*' }
+    if (-not $running) { Start-Process -FilePath $JarvisExe -ArgumentList 'serve', '--host', '127.0.0.1', '--port', '8000' -WindowStyle Hidden }
+  }
+  if ($NodeExe -and (Test-Path $BridgeScript)) {
+    $running = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*openjarvis-bridge.cjs*' }
+    if (-not $running) { Start-Process -FilePath $NodeExe -ArgumentList "`"$BridgeScript`"" -WindowStyle Hidden }
+  }
+}
+
 # Discord Rich Presence: put your Discord application ID in discord-client-id.txt next to this script.
 $DiscordIdFile = Join-Path $PSScriptRoot 'discord-client-id.txt'
 $DiscordId = ''
@@ -306,6 +322,13 @@ $discordTimer.add_Tick({
 })
 $discordTimer.Start()
 
+# Local AI services: start at login and keep them alive
+Start-AiServices
+$aiTimer = New-Object System.Windows.Forms.Timer
+$aiTimer.Interval = 60000
+$aiTimer.add_Tick({ Start-AiServices })
+$aiTimer.Start()
+
 # at login the desk wakes up full screen with the wake-up core (it also keeps the notifications running); -Quiet opens it hidden instead
 if (Find-Desk -eq [IntPtr]::Zero -and $Browser) {
   if ($Quiet) {
@@ -315,6 +338,7 @@ if (Find-Desk -eq [IntPtr]::Zero -and $Browser) {
 }
 
 [System.Windows.Forms.Application]::Run()
+$aiTimer.Stop()
 $discordTimer.Stop()
 if ($script:Discord) { $script:Discord.Dispose() }
 $hot.Dispose(); $tray.Dispose(); $mutex.ReleaseMutex()
