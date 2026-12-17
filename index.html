@@ -10418,10 +10418,13 @@ You can change only these things, and only when Ayan asks for it:
 - shift: lay out the rest of today again from now, around meals, keeping the blocks.
 - week: the size of this week (full, lighter about 4 h 30 a day, minimal about 2 h 30 a day).
 - only: replace the other subjects' blocks today with one subject's revision and homework. value is maths, physics, chem, or all (back to the normal mix). Set "lectures": false when Ayan wants revision and homework only (no new lecture). Use this when Ayan says "replace physics/chemistry with maths revision/ktk/kcls" or "only maths today".
+The day's study comes in packages by its size: 6 h is Maths, or Physics + Chemistry; 8 h is Maths + one of Physics or Chemistry; 10 h is all three. The FOCUS subject decides the package: focus Maths on a 6 h day means Maths; focus Physics or Chemistry means Physics + Chemistry; on an 8 h day focus Physics or Chemistry picks that one to go with Maths (focus Maths lets the scheduler pick the one further behind). Focus also goes first in the order of work.
+If today is restricted to one subject (the brief's "only" is not "all") and Ayan asks for another subject's lecture, use only: all to clear the restriction first, then set hours/focus as needed.
 Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's study allowance is a hard ceiling. If Ayan asks for something you cannot do, say so plainly in "reply" and return no actions. Never invent a change. Reply with JSON only.`;
   function pcBrief(text) {
     const v = view(), sc = S(), d = today(), sp = SP(), add = (iso, n) => window.HabitCore.add(iso, n);
-    return { today: d, weekday: DN[dowOf(d)], now: clk(nowC()), planHours: sp.hours(), focus: sc.focus[d] || 'auto',
+    return { today: d, weekday: DN[dowOf(d)], now: clk(nowC()), planHours: sp.hours(), dayHours: sp.dayHours(sc, d) || null, focus: sc.focus[d] || 'auto',
+      only: (sc.onlySubj || {})[d] || 'all', noNewLec: !!(sc.noNewLec || {})[d],
       shortDay: !!window.DeskStore?.getState?.().days?.[d]?.shortDay, rest: (L.dayTypes || {})[d]?.t === 'rest',
       weekSize: (sc.weekSize || {})[sp.mondayOf(d)] || 'full',
       blocks: v.rows.filter(r => r.kind === 'study').map(r => hm(r.start) + '-' + hm(r.end) + ' ' + String(r.title || '').slice(0, 70)),
@@ -10432,7 +10435,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   function pcApply(actions) {
     if (!Array.isArray(actions) || !actions.length) return [];
     const d = today(), sc = S(), out = [];
-    const snap = { focus: Object.assign({}, sc.focus), dayHours: Object.assign({}, L.dayHours || {}), dayTypes: JSON.parse(JSON.stringify(L.dayTypes || {})), weekSize: Object.assign({}, sc.weekSize || {}), shift: JSON.parse(JSON.stringify(sc.shift || {})), shiftWas: JSON.parse(JSON.stringify(sc.shiftWas || {})), onlySubj: Object.assign({}, sc.onlySubj || {}), noNewLec: Object.assign({}, sc.noNewLec || {}) };
+    const snap = { focus: Object.assign({}, sc.focus), dayHours: Object.assign({}, L.dayHours || {}), hours: Object.assign({}, sc.hours || {}), hoursAt: Object.assign({}, sc.hoursAt || {}), dayTypes: JSON.parse(JSON.stringify(L.dayTypes || {})), weekSize: Object.assign({}, sc.weekSize || {}), shift: JSON.parse(JSON.stringify(sc.shift || {})), shiftWas: JSON.parse(JSON.stringify(sc.shiftWas || {})), onlySubj: Object.assign({}, sc.onlySubj || {}), noNewLec: Object.assign({}, sc.noNewLec || {}) };
     let changed = false;
     for (const a of actions.slice(0, 4)) {
       if (!a || typeof a !== 'object') continue;
@@ -10443,7 +10446,12 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
         else if (SUB.includes(val) && sc.focus[day] !== val) { sc.focus[day] = val; out.push((day === d ? 'today' : 'tomorrow') + ' is ' + SN[val] + '-focused'); changed = true; }
       } else if (t === 'hours') {
         const h = +a.value;
-        if ([4, 5, 6, 7, 8, 10].includes(h)) { (L.dayHours = L.dayHours || {})[d] = h; out.push('today is a ' + h + '-hour day'); changed = true; }
+        if ([4, 5, 6, 7, 8, 10].includes(h)) {
+          const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+          sc.hours = sc.hours || {}; sc.hoursAt = sc.hoursAt || {};
+          sc.hours[d] = h; sc.hoursAt[d] = m < 300 ? m + 1440 : m;
+          out.push('today is a ' + h + '-hour day'); changed = true;
+        }
       } else if (t === 'rest') {
         (L.dayTypes = L.dayTypes || {})[d] = { t: 'rest' }; out.push('today is a day off'); changed = true;
       } else if (t === 'shift') {
@@ -10464,7 +10472,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   function pcUndoNow() {
     if (!pcUndo) return;
     const sc = S();
-    sc.focus = pcUndo.focus; L.dayHours = pcUndo.dayHours; L.dayTypes = pcUndo.dayTypes; sc.weekSize = pcUndo.weekSize; sc.shift = pcUndo.shift; sc.shiftWas = pcUndo.shiftWas; sc.onlySubj = pcUndo.onlySubj || {}; sc.noNewLec = pcUndo.noNewLec || {};
+    sc.focus = pcUndo.focus; L.dayHours = pcUndo.dayHours; sc.hours = pcUndo.hours || {}; sc.hoursAt = pcUndo.hoursAt || {}; L.dayTypes = pcUndo.dayTypes; sc.weekSize = pcUndo.weekSize; sc.shift = pcUndo.shift; sc.shiftWas = pcUndo.shiftWas; sc.onlySubj = pcUndo.onlySubj || {}; sc.noNewLec = pcUndo.noNewLec || {};
     pcUndo = null; redo('Put back the way it was.');
   }
   function pcRender() {
