@@ -10627,6 +10627,33 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   const todayPanel = M.PANELS.today;
   M.PANELS.today = () => card() + todayPanel();
   window.__kgDayView = view;
+  // Tell the local bridge whether Ayan is studying, so Iroha on WhatsApp can answer.
+  function syncDeskStatus() {
+    try {
+      const v = view(), cur = v.cur;
+      const studying = !!(cur && cur.kind === 'study');
+      const status = { studying, subject: (cur && cur.subj) || '', topic: (cur && cur.title) || '', until: cur ? clk(cur.end + 630) : '', at: Date.now() };
+      const base = (window.__kgLocalBackendURL?.() || 'http://localhost:8787/api/chat').replace(/\/api\/chat$/, '');
+      fetch(base + '/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(status) }).catch(() => {});
+    } catch (e) {}
+  }
+  setInterval(syncDeskStatus, 30000);
+  syncDeskStatus();
+  // Show messages Iroha took while Ayan was studying.
+  function syncRelay() {
+    try {
+      const base = (window.__kgLocalBackendURL?.() || 'http://localhost:8787/api/chat').replace(/\/api\/chat$/, '');
+      fetch(base + '/api/relay').then(r => r.json()).then(j => {
+        const msgs = (j && j.messages) || [];
+        if (!msgs.length) return;
+        const last = msgs[msgs.length - 1];
+        window.MoonLab?.notify?.('Message from ' + (last.from || 'someone') + ': ' + String(last.content || '').slice(0, 200));
+        fetch(base + '/api/relay/clear', { method: 'POST' }).catch(() => {});
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  setInterval(syncRelay, 30000);
+  syncRelay();
   window.addEventListener('moonlab:render', apply);
   setInterval(apply, 60000);
   apply();

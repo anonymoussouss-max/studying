@@ -14,10 +14,15 @@
  * The default bridge URL is http://localhost:8787/api/chat.
  */
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const PORT = Number(process.env.PORT || 8787);
 const OPENJARVIS = (process.env.OPENJARVIS_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 const MODEL = process.env.OPENJARVIS_MODEL || '';
+const STATUS_FILE = path.join(os.homedir(), '.openjarvis', 'desk-status.json');
+const RELAY_FILE = path.join(os.homedir(), '.openjarvis', 'relay.json');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -106,6 +111,34 @@ const server = http.createServer((req, res) => {
     fetch(OPENJARVIS + '/health')
       .then(r => r.json().then(j => send(res, r.ok ? 200 : 503, { bridge: 'ok', openjarvis: j })))
       .catch(e => send(res, 503, { bridge: 'ok', openjarvis: 'unreachable', error: String(e.message || e) }));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/api/status') {
+    let raw = '';
+    req.on('data', chunk => raw += chunk);
+    req.on('end', () => {
+      try {
+        const status = JSON.parse(raw || '{}');
+        fs.mkdirSync(path.dirname(STATUS_FILE), { recursive: true });
+        fs.writeFileSync(STATUS_FILE, JSON.stringify(status));
+        send(res, 200, { ok: true });
+      } catch (e) { send(res, 400, { error: String(e.message || e) }); }
+    });
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/api/status') {
+    try { send(res, 200, fs.existsSync(STATUS_FILE) ? JSON.parse(fs.readFileSync(STATUS_FILE, 'utf8')) : {}); }
+    catch (e) { send(res, 200, {}); }
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/api/relay') {
+    try { send(res, 200, { messages: fs.existsSync(RELAY_FILE) ? JSON.parse(fs.readFileSync(RELAY_FILE, 'utf8')) : [] }); }
+    catch (e) { send(res, 200, { messages: [] }); }
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/api/relay/clear') {
+    try { if (fs.existsSync(RELAY_FILE)) fs.unlinkSync(RELAY_FILE); send(res, 200, { ok: true }); }
+    catch (e) { send(res, 500, { error: String(e.message || e) }); }
     return;
   }
   if (req.method === 'POST' && req.url === '/api/chat') {

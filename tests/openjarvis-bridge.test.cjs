@@ -13,3 +13,10 @@ test('the bridge forwards the desk payload to OpenJarvis and returns a reply', (
   for (const s of ['/api/chat', '/v1/chat/completions', '/v1/models', 'Access-Control-Allow-Private-Network', "provider: 'openjarvis'"])
     assert.ok(bridge.includes(s), s);
 });
+
+test('the bridge carries the desk study status and relay messages', () => {
+  for (const s of ['/api/status', '/api/relay', '/api/relay/clear', 'desk-status.json', 'relay.json'])
+    assert.ok(bridge.includes(s), s);
+  assert.ok(html.includes('syncDeskStatus'), 'the desk sends its study status');
+  assert.ok(html.includes('syncRelay'), 'the desk shows relayed messages');
+});
