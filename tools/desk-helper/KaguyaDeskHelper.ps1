@@ -17,6 +17,10 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.IO.Pipes;
+using System.IO;
+using System.Threading;
+using System.Diagnostics;
 
 public class KdHotkeyWindow : NativeWindow, IDisposable {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
@@ -59,7 +63,142 @@ public static class KdWin {
         SetForegroundWindow(h);
     }
 }
+
+// Discord Rich Presence over the local IPC pipe. The helper sets "Studying" while the desk window is open.
+public class KdDiscord : IDisposable {
+    private NamedPipeClientStream pipe;
+    private readonly string clientId;
+    private readonly int pid;
+    private volatile bool connected;
+    private long start;
+    private readonly object writeLock = new object();
+    private readonly string logPath;
+
+    public KdDiscord(string clientId, string logPath) {
+        this.clientId = clientId;
+        this.logPath = logPath;
+        this.pid = Process.GetCurrentProcess().Id;
+    }
+
+    private void Log(string msg) {
+        try { if (!string.IsNullOrEmpty(logPath)) File.AppendAllText(logPath, DateTime.Now.ToString("HH:mm:ss") + " " + msg + "\r\n"); } catch { }
+    }
+
+    public bool Connected { get { return connected; } }
+
+    public bool Connect() {
+        if (connected) return true;
+        Log("connect attempt");
+        for (int i = 0; i < 10; i++) {
+            NamedPipeClientStream p = null;
+            try {
+                p = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.None);
+                p.Connect(200);
+                pipe = p;
+                Send(0, "{\"v\":1,\"client_id\":\"" + clientId + "\"}");
+                string resp = Read();
+                if (resp != null && resp.IndexOf("\"evt\":\"READY\"", StringComparison.Ordinal) >= 0) {
+                    connected = true;
+                    Log("connected on discord-ipc-" + i);
+                    return true;
+                }
+                p.Dispose();
+                pipe = null;
+            } catch {
+                if (p != null) { try { p.Dispose(); } catch { } }
+                pipe = null;
+            }
+        }
+        Log("connect failed");
+        return false;
+    }
+
+    // Read one response, answering any PING frames Discord sends in the meantime.
+    private string ReadResponse() {
+        for (int i = 0; i < 8; i++) {
+            string msg = Read();
+            if (msg == null) { connected = false; return null; }
+            if (msg.IndexOf("\"cmd\":\"PING\"", StringComparison.Ordinal) >= 0) { Send(4, "{}"); continue; }
+            return msg;
+        }
+        return null;
+    }
+
+    private void Send(int op, string json) {
+        if (pipe == null) return;
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        byte[] header = new byte[8];
+        BitConverter.GetBytes(op).CopyTo(header, 0);
+        BitConverter.GetBytes(bytes.Length).CopyTo(header, 4);
+        lock (writeLock) {
+            pipe.Write(header, 0, 8);
+            pipe.Write(bytes, 0, bytes.Length);
+            pipe.Flush();
+        }
+    }
+
+    private string Read() {
+        if (pipe == null) return null;
+        byte[] header = new byte[8];
+        int read = 0;
+        while (read < 8) {
+            int n = pipe.Read(header, read, 8 - read);
+            if (n <= 0) return null;
+            read += n;
+        }
+        int len = BitConverter.ToInt32(header, 4);
+        if (len < 0 || len > 1048576) return null;
+        byte[] payload = new byte[len];
+        read = 0;
+        while (read < len) {
+            int n = pipe.Read(payload, read, len - read);
+            if (n <= 0) return null;
+            read += n;
+        }
+        return Encoding.UTF8.GetString(payload);
+    }
+
+    public bool SetActivity(string details, string state) {
+        if (!connected) return false;
+        if (start == 0) start = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+        string activity = "{\"details\":\"" + Escape(details) + "\",\"state\":\"" + Escape(state) + "\",\"timestamps\":{\"start\":" + start + "},\"assets\":{\"large_image\":\"images\",\"large_text\":\"Kaguya Desk\"},\"instance\":true}";
+        string json = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid + ",\"activity\":" + activity + "},\"nonce\":\"" + Guid.NewGuid().ToString() + "\"}";
+        try {
+            Send(1, json);
+            string resp = ReadResponse();
+            if (resp != null && resp.IndexOf("\"evt\":\"ERROR\"", StringComparison.Ordinal) >= 0) Log("set activity error: " + resp);
+            return true;
+        } catch { connected = false; Log("set activity failed"); return false; }
+    }
+
+    public void Clear() {
+        if (!connected) return;
+        string json = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid + ",\"activity\":null},\"nonce\":\"" + Guid.NewGuid().ToString() + "\"}";
+        try { Send(1, json); ReadResponse(); Log("cleared"); } catch { connected = false; }
+        start = 0;
+    }
+
+    private static string Escape(string s) {
+        if (s == null) return "";
+        return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
+    }
+
+    public void Dispose() {
+        connected = false;
+        // The reader thread may be blocked in Read(); closing the pipe here can wait on it.
+        // The process exit closes the handle, and Discord clears the activity when the pipe goes away.
+    }
+}
 '@
+
+function Find-Desk {
+  # the desk's title is "Kaguya Desk" on the main view, "In session · <subject>" while a session is open,
+  # and "...No.1? 🌙" while its tab is hidden
+  $h = [KdWin]::Find($Title)
+  if ($h -eq [IntPtr]::Zero) { $h = [KdWin]::Find('In session') }
+  if ($h -eq [IntPtr]::Zero) { $h = [KdWin]::Find('No.1?') }
+  return $h
+}
 
 function Find-Browser {
   # the browser that holds your desk comes first: Brave, then Chrome, then Edge
@@ -76,8 +215,15 @@ function Find-Browser {
 }
 $Browser = Find-Browser
 
+# Discord Rich Presence: put your Discord application ID in discord-client-id.txt next to this script.
+$DiscordIdFile = Join-Path $PSScriptRoot 'discord-client-id.txt'
+$DiscordId = ''
+if (Test-Path $DiscordIdFile) { $DiscordId = (Get-Content $DiscordIdFile -Raw).Trim() }
+$script:Discord = $null
+if ($DiscordId) { $script:Discord = New-Object KdDiscord -ArgumentList $DiscordId, (Join-Path $PSScriptRoot 'discord-presence.log') }
+
 function Open-Desk([switch]$Chat) {
-  $h = [KdWin]::Find($Title)
+  $h = Find-Desk
   if ($h -ne [IntPtr]::Zero) {
     [KdWin]::Front($h)
     if ($Chat) { Start-Sleep -Milliseconds 250; [System.Windows.Forms.SendKeys]::SendWait('^%+{F9}') } # the desk opens its chat on Ctrl+Alt+Shift+F9
@@ -87,26 +233,26 @@ function Open-Desk([switch]$Chat) {
   # its own app-style window, in your normal browser profile: the same saved desk as your browser tab
   Start-Process -FilePath $Browser -ArgumentList "--app=$DeskUrl"
   if ($Chat) {
-    for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 250; $h = [KdWin]::Find($Title); if ($h -ne [IntPtr]::Zero) { break } }
+    for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 250; $h = Find-Desk; if ($h -ne [IntPtr]::Zero) { break } }
     if ($h -ne [IntPtr]::Zero) { Start-Sleep -Seconds 3; [KdWin]::Front($h); Start-Sleep -Milliseconds 250; [System.Windows.Forms.SendKeys]::SendWait('^%+{F9}') }
   }
 }
 
 # the wake-up core (12 Dec 2026): the desk full screen with its sigil and the day read out; Ctrl+Alt+J, the tray menu, or at login
 function Wake-Desk {
-  $h = [KdWin]::Find($Title)
+  $h = Find-Desk
   if ($h -ne [IntPtr]::Zero) { [KdWin]::Front($h); Start-Sleep -Milliseconds 250; [System.Windows.Forms.SendKeys]::SendWait('^%+{F8}'); return }
   if ($Browser) { Start-Process -FilePath $Browser -ArgumentList "--app=$($DeskUrl)?wake=1", '--start-maximized' }
 }
 
 function Toggle-Desk {
-  $h = [KdWin]::Find($Title)
+  $h = Find-Desk
   if ([KdWin]::IsFront($h)) { [KdWin]::Hide($h) } else { Open-Desk -Chat }
 }
 
 if ($Test) {
   # a dry check: everything compiles, the browser is found, and an open desk window is seen. No hotkey, no tray, no windows moved.
-  $h = [KdWin]::Find($Title)
+  $h = Find-Desk
   "browser: " + $(if ($Browser) { 'found' } else { 'missing' })
   "desk window: " + $(if ($h -ne [IntPtr]::Zero) { [KdWin]::TitleOf($h) } else { 'none open' })
   $k = New-Object KdHotkeyWindow 0x0002, 0x7A  # Ctrl+F11, released straight away: checks registration works
@@ -129,6 +275,10 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $null = $menu.Items.Add('Open the desk', $null, { Open-Desk })
 $null = $menu.Items.Add('Talk to Iroha and Kaguya (Ctrl+Alt+K)', $null, { Open-Desk -Chat })
 $null = $menu.Items.Add('Wake-up core (Ctrl+Alt+J)', $null, { Wake-Desk })
+$discordItem = New-Object System.Windows.Forms.ToolStripMenuItem('Discord presence')
+$discordItem.Checked = $true
+$discordItem.add_Click({ $discordItem.Checked = -not $discordItem.Checked; if (-not $discordItem.Checked -and $script:Discord) { $script:Discord.Clear() } })
+$menu.Items.Add($discordItem) | Out-Null
 $null = $menu.Items.Add('-')
 $null = $menu.Items.Add('Quit the helper', $null, { $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() })
 $tray.ContextMenuStrip = $menu
@@ -142,13 +292,29 @@ $wakeKey.add_Pressed({ Wake-Desk })
 if ($hot.Ok) { $tray.ShowBalloonTip(4000, 'Kaguya Desk', 'Ctrl+Alt+K brings the desk up with the chat open. Press it again to go back.', 'Info') }
 else { $tray.ShowBalloonTip(6000, 'Kaguya Desk', 'Ctrl+Alt+K is taken by another app. Click this tray icon to open the desk instead.', 'Warning') }
 
+# Discord presence: "Studying" while the desk window is open and not minimised
+$discordTimer = New-Object System.Windows.Forms.Timer
+$discordTimer.Interval = 5000
+$discordTimer.add_Tick({
+  if (-not $script:Discord -or -not $discordItem.Checked) { return }
+  $h = Find-Desk
+  $open = $h -ne [IntPtr]::Zero
+  if ($open) {
+    if (-not $script:Discord.Connected) { $script:Discord.Connect() | Out-Null }
+    if ($script:Discord.Connected) { $script:Discord.SetActivity('Studying', 'Kaguya Desk') | Out-Null }
+  } elseif ($script:Discord.Connected) { $script:Discord.Clear() }
+})
+$discordTimer.Start()
+
 # at login the desk wakes up full screen with the wake-up core (it also keeps the notifications running); -Quiet opens it hidden instead
-if ([KdWin]::Find($Title) -eq [IntPtr]::Zero -and $Browser) {
+if (Find-Desk -eq [IntPtr]::Zero -and $Browser) {
   if ($Quiet) {
     Start-Process -FilePath $Browser -ArgumentList "--app=$DeskUrl"
-    for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $h = [KdWin]::Find($Title); if ($h -ne [IntPtr]::Zero) { [KdWin]::Hide($h); break } }
+    for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $h = Find-Desk; if ($h -ne [IntPtr]::Zero) { [KdWin]::Hide($h); break } }
   } else { Wake-Desk }
 }
 
 [System.Windows.Forms.Application]::Run()
+$discordTimer.Stop()
+if ($script:Discord) { $script:Discord.Dispose() }
 $hot.Dispose(); $tray.Dispose(); $mutex.ReleaseMutex()

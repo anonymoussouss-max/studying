@@ -24,6 +24,8 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'KaguyaDeskHelper.ps1') $dest -Force
 $icon = Join-Path $PSScriptRoot '..\..\icon-192.png'
 if (Test-Path $icon) { Copy-Item $icon (Join-Path $dest 'icon.png') -Force }
+$discordId = Join-Path $PSScriptRoot 'discord-client-id.txt'
+if (Test-Path $discordId) { Copy-Item $discordId $dest -Force }
 
 $script = Join-Path $dest 'KaguyaDeskHelper.ps1'
 $shell = New-Object -ComObject WScript.Shell
