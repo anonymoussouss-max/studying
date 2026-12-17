@@ -16894,7 +16894,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   const activityHTML = () => { const a = ilog().filter(x => x.op !== 'ask').slice(-15).reverse(); return a.length ? `<section class="kws"><details class="kws-d"><summary>Iroha's activity log (${ilog().length})</summary>${a.map(entryHTML).join('')}</details></section>` : ''; };
   const baseSrs = M.PANELS && M.PANELS.srs;
   if (baseSrs) M.PANELS.srs = () => {
-    const ws = norm(L().ws), last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {}
+    const ws = norm(L().ws), last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { const due = window.__kgDueAll?.(); n = due ? due.lectures.length + due.skills.length : (+window.__kgSrDue?.() || 0); } catch (e) {}
     let live = ''; if (ws) try { live = card(ws); } catch (e) { console.error('[review block card]', e); live = `<section class="kws"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3><div class="kws-row"><button type="button" class="kws-p" data-ws="open">Open chatbox</button><button type="button" data-ws="finish">Finish and see the report</button></div></section>`; }
     const head = ws ? live : `<section class="kws" data-kg="srs-classroom" aria-label="Spaced Repetition Classroom"><p class="kws-k">🏫 SPACED REPETITION CLASSROOM</p><h3>${n ? 'Ready when you are' : 'Nothing due right now'}</h3>
       <p class="kws-s">${n ? n + ' due today. ' : ''}Dr. Iroha runs the class: two questions for each review that's due, from your lecture PDFs, weakest skills first, and she diagnoses each mistake. Kaguya sits in now and then. The desk records the evidence and sets the next dates; everything Iroha changes is logged, with Undo.</p>
