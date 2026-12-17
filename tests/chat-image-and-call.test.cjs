@@ -11,7 +11,7 @@ test('a chat picture is shrunk to a byte budget, so the model can take it with t
   assert.ok(fn[1].includes('opt.budget'), 'a byte budget is honoured');
   assert.ok(fn[1].includes('data.length > budget'), 'the picture is re-encoded until it fits');
   assert.ok(fn[1].includes('opt.maxStrips'), 'the number of strips can be capped');
-  assert.match(html, /const CHAT_PIC = \{ maxPx: 1024, q: \.7, budget: 150000, maxStrips: 2 \};/, 'chat pictures have their own size');
+  assert.match(html, /const CHAT_PIC = \{ maxPx: 1024, q: \.7, budget: 100000, maxStrips: 1 \};/, 'chat pictures have their own size');
   assert.ok(html.includes('await shrink(f, files.length > 1 ? Object.assign({}, CHAT_PIC, { maxStrips: 1 }) : CHAT_PIC)'), 'the photo button uses it');
   assert.ok(html.includes('await shrink(file, CHAT_PIC)'), 'a pasted picture uses it');
 });
@@ -24,7 +24,7 @@ test('more than one photo can be sent to Iroha at once', () => {
 });
 
 test('a picture message sends only the last few messages, so the picture has room', () => {
-  assert.ok(html.includes('const msgs = image ? iconv.slice(-6).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv, "iroha");'),
+  assert.ok(html.includes('const msgs = image ? iconv.slice(-2).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv, "iroha");'),
     'the history is trimmed when a picture or PDF is attached');
 });
 
