@@ -2557,7 +2557,12 @@ window.__KG_BUILTIN = {
 <script>
 
 (function() {
-  const BACKEND = "https://ame-bkend321.vercel.app/api/chat";
+  const CLOUD_BACKEND = "https://ame-bkend321.vercel.app/api/chat";
+  const LOCAL_BACKEND_DEFAULT = "http://localhost:8787/api/chat";
+  const aiBackend = () => { try { return localStorage.getItem('kg-ai-backend') === 'local' ? 'local' : 'cloud'; } catch (e) { return 'cloud'; } };
+  const localBackendURL = () => { try { return localStorage.getItem('kg-ai-backend-url') || LOCAL_BACKEND_DEFAULT; } catch (e) { return LOCAL_BACKEND_DEFAULT; } };
+  const backendURL = () => aiBackend() === 'local' ? localBackendURL() : CLOUD_BACKEND;
+  window.__kgAiBackend = aiBackend; window.__kgLocalBackendURL = localBackendURL;
 
   const KAGUYA_NOTE = "[not typed by me: answer as Kaguya, in your own voice.]";
   const IROHA_NOTE = "[not typed by me: answer as Iroha, in your own natural voice: warm under the reserve, conversational, a bit wry, never clipped or robotic. Respond to what I actually said first. Notes in square brackets and PDF parts are added by the desk, not pasted by me: use them as context, never call my message mixed up or refuse because of them; answer my own words.]";
@@ -2872,7 +2877,7 @@ window.__KG_BUILTIN = {
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort("timeout"), ms);
     try {
-      const res = await fetch(BACKEND, {
+      const res = await fetch(backendURL(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: ctrl.signal,
@@ -2904,18 +2909,18 @@ window.__KG_BUILTIN = {
   const cleanReply = r => String(r).replace(/^\s*(?:\[(?:iroha|kaguya)\]|(?:iroha|kaguya)\s*:)\s*/i, "").replace(/—/g, ", ").trim();
   const ERR = {
     kaguya: {
-      http: c => "ehh?! my line to the backend tripped (HTTP " + c + "). check the Vercel function logs for ame-bkend321.",
-      json: () => "the backend sent back gibberish, not JSON. even a princess can't read that. check the Vercel function logs.",
+      http: c => "ehh?! my line to the backend tripped (HTTP " + c + "). check the backend logs.",
+      json: () => "the backend sent back gibberish, not JSON. even a princess can't read that. check the backend logs.",
       noreply: d => "the backend answered, but with no \"reply\" field (got: " + d + "). check what the function is returning.",
       timeout: () => "...15 seconds of silence. the backend might be cold-starting, down, or blocked (CORS?). i'll wait here.",
-      network: () => "i can't reach the backend at all. check your connection, or that ame-bkend321.vercel.app is deployed and CORS allows this origin."
+      network: () => "i can't reach the backend at all. check your connection, or that the backend is running and CORS allows this origin."
     },
     iroha: {
-      http: c => "Backend error, HTTP " + c + ". Check the Vercel logs for ame-bkend321.",
-      json: () => "The backend returned invalid JSON. Check the Vercel logs.",
+      http: c => "Backend error, HTTP " + c + ". Check the backend logs.",
+      json: () => "The backend returned invalid JSON. Check the backend logs.",
       noreply: d => "The backend replied without a \"reply\" field (got: " + d + "). Check what the function is returning.",
       timeout: () => "No response in time. It may be a cold start or a CORS problem. Ask again in a moment.",
-      network: () => "I can't reach the backend. Check the connection or the CORS settings for ame-bkend321.vercel.app."
+      network: () => "I can't reach the backend. Check the connection or the CORS settings."
     }
   };
 
@@ -3052,7 +3057,7 @@ __pfAt = Date.now(); __pfKey = k; return (__pfVal = planFor(iso, short));
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 9000);
     try {
       const msgs = conversation.slice(-14).map(x => ({ role: x.role, content: x.content })).concat([{ role: "user", content: `[site event, not typed by me; the desk page reported it: ${desc}. Dated observations: ${JSON.stringify(journal.patterns || [])}. react to it in 1-2 short lines, in character, using what you know of my day.] ${KAGUYA_NOTE}` }]);
-      const res = await fetch(BACKEND, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal, body: JSON.stringify({ messages: msgs, context: Object.assign(ameContext(), { event: desc }), character: "kaguya" }) });
+      const res = await fetch(backendURL(), { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal, body: JSON.stringify({ messages: msgs, context: Object.assign(ameContext(), { event: desc }), character: "kaguya" }) });
       if (!res.ok) console.error("[Kaguya backend/react] HTTP " + res.status, await res.text().catch(() => ""));
       const r = ((await res.json()).reply || "").trim(); say(r && r.length < 420 ? r : fallback, { mood: m });
     } catch (e) { console.error("[Kaguya backend/react] fetch failed", e); say(fallback, { mood: m }); } finally { clearTimeout(to); aiBusy = false; clearTyping(); }
@@ -3335,7 +3340,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
     let text = fallback;
     try {
       if (muted) return;
-      const response = await fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      const response = await fetch(backendURL(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ messages: [{ role: 'user', content: (kind === 'daily' ? 'Write a short end-of-day recap: what got done, what remains unlogged, and exactly one thing for tomorrow. Use only the supplied facts.' : 'Summarise this week in three short lines. Pick one focus for next week from the supplied facts. Missing logs are unknown.') + '\nFacts from my study log: ' + JSON.stringify(facts) + '\nDated observations: ' + JSON.stringify(journal.patterns || []) + '\n\n' + KAGUYA_NOTE }], context: { ...ameContext(), recap: facts } }) });
       if (!response.ok) throw new Error('recap unavailable');
       const data = await response.json(); if (typeof data.reply !== 'string' || !data.reply.trim() || data.reply.length > 1600) throw new Error('invalid recap');
@@ -8403,7 +8408,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     <section class="kl-card kl-stack"><h3>Calm extras</h3>${box('ambient', 'Ambient sound during study blocks (soft hush, rain or lab hum)')}
       <label>Volume<input type="range" min="0" max="0.6" step="0.05" data-a="cvol" value="${L.cset.vol}"></label>
       ${box('sky', 'Sky colour follows the time of day (subtle)')}${box('notify', 'Laptop notifications while the desk is in the background: the next block 10 minutes ahead, when it starts, 5 minutes before a study block ends, and the spaced reviews due today')}</section>
-    <section class="kl-card"><h3>Gentle reminders</h3><form data-f="care" class="kl-stack"><label>Medicine times (24-hour, comma separated)<input name="meds" value="${esc(L.cset.meds)}" placeholder="e.g. 10:45, 22:30"></label><label>Water reminder every … minutes (0 = off)<input name="water" inputmode="numeric" value="${L.cset.water || 0}"></label><button>Save reminders</button></form><p class="kl-small">Just reminders from Kaguya, never medical advice.</p></section>`;
+    <section class="kl-card"><h3>Gentle reminders</h3><form data-f="care" class="kl-stack"><label>Medicine times (24-hour, comma separated)<input name="meds" value="${esc(L.cset.meds)}" placeholder="e.g. 10:45, 22:30"></label><label>Water reminder every … minutes (0 = off)<input name="water" inputmode="numeric" value="${L.cset.water || 0}"></label><button>Save reminders</button></form><p class="kl-small">Just reminders from Kaguya, never medical advice.</p></section>
+    <section class="kl-card kl-stack"><h3>AI backend</h3><p class="kl-small">Where Kaguya and Iroha's replies come from. Local OpenJarvis uses your own machine; start it with <code>jarvis serve</code> and the bridge.</p><div class="kl-row"><button data-a="kgbackend" data-v="cloud" aria-pressed="${(window.__kgAiBackend?.() || 'cloud') === 'cloud'}">Cloud</button><button data-a="kgbackend" data-v="local" aria-pressed="${window.__kgAiBackend?.() === 'local'}">Local OpenJarvis</button></div><form data-f="kgbackendurl" class="kl-row"><label class="kl-small">Local bridge URL <input name="url" value="${esc(window.__kgLocalBackendURL?.() || '')}" placeholder="http://localhost:8787/api/chat"></label><button>Save</button></form></section>`;
   };
   M.PANELS.support = () => `<section class="kl-card"><h3>Your support card</h3><p class="kl-small">Shown in Comfort and whenever you check in as "not okay".</p><form data-f="support" class="kl-stack">
       <label>Someone you trust<input name="person" maxlength="80" value="${esc(L.support.person || '')}" placeholder="Name"></label><label>How to reach them<input name="contact" maxlength="80" value="${esc(L.support.contact || '')}" placeholder="Phone or app"></label>
@@ -14721,6 +14727,8 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
   if (companions) M.PANELS.companions = () => `<section class="kl-card"><h3>Chat layout</h3><p class="kl-small">Docked: one panel on the right with Iroha, Kaguya and Both tabs, and the desk makes room for it. Floating: the two separate chat windows.</p><div class="kl-seg" role="group" aria-label="Chat layout"><button data-a="kgdocklayout" data-v="dock" aria-pressed="${docked()}">Docked panel</button><button data-a="kgdocklayout" data-v="float" aria-pressed="${!docked()}">Floating windows</button></div><p class="kl-small">Chat text size</p><div class="kl-seg" role="group" aria-label="Chat text size">${Object.entries(SIZES).map(([k, l]) => `<button data-a="kgdockfont" data-v="${k}" aria-pressed="${(st.font || 'm') === k}">${l}</button>`).join('')}</div></section>` + companions();
   M.ACTIONS.kgdockfont = b => { st.font = b.dataset.v; persist(); paint(); M.render(); };
   M.ACTIONS.kgdocklayout = b => { if (b.dataset.v !== st.layout) setLayout(b.dataset.v); M.render(); };
+  M.ACTIONS.kgbackend = b => { try { localStorage.setItem('kg-ai-backend', b.dataset.v === 'local' ? 'local' : 'cloud'); } catch (e) {} M.render(); };
+  M.FORMS.kgbackendurl = v => { try { localStorage.setItem('kg-ai-backend-url', String(v.url || '').trim()); } catch (e) {} M.render(); };
 
   /* ---------- painting the current state ---------- */
   const stateLine = () => {
