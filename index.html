@@ -16451,11 +16451,13 @@ window.KgReviewCore = (() => {
   // (16 Dec 2026) the model sometimes writes [[act {...}]] instead of <<act {...}>>; accept both so the line is
   // parsed and hidden instead of showing raw in the chat
   const ACT_RE = /(?:<<|\[\[)\s*act\s+(\{[\s\S]*?\})\s*(?:>>|\]\])/gi;
+  // a literal newline or tab inside a JSON string makes JSON.parse fail; escape it inside the string only
+  const fixJsonStrings = s => s.replace(/"(?:\\.|[^"\\])*"/g, m => m.replace(/\r\n|\r|\n/g, '\\n').replace(/\t/g, '\\t'));
   function parseActs(reply) {
     const acts = [], bad = [];
     for (const m of String(reply || '').matchAll(ACT_RE)) {
       // LaTeX inside a string (\frac, \theta, \neq, \sqrt) is kept, not read as a JSON escape; \n before ordinary words stays a new line
-      try { const o = JSON.parse(m[1].replace(/\\\\|\\(?=(?:frac|dfrac|tfrac|theta|tau|times|tanh|tan|textbf|textit|textrm|text|therefore|triangle|tilde|top|to|neq|ne|nu|nabla|neg|notin|not|ni|rho|rightleftharpoons|rightarrow|right|rangle|rfloor|rceil|beta|bar|binom|bmod|bigl|bigr|bigcup|bigcap|begin|boxed|bullet|bf|forall|fbox|flat)(?![A-Za-z]))|\\(?=u(?![0-9a-fA-F]{4}))|\\(?!["\\/bfnrtu])/g, x => x === '\\\\' ? x : '\\\\'));
+      try { const o = JSON.parse(fixJsonStrings(m[1].replace(/\\\\|\\(?=(?:frac|dfrac|tfrac|theta|tau|times|tanh|tan|textbf|textit|textrm|text|therefore|triangle|tilde|top|to|neq|ne|nu|nabla|neg|notin|not|ni|rho|rightleftharpoons|rightarrow|right|rangle|rfloor|rceil|beta|bar|binom|bmod|bigl|bigr|bigcup|bigcap|begin|boxed|bullet|bf|forall|fbox|flat)(?![A-Za-z]))|\\(?=u(?![0-9a-fA-F]{4}))|\\(?!["\\/bfnrtu])/g, x => x === '\\\\' ? x : '\\\\')));
         if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.op === 'string') acts.push(o); else bad.push('unreadable action'); }
       catch (e) { bad.push('unreadable action'); }
     }
