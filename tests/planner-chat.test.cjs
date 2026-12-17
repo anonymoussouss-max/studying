@@ -27,6 +27,19 @@ test('the conversation sends the plan as a brief and its own manual, never the d
   assert.ok(planner.includes('(manualText || MANUAL[desk])'), 'the manual is used when given');
 });
 
+test('the Planner chat knows about the only-subject restriction and the day-size packages', () => {
+  const brief = /function pcBrief\(text\) \{([\s\S]*?)\n  \}/.exec(html);
+  assert.ok(brief, 'pcBrief is on the page');
+  for (const k of ['only:', 'noNewLec:', 'dayHours:']) assert.ok(brief[1].includes(k), 'the brief carries ' + k);
+  assert.ok(html.includes('6 h is Maths, or Physics + Chemistry'), 'the chat manual explains the day-size packages');
+  assert.ok(html.includes('use only: all to clear the restriction first'), 'the chat manual says how to clear an only-subject day');
+  const apply = /function pcApply\(actions\) \{([\s\S]*?)\n  \}/.exec(html);
+  assert.ok(apply, 'pcApply is on the page');
+  assert.ok(apply[1].includes('sc.hours[d] = h'), 'the hours action writes the field the day plan reads');
+  assert.ok(apply[1].includes('sc.hoursAt[d] = m < 300 ? m + 1440 : m'), 'the hours action records when the day size was chosen');
+  assert.ok(html.includes('sc.hours = pcUndo.hours || {}'), 'Undo restores the day size');
+});
+
 test('study done away from the timer can be logged, and it counts like a session', () => {
   assert.ok(html.includes('logStudy(subject,minutes)'), 'the desk can log a session by hand');
   assert.ok(html.includes("s={id:'log-'+Date.now().toString(36)"), 'it is an ordinary session');
