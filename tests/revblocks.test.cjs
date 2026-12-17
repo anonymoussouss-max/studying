@@ -59,7 +59,7 @@ test('the table lists today\'s revision blocks item by item: Swap takes one off 
 test('wiring: the planner reads the due list without swapped items, starting a planned block opens Iroha with its items', () => {
   for (const w of ['germanUnit:+S.germanUnit||0,due:dueFor(L,dayIso,ctx)});', "const sk=L&&L.dueSkip&&L.dueSkip.d===day?L.dueSkip.keys||[]:[];try{return window.KgDue.items().filter(x=>!sk.includes(x.type+':'+x.id));}",
     'async function start(subj, only) {', 'if (only && !only.lecs.includes(e.id)) continue;', '(only ? only.sks.includes(s.id) : s.next && s.next <= d)',
-    "if (k === 'start') start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);", "hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);window.__kgRevStart&&window.__kgRevStart(b.title);}catch(e){}",
+    "if (k === 'start') {", "M.srStart?.();", "else start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);", "hard:false});try{window.__kgReviewStart&&window.__kgReviewStart(b.title);window.__kgRevStart&&window.__kgRevStart(b.title);}catch(e){}",
     "short: gu.split(':').slice(1).join(':'), sk: via ? via.id : '',", "return /^math/.test(s) ? 'maths' : /^phys/.test(s) ? 'physics' : /^chem/.test(s) ? 'chem' : /^m-/.test(c) ? 'maths'"]) assert.ok(html.includes(w), w);
 });
 
