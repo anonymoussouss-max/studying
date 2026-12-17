@@ -35,8 +35,8 @@ test("today's hours follow the 6/8/10 choice", () => {
   assert.ok(min(6) < min(8) && min(8) <= min(10) && min(10) <= 600, [min(6), min(8), min(10)].join(' ') + ' (study ends at 10 PM, so 10 h may not fit)');
 });
 
-test('the writing table panel offers hours, exam-only and the everyday switches, and asks before stopping', () => {
-  for (const s of ["b('kgdhrs', h", 'data-tqf="kgdexamonly"', "b('kgdexamdel', ex.id", "b('kgdwake', 'now'", "b('kgdfood'", "b('kgdtalk'", "b('kgdplan', 'stop'", "b('kgdoff'", 'CHANGE TODAY · bedtime stays 1:30 AM', "!confirm("])
+test('the writing table panel offers hours, focus, only-subject, study start, exam-only and the everyday switches, and asks before stopping', () => {
+  for (const s of ["b('kgdhrs', h", "b('kgdfocus', s", "b('kgdonly', s", "b('kgdonly', 'lectures'", 'data-tqf="kgdstart"', 'data-tqf="kgdexamonly"', "b('kgdexamdel', ex.id", "b('kgdwake', 'now'", "b('kgdfood'", "b('kgdtalk'", "b('kgdplan', 'stop'", "b('kgdoff'", 'CHANGE TODAY · bedtime stays 1:30 AM', "!confirm("])
     assert.ok(html.includes(s), s);
   assert.ok(html.includes("window.__kgTableCtl?.()"), 'rendered inside the day map, which is all the table shows');
   assert.ok(html.includes('.kg-tq{display:none}body.kt-p-table .kg-tq{display:grid'), 'only on the writing table');
