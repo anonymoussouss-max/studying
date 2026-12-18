@@ -647,6 +647,409 @@ body.habit-shh #hb-session-card {text-align:center;}
 .hb-block-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.hb-done{color:#8fe3b0;font-weight:600;white-space:nowrap}
 
 </style>
+<script id="kg-allen-script">
+/* ALLEN lecture source: Telegram channel/topic map, title parser, PHYCHEM split and index import.
+   Kept apart from the page so the tests can drive the parser and counts directly. */
+(function (root) {
+  'use strict';
+
+  const TOPICS = [
+    { cls: 11, key: 'phy', name: 'Physics', subj: 'physics', channelId: -1003971266581, topicId: 3 },
+    { cls: '11/12', key: 'pc', name: 'Physical Chemistry', subj: 'chem', channelId: -1003840151307, topicId: 2395 },
+    { cls: 11, key: 'ioc', name: 'IOC', subj: 'chem', channelId: -1003840151307, topicId: 1146 },
+    { cls: 11, key: 'oc', name: 'OC', subj: 'chem', channelId: -1003840151307, topicId: 1148 },
+    { cls: 11, key: 'maths', name: 'Maths', subj: 'maths', channelId: -1003253003410, topicId: 362 },
+    { cls: 12, key: 'phy', name: 'Physics', subj: 'physics', channelId: -1003971266581, topicId: 913 },
+    { cls: 12, key: 'ioc', name: 'IOC', subj: 'chem', channelId: -1003840151307, topicId: 895 },
+    { cls: 12, key: 'oc', name: 'OC', subj: 'chem', channelId: -1003840151307, topicId: 896 },
+    { cls: 12, key: 'maths', name: 'Maths', subj: 'maths', channelId: -1003253003410, topicId: 2114 },
+    { cls: 'Extra', key: 'teacher2', name: '2nd Teacher', subj: '', channelId: -1003982241037, topicId: 3 },
+    { cls: 'Extra', key: 'pyq', name: 'PYQ', subj: '', channelId: -1003253003410, topicId: 248 }
+  ];
+  const KEY_CLS = {
+    phy11: 'a11phy', phy12: 'a12phy',
+    pc11: 'a11pc', pc12: 'a12pc',
+    ioc11: 'a11ioc', ioc12: 'a12ioc',
+    oc11: 'a11oc', oc12: 'a12oc',
+    maths11: 'a11maths', maths12: 'a12maths'
+  };
+
+  const PHYCHEM_12 = new Set(['CHEMICAL KINETICS', 'ELECTROCHEMISTRY', 'ELECTRO CHEMISTRY', 'SOLID STATE', 'SURFACE CHEMISTRY', 'SOLUTIONS', 'LIQUID SOLUTIONS']);
+  const PHYCHEM_11 = new Set(['SOME BASIC CONCEPTS OF CHEMISTRY', 'MOLE CONCEPT', 'ATOMIC STRUCTURE', 'STRUCTURE OF ATOM', 'THERMODYNAMICS', 'THERMOCHEMISTRY', 'CHEMICAL EQUILIBRIUM', 'IONIC EQUILIBRIUM', 'EQUILIBRIUM', 'REDOX REACTIONS', 'STATES OF MATTER', 'GASEOUS STATE']);
+
+  const CATALOGUE = [
+    { id: 'a11phy', cls: 11, subj: 'physics', name: 'Class 11 Physics', channelKey: 'phy', channelId: -1003971266581, topicId: 3, topicName: 'Physics', teacher: 'ALLEN',
+      chapters: ['Basic Maths', 'Units and Measurements', 'Kinematics 1D', 'Kinematics 2D', 'Laws of Motion', 'Friction', 'Work, Power and Energy', 'Centre of Mass', 'Rotational Motion', 'Gravitation', 'Elasticity', 'Fluid Mechanics', 'Thermal Physics', 'Kinetic Theory of Gases', 'Thermodynamics', 'Simple Harmonic Motion', 'Waves'] },
+    { id: 'a12phy', cls: 12, subj: 'physics', name: 'Class 12 Physics', channelKey: 'phy', channelId: -1003971266581, topicId: 913, topicName: 'Physics', teacher: 'ALLEN',
+      chapters: ['Electric Charges and Fields', 'Gauss\'s Law', 'Electric Potential and Capacitance', 'Current Electricity', 'Moving Charges and Magnetism', 'Magnetism and Matter', 'Electromagnetic Induction', 'Alternating Current', 'Electromagnetic Waves', 'Ray Optics', 'Wave Optics', 'Dual Nature of Matter', 'Atoms', 'Nuclei', 'Semiconductors'] },
+    { id: 'a11pc', cls: 11, subj: 'chem', name: 'Class 11 Physical Chemistry', channelKey: 'pc', channelId: -1003840151307, topicId: 2395, topicName: 'Physical Chemistry', teacher: 'ALLEN',
+      chapters: ['Some Basic Concepts of Chemistry', 'Mole Concept', 'Atomic Structure', 'Thermodynamics', 'Thermochemistry', 'Chemical Equilibrium', 'Ionic Equilibrium', 'Redox Reactions', 'States of Matter'] },
+    { id: 'a12pc', cls: 12, subj: 'chem', name: 'Class 12 Physical Chemistry', channelKey: 'pc', channelId: -1003840151307, topicId: 2395, topicName: 'Physical Chemistry', teacher: 'ALLEN',
+      chapters: ['Solid State', 'Solutions', 'Surface Chemistry', 'Chemical Kinetics', 'Electrochemistry'] },
+    { id: 'a11ioc', cls: 11, subj: 'chem', name: 'Class 11 Inorganic Chemistry', channelKey: 'ioc', channelId: -1003840151307, topicId: 1146, topicName: 'IOC', teacher: 'ALLEN',
+      chapters: ['Classification of Elements and Periodicity', 'Chemical Bonding', 'Hydrogen', 's-Block Elements', 'p-Block Elements (Group 13 and 14)', 'Environmental Chemistry'] },
+    { id: 'a12ioc', cls: 12, subj: 'chem', name: 'Class 12 Inorganic Chemistry', channelKey: 'ioc', channelId: -1003840151307, topicId: 895, topicName: 'IOC', teacher: 'ALLEN',
+      chapters: ['p-Block Elements (Group 15 to 18)', 'd and f Block Elements', 'Coordination Compounds', 'Metallurgy', 'Salt Analysis'] },
+    { id: 'a11oc', cls: 11, subj: 'chem', name: 'Class 11 Organic Chemistry', channelKey: 'oc', channelId: -1003840151307, topicId: 1148, topicName: 'OC', teacher: 'ALLEN',
+      chapters: ['Purification and Characterisation of Organic Compounds', 'General Organic Chemistry', 'Isomerism', 'IUPAC Nomenclature', 'Hydrocarbons'] },
+    { id: 'a12oc', cls: 12, subj: 'chem', name: 'Class 12 Organic Chemistry', channelKey: 'oc', channelId: -1003840151307, topicId: 896, topicName: 'OC', teacher: 'ALLEN',
+      chapters: ['Haloalkanes and Haloarenes', 'Alcohols, Phenols and Ethers', 'Aldehydes, Ketones and Carboxylic Acids', 'Amines', 'Biomolecules', 'Polymers', 'Chemistry in Everyday Life'] },
+    { id: 'a11maths', cls: 11, subj: 'maths', name: 'Class 11 Maths', channelKey: 'maths', channelId: -1003253003410, topicId: 362, topicName: 'Maths', teacher: 'ALLEN',
+      chapters: ['Sets and Relations', 'Functions', 'Trigonometric Functions', 'Trigonometric Equations', 'Solution of Triangles', 'Complex Numbers', 'Quadratic Equations', 'Sequences and Series', 'Permutations and Combinations', 'Binomial Theorem', 'Mathematical Induction', 'Linear Inequalities', 'Straight Lines', 'Circles', 'Parabola', 'Ellipse and Hyperbola', 'Limits and Derivatives', 'Statistics', 'Probability'] },
+    { id: 'a12maths', cls: 12, subj: 'maths', name: 'Class 12 Maths', channelKey: 'maths', channelId: -1003253003410, topicId: 2114, topicName: 'Maths', teacher: 'ALLEN',
+      chapters: ['Inverse Trigonometric Functions', 'Matrices', 'Determinants', 'Continuity and Differentiability', 'Application of Derivatives', 'Indefinite Integration', 'Definite Integration', 'Area under Curves', 'Differential Equations', 'Vector Algebra', 'Three Dimensional Geometry', 'Linear Programming', 'Probability'] }
+  ];
+
+  const ALIASES = {
+    'BASIC CONCEPTS': 'SOME BASIC CONCEPTS OF CHEMISTRY',
+    'BASIC CONCEPTS OF CHEMISTRY': 'SOME BASIC CONCEPTS OF CHEMISTRY',
+    'SOME BASIC CONCEPTS': 'SOME BASIC CONCEPTS OF CHEMISTRY',
+    'STRUCTURE OF ATOM': 'ATOMIC STRUCTURE',
+    'PERIODIC TABLE': 'CLASSIFICATION OF ELEMENTS AND PERIODICITY',
+    'PERIODICITY': 'CLASSIFICATION OF ELEMENTS AND PERIODICITY',
+    'CHEMICAL BONDING AND MOLECULAR STRUCTURE': 'CHEMICAL BONDING',
+    'S-BLOCK ELEMENT': 'S-BLOCK ELEMENTS',
+    'D AND F BLOCK': 'D AND F BLOCK ELEMENTS',
+    'COORDINATION COMPOUND': 'COORDINATION COMPOUNDS',
+    'SALT ANALYSIS': 'SALT ANALYSIS',
+    'KTG': 'KINETIC THEORY OF GASES',
+    'SHM': 'SIMPLE HARMONIC MOTION',
+    'WPE': 'WORK, POWER AND ENERGY',
+    'COM': 'CENTRE OF MASS',
+    'NLM': 'LAWS OF MOTION',
+    'UNITS AND DIMENSIONS': 'UNITS AND MEASUREMENTS',
+    'UNIT AND DIMENSION': 'UNITS AND MEASUREMENTS',
+    'KINEMATICS': 'KINEMATICS 1D',
+    'GOC': 'GENERAL ORGANIC CHEMISTRY',
+    'SEMICONDUCTOR': 'SEMICONDUCTORS',
+    'P BLOCK': 'P-BLOCK ELEMENTS (GROUP 15 TO 18)',
+    'HALOALKANES': 'HALOALKANES AND HALOARENES',
+    'ALCOHOL PHENOL ETHER': 'ALCOHOLS, PHENOLS AND ETHERS',
+    'HOT': 'HEAT TRANSFER'
+  };
+  const STOP = new Set(['OF', 'THE', 'AND', 'IN', 'TO', 'A', 'AN', 'WITH', 'FOR', 'ITS', 'FROM']);
+
+  function toInt(v) {
+    if (v == null) return null;
+    const s = String(v).trim();
+    if (!/^-?\d+$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  function normalizeChapter(ch) {
+    let c = String(ch == null ? '' : ch).trim().toUpperCase();
+    c = c.replace(/^\(?OPTIONAL\)?\s*/i, '').replace(/\s*\(OPTIONAL\)\s*$/i, '');
+    c = c.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+    c = c.replace(/\bS-BLOCK ELEMENT\b/g, 'S-BLOCK ELEMENTS');
+    c = c.replace(/\s+/g, ' ').trim();
+    return c;
+  }
+  function phychemClass(ch) {
+    const c = normalizeChapter(ch);
+    if (!c) return 'Unknown';
+    if (PHYCHEM_11.has(c)) return 'Class 11';
+    if (PHYCHEM_12.has(c)) return 'Class 12';
+    return 'Unknown';
+  }
+  function parseTitle(text) {
+    let t = String(text == null ? '' : text).trim().split('\n')[0];
+    t = t.replace(/\*\*/g, '').trim();
+    t = t.replace(/^\d+\)\s*/, '');
+    t = t.replace(/\s*(?:🎬|»»).*$/, '');
+    t = t.replace(/\s*DOWNLOADED BY.*$/i, '').trim();
+    t = t.replace(/\s*@\w+.*$/, '');
+    t = t.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    t = t.replace(/\s*[-–—~]*\s*LECTURE\s*[-–—~]*\s*$/i, '').trim();
+    const clean = s => normalizeChapter(String(s || '').replace(/^[\s\-–—~,:]+/, '').replace(/[\s\-–—~,:]+$/, ''));
+    let m = /^(.*?)[\s\-–—]*Doubt\s*Class[\s\-–—]*0*(\d+)\s*$/i.exec(t);
+    if (m) return { chapter: clean(m[1]) || 'DOUBT CLASS', lecture: Number(m[2]), doubt: true };
+    m = /^(.*?)[\s\-–—~,]*(?:LECTURE|LEC\.?)[\s\-–—~#:]*0*(\d+)\s*$/i.exec(t);
+    if (m) return { chapter: clean(m[1]), lecture: Number(m[2]), doubt: false };
+    m = /^(?:LECTURE|LEC\.?)[\s\-–—~#:]*0*(\d+)[\s\-–—~:,-]+(.+)$/i.exec(t);
+    if (m) return { chapter: clean(m[2]), lecture: Number(m[1]), doubt: false };
+    m = /^(.*?)\s*[\(\[]?\s*(?:L|LEC)\s*[-–—#]?\s*0*(\d+)\s*[\)\]]?\s*$/i.exec(t);
+    if (m && clean(m[1])) return { chapter: clean(m[1]), lecture: Number(m[2]), doubt: false };
+    m = /^(.*?)[\s\-–—~,(]*(?:LECTURE|LEC\.?)[\s\-–—~#:]*0*(\d+)\b/i.exec(t);
+    if (m && clean(m[1])) return { chapter: clean(m[1]), lecture: Number(m[2]), doubt: false };
+    return { chapter: clean(t), lecture: null, doubt: false };
+  }
+
+  function internalId(channelId) { return String(channelId == null ? '' : channelId).replace(/^-100/, ''); }
+  function topicLink(channelId, topicId) {
+    const t = toInt(topicId), c = toInt(channelId);
+    if (!c || !(t > 0)) return '';
+    return 'https://t.me/c/' + internalId(c) + '/' + t;
+  }
+  function messageLink(channelId, messageId, topicId) {
+    const id = toInt(messageId), c = toInt(channelId), th = toInt(topicId);
+    if (!c || !(id > 0)) return '';
+    return 'https://t.me/c/' + internalId(c) + '/' + id + (th > 0 ? '?thread=' + th : '');
+  }
+  function parseMessageRef(channelId, topicId, ref) {
+    const raw = String(ref == null ? '' : ref).trim();
+    if (!raw) return { messageId: null, link: '' };
+    let m = /^https?:\/\/t\.me\/c\/(\d+)\/(\d+)/i.exec(raw);
+    if (m) {
+      const th = /[?&]thread=(\d+)/i.exec(raw);
+      const thread = th ? Number(th[1]) : toInt(topicId);
+      return { messageId: Number(m[2]), link: 'https://t.me/c/' + m[1] + '/' + m[2] + (thread > 0 ? '?thread=' + thread : '') };
+    }
+    m = /^https?:\/\/t\.me\/([A-Za-z0-9_]+)\/(\d+)/i.exec(raw);
+    if (m) return { messageId: Number(m[2]), link: raw };
+    m = /^(\d+)$/.exec(raw);
+    if (m) return { messageId: Number(m[1]), link: messageLink(channelId, Number(m[1]), topicId) };
+    return { messageId: null, link: /^https?:\/\//i.test(raw) ? raw : '' };
+  }
+  function linksForLecture(channelId, topicId, ref) {
+    const r = parseMessageRef(channelId, topicId, ref);
+    return { topic: topicLink(channelId, topicId), message: r.link, messageId: r.messageId };
+  }
+
+  function topicOf(cls, key, name) {
+    return TOPICS.find(t => String(t.cls) === String(cls) && t.key === key && (!name || t.name.toLowerCase() === String(name).toLowerCase())) || null;
+  }
+  function defTopic(def) {
+    return TOPICS.find(t => t.channelId === def.channelId && t.topicId === def.topicId) || topicOf(def.cls, def.channelKey, def.topicName);
+  }
+  function courseById(id) { return CATALOGUE.find(c => c.id === id) || null; }
+  function courses() { return CATALOGUE.map(c => Object.assign({}, c, { chapters: c.chapters.slice() })); }
+  function extraTopics() { return TOPICS.filter(t => t.cls === 'Extra').map(t => Object.assign({}, t, { topicUrl: topicLink(t.channelId, t.topicId) })); }
+  function topicEntry(def) {
+    const t = defTopic(def);
+    return t ? { cls: t.cls, key: t.key, name: t.name, subj: t.subj, channelId: t.channelId, topicId: t.topicId } : null;
+  }
+  function syllabusCourses(syl) {
+    return CATALOGUE.map(def => {
+      const c = syl && syl.courses && syl.courses[def.id];
+      const chapters = c && Array.isArray(c.chapters) ? c.chapters : def.chapters.map(n => [n, null]);
+      const t = topicEntry(def) || {};
+      return Object.assign({}, def, t, { chapters, topicUrl: topicLink(def.channelId, def.topicId) });
+    });
+  }
+  function deskSubject(subj) {
+    const s = String(subj || '').toLowerCase();
+    return /math/.test(s) ? 'Maths' : /phys/.test(s) ? 'Physics' : /chem/.test(s) ? 'Chemistry' : '';
+  }
+  function sylOf(L) { return (L && L.lecSource === 'ALLEN' && L.allen) ? L.allen : ((L && L.syl) || {}); }
+
+  function tokens(s) {
+    return normalizeChapter(s).replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w));
+  }
+  function matchChapter(courseId, name) {
+    const def = courseById(courseId); if (!def) return '';
+    const n = normalizeChapter(name); if (!n) return '';
+    let hit = def.chapters.find(c => normalizeChapter(c) === n);
+    if (hit) return hit;
+    const al = ALIASES[n];
+    if (al) { hit = def.chapters.find(c => normalizeChapter(c) === al); if (hit) return hit; }
+    const nt = tokens(name), ntSet = new Set(nt);
+    if (!ntSet.size) return '';
+    let best = '', score = 0;
+    for (const c of def.chapters) {
+      const ct = tokens(c), ctSet = new Set(ct);
+      if (!ctSet.size) continue;
+      let inter = 0; for (const w of ntSet) if (ctSet.has(w)) inter++;
+      const s = inter / Math.min(ntSet.size, ctSet.size);
+      if (s > score) { score = s; best = c; }
+    }
+    return score >= 0.75 ? best : '';
+  }
+  function keyClsToCourse(key, cls) { return KEY_CLS[key + cls] || ''; }
+  function resolveTopic(rowCls, channelRaw, topicRaw, topicName) {
+    const chId = toInt(channelRaw), tpId = toInt(topicRaw);
+    const clsNum = /(^|\D)11(\D|$)/.test(String(rowCls || '')) && !/12/.test(String(rowCls || '')) ? 11 : /12/.test(String(rowCls || '')) ? 12 : null;
+    const exact = TOPICS.find(t => chId && t.channelId === chId && tpId && t.topicId === tpId);
+    if (exact) return exact;
+    const nm = String(topicName || '').trim().toLowerCase();
+    if (nm) {
+      let cand = TOPICS.filter(t => t.name.toLowerCase() === nm && t.cls !== 'Extra');
+      if (cand.length > 1 && clsNum) cand = cand.filter(t => t.cls === clsNum);
+      if (cand.length > 1) cand = cand.filter(t => t.cls === '11/12');
+      if (cand.length) return cand[0];
+    }
+    if (chId) {
+      let cand = TOPICS.filter(t => t.channelId === chId && t.cls !== 'Extra');
+      if (cand.length > 1 && clsNum) cand = cand.filter(t => t.cls === clsNum || t.cls === '11/12');
+      if (cand.length === 1) return cand[0];
+    }
+    const nm2 = String(topicName || '').trim().toLowerCase();
+    if (nm2) {
+      let all = TOPICS.filter(t => t.name.toLowerCase() === nm2);
+      if (all.length > 1 && clsNum) all = all.filter(t => t.cls === clsNum);
+      if (all.length) return all[0];
+    }
+    return null;
+  }
+  function resolveCourse(chapter, topic, clsRaw) {
+    const norm = normalizeChapter(chapter);
+    const txt = String(clsRaw || '');
+    const clsNum = /11/.test(txt) && !/12/.test(txt) ? 11 : /12/.test(txt) ? 12 : null;
+    if (topic && topic.key !== 'teacher2' && topic.key !== 'pyq') {
+      let cls = (topic.cls === 11 || topic.cls === 12) ? topic.cls : clsNum;
+      if (topic.key === 'pc') {
+        const pc = phychemClass(chapter);
+        if (pc === 'Class 11') cls = 11;
+        else if (pc === 'Class 12') cls = 12;
+        else if (!cls) {
+          if (matchChapter('a12pc', chapter)) cls = 12;
+          else if (matchChapter('a11pc', chapter)) cls = 11;
+        }
+      }
+      if (cls === 11 || cls === 12) {
+        const cid = keyClsToCourse(topic.key, cls);
+        if (cid) return { courseId: cid, cls, chapter: matchChapter(cid, chapter) || norm, topic };
+      }
+    }
+    const pc = phychemClass(chapter);
+    if (pc !== 'Unknown' && !topic) {
+      const cid = pc === 'Class 11' ? 'a11pc' : 'a12pc';
+      const hit = matchChapter(cid, chapter);
+      if (hit) return { courseId: cid, cls: pc === 'Class 11' ? 11 : 12, chapter: hit, topic: defTopic(courseById(cid)) };
+    }
+    let found = null;
+    for (const def of CATALOGUE) {
+      if (clsNum && def.cls !== clsNum) continue;
+      const hit = matchChapter(def.id, chapter);
+      if (hit) { found = { courseId: def.id, cls: def.cls, chapter: hit, topic: defTopic(def) }; break; }
+    }
+    if (!found && clsNum) {
+      for (const def of CATALOGUE) {
+        const hit = matchChapter(def.id, chapter);
+        if (hit) { found = { courseId: def.id, cls: def.cls, chapter: hit, topic: defTopic(def) }; break; }
+      }
+    }
+    if (found) return found;
+    if (topic && topic.key !== 'teacher2' && topic.key !== 'pyq' && (topic.cls === 11 || topic.cls === 12)) {
+      const cid = keyClsToCourse(topic.key, topic.cls);
+      if (cid) return { courseId: cid, cls: topic.cls, chapter: norm, topic };
+    }
+    return { courseId: '', cls: clsNum || '', chapter: norm, topic: topic || null };
+  }
+
+  function splitRows(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    const src = String(text || '');
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (q) {
+        if (ch === '"') { if (src[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',' || ch === '\t') { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && src[i + 1] === '\n') i++;
+        row.push(cur); cur = '';
+        if (row.some(x => String(x).trim() !== '')) rows.push(row);
+        row = [];
+      } else cur += ch;
+    }
+    row.push(cur);
+    if (row.some(x => String(x).trim() !== '')) rows.push(row);
+    return rows;
+  }
+  const normKey = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  function rowsFromText(text) {
+    const s = String(text || '').replace(/^\uFEFF/, '').trim();
+    if (!s) return [];
+    if (s[0] === '{' || s[0] === '[') {
+      try {
+        const j = JSON.parse(s);
+        if (Array.isArray(j)) return j;
+        for (const k of ['rows', 'items', 'lectures', 'messages', 'data']) if (Array.isArray(j[k])) return j[k];
+        return Object.entries(j).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => Object.assign({ title: k }, v));
+      } catch (err) {
+        const lines = s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        if (lines.length > 1) {
+          try { return lines.map(x => JSON.parse(x)); } catch (err2) { /* fall through to CSV */ }
+        }
+      }
+    }
+    const table = splitRows(s);
+    if (!table.length) return [];
+    const header = table[0].map(normKey);
+    const out = [];
+    for (let i = 1; i < table.length; i++) {
+      const r = {};
+      for (let k = 0; k < header.length; k++) if (header[k]) r[header[k]] = table[i][k];
+      if (Object.values(r).some(v => String(v || '').trim() !== '')) out.push(r);
+    }
+    return out;
+  }
+
+  function pick(row, names) {
+    const map = {};
+    for (const [k, v] of Object.entries(row || {})) map[normKey(k)] = v;
+    for (const n of names) { const v = map[n]; if (v != null && String(v).trim() !== '') return String(v).trim(); }
+    return '';
+  }
+
+  function importIndex(input) {
+    const rawRows = typeof input === 'string' ? rowsFromText(input) : (Array.isArray(input) ? input : rowsFromText(input));
+    const rows = [], counts = {}, skipped = [];
+    for (const raw of rawRows) {
+      const title = pick(raw, ['title', 'text', 'name', 'caption', 'message_text', 'message']);
+      const parsed = parseTitle(title);
+      let chapterRaw = pick(raw, ['chapter', 'chapter_name', 'ch', 'subname']);
+      const chapter = normalizeChapter(chapterRaw || parsed.chapter);
+      let lecture = toInt(pick(raw, ['lecture', 'lecture_no', 'lecture_number', 'lec', 'lecture_num', 'number']));
+      if (!lecture && parsed.lecture) lecture = parsed.lecture;
+      const doubt = parsed.doubt || /^DOUBT CLASS/i.test(chapter) || /doubt\s*class/i.test(pick(raw, ['title', 'text', 'name']));
+      const clsRaw = pick(raw, ['class', 'klass', 'cls', 'row_class', 'class_level']);
+      const channelRaw = pick(raw, ['channel_id', 'chat_id', 'channel', 'entity_id']);
+      const topicRaw = pick(raw, ['topic_id', 'thread_id', 'thread', 'topic']);
+      const topicName = pick(raw, ['topic_name', 'subject', 'topic_label']);
+      const messageId = toInt(pick(raw, ['message_id', 'msg_id', 'id', 'message']));
+      const date = pick(raw, ['date', 'datetime', 'posted', 'time']);
+      const channelId = toInt(channelRaw);
+      const topic = resolveTopic(clsRaw, channelRaw, topicRaw, topicName);
+      const resolved = resolveCourse(chapter, topic, clsRaw);
+      const chName = resolved.chapter || chapter;
+      const row = {
+        title: title || chapter,
+        chapter: chName,
+        chapterNorm: normalizeChapter(chName),
+        lecture: lecture || null,
+        doubt: !!doubt,
+        cls: resolved.cls || clsRaw,
+        classRaw: clsRaw,
+        channelId: channelId || (topic ? topic.channelId : null),
+        topicId: toInt(topicRaw) || (topic ? topic.topicId : null),
+        channel: topic ? topic.key : '',
+        topicName: topic ? topic.name : topicName,
+        topicUrl: topicLink(topic ? topic.channelId : channelId, toInt(topicRaw) || (topic ? topic.topicId : null)),
+        messageId: messageId || null,
+        messageUrl: messageId ? messageLink(topic ? topic.channelId : channelId, messageId, toInt(topicRaw) || (topic ? topic.topicId : null)) : '',
+        courseId: resolved.courseId || '',
+        date: date,
+        rawClass: pick(raw, ['class', 'klass', 'cls', 'row_class', 'class_level'])
+      };
+      rows.push(row);
+      if (doubt) { skipped.push(row); continue; }
+      const key = resolved.courseId || ((topic ? topic.key : 'unknown') + (resolved.cls || ''));
+      if (!chName) continue;
+      const nc = normalizeChapter(chName);
+      const bucket = counts[key] || (counts[key] = {});
+      const ent = bucket[nc] || (bucket[nc] = { chapter: chName, count: 0, maxLec: 0, rows: 0 });
+      ent.rows++;
+      if (lecture && lecture > ent.maxLec) ent.maxLec = lecture;
+      ent.count = ent.maxLec || ent.rows;
+    }
+    for (const bucket of Object.values(counts)) for (const ent of Object.values(bucket)) ent.count = ent.maxLec || ent.rows;
+    return { v: 1, rows, counts, skipped: skipped.length, parsed: rows.length };
+  }
+
+  const api = {
+    TOPICS, COURSE_CATALOGUE: CATALOGUE, PHYCHEM_11, PHYCHEM_12,
+    normalizeChapter, phychemClass, parseTitle,
+    topicLink, messageLink, parseMessageRef, linksForLecture,
+    courses, courseById, extraTopics, topicEntry, syllabusCourses, deskSubject, sylOf,
+    matchChapter, resolveCourse, resolveTopic, importIndex,
+    countsForRows: rows => importIndex(rows).counts
+  };
+  root.KgAllen = api;
+  if (root.window && root.window !== root) root.window.KgAllen = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
 <script>
 /* The eight-hour fallback is shared by every view and companion calculation. */
 (function(root){
@@ -1414,7 +1817,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   function finishedToday(syl,s,day){const r=((syl||{}).revs||[]).filter(x=>x&&x.subj===s&&x.made&&x.made===day);if(r.some(x=>!x.owed))return true;
     const n=x=>{const m=/^rv([0-9a-z]+)$/.exec(String(x.id||''));return m?parseInt(m[1],36):NaN;};return r.some(x=>!r.some(y=>y!==x&&Math.abs(n(y)-n(x))<=20));}
   function buildTasks(L,day,opts={}){
-    const syl=L.syl||{},pos=syl.pos||{},out=[],openHw=new Set((syl.hw||[]).filter(h=>h&&h.status==='open').map(h=>'hw:'+h.id)),openRv=new Set((syl.revs||[]).filter(r=>r&&!r.done).map(r=>'rv:'+r.id));
+    const syl=sylOf(L),pos=syl.pos||{},out=[],openHw=new Set((syl.hw||[]).filter(h=>h&&h.status==='open').map(h=>'hw:'+h.id)),openRv=new Set((syl.revs||[]).filter(r=>r&&!r.done).map(r=>'rv:'+r.id));
     for(const s of SUB3){const a=pos[s];if(a&&a.active){const lf=lecLeft(syl,s,a);out.push({type:'lecture',subj:s,cont:true,rem:lf.rem,est:{src:lf.est.src,min:lf.est.min,secs:lf.est.secs||null},title:`Finish ${a.chapter||SNAME[s]} · lecture ${a.lec||''}${a.at?' from '+a.at:''} · ${lf.tag}`,ref:a});}}
     for(const r of syl.revs||[])if(r&&!r.done&&SUB3.includes(r.subj)){const p=qProgress(syl,r.subj,r.title),at=p.next||(r.next||'');
       out.push({type:'revision',subj:r.subj,rem:Math.max(10,revMin(syl,r.subj)-(+r.spent||0)),title:`Revise ${r.title} · re-solve ALL class examples independently${at?' · resume at '+at:''}${p.total?' · '+p.open+' of '+p.total+' untouched':''}`,ref:r,ready:true,key:'rv:'+r.id});}
@@ -1520,7 +1923,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   // the day's packages from its size (29 Nov 2026): 6 h is Maths, or Physics + Chemistry, by which is further behind its share;
   // 8 h is Maths + whichever of Physics or Chemistry is further behind; 10 h is all three. A lighter week is one 2-hour package.
   function packagesFor(L,S,hrs,budget,tasks,focus,actual14,dayIso,onlySubj,noNewLec){
-    const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=L.syl||{};
+    const sp=S.split||{},tot=SUB3.reduce((n,s)=>n+(actual14[s]||0),0)||1,gap=s=>(sp[s]||0)/100-(actual14[s]||0)/tot,syl=sylOf(L);
     const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
     // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
     // Physics + Chemistry day); with a started lecture on both sides, or none, the day's focus decides as before
@@ -1797,7 +2200,7 @@ body.habit-shh #hb-session-card {text-align:center;}
             else{segs.splice(i+1,0,{s:x.e-cut,e:x.e,kind:'rest',id:'free-rp'+(x.e-cut),title:'Free time · re-planned'});x.e-=cut;}}
           replan={at:nowC,over,freed:trimmed.reduce((n,t)=>n+t.e-t.s,0),trimmed:trimmed.reverse()};}}}
 
-    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,used:ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0,examPrep:prep?(prep.only?String(prep.name||'Exam'):true):false,astroTitle:astroNext(L.astro,dayIso).text,astroOn:astroMinutes(S,dayIso)>0,pool:ctx.pool,week:!!ctx.pool,syl:L.syl||{},dipTitle:ctx.dipTitle||'',germanUnit:+S.germanUnit||0,due:dueFor(L,dayIso,ctx)});
+    const {rows,deferred}=assign(segs,tasks,focus,{provisional:!['maths','physics','chem'].some(k=>+(ctx.actual14||{})[k]>0),now:nowClock,dayNo:Math.floor(Date.parse(dayIso+'T12:00:00')/864e5),firstOfDay:!ctx.loggedAny,used:ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):0,examPrep:prep?(prep.only?String(prep.name||'Exam'):true):false,astroTitle:astroNext(L.astro,dayIso).text,astroOn:astroMinutes(S,dayIso)>0,pool:ctx.pool,week:!!ctx.pool,syl:sylOf(L),dipTitle:ctx.dipTitle||'',germanUnit:+S.germanUnit||0,due:dueFor(L,dayIso,ctx)});
     const cut=(segs.cuts||[]).reduce((a,c)=>a+c.m,0);
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
@@ -1943,7 +2346,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       .concat(TRACKS.map(t=>t.chapter+' source ('+t.track+'): '+t.lectures+' numbered lectures; '+t.durations.map(d=>'lectures '+d.from+'–'+d.to+' total '+hms(d.secs)+' at 1×').join(', ')+(t.partial?'; lectures '+t.unverified.join(', ')+' not yet verified, so the total is partial':'; complete')+' (recorded, not used in the calculation)'));
   }
   function forecast(L,hist={},from){
-    const syl=L.syl||{},per={},missing=[],provisional=[],absent=[],day0=from||studyDate();
+    const syl=sylOf(L),per={},missing=[],provisional=[],absent=[],day0=from||studyDate();
     const parts={lecture:[0,0],revision:[0,0],homework:[0,0],reattempt:[0,0]};
     // low = the shared estimate the planner schedules with (stageEst); high = the handoff's upper end where it gives one
     const HI={maths:{lecture:180,revision:90,homework:120}},rng={};
@@ -2121,6 +2524,40 @@ body.habit-shh #hb-session-card {text-align:center;}
     return out;}
   // estimated hours at 1x for a scenario: planner count x the desk default per lecture (never actual runtime)
   const est12=year=>{const Y=L12.years[year];return Object.fromEntries(Object.entries(Y.courses).map(([id,c])=>{const n=c.rows.reduce((a,x)=>a+x[1],0);return [id,{lectures:n,mins:n*LECMIN[SUBJ12[id]]}];}));};
+  function sylOf(L){ return (L && L.lecSource === 'ALLEN' && L.allen) ? L.allen : ((L && L.syl) || {}); }
+  function seedAllenSyllabus(){
+    const KA = root.KgAllen;
+    if (!KA) throw new Error('ALLEN catalogue is not loaded');
+    const courses = {}, order = { maths: [], physics: [], chem: [] };
+    const defs = KA.courses();
+    for (const def of defs) {
+      courses[def.id] = {
+        subj: def.subj, cls: def.cls, name: def.name, teacher: 'ALLEN',
+        channelId: def.channelId, topicId: def.topicId, channelKey: def.channelKey, topicName: def.topicName,
+        chapters: def.chapters.map(name => [name, null]),
+        done: def.chapters.map(() => 0)
+      };
+    }
+    for (const cls of [11, 12]) for (const def of defs) if (def.cls === cls) (order[def.subj] || (order[def.subj] = [])).push(def.id);
+    return { v: 1, allen: true, courses, order, pos: {}, revs: [], hw: [], qs: [], watch: { maths: [], physics: [], chem: [] }, took: {}, seeded: studyDate() };
+  }
+  function applyAllenIndex(syl, index){
+    if (!syl || !syl.courses) return 0;
+    const KA = root.KgAllen;
+    const counts = (index && index.counts) || index || {};
+    const norm = s => KA ? KA.normalizeChapter(s) : String(s == null ? '' : s).trim().toUpperCase().replace(/\s+/g, ' ');
+    let applied = 0;
+    for (const [cid, map] of Object.entries(counts)) {
+      const c = syl.courses[cid]; if (!c || !Array.isArray(c.chapters) || !map || typeof map !== 'object') continue;
+      for (let i = 0; i < c.chapters.length; i++) {
+        const name = c.chapters[i][0], key = norm(name);
+        const hit = map[key] != null ? map[key] : map[name];
+        const n = hit && typeof hit === 'object' ? hit.count : hit;
+        if (Number.isFinite(+n) && +n > 0) { c.chapters[i][1] = Math.floor(+n); applied++; }
+      }
+    }
+    return applied;
+  }
   function seedSyllabus(){
     const ch=(list)=>list.map(x=>[x[0],x[1]]);
     const courses={
@@ -2150,7 +2587,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const dp=diplomaPlan(S,day,ss);
     return {actual14:a14,loggedAny,diplomaToday:dp.today,dipTitle:dp.title,diplomaItems:dp.items,diplomaTarget:target,diplomaDone:dipDone,monday:mon};}
   const nowClock=()=>{const n=new Date();let m=n.getHours()*60+n.getMinutes();if(m<240)m+=1440;return m;};
-  const api={reviewBlocks:()=>lastRev.d===studyDate()?lastRev.blocks:[],reviewFill,SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
+  const api={reviewBlocks:()=>lastRev.d===studyDate()?lastRev.blocks:[],reviewFill,SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,seedAllenSyllabus,applyAllenIndex,sylOf,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
   if(typeof module!=='undefined')module.exports=api;else root.StudyPlan=api;
 })(globalThis);
 
@@ -9686,7 +10123,8 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   // to that homework's spent time, once per session (h.sess keeps the ids). The longest matching title wins.
   function creditHw() {
     let hab = {}; try { hab = JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}; } catch (e) {}
-    const hw = ((L.syl || {}).hw || []).filter(h => h && h.title); let ch = false;
+    const cursyl = (L.lecSource === 'ALLEN' && L.allen) ? L.allen : L.syl;
+    const hw = ((cursyl || {}).hw || []).filter(h => h && h.title); let ch = false;
     for (const s of Array.isArray(hab.sessions) ? hab.sessions : []) {
       if (!s || !(+s.minutes > 0) || !/^Homework · /.test(String(s.task || ''))) continue;
       const h = hw.filter(x => String(s.task).startsWith('Homework · ' + x.title) && (!x.made || !s.date || s.date >= x.made)).sort((a, b) => b.title.length - a.title.length)[0];
@@ -9707,6 +10145,14 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   if (!L.syl.took || typeof L.syl.took !== 'object') L.syl.took = {};
   if (!L.syl.pos || typeof L.syl.pos !== 'object') L.syl.pos = {};
   if (!L.syl.watch || typeof L.syl.watch !== 'object') L.syl.watch = { maths: [], physics: [], chem: [] };
+  // ALLEN lectures live in L.allen beside the PW syllabus (L.syl), so switching never mixes their progress.
+  L.lecSource = L.lecSource === 'ALLEN' ? 'ALLEN' : 'PW';
+  if (!L.allen || typeof L.allen !== 'object' || !L.allen.courses) L.allen = SP().seedAllenSyllabus();
+  for (const k of ['revs', 'hw', 'qs']) if (!Array.isArray(L.allen[k])) L.allen[k] = [];
+  if (!L.allen.took || typeof L.allen.took !== 'object') L.allen.took = {};
+  if (!L.allen.pos || typeof L.allen.pos !== 'object') L.allen.pos = {};
+  if (!L.allen.watch || typeof L.allen.watch !== 'object') L.allen.watch = { maths: [], physics: [], chem: [] };
+  if (L.allenIndex && L.allenIndex.counts) SP().applyAllenIndex(L.allen, L.allenIndex.counts);
   // the old hours picker's settings stay saved (history and backups) but no longer drive free days
   if (L.recoveryPlan && L.recoveryPlan !== today()) L.recoveryPlan = false;
   L.planLog = L.planLog || {};
@@ -9767,7 +10213,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   const audit = (action, detail) => { try { const a = JSON.parse(localStorage.getItem('kg-admin-log-v1') || '[]'); a.push({ at: Date.now(), action, detail: String(detail).slice(0, 300) }); localStorage.setItem('kg-admin-log-v1', JSON.stringify(a.slice(-60))); } catch (_) {} };
   window.__kgDeskAudit = audit;
   // ---- lecture progress, revision, homework ----
-  const syl = () => L.syl;
+  const syl = () => (L.lecSource === 'ALLEN' && L.allen) ? L.allen : L.syl;
   function curLectureTask(v) { const r = v.cur && v.cur.kind === 'study' && v.cur.task?.type === 'lecture' ? v.cur : v.ahead.find(x => x.task?.type === 'lecture'); return r || null; }
   function saveTimestamp(subj, at, addSpent) {
     const sy = syl(), n = SP().nextLecture(sy, subj), p = sy.pos[subj] || (n && !n.missing ? { course: n.course, ci: n.ci, chapter: n.chapter, lec: n.lec } : null); if (!p) return false;
@@ -11073,19 +11519,48 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     replace: async pairs => idb('readwrite', s => { s.clear(); for (const [k, v] of pairs) s.put(v, k); return null; })
   };
 
-  const label = e => window.KgLecFind ? KgLecFind.clean([e.subj, e.ch ? chName(e.ch) : '', e.topic]) : [e.subj, e.ch ? chName(e.ch) : '', e.topic].filter(Boolean).join(' · ');
+  const KA = () => window.KgAllen;
+  const isAllen = () => L.lecSource === 'ALLEN' && !!KA();
+  const label = e => {
+    const bits = e.source === 'ALLEN'
+      ? ['ALLEN', e.allenCourse && KA() ? (KA().courseById(e.allenCourse) || {}).name || '' : '', e.allenChapter ? e.allenChapter + (e.allenLec ? ' · L' + e.allenLec : '') : '', e.topic]
+      : [e.subj, e.ch ? chName(e.ch) : '', e.topic];
+    return window.KgLecFind ? KgLecFind.clean(bits) : bits.filter(Boolean).join(' · ');
+  };
   const hasNotesFor = ch => !!ch && L.lectures.some(e => e.ch === ch && e.files?.length);
+  const hasAllenNotes = (cid, ch) => !!ch && L.lectures.some(e => e.source === 'ALLEN' && e.allenCourse === cid && e.allenChapter === ch && e.files?.length);
+  const allenCourses = () => KA() ? KA().syllabusCourses(L.allen) : [];
+  const allenCourse = id => { const cs = allenCourses(); return cs.find(c => c.id === id) || cs[0] || null; };
+  const allenLectureOptions = count => { const n = count > 0 ? count : 60; let o = ''; for (let i = 1; i <= n; i++) o += `<option value="${i}">Lecture ${i}${count > 0 ? ' of ' + count : ''}</option>`; return o; };
+  const allenTopicLine = (cur, count) => `Telegram topic: ${cur.topicUrl ? `<a href="${esc(cur.topicUrl)}" target="_blank" rel="noopener">${esc(cur.name)} thread</a>` : 'no topic mapped'}${count == null ? ' · lecture counts come from the imported ALLEN index' : ' · ' + count + ' lectures in the index'}`;
+  function allenFormFields(p) {
+    const cs = allenCourses(); const cur = cs.find(c => c.id === p.allenCourse) || cs[0];
+    if (!cur) return '';
+    const chapter = cur.chapters.find(([n]) => n === p.allenChapter) || cur.chapters[0];
+    const cname = chapter ? chapter[0] : '', count = chapter ? chapter[1] : null;
+    return `<div class="kl-row"><select name="allenCourse" aria-label="ALLEN course" data-allen-course>${cs.map(c => `<option value="${esc(c.id)}" ${c.id === cur.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+        <select name="allenChapter" aria-label="ALLEN chapter" data-allen-chapter>${cur.chapters.map(([n, k]) => `<option value="${esc(n)}" ${n === cname ? 'selected' : ''}>${esc(n)}${k ? ' (' + k + ')' : ''}</option>`).join('')}</select></div>
+        <div class="kl-row"><select name="allenLec" aria-label="ALLEN lecture number" data-allen-lec>${allenLectureOptions(count)}</select>
+        <input name="tgMsg" maxlength="300" placeholder="Telegram message link or message ID (optional)" aria-label="Telegram message link or message ID"></div>
+        <p class="kl-small" data-allen-topic>${allenTopicLine(cur, count)}</p>`;
+  }
   let busy = '';
 
   /* ---------- Today: the log form after a lecture, and today's due revisions ---------- */
   function logForm() {
     const p = L.lecPending; if (!p || p.date !== today()) return '';
-    return `<section class="kl-card kg-lec"><p class="kl-eyebrow">✦ IROHA WANTS YOUR LECTURE</p><h3>What did you just study?</h3>
+    const allen = isAllen();
+    const ac = allen ? allenCourse(p.allenCourse) : null;
+    const psubj = allen ? (ac ? KA().deskSubject(ac.subj) : p.subj) : p.subj;
+    const pickFields = allen
+      ? allenFormFields(p)
+      : `<div class="kl-row"><select name="subj" aria-label="Subject">${['Maths', 'Physics', 'Chemistry'].map(s => `<option ${s === p.subj ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <select name="ch" aria-label="Chapter">${chapterOptions(p.ch || '', 'Chapter')}</select></div>`;
+    return `<section class="kl-card kg-lec"><p class="kl-eyebrow">✦ IROHA WANTS YOUR LECTURE${allen ? ' · ALLEN' : ''}</p><h3>What did you just study?</h3>
       <form data-f="kglec" class="kl-stack">
-        <div class="kl-row"><select name="subj" aria-label="Subject">${['Maths', 'Physics', 'Chemistry'].map(s => `<option ${s === p.subj ? 'selected' : ''}>${s}</option>`).join('')}</select>
-        <select name="ch" aria-label="Chapter">${chapterOptions(p.ch || '', 'Chapter')}</select></div>
-        <input name="topic" required maxlength="120" placeholder="Topic of this lecture, e.g. Integration by parts" aria-label="Topic">
-        <label class="kl-small">How long was the lecture? (minutes) <input name="mins" type="number" min="15" max="300" step="1" value="${Math.round(median(L.lecLens[p.subj])) || ''}" aria-label="Lecture length in minutes"></label>
+        ${pickFields}
+        <input name="topic" required maxlength="120" placeholder="${allen ? 'Topic of this lecture, e.g. Relative motion basics' : 'Topic of this lecture, e.g. Integration by parts'}" aria-label="Topic">
+        <label class="kl-small">How long was the lecture? (minutes) <input name="mins" type="number" min="15" max="300" step="1" value="${Math.round(median(L.lecLens[psubj])) || ''}" aria-label="Lecture length in minutes"></label>
         <p class="kl-small"><b>Before you write:</b> close the notes and spend 3–5 minutes rebuilding the main idea from memory. Then fill this in.</p>
         <input name="gapq" maxlength="300" placeholder="One question that would expose a gap later (optional), e.g. why the domain decides log inequalities" aria-label="A question that would expose a gap later">
         <div class="kl-row"><input name="skills" maxlength="300" placeholder="Skills this lecture teaches, 1–3, comma-separated" aria-label="Skills this lecture teaches"><button type="button" class="kl-ghost" data-a="sksuggest">Suggest with Iroha</button></div>
@@ -11400,13 +11875,26 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     if (busy) return;
     const details = String(v.details || '').trim();
     if (details.length < 60) return M.I("A bit more detail, please: the main ideas, the formulas and what confused you. A few lines now saves an hour of rewatching later.", { face: 'stern' });
+    let allen = null;
+    if (isAllen()) {
+      const k = KA(), cur = k.courseById(v.allenCourse), chapter = String(v.allenChapter || '').trim();
+      if (!cur || !chapter) return M.I('Choose the ALLEN course and chapter first.', { face: 'stern' });
+      const links = k.linksForLecture(cur.channelId, cur.topicId, v.tgMsg);
+      allen = {
+        subj: k.deskSubject(cur.subj), ch: '', source: 'ALLEN',
+        allenCourse: cur.id, allenChapter: chapter, allenLec: Math.max(1, parseInt(v.allenLec, 10) || 1),
+        tgTopic: k.topicLink(cur.channelId, cur.topicId), tgMessage: links.message, allenMessageId: links.messageId
+      };
+    }
     const picked = [...(f.querySelector('input[type=file]')?.files || [])];
-    if (!picked.length && !hasNotesFor(v.ch) && !L.lecPending?.noFilesOk) {
+    const notesExist = allen ? hasAllenNotes(allen.allenCourse, allen.allenChapter) : hasNotesFor(v.ch);
+    if (!picked.length && !notesExist && !L.lecPending?.noFilesOk) {
       L.lecPending.noFilesOk = true; save();
       const h = f.querySelector('[data-k="hint"]'); if (h) h.textContent = 'No PDF or photos for this chapter yet. Attach them if you have them, or press Save lecture again to save without.';
       return M.I("If you have the lecture PDF or photos of your notes, attach them. I'll quiz you from them later. No notes at all? Press save again and we'll manage.", { face: 'stern' });
     }
-    const e = { id: 'lec' + Date.now().toString(36), subj: v.subj, ch: v.ch || '', topic: String(v.topic || '').trim().slice(0, 120), details: details.slice(0, 1500), gapq: String(v.gapq || '').trim().slice(0, 300), made: today(), stage: 0, due: add(today(), GAPS[0]), files: [], reviews: 0 };
+    const e = { id: 'lec' + Date.now().toString(36), subj: allen ? allen.subj : v.subj, ch: allen ? '' : (v.ch || ''), topic: String(v.topic || '').trim().slice(0, 120), details: details.slice(0, 1500), gapq: String(v.gapq || '').trim().slice(0, 300), made: today(), stage: 0, due: add(today(), GAPS[0]), files: [], reviews: 0 };
+    if (allen) Object.assign(e, { source: allen.source, allenCourse: allen.allenCourse, allenChapter: allen.allenChapter, allenLec: allen.allenLec, tgTopic: allen.tgTopic, tgMessage: allen.tgMessage, allenMessageId: allen.allenMessageId });
     busy = 'Saving…'; M.render();
     try {
       if (picked.length > 30) M.K?.("only the first 30 files were added. attach the rest in another go 🌙");
@@ -11886,6 +12374,104 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   };
   if (M.SECTIONS && M.SECTIONS.study && !M.SECTIONS.study.some(t => t[0] === 'srs')) { const i = M.SECTIONS.study.findIndex(t => t[0] === 'recall'); M.SECTIONS.study.splice(i < 0 ? M.SECTIONS.study.length : i + 1, 0, ['srs', '🔁 Spaced reviews']); }
   M.ACTIONS.kgsrgo = () => M.srStart?.();
+
+  // ---- ALLEN lecture source: Settings switch, index import, course/topic map ----
+  function ensureAllenSyllabus() {
+    if (!L.allen || typeof L.allen !== 'object' || !L.allen.courses) L.allen = SP().seedAllenSyllabus();
+    if (L.allenIndex && L.allenIndex.counts) SP().applyAllenIndex(L.allen, L.allenIndex.counts);
+    return L.allen;
+  }
+  M.ACTIONS.lecsource = b => {
+    const src = b && b.dataset && b.dataset.v === 'ALLEN' ? 'ALLEN' : 'PW';
+    if (src === 'ALLEN') ensureAllenSyllabus();
+    L.lecSource = src; save(); refreshPlan(); M.render();
+    M.I?.(src === 'ALLEN'
+      ? 'Lecture source is ALLEN now. Your PW syllabus and progress stay saved separately.'
+      : 'Lecture source is PW now. Your ALLEN syllabus and progress stay saved separately.');
+  };
+  document.addEventListener('change', e => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-allen-course], [data-allen-chapter]') : null;
+    if (!t || !KA()) return;
+    const f = t.closest('form[data-f="kglec"]'); if (!f) return;
+    const cid = f.querySelector('[name="allenCourse"]')?.value;
+    const cur = allenCourse(cid); if (!cur) return;
+    const chSel = f.querySelector('[data-allen-chapter]'), lecSel = f.querySelector('[data-allen-lec]'), tp = f.querySelector('[data-allen-topic]');
+    if (t.matches('[data-allen-course]') && chSel) chSel.innerHTML = cur.chapters.map(([n, k]) => `<option value="${esc(n)}">${esc(n)}${k ? ' (' + k + ')' : ''}</option>`).join('');
+    const ch = cur.chapters.find(([n]) => n === chSel?.value) || cur.chapters[0];
+    const count = ch ? ch[1] : null;
+    if (lecSel) lecSel.innerHTML = allenLectureOptions(count);
+    if (tp) tp.innerHTML = allenTopicLine(cur, count);
+  });
+  if (M.SECTIONS && M.SECTIONS.settings) M.SECTIONS.settings.push(['lecture', '📚 Lecture source']);
+  M.PANELS.lecture = () => {
+    const k = KA(), src = L.lecSource === 'ALLEN' ? 'ALLEN' : 'PW';
+    const allen = k ? ensureAllenSyllabus() : null;
+    const cs = k && allen ? k.syllabusCourses(allen) : [];
+    const idx = L.allenIndex;
+    const countsKnown = cs.reduce((n, c) => n + c.chapters.filter(([, cnt]) => cnt > 0).length, 0);
+    const totalCh = cs.reduce((n, c) => n + c.chapters.length, 0);
+    const curBits = allen ? Object.keys(allen.pos || {}).filter(s => allen.pos[s]?.course).map(s => `${s}: ${(k.courseById(allen.pos[s].course) || {}).name || allen.pos[s].course}`) : [];
+    const cards = cs.map(c => `<details class="kg-allen-course" data-allen-card="${esc(c.id)}"><summary><b>${esc(c.name)}</b> <small>${c.chapters.length} chapters</small></summary></details>`).join('');
+    const extras = k ? k.extraTopics().map(t => `<li>${esc(t.name)} · <a href="${esc(t.topicUrl)}" target="_blank" rel="noopener">Telegram topic</a></li>`).join('') : '';
+    return `<section class="kl-card"><p class="kl-eyebrow">LECTURE SOURCE</p>
+      <h3>Lectures follow ${src === 'ALLEN' ? 'ALLEN' : 'PW'}</h3>
+      <p class="kl-small">PW and ALLEN keep separate syllabi, progress, revisions and homework. Switching changes which syllabus the desk uses; neither one is overwritten.</p>
+      <div class="kl-row">
+        <button type="button" class="${src === 'PW' ? 'kl-primary' : 'kl-ghost'}" data-a="lecsource" data-v="PW" ${src === 'PW' ? 'disabled' : ''}>PW</button>
+        <button type="button" class="${src === 'ALLEN' ? 'kl-primary' : 'kl-ghost'}" data-a="lecsource" data-v="ALLEN" ${src === 'ALLEN' ? 'disabled' : ''}>ALLEN</button>
+      </div>
+      <p class="kl-small">ALLEN: ${cs.length} courses, ${totalCh} chapters, ${countsKnown} with counts${idx ? ` from ${esc(String(idx.parsed || (idx.rows || []).length))} imported rows` : ' (no index imported yet)'}${curBits.length ? ' · current: ' + esc(curBits.join(', ')) : ''}.</p>
+      <h4>ALLEN index (chapter counts)</h4>
+      <p class="kl-small">Import the JSON or CSV written by the Telegram lecture indexer. Lecture counts come from the highest lecture number per chapter (rows per chapter when titles have no number); doubt classes are skipped.</p>
+      <form data-f="allenimport" class="kl-stack">
+        <input type="file" name="file" accept=".json,.csv,application/json,text/csv" aria-label="ALLEN index file">
+        <textarea name="data" rows="2" maxlength="200000" placeholder="or paste the index JSON/CSV here" aria-label="ALLEN index text"></textarea>
+        <div class="kl-row"><button class="kl-primary">Import index</button></div>
+      </form>
+      <h4>Title parser &amp; PHYCHEM split</h4>
+      <form data-f="allenparse" class="kl-row"><input name="title" maxlength="200" placeholder="e.g. Chemical Kinetics - Lecture 05" aria-label="Title to parse"><button>Parse title</button></form>
+      <h4>ALLEN courses &amp; Telegram topics</h4>
+      <ul class="kg-allen-chapters">${extras}</ul>
+      ${cards}
+    </section>`;
+  };
+  M.FORMS.allenimport = async (v, f) => {
+    const k = KA(); if (!k) return M.I('The ALLEN catalogue did not load.', { face: 'stern' });
+    const file = f.querySelector('input[type=file]')?.files?.[0];
+    let text = String(v.data || '').trim();
+    if (file) text = await file.text();
+    if (!text) return M.I('Paste the lecture index or choose its JSON/CSV file first.', { face: 'stern' });
+    let res;
+    try { res = k.importIndex(text); } catch (err) { return M.I('Could not read that index: ' + (err && err.message ? err.message : 'unknown error'), { face: 'stern' }); }
+    if (!res.rows.length) return M.I('No lecture rows found in that index.', { face: 'stern' });
+    const allen = ensureAllenSyllabus();
+    const applied = SP().applyAllenIndex(allen, res.counts);
+    L.allenIndex = {
+      at: today(), parsed: res.parsed, skipped: res.skipped, counts: res.counts,
+      rows: res.rows.slice(0, 2000).map(r => ({ title: String(r.title || '').slice(0, 160), courseId: r.courseId, chapter: r.chapter, lecture: r.lecture, doubt: r.doubt, topicUrl: r.topicUrl, messageUrl: r.messageUrl }))
+    };
+    save(); refreshPlan(); M.render();
+    return M.I(`Read ${res.parsed} ALLEN lecture rows (${res.skipped} doubt classes skipped): chapter counts filled for ${applied} chapters.`);
+  };
+  M.FORMS.allenparse = v => {
+    const k = KA(); if (!k) return;
+    const p = k.parseTitle(v.title || '');
+    const pc = k.phychemClass(p.chapter);
+    return M.I(`Parsed: chapter ${p.chapter || '—'}, lecture ${p.lecture == null ? '—' : p.lecture}${p.doubt ? ' (doubt class, skipped in counts)' : ''}${pc !== 'Unknown' ? ' · ' + pc + ' (PHYCHEM split)' : ''}.`, { face: 'study' });
+  };
+  const allenCardBody = c => `${c.topicUrl ? `<p class="kl-small">Telegram topic: <a href="${esc(c.topicUrl)}" target="_blank" rel="noopener">${esc(c.name)}</a></p>` : ''}<ul class="kg-allen-chapters">${c.chapters.map(([n, cnt]) => `<li>${esc(n)} <span class="kl-small">${cnt ? cnt + ' lectures' : 'count from index'}</span></li>`).join('')}</ul>`;
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d || !d.matches || !d.matches('details.kg-allen-course') || !d.open || d.dataset.filled) return;
+    const k = KA(); if (!k) return;
+    const c = k.syllabusCourses(ensureAllenSyllabus()).find(x => x.id === d.dataset.allenCard);
+    if (!c) return;
+    d.insertAdjacentHTML('beforeend', allenCardBody(c));
+    d.dataset.filled = '1';
+  }, true);
+  const acss = document.createElement('style');
+  acss.textContent = '.kg-allen-chapters{margin:6px 0 0 16px;padding:0;font-size:13px;line-height:1.5}.kg-allen-chapters li{margin:2px 0}.kg-allen-course{margin:8px 0}.kg-allen-course summary{cursor:pointer}.kg-allen-course p{margin:4px 0 0}.kg-allen-course a,.kg-allen-chapters a{text-decoration:underline}';
+  document.head.appendChild(acss);
 
   window.__kgLecDue = () => window.__kgOnBreak ? [] : (window.StudyPlan?.pickMix?.(L.skills, null, today(), 6) || []).map(s => s.subj + ' · ' + s.name);
   window.__kgLecPending = () => !window.__kgOnBreak && L.lecPending?.date === today() ? L.lecPending.subj : '';
@@ -16064,11 +16650,12 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   const getUndo = () => { try { const a = JSON.parse(localStorage.getItem('kg-admin-undo-v1') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } };
   const putUndo = a => { try { localStorage.setItem('kg-admin-undo-v1', JSON.stringify(a.slice(-10))); } catch (_) {} };
   const L = () => M.L, S = () => SP().schedOf(L()), today = () => M.today(), syl = () => L().syl || {};
+  const sylA = () => (window.KgAllen ? KgAllen.sylOf(L()) : (L().syl || {}));
   const clk = c => SP().clk(c), parse = s => SP().parseClock(String(s ?? ''));
   const deepCopy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
   const refresh = () => { M.save(); window.HabitDesk?.refresh?.(); window.DeskStore?.setState?.({ habitRevision: Date.now() }); setTimeout(() => M.render(), 30); };
   // ---- snapshot before every companion change; Undo restores the previous one ----
-  const SNAP_KEYS = ['sched', 'syl', 'dayTypes', 'medsAt', 'doubts'];
+  const SNAP_KEYS = ['sched', 'syl', 'allen', 'lecSource', 'allenIndex', 'dayTypes', 'medsAt', 'doubts'];
   function snapshot(who, summary) {
     const snap = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), who, summary: String(summary).slice(0, 300), data: {} };
     for (const k of SNAP_KEYS) snap.data[k] = deepCopy(L()[k]);
@@ -16116,15 +16703,15 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
       const after = SP().fallback(new Date(d + "T12:00:00").getDay()).find(x => 630 + x.start === s && x.kind === r.kind);
       if (!after) { sc.edits[d] = sc.edits[d].filter(x => x.from !== from); M.save(); throw new Error('that time overlaps a meal, break or another block'); }
       return `${r.title}: ${clk(s)}–${clk(e)}`; },
-    lecture: o => { const s = subjOf(o.subj), at = String(o.at || '').trim(); need(/^\d{1,2}(:\d{2}){1,2}$/.test(at), 'timestamp like 42:10'); const sy = L().syl, n = SP().nextLecture(sy, s); const p = sy.pos[s] || (n && !n.missing ? { course: n.course, ci: n.ci, chapter: n.chapter, lec: n.lec } : null); need(p, 'no lecture in progress'); p.active = true; p.at = at; p.d = today(); sy.pos[s] = p; return `${SN[s]} lecture saved at ${at}`; },
-    lecturedone: o => { window.KtMotion?.arm(); const s = subjOf(o.subj), sy = L().syl, p = sy.pos[s], n = SP().nextLecture(sy, s), cur = p && p.course ? p : (n && !n.missing ? n : null); need(cur, 'no lecture to finish'); const c = sy.courses[cur.course];
+    lecture: o => { const s = subjOf(o.subj), at = String(o.at || '').trim(); need(/^\d{1,2}(:\d{2}){1,2}$/.test(at), 'timestamp like 42:10'); const sy = sylA(), n = SP().nextLecture(sy, s); const p = sy.pos[s] || (n && !n.missing ? { course: n.course, ci: n.ci, chapter: n.chapter, lec: n.lec } : null); need(p, 'no lecture in progress'); p.active = true; p.at = at; p.d = today(); sy.pos[s] = p; return `${SN[s]} lecture saved at ${at}`; },
+    lecturedone: o => { window.KtMotion?.arm(); const s = subjOf(o.subj), sy = sylA(), p = sy.pos[s], n = SP().nextLecture(sy, s), cur = p && p.course ? p : (n && !n.missing ? n : null); need(cur, 'no lecture to finish'); const c = sy.courses[cur.course];
       c.done = c.done || []; c.done[cur.ci] = Math.min(c.chapters[cur.ci][1] || 999, (c.done[cur.ci] || 0) + 1); const rid = 'rv' + Date.now().toString(36), lt = `${cur.chapter} · lecture ${cur.lec}`; sy.revs.push({ id: rid, subj: s, title: lt, done: false, made: today(), stage: 'reattempt' }); SP().cycleAfterLecture(sy, s, lt, rid, today()); delete sy.pos[s]; return `${SN[s]} ${cur.chapter} lecture ${cur.lec} finished`; },
-    progress: o => { window.KtMotion?.arm(); const sy = L().syl, c = sy.courses[o.course]; need(c, 'unknown course'); const k = Number.isInteger(+o.chapter) ? +o.chapter : c.chapters.findIndex(x => x[0].toLowerCase().includes(String(o.chapter || '').toLowerCase())); need(c.chapters[k], 'unknown chapter');
+    progress: o => { window.KtMotion?.arm(); const sy = sylA(), c = sy.courses[o.course]; need(c, 'unknown course'); const k = Number.isInteger(+o.chapter) ? +o.chapter : c.chapters.findIndex(x => x[0].toLowerCase().includes(String(o.chapter || '').toLowerCase())); need(c.chapters[k], 'unknown chapter');
       need(o.count == null, 'chapter lecture totals are locked'); need(o.done == null || M.countEditable?.(o.course, c.chapters[k][0]), 'lecture counts are locked; only the catch-up chapters can be set by hand'); if (o.done != null) { c.done = c.done || []; c.done[k] = Math.max(0, Math.min(c.chapters[k][1] || 400, +o.done)); } return `${c.name} · ${c.chapters[k][0]}: ${(c.done || [])[k] || 0}/${c.chapters[k][1] ?? '?'}`; },
-    addchapter: o => { const sy = L().syl, c = sy.courses[o.course]; need(c, 'unknown course'); const nm = String(o.name || '').trim(), n = +o.count; need(nm && n > 0, 'chapter needs a name and a lecture count'); c.chapters = c.chapters.filter(x => x[1] != null || !/count missing/.test(x[0])); c.chapters.push([nm.slice(0, 80), Math.min(400, n)]); return `${c.name}: added ${nm} (${n})`; },
-    revisiondone: o => { const sy = L().syl, r = sy.revs.find(x => !x.done && (x.id === o.id || (o.subj && x.subj === subjOf(o.subj)))); need(r, 'no open revision'); r.done = true; r.doneD = today(); return `revision done: ${r.title}`; },
-    homework: o => { const s = subjOf(o.subj), t = String(o.title || '').trim(); need(t, 'homework needs a title'); L().syl.hw.push({ id: 'hw' + Date.now().toString(36), subj: s, title: t.slice(0, 140), essential: o.essential !== false, mins: Math.max(10, Math.min(300, +o.mins || SP().HWMIN[s])), next: String(o.next || '').slice(0, 100), status: 'open', made: today() }); return `homework added: ${t}`; },
-    hwdone: o => { const h = L().syl.hw.find(x => x.status === 'open' && (x.id === o.id || (o.title && x.title.toLowerCase().includes(String(o.title).toLowerCase())))); need(h, 'no such open homework'); h.status = 'done'; h.doneD = today(); return `homework done: ${h.title}`; },
+    addchapter: o => { const sy = sylA(), c = sy.courses[o.course]; need(c, 'unknown course'); const nm = String(o.name || '').trim(), n = +o.count; need(nm && n > 0, 'chapter needs a name and a lecture count'); c.chapters = c.chapters.filter(x => x[1] != null || !/count missing/.test(x[0])); c.chapters.push([nm.slice(0, 80), Math.min(400, n)]); return `${c.name}: added ${nm} (${n})`; },
+    revisiondone: o => { const sy = sylA(), r = sy.revs.find(x => !x.done && (x.id === o.id || (o.subj && x.subj === subjOf(o.subj)))); need(r, 'no open revision'); r.done = true; r.doneD = today(); return `revision done: ${r.title}`; },
+    homework: o => { const s = subjOf(o.subj), t = String(o.title || '').trim(); need(t, 'homework needs a title'); sylA().hw.push({ id: 'hw' + Date.now().toString(36), subj: s, title: t.slice(0, 140), essential: o.essential !== false, mins: Math.max(10, Math.min(300, +o.mins || SP().HWMIN[s])), next: String(o.next || '').slice(0, 100), status: 'open', made: today() }); return `homework added: ${t}`; },
+    hwdone: o => { const h = sylA().hw.find(x => x.status === 'open' && (x.id === o.id || (o.title && x.title.toLowerCase().includes(String(o.title).toLowerCase())))); need(h, 'no such open homework'); h.status = 'done'; h.doneD = today(); return `homework done: ${h.title}`; },
     doubt: o => { const t = String(o.text || '').trim(); need(t, 'doubt needs text'); (L().doubts = L().doubts || []).push({ id: Date.now().toString(36), ch: String(o.ch || ''), t: t.slice(0, 400), d: today(), done: false }); return 'doubt parked'; },
     dayoff: o => { const d = dayOf(o.date); if (o.off === false) { if (L().dayTypes) delete L().dayTypes[d]; return 'day off removed'; } (L().dayTypes = L().dayTypes || {})[d] = { t: 'rest' }; if (d === today()) window.HabitDesk?.pauseActive?.(); return 'day off · nothing owed'; },
     meds: o => { if (o.at == null || o.at === '') { delete L().medsAt; return 'night meds reminder removed'; } const c = clockOf(o.at, 'reminder'); need(c >= 1080 && c <= 1525, 'reminder between 6 PM and 1:25 AM'); L().medsAt = c - 630; return `night meds reminder at ${clk(c)}`; },
@@ -17418,7 +18005,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   // ---- the unscheduled list: nothing here has an overdue count or is added to a day by itself ----
   const SUBJ = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry', Maths: 'Maths', Physics: 'Physics', Chemistry: 'Chemistry' };
   function parkedHTML() {
-    const sy = L.syl || {}, items = [];
+    const sy = window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {}), items = [];
     for (const [k, p] of Object.entries(sy.pos || {})) if (p && p.active && p.lec) items.push(`${esc(SUBJ[k] || k)} · lecture ${esc(String(p.lec))}${p.chapter ? ' (' + esc(String(p.chapter)) + ')' : ''}${p.at ? ' · stopped at ' + esc(p.at) : ''}`);
     for (const h of sy.hw || []) if (h && h.status === 'open') items.push(`Homework · ${esc(SUBJ[h.subj] || h.subj || '')}: ${esc(h.title)}${h.next ? ' · next: ' + esc(h.next) : ''}`);
     for (const x of L.doubts || []) if (x && !x.done) items.push(`Doubt: ${esc(String(x.t || '').slice(0, 120))}`);
@@ -19254,7 +19841,7 @@ You entered 25</pre></div>
   // cultivation(L, evidenceOf, store): a pure read. evidenceOf(chapterId) -> existing evidence label (optional).
   function cultivation(L, evidenceOf, store) {
     store = Object.assign(blankStore(), store || {});
-    const syl = L && L.syl, medals = (L && L.medals) || {}, out = { edition: 0, subjects: {} };
+    const syl = L && (window.KgAllen ? KgAllen.sylOf(L) : L.syl), medals = (L && L.medals) || {}, out = { edition: 0, subjects: {} };
     if (!syl || !syl.courses) { out.placement = 'not-computed'; out.why = ['maths', 'physics', 'chem']; out.ed = edition(out, store, syl); return out; }
     const covers = {};
     const picked = (cid, c) => !c.confirmed && store.catalog && store.catalog[cid], chaptersOf = (cid, c) => (picked(cid, c) && store.catalog[cid].chapters) || c.chapters || [];
@@ -24050,12 +24637,12 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // warm-up: two quick cards (or a recall prompt) from the chapter you're in, before its next lecture
   // (12 Dec 2026) the last lecture's own skills come first, and one skill from an earlier chapter's Gu, a different one each day. A self-check: none of it is evidence.
   const chip = t => `<p class="kl-small" title="A self-check: it doesn't count as evidence" style="background:#dfe9f5;color:#1d2633;padding:.4em .6em;border-radius:4px;max-width:16em">${t}</p>`;
-  const earlierGu = p => { const R = window.KgRevSync, c = p.course && ((L.syl || {}).courses || {})[p.course]; if (!R || !R.readSt || !c || !(p.ci > 0)) return null;
+  const earlierGu = p => { const R = window.KgRevSync, cs = (window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})), c = p.course && (cs.courses || {})[p.course]; if (!R || !R.readSt || !c || !(p.ci > 0)) return null;
     const st = R.readSt(), day = Math.floor(Date.parse(today() + 'T12:00:00Z') / 864e5);
     for (let i = Math.min(p.ci, (c.chapters || []).length) - 1; i >= 0; i--) { const name = c.chapters[i][0], sk = (st.skills || {})[p.course + ':' + name];
       if (sk && sk.status === 'approved' && (sk.list || []).length) return { ch: name, skill: sk.list[day % sk.list.length].name }; }
     return null; };
-  function warmup() { const pos = ((L.syl || {}).pos) || {}, out = [];
+  function warmup() { const pos = ((window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})).pos) || {}, out = [];
     for (const p of Object.values(pos)) { if (!p || !p.chapter) continue;
       const cs = (L.cards || []).filter(c => (M.chName ? M.chName(c.ch) : '') === p.chapter && !(c.due && c.due <= today())).slice(-2);
       const prev = (L.lectures || []).filter(e => String(e.topic || '').includes(p.chapter) || (M.chName ? M.chName(e.ch) : '') === p.chapter).slice(-1)[0];
@@ -24351,7 +24938,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // Gu skills with at least one success whose next date has come (your kept rule replays them; overdue days skip rest days)
   function guItems(d) {
     const R = RS(), KP = window.KgProof; if (!R.readSt || !KP || !KP.keptOf) return [];
-    const st = R.readSt(), out = [], courses = (L.syl || {}).courses || {};
+    const st = R.readSt(), out = [], courses = (window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})).courses || {};
     for (const [gu, sk] of Object.entries(st.skills || {})) { if (!sk || sk.status !== 'approved' || !Array.isArray(sk.list)) continue;
       const c = courses[gu.split(':')[0]] || {};
       for (const x of sk.list) { const evs = (st.ev || []).filter(e => e.gu === gu && (e.skills || [e.skill]).includes(x.id)); if (!evs.length) continue;
@@ -24385,7 +24972,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const groups = [], by = new Map();
     list.forEach((x, i) => { const [k, name] = groupOf(x); if (!by.has(k)) { by.set(k, { name, rows: [] }); groups.push(by.get(k)); } by.get(k).rows.push([i, x]); });
     const btn = x => x.lec ? `<button type="button" class="kl-ghost" data-a="kglecrev" data-v="${esc(x.lec)}">Revise with Iroha</button>` : x.type === 'miss' || x.type === 'card' ? '<button type="button" class="kl-ghost" data-a="kgsrgo">Start reviews</button>' : '';
-    const S = L.syl || {}, rv = (S.revs || []).filter(r => r && !r.done).length, hw = (S.hw || []).filter(h => h && h.status !== 'done').length;
+    const S = window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {}), rv = (S.revs || []).filter(r => r && !r.done).length, hw = (S.hw || []).filter(h => h && h.status !== 'done').length;
     return `<section class="kl-card kl-stack kg-order"><p class="kl-eyebrow">📋 TODAY'S ORDER · ${list.length} DUE</p>
       <p class="kl-small">Most urgent first: how overdue each one is for its interval, weighted by subject and nearer exams. ${left > 0 ? `Your review time today (${left} of ${budget()} min left) covers the first ${cut < 0 ? list.length : cut}.` : 'Today\'s review time is used up: the rest can wait, or go into a revision block.'}</p>
       ${groups.map(g => `<div><p class="kl-small"><b>${esc(g.name)}</b></p>${g.rows.map(([i, x]) => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em${cut >= 0 && i >= cut ? ';opacity:.6' : ''}"><span class="kl-small">${i + 1}. ${esc(x.title)} · ${x.overdueDays ? x.overdueDays + ' day' + (x.overdueDays === 1 ? '' : 's') + ' overdue' : 'due today'} · ~${x.minutes} min</span>${btn(x)}</div>`).join('')}</div>`).join('')}
@@ -24421,7 +25008,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const { L, esc } = M, NAME = { maths: 'Maths', physics: 'Physics', chem: 'Chemistry' };
   const redraw = () => { try { window.HabitDesk && window.HabitDesk.refresh && window.HabitDesk.refresh(); } catch (e) {} };
   const revOf = title => { const m = /^\s*Revise\s+(.+?\s·\slecture\s+(\S+))/i.exec(String(title || '')); if (!m) return null; const want = m[1].trim().toLowerCase();
-    const r = (((L.syl || {}).revs) || []).find(x => x && !x.done && String(x.title || '').trim().toLowerCase() === want); return r ? { r, n: m[2] } : null; };
+    const r = (((window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})).revs) || []).find(x => x && !x.done && String(x.title || '').trim().toLowerCase() === want); return r ? { r, n: m[2] } : null; };
   window.__kgRevStart = title => { const o = revOf(title); if (!o) return false; L.revNow = { title: o.r.title, subj: o.r.subj, n: o.n, d: M.today(), step: 0 }; M.save(); redraw(); return true; };
   function steps() { const rn = L.revNow; if (!rn || rn.d !== M.today()) return '';
     const ln = M.lecNotes ? M.lecNotes(rn.subj, rn.n) : null, st = +rn.step || 0;
@@ -24516,8 +25103,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const M = window.MoonLab; if (!M || !M.PANELS) return;
   const { L, esc } = M, R = () => window.KgRevSync || {};
   const quiet = d => { const SP = window.StudyPlan; try { return !!SP && (SP.dayKind(d).t === 'rest' || !!(SP.gentleOf && SP.schedOf && SP.gentleOf(SP.schedOf(L), d))); } catch (e) { return false; } };
-  const allChapters = () => Object.values((L.syl || {}).courses || {}).flatMap(c => (c.chapters || []).map(x => x[0]));
-  const chapters = () => [...new Set(Object.values(((L.syl || {}).pos) || {}).map(p => p && p.chapter).filter(Boolean))];
+  const allChapters = () => Object.values((window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})).courses || {}).flatMap(c => (c.chapters || []).map(x => x[0]));
+  const chapters = () => [...new Set(Object.values(((window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {})).pos) || {}).map(p => p && p.chapter).filter(Boolean))];
   const match = s => { const q = String(s || '').trim().toLowerCase(), all = allChapters(); if (!q) return ''; return all.find(n => n.toLowerCase() === q) || all.find(n => n.toLowerCase().startsWith(q)) || all.find(n => n.toLowerCase().includes(q)) || ''; };
   function kept(gu) { const st = R().readSt ? R().readSt() : {}, sk = (st.skills || {})[gu], KP = window.KgProof; if (!sk || sk.status !== 'approved' || !KP || !KP.keptOf) return null;
     const d = M.today(), rows = (sk.list || []).map(x => { const evs = (st.ev || []).filter(e => e.gu === gu && (e.skills || [e.skill]).includes(x.id)); return { x, k: evs.length ? KP.keptOf(evs, d, quiet) : null }; });
@@ -24638,7 +25225,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const r = R(), st = r.readSt ? r.readSt() : {}, out = [], d = M.today(), KP = window.KgProof;
     if (KP && KP.keptApproved && !KP.keptApproved(st)) out.push({ k: 'kept', t: 'The kept-skill rule', why: 'No Gu can become proven until you approve it.' });
     // essential-skill lists: the chapters you're in now, and chapters whose lecture skills are waiting for one
-    const need = new Set(), syl = L.syl || {};
+    const need = new Set(), syl = window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {});
     for (const [cid, p] of Object.entries(syl.pos || {})) { const c = (syl.courses || {})[cid]; if (p && p.chapter && c && +c.cls === 11) need.add(cid + ':' + p.chapter); }
     let links = 0;
     for (const s of L.skills || []) { if (!s || !s.ch || !r.linksOf) continue; const k = r.linksOf(s, L, st); if (!k.gu) continue;
