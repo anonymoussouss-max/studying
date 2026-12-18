@@ -1510,7 +1510,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const start=SS!=null?SS:W+TEA,G=o.german===0?0:Math.max(15,Math.min(90,o.german||30)),Gb=Math.min(G,30);
     // German above the 30-minute slot replaces the latest other study of the given roles; the day's total never changes
     const topUp=(study,roles)=>{let extra=G-study.filter(x=>x.role==='G').reduce((n,x)=>n+x.e-x.s,0);
-      for(const role of roles)for(const x of study.slice().reverse()){if(extra<5)break;if(x.role!==role||x.ext)continue;const take=Math.min(extra,x.e-x.s);
+      for(const x of study.slice().reverse()){if(extra<5)break;if(!roles.includes(x.role)||x.ext)continue;const take=Math.min(extra,x.e-x.s);
         if(x.e-x.s-take<5){x.role='G';extra-=x.e-x.s;}else{study.push({s:x.e-take,e:x.e,role:'G'});x.e-=take;extra-=take;}}
       study.sort((a,b)=>a.s-b.s);for(let k=study.length-1;k>0;k--)if(study[k].role==='G'&&study[k-1].role==='G'&&study[k-1].e===study[k].s){study[k-1].e=study[k].e;study.splice(k,1);}};
     // anchors still ahead after waking: a meal the wake-up runs into starts after tea, whole (meals are never shortened);
@@ -1557,7 +1557,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       // the fixed 5:00/6:30/7:45/9:00/10:50 slots, so 6 h from noon finishes around 7 PM and 8 h around 9 PM
       const busy=seg.filter(x=>x.kind==='life'&&x.s>=T_LUNCH[1]&&x.s<END).map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);
       const wins=[];let t0=T_LUNCH[1];for(const [a,b] of busy){if(a>t0&&t0<END)wins.push([t0,Math.min(a,END)]);t0=Math.max(t0,b);}if(t0<END)wins.push([t0,END]);
-      const raw=[];for(const [a,b] of wins){let t1=a;while(t1+15<=b){const len=Math.min(90,b-t1);raw.push([t1,t1+len]);t1+=len+5;}}
+      const raw=[];for(const [a,b] of wins){let t1=a;while(t1+15<=b){const len=Math.min(90,b-t1);raw.push([t1,t1+len]);t1+=len+5;if(t1+15<=b)add(t1-5,t1,'life','brk-'+(t1-5),'Break · away from the desk',{brk:true});}}
       const roles=['P','H','G','P','P','P','P','P'];slots=raw.map((x,k)=>[x[0],x[1],roles[k]||'P']);
     } else slots=[[1020,1110,sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R'],[1130,1170,'H'],[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
     // (16 Dec 2026) skip a slot you always skip, and put lighter work at your peak interruption hour
@@ -1569,8 +1569,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       const gLater=slots.some(x=>x[2]==='G'&&x[0]>s0);
       let len=Math.min(e0-s,gDone||!gLater?left:left-gRes),p=s;
       if(carry&&s0===slots[0][0]){const c=Math.min(carry.m,len);put(p,p+c,carry.role,{carry:true});p+=c;len-=c;left-=c;carry=null;}
-      // German that won't be reached later today (an early day ends before 7:45 PM) goes into this block
-      if(!gDone&&!gLater&&Gb&&len>=Gb){put(p,p+Gb,'G');p+=Gb;len-=Gb;left-=Gb;gDone=true;}
+      // German with no slot left later today takes the latest study time at the end of the day (topUp below), never the middle of a lecture
       if(len>=5){put(p,p+len,role);left-=len;}
       if(s0===slots[0][0]&&left>=5&&slots.some(x=>x[0]===1130))add(1110,1130,'life','brk-1110','Break · away from the desk',{brk:true});
     }
@@ -1597,8 +1596,15 @@ body.habit-shh #hb-session-card {text-align:center;}
   // An earlier lecture's unfinished follow-up of that subject comes first. A package whose lecture and follow-up don't both fit
   // before dinner moves whole to tomorrow. A 10-20 minute pause between subjects (15 by default, shorter when a fixed break is close).
   // German and Courses sit outside the budget and go into the free time left; whatever doesn't fit is "no room today".
+  // fixed rows as finish() will see them: day blockers (time out, exams) occupy time and any meal they cover moves whole after them
+  function blockerSegs(seg,o,W){
+    const out=seg.map(x=>({s:x.s,e:x.e,id:x.id||''}));
+    for(const b0 of (o.blockers||[])){if(b0.meal||/^food-/.test(b0.id||''))continue;const s=Math.max(W+30,b0.s),e=Math.min(T_READY,b0.e);if(e-s<5)continue;
+      for(let k=out.length-1;k>=0;k--){const x=out[k];if(/^(lunch|snacks|dinner)/.test(x.id||'')&&x.e>s&&x.s<e){out.splice(k,1);out.push({s:e,e:e+(x.e-x.s),id:x.id});}}
+      out.push({s,e,id:b0.id});}
+    return out;}
   function packDay(seg,o,W,start,END,PER){
-    const fixed=seg.map(x=>[x.s,x.e]),study=[],noRoom=[],cap=o.pkgCap||1e9;
+    const fx=blockerSegs(seg,o,W),fixed=fx.map(x=>[x.s,x.e]),study=[],noRoom=[],cap=o.pkgCap||1e9;
     const freeList=(busy,from)=>{const b=busy.slice().sort((p,q)=>p[0]-q[0]),out=[];let t=from;
       for(const [s,e] of b){if(e<=t)continue;if(s>=END)break;if(s>t)out.push([t,s]);t=Math.max(t,e);}if(t<END)out.push([t,END]);return out.filter(x=>x[1]-x[0]>=1);};
     // follow-up spread over free windows never leaves a piece under 10 minutes on either side of a fixed row (12 Dec 2026: 156 + 9 min)
@@ -1639,7 +1645,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     for(const [s,e] of best.brk)seg.push({s,e,kind:'life',id:'brk-'+s,title:'Pause · between subjects',brk:true});
     // PCM before the extras (18 Dec 2026): free windows of 30+ minutes left before 9:30 PM go to PCM up to the day's hours
     // (owed work only: a lecture in progress, revision, homework; never a new lecture), before German and Courses get time.
-    const bz=()=>seg.map(x=>[x.s,x.e]).concat(study.map(x=>[x.s,x.e]));
+    const bz=()=>blockerSegs(seg,o,W).map(x=>[x.s,x.e]).concat(study.map(x=>[x.s,x.e]));
     {const allow=Math.min(cap-30,+o.budget||cap);let pm=best.mins||0;for(const [x,y] of freeList(bz(),from0)){if(allow-pm<30)break;const len=Math.min(y-x,allow-pm);if(len<30)continue;study.push({s:x,e:x+len,role:'F'});pm+=len;}}
     // extras, outside the study budget: German nearest 7:45 PM first, then Courses after evening tea when free (18 Dec 2026: German before Courses)
     const C=Math.max(0,Math.min(120,Math.round((o.courses==null?60:+o.courses)/5)*5)),G=o.german===0?0:Math.max(15,Math.min(90,o.german||30));let cGot=0;
@@ -1889,27 +1895,39 @@ body.habit-shh #hb-session-card {text-align:center;}
     const waits=t=>(t.from!=null&&t.from>(o.dayNo||0))||(!!t.after&&pool.some(x=>x.key===t.after&&x.rem>=5));
     // 3 hours of study logged today (7 Dec 2026): follow-ups of the latest finished lecture come first; ids carry their creation time
     const late3=(+o.used||0)>=180,tid=x=>{const m=/(?:rv|hw)([0-9a-z]{6,})/.exec(String(x||''));return m?parseInt(m[1],36)||0:0;},recent=t=>Math.max(tid(t.ref&&t.ref.id),tid(t.after),tid(t.key));
-    const pick=(role,g)=>{const open=pool.filter(t=>owes(t)&&t.ready!==false&&!waits(t)&&!(o.examPrep&&t.type==='lecture'&&!t.cont)),owed=s=>open.some(x=>x.subj===s&&(x.type==='revision'||x.type==='homework'||(x.type==='lecture'&&x.cont)));
-      const live=open.filter(t=>!(t.type==='lecture'&&!t.cont&&owed(t.subj))),f=t=>t.subj===focus?0:1,by=(fn)=>live.filter(fn).sort((a,b)=>f(a)-f(b))[0];
+    let noSameDayCont=false;
+    const prog=t=>t.type==='lecture'&&(t.cont||(t.started&&!noSameDayCont&&!t.dropped));
+    const pick=(role,g)=>{const open=pool.filter(t=>owes(t)&&t.ready!==false&&!waits(t)&&!(o.examPrep&&t.type==='lecture'&&!t.cont)),owed=s=>open.some(x=>x.subj===s&&(x.type==='revision'||x.type==='homework'||(x.type==='lecture'&&(x.cont||x.started))));
+      const live=open.filter(t=>!(t.type==='lecture'&&!t.cont&&!t.started&&owed(t.subj))),f=t=>t.subj===focus?0:1,by=(fn)=>live.filter(fn).sort((a,b)=>f(a)-f(b))[0];
+      // a lecture already being watched today finishes before homework, practice or the next new lecture
+      if(role!=='K'&&role!=='G'&&!noSameDayCont){const sc=live.find(t=>t.type==='lecture'&&t.started&&!t.dropped);if(sc)return sc;}
       // a package segment: only its subject's lecture (the one in progress first), or that subject's follow-up
       if(role==='K'){const s=g&&g.subj,mine=open.filter(t=>t.subj===s);
-        if(late3){const fu=mine.filter(t=>t.type==='revision'||t.type==='homework').sort((a,b)=>recent(b)-recent(a)||(a.type==='revision'?-1:1));if(fu.length&&!(g&&g.part==='lec'&&mine.some(t=>t.type==='lecture'&&t.cont)))return fu[0];}
-        if(g&&g.part==='lec')return mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture')||null;
-        return mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='revision')||mine.find(t=>t.type==='homework')||null;}
-      if(role==='L')return by(t=>t.type==='lecture'&&t.cont&&t.subj===focus)||by(t=>t.subj===focus&&t.type==='revision')||by(t=>t.subj===focus&&t.type==='homework')||by(t=>t.type==='lecture'&&t.subj===focus)||by(t=>t.type==='lecture'&&t.cont)||pick('P');
+        if(late3){const fu=mine.filter(t=>t.type==='revision'||t.type==='homework').sort((a,b)=>recent(b)-recent(a)||(a.type==='revision'?-1:1));if(fu.length&&!(g&&g.part==='lec'&&mine.some(t=>prog(t))))return fu[0];}
+        if(g&&g.part==='lec')return mine.find(t=>prog(t))||mine.find(t=>t.type==='lecture')||null;
+        return mine.find(t=>prog(t))||mine.find(t=>t.type==='revision')||mine.find(t=>t.type==='homework')||null;}
+      if(role==='L')return by(t=>prog(t)&&t.subj===focus)||by(t=>t.subj===focus&&t.type==='revision')||by(t=>t.subj===focus&&t.type==='homework')||by(t=>t.type==='lecture'&&t.subj===focus)||by(t=>prog(t))||pick('P');
       // Sunday: only unfinished work of the subject most below its share; never a new lecture
       // free-time blocks follow the 3-hour rule too: after 3 hours logged, the newest follow-up first (12 Dec 2026: Maths lecture 19's
       // revision came before lecture 20's in free time while the package blocks took the newest)
-      if(role==='F'){const c=by(t=>t.type==='lecture'&&t.cont);if(c)return c;
+      if(role==='F'){const c=by(t=>prog(t));if(c)return c;
         if(late3){const fu=live.filter(t=>t.type==='revision'||t.type==='homework').sort((a,b)=>f(a)-f(b)||recent(b)-recent(a)||(a.type==='revision'?-1:1));if(fu.length)return fu[0];}
         return by(t=>t.type==='revision')||by(t=>t.type==='homework')||null;}
       if(role==='SUN')return by(t=>t.subj===focus&&(t.cont||t.type==='revision'||t.type==='homework'))||null;
-      if(role==='R')return by(t=>t.type==='lecture'&&t.cont)||by(t=>t.type==='revision')||pick('P');
+      if(role==='R')return by(t=>prog(t))||by(t=>t.type==='revision')||pick('P');
       if(role==='H')return live.filter(t=>t.type==='homework').sort((a,b)=>(a.subj==='maths'?0:1)-(b.subj==='maths'?0:1))[0]||pick('P');
-      return by(t=>t.type==='lecture'&&t.cont)||by(t=>t.type==='revision')||by(t=>t.type==='homework')||live.filter(t=>t.type==='lecture').sort((a,b)=>deficitOrder.indexOf(a.subj)-deficitOrder.indexOf(b.subj))[0]||null;};
-    for(const g of segs){
+      return by(t=>prog(t))||by(t=>t.type==='revision')||by(t=>t.type==='homework')||live.filter(t=>t.type==='lecture').sort((a,b)=>deficitOrder.indexOf(a.subj)-deficitOrder.indexOf(b.subj))[0]||null;};
+    let lastStudyEnd=null;
+    for(let g of segs){
       if(g.kind!=='study'){rows.push(g);continue;}
+      const prevEnd=lastStudyEnd;lastStudyEnd=g.e;
       if(o.now!=null&&g.e<=o.now){rows.push(Object.assign({},g,{title:'Earlier study block',past:true,subj:null}));continue;}
+      // a started lecture is never cut by the German slot: the lecture continues here and the German minutes wait for the next free block.
+      // Only when the gap since the last study block is a real break (meal, snack, rest row), never open free time left by a shorter day.
+      const gapOk=prevEnd==null||g.s<=prevEnd||segs.some(y=>y.kind!=='study'&&y.kind!=='rest'&&y.s<=prevEnd&&y.e>=g.s);
+      noSameDayCont=!gapOk;
+      // an open free gap (no meal or break covering it) ends any lecture half-watched today: its rest is named as deferred
+      if(!gapOk)for(const x of pool)if(x.type==='lecture'&&x.started&&x.rem>0)x.dropped=true;
       if(g.role==='G'){rows.push(Object.assign({},g,{subj:'german',title:o.germanUnit!=null?germanTitle(o.germanUnit):GERMAN[(o.dayNo||0)%4],task:{type:'german'}}));continue;}
       if(g.role==='C'){rows.push(Object.assign({},g,{subj:'courses',title:'Courses · course library and Coursera'+(o.astroOn?' · Astrophysics: '+(o.astroTitle||'next step on the course page'):'')+' (outside the study budget)',task:{type:'courses'}}));continue;}
       if(g.role==='A'){rows.push(Object.assign({},g,{subj:'astro',title:'Astrophysics course · '+(o.astroTitle||'next step on the course page'),task:{type:'astro'}}));continue;}
@@ -1918,13 +1936,14 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(g.role==='D'){rows.push(Object.assign({},g,{subj:'diploma',title:o.examPrep?(typeof o.examPrep==='string'?o.examPrep+' preparation':'Diploma exam preparation'):(o.dipTitle||'Diploma work · assignments and submissions'),task:{type:'diploma'}}));continue;}
       if(g.role==='Gphys'){rows.push(Object.assign({},g,{subj:'physics',title:'Physics · 15 minutes, then decide. Stopping after this is a complete day.',task:{type:'gentle'}}));continue;}
       let t=g.s;
-      while(g.e-t>=5||(g.part==='lec'&&g.e-t>0)){const k=pick(g.role,g);if(!k&&g.e-t<5)break;
+      while(g.e-t>=5||(g.part==='lec'&&g.e-t>0)){
+        const k=pick(g.role,g);if(!k&&g.e-t<5)break;
         if(!k&&g.role==='SUN'){rows.push(Object.assign({},g,{s:t,subj:focus,title:'Sunday · '+SNAME[focus]+(o.provisional?' (provisional pick: not enough recorded PCM time yet to compare shares)':' (needs more attention)')+' · an unfinished example, an assigned question or one specific gap',task:{type:'practice',subj:focus,sunday:true}}));t=g.e;break;}
         if(!k){const fs=g.role==='K'&&g.subj?g.subj:focus,rv=reviewFill(o,fs,g.e-t);
           // (12 Dec 2026) a revision block names its items: this subject's most urgent due items that fit; independent problems only when nothing is due
           if(rv){rows.push(Object.assign({},g,{s:t,subj:fs,title:rv.title,task:{type:'review',subj:fs,items:rv.items}}));t=g.e;break;}
           rows.push(Object.assign({},g,{s:t,subj:fs,title:SNAME[fs]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:fs}}));t=g.e;break;}
-        const m=Math.min(k.rem,g.e-t),last=g.e-t-m<5?g.e:t+m;
+        const m=Math.min(k.rem,g.e-t),last=k.type==='lecture'?t+m:(g.e-t-m<5?g.e:t+m);
         rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:Object.assign({type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null},k.est?{est:k.est,watch:m}:{})}));
         k.rem-=m;t=last;
         // a lecture longer than this block carries its remaining watch time into the next eligible block (or the next day)
@@ -1953,7 +1972,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const pc=focus==='physics'||focus==='chem'?focus:gap('chem')>gap('physics')?'chem':'physics';
     // a 6-hour day finishes a lecture already started (9 Dec 2026: Maths lecture 21, started, got 75 + 34 min of leftover gaps on a
     // Physics + Chemistry day); with a started lecture on both sides, or none, the day's focus decides as before
-    const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&t.cont&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
+    const begun=x=>(tasks||[]).some(t=>t&&t.subj===x&&t.type==='lecture'&&(t.cont||t.started)&&owes(t)),bm=begun('maths'),bpc=begun('physics')||begun('chem');
     // (14 Dec 2026) a subject 2+ days without a lecture gets a day of its own (Maths went 3 days with no lecture because its
     // package never fit beside Physics). The date of the last FINISHED lecture decides, not any revision: marking a revision done
     // must not make a subject look fresh. Older data keeps the record dates as a fallback.
@@ -1987,7 +2006,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
     const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
-      const lt=noNewLec?null:(mine.find(t=>t.type==='lecture'&&t.cont)||mine.find(t=>t.type==='lecture')),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
+      const lt=noNewLec?null:(mine.find(t=>t.type==='lecture'&&(t.cont||t.started))||mine.find(t=>t.type==='lecture')),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
       // nothing queued for the subject (no syllabus counts yet, or its course is finished): its package is independent practice
       // (14 Dec 2026) the stale subject's day is for its lecture first: its own revision and homework stay owed and wait for room
       // after it, instead of filling the day and pushing the lecture whole to tomorrow again
