@@ -81,13 +81,13 @@ function check(run, where, day, opt, t) {
     if (!named && Math.abs(sum - full) > 1) for (const p of ps) if (mins(p) < 15) { bad(run, where, `lecture piece under 15 min and not named: ${mins(p)}`); dump('piece', where, day, opt, study); }
     for (let i = 1; i < ps.length; i++) {
       const between = rows.filter(y => y.s >= ps[i - 1].e && y.e <= ps[i].s && y.kind !== 'sleep');
-      if (between.some(y => y.kind === 'rest' || y.kind === 'study')) bad(run, where, 'lecture split by free time or other study');
+      if (between.some(y => y.kind === 'rest' || y.kind === 'study')) { bad(run, where, 'lecture split by free time or other study'); dump('split', where, day, opt, study); }
     }
   }
   // fixed rows of a normal weekday
   if (!slow && !examPrep && dowOf(day) !== 0 && dowOf(day) !== 5 && wake <= 840) {
     const fixed = (id, s, e) => { const r = rows.find(x => x.id === id); if (!r || r.s !== s || r.e !== e) bad(run, where, `${id} moved: ${r ? r.s + '-' + r.e : 'missing'}`); };
-    fixed('personal', 1230, 1260); fixed('dinner', 1400, 1430); fixed('ready', 1520, 1530);
+    fixed('personal', 1230, 1260); fixed('dinner', 1395, 1415); fixed('ready', 1520, 1530);
   }
   // gentle, stop and Sunday never start a new lecture (a reduced day cuts the day's one lecture by design)
   if (slow && opt.plan !== 'reduced') for (const r of study) if (r.task && r.task.type === 'lecture' && !r.task.cont) bad(run, where, `a new lecture on a ${opt.plan} day: ${String(r.title).slice(0, 34)}`);
