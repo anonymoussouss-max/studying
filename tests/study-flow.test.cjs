@@ -33,7 +33,7 @@ test('week preview: 7 days, a shared queue that moves forward, German and diplom
   const l21 = titles.findIndex(t => /lecture 21 of/.test(t)), l22 = titles.findIndex(t => /lecture 22 of/.test(t)), r21 = titles.findIndex(t => /^Revise .*lecture 21/.test(t));
   assert.ok(l21 >= 0 && r21 > l21 && l22 > r21, 'lecture 21, its revision, then lecture 22');
   for (const d of w.filter(x => x.dow !== 0)) {
-    assert.ok(d.total <= 390, d.d + ' never above the 6-hour package set (30 min allowed for real lecture lengths)');
+    assert.ok(d.total <= 480, d.d + ' never above the 8-hour default package set');
     assert.ok(d.items.some(i => i.subj === 'german') || d.total >= 330, d.d + ' keeps German, unless PCM needed the time (7 Dec 2026)');
   }
   assert.ok(!w.slice(1).some(d => d.items.some(i => i.subj === 'diploma')), 'no diploma time without an assignment (8 Dec 2026)');

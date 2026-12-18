@@ -1,5 +1,5 @@
 'use strict';
-// Ayan's day rules (7 Dec 2026): study ends by 10 PM; when time is short PCM comes first, then Courses, then German; PCM fills
+// Ayan's day rules (7 Dec 2026, times moved 18 Dec 2026): study ends by 9:30 PM, dinner 11:15-11:35 PM, an unset day is 8 h; when time is short PCM comes first, then German, then Courses; PCM fills
 // free time up to the day's hours with owed work; after 3 hours logged the latest lecture's follow-ups come first; ✓ Done on a
 // lecture block can finish the lecture. Synthetic fixtures only. Run: node --test tests/day-rules.test.cjs
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm'), path = require('path');
@@ -13,33 +13,43 @@ const day = (W, h, now = null, used = 0, syl = SP.seedSyllabus()) => SP.template
 const study = t => t.rows.filter(r => r.kind === 'study' && r.e > r.s);
 const pcm = t => study(t).filter(r => /^(maths|physics|chem)$/.test(r.subj));
 
-test('study ends by 10 PM on every wake time and day size; meals, the commitment and bed keep their times', () => {
-  for (const W of [600, 660, 720, 780, 840, 895, 960]) for (const h of [0, 6, 8, 10]) {
+test('study ends by 9:30 PM on every wake time and day size; meals, the commitment and bed keep their times', () => {
+  for (const W of [600, 630, 660, 720, 780, 840, 895, 960]) for (const h of [0, 6, 8, 10]) {
     const t = day(W, h);
-    for (const r of study(t)) assert.ok(r.e <= 1320, `wake ${W} ${h}h: ${r.title} ends at ${r.e}`);
+    for (const r of study(t)) assert.ok(r.e <= 1290, `wake ${W} ${h}h: ${r.title} ends at ${r.e}`);
     const fx = id => JSON.stringify(t.rows.filter(r => r.id === id).map(r => [r.s, r.e]));
     assert.strictEqual(fx('personal'), '[[1230,1260]]', `wake ${W} ${h}h: the commitment keeps 8:30-9 PM`);
-    assert.strictEqual(fx('dinner'), '[[1400,1430]]'); assert.strictEqual(fx('ready'), '[[1520,1530]]');
+    assert.strictEqual(fx('dinner'), '[[1395,1415]]'); assert.strictEqual(fx('ready'), '[[1520,1530]]');
   }
 });
 
-test('PCM before Courses before German: German never stays while Courses go, and PCM is never below what fits', () => {
-  for (const W of [720, 780, 840, 895, 960]) for (const h of [0, 6, 8, 10]) {
+test('PCM before German before Courses: German takes a 30 min piece first, Courses only shorter leftovers, and PCM is never below what fits', () => {
+  for (const W of [630, 720, 780, 840, 895, 960]) for (const h of [0, 6, 8, 10]) {
     const t = day(W, h), has = s => study(t).some(r => r.subj === s);
-    if (has('german')) assert.ok(has('courses'), `wake ${W} ${h}h: German kept while Courses were dropped`);
+    // German is offered free time first; when it is "no room today" no 30+ min window is left, so Courses only gets shorter pieces
+    if (has('courses') && !has('german')) assert.ok(study(t).filter(r => r.subj === 'courses').every(r => r.e - r.s < 30), `wake ${W} ${h}h: Courses took a 30+ min piece while German had none`);
   }
-  // a 2:55 PM wake (as on 7 Dec): about 4.5 hours of PCM before 10 PM, not 2
+  // a 2:55 PM wake (as on 7 Dec): about 4 hours of PCM before the 9:30 PM stop (251 min on 8 h), not 2
   const late = day(895, 8), m = pcm(late).reduce((n, r) => n + r.e - r.s, 0);
-  assert.ok(m >= 270, 'PCM ' + m + ' min');
+  assert.ok(m >= 240, 'PCM ' + m + ' min');
   assert.ok(!study(late).some(r => r.subj === 'german'), 'German gave way to PCM');
 });
 
 test('extra PCM blocks take owed work only, never a new lecture, and never go past the day\'s hours', () => {
-  for (const W of [660, 720, 895]) for (const h of [0, 6, 8]) {
+  for (const W of [630, 660, 720, 895]) for (const h of [0, 6, 8]) {
     const t = day(W, h), f = study(t).filter(r => r.role === 'F');
     for (const r of f) assert.ok(!(r.task && r.task.type === 'lecture' && !r.task.cont), `wake ${W} ${h}h: ${r.title} starts a new lecture`);
-    assert.ok(pcm(t).reduce((n, r) => n + r.e - r.s, 0) <= (h || 6) * 60 + 30, `wake ${W} ${h}h: over the day's hours`);
+    assert.ok(pcm(t).reduce((n, r) => n + r.e - r.s, 0) <= (h || 8) * 60 + 30, `wake ${W} ${h}h: over the day's hours`);
   }
+});
+
+test('the 10:30 AM wake, unset-hours default day is the early 8-hour day: PCM 480 min before 9:30 PM, German 30 min kept (18 Dec 2026)', () => {
+  const t = day(630, 0), st = study(t);
+  assert.deepStrictEqual([...t.packages], ['maths', 'physics']);
+  assert.strictEqual(pcm(t).reduce((n, r) => n + r.e - r.s, 0), 480, '8 h of PCM');
+  assert.strictEqual(st.filter(r => r.subj === 'german').reduce((n, r) => n + r.e - r.s, 0), 30, 'German kept');
+  assert.ok(st.every(r => r.e <= 1290), 'nothing after 9:30 PM');
+  assert.strictEqual(st.find(r => r.role === 'K').s, 675, 'first lecture starts at 11:15 AM, after tea');
 });
 
 test('after 3 hours logged, the latest finished lecture\'s revision comes before older follow-ups', () => {

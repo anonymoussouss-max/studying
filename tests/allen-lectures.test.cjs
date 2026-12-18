@@ -176,3 +176,20 @@ test('Settings source switch, ALLEN logging form and index import are wired in t
   assert.match(html, /M\.FORMS\.allenparse = v =>/);
   assert.match(html, /tgTopic: k\.topicLink\(cur\.channelId, cur\.topicId\)/);
 });
+
+test('the active lecture source sets the block length: ALLEN runtime in ALLEN mode, PW runtime in PW mode (18 Dec 2026)', () => {
+  const D = '2026-12-07', ctx = { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 };
+  const syl = SP.seedSyllabus(), allen = SP.seedAllenSyllabus();
+  const est = SP.lecEst(allen, 'maths', { course: 'a11maths', chapter: 'Sets and Relations', lec: 1 });
+  assert.deepStrictEqual([est.secs, est.min, est.src], [6545, 110, 'video'], 'ALLEN Sets and Relations 1 = 1:49:05, exact');
+  const pw = SP.templateDay({ syl, sched: { wake: { [D]: 630 } } }, D, 1, 630, ctx);
+  const al = SP.templateDay({ syl, allen, lecSource: 'ALLEN', sched: { wake: { [D]: 630 } } }, D, 1, 630, ctx);
+  const lec = (t, re) => t.rows.filter(r => r.kind === 'study' && r.e > r.s && re.test(r.title || ''));
+  const pwL = lec(pw, /^Watch Basic Mathematics · lecture 21/), alL = lec(al, /^Watch Sets and Relations · lecture 1/);
+  assert.ok(pwL.length && alL.length, 'both sources plan their next lecture');
+  assert.strictEqual(pwL.reduce((n, r) => n + r.e - r.s, 0), 144, 'PW Maths 21 = 2:23:20 video runtime');
+  assert.strictEqual(alL.reduce((n, r) => n + r.e - r.s, 0), 110, 'ALLEN Maths 1 = 1:49:05 video runtime: the block is as long as the lecture');
+  assert.match(pwL[0].title, /2:23:20 video runtime/); assert.match(alL[0].title, /1:49:05 video runtime/);
+  assert.strictEqual(SP.nextLecture(allen, 'maths').chapter, 'Sets and Relations', 'ALLEN mode follows the ALLEN syllabus chapter order');
+  assert.strictEqual(SP.nextLecture(syl, 'maths').chapter, 'Basic Mathematics', 'PW mode keeps the PW syllabus');
+});

@@ -220,3 +220,25 @@ test('Class 12 rank stages are estimated against the 2027 planner proxy and neve
   assert.ok(h.includes("Remaining (estimate): "));
   assert.ok(h.includes("<b>Class 12 is estimated from the Lakshya JEE 2027 planner</b> until your 2028 chapters are confirmed."));
 });
+
+test('shared Gu: ALLEN and PW read the same catalogue, the same rank ladder and the same progress; either source finishes the chapter', () => {
+  const pw = { courses: {
+    p11: course('physics', [['Motion in a Straight Line', 15], ['Laws of Motion', 15], ['Thermodynamics and KTG', 6]], [2, 0, 0]) }, qs: [] };
+  const allen = { courses: { a11phy: { subj: 'physics', cls: 11, name: 'Class 11 Physics', chapters: [['Kinematics 1D', 15], ['Laws of Motion', 15], ['Thermodynamics', 6], ['Friction', 8]], done: [9, 15, 0, 1] } }, qs: [] };
+  const base = { medals: {}, syl: pw, allen };
+  const st1 = st({ skills: { 'p11:Laws of Motion': skills(SK) }, ev: [{ id: 'e1', gu: 'a11phy:Laws of Motion', skill: 'roots', depth: 'developed', how: 'independent' }] });
+  const a = cultivation(Object.assign({ lecSource: 'PW' }, base), null, st1);
+  const b = cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st1);
+  assert.deepStrictEqual(J(a.subjects.physics), J(b.subjects.physics), 'both modes read one shared view');
+  const k = gu(a, 'physics', 'Motion in a Straight Line'), l = gu(a, 'physics', 'Laws of Motion');
+  assert.strictEqual(k.done, 9, 'ALLEN lecture progress counts for the shared Gu (max of the two sources)');
+  assert.strictEqual(l.done, 15); assert.strictEqual(l.acq, 'scope-unverified', 'ALLEN-keyed evidence is folded onto the PW key');
+  const st2 = st({ skills: { 'p11:Laws of Motion': skills(SK) }, inv: { 'p11:Laws of Motion': { status: 'verified', items: [item('d1', 'dpp', 'confirmed', { how: 'independent', note: 'solved all parts' }), item('k1', 'ktk', 'confirmed', { how: 'assisted', note: 'hint at step 2' }), item('t1', 'tah', 'confirmed', { how: 'stuck', note: 'stuck at the discriminant case' }), item('d2', 'dpp', 'confirmed', { how: 'independent', note: 'redid cleanly' }), item('d3', 'dpp', 'confirmed', { how: 'independent', note: 'checked against hints' })] } }, ev: [{ id: 'e1', gu: 'a11phy:Laws of Motion', skill: 'roots', depth: 'developed', how: 'independent' }] });
+  const c = cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st2);
+  assert.strictEqual(gu(c, 'physics', 'Laws of Motion').acq, 'obtained');
+  const kt = gu(cultivation(Object.assign({ lecSource: 'ALLEN' }, base, { allen: { courses: { a11phy: { subj: 'physics', cls: 11, name: 'x', chapters: [['Kinetic Theory of Gases', 6], ['Thermodynamics', 6]], done: [0, 4] } } } }), null, st({})), 'physics', 'Thermodynamics and KTG');
+  assert.strictEqual(kt.done, 4, 'two ALLEN chapters teach the one PW Gu; the larger progress counts');
+  const f = gu(cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st({})), 'physics', 'Friction');
+  assert.ok(f, 'an ALLEN chapter with no PW counterpart stays its own Gu');
+  assert.deepStrictEqual(pw.courses.p11.done, [2, 0, 0], 'the shared view never writes the study record');
+});

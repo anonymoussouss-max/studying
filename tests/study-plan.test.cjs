@@ -82,7 +82,7 @@ test('no separate spaced-revision blocks: older material lives inside practice, 
   const sum = rows => rows.filter(r => r.kind === 'study').reduce((n, r) => n + r.minutes, 0);
   assert.strictEqual(sum(college), sum(plain));
   const pcm = holiday.filter(r => r.kind === 'study' && /^(maths|physics|chem|diploma)/.test(r.id)).reduce((n, r) => n + r.minutes, 0);
-  assert.ok(pcm >= 300 && pcm <= 390, 'a 6-hour package day (29 Nov 2026): ' + pcm);
+  assert.ok(pcm >= 420 && pcm <= 510, 'an 8-hour default package day (18 Dec 2026): ' + pcm);
 });
 
 test('subject practice blocks carry a "mix in older material" note', () => {
