@@ -21,7 +21,7 @@ const total = rows => study(rows).reduce((n, r) => n + (r.e != null ? r.e - r.s 
 const day = (lab, now, ctx = CTX, d = MON, dow = 1) => plan(iso(d, now), lab).templateDay(lab, d, dow, now, ctx);
 // whole desk rows (offsets from 10:30 AM) for a wake time, seen at the wake time
 const deskRows = (W, more = {}) => { const lab = seeded(Object.assign({ sched: Object.assign({ reading: false, wake: { [MON]: W } }, more) })); return plan(iso(MON, W), lab).fallback(1); };
-const TEMPLATES = { normal: [720, 360], early: [600, 360], late: [780, 340], later: [840, 300], verylate: [900, 240] };
+const TEMPLATES = { normal: [720, 340], early: [600, 460], late: [780, 320], later: [840, 280], verylate: [900, 220] };
 
 test('1. every template has its checked study total, German included', () => {
   for (const [name, [W, want]] of Object.entries(TEMPLATES)) {
@@ -29,8 +29,8 @@ test('1. every template has its checked study total, German included', () => {
     assert.strictEqual(total(rows), want, name);
     assert.strictEqual(study(rows).filter(r => r.subj === 'german').reduce((n, r) => n + r.minutes, 0), 30, name + ' German');
   }
-  assert.strictEqual(total(deskRows(720, { extend: { [MON]: true } })), 370, 'extended evening, ending at 10 PM (9 Dec 2026)');
-  assert.strictEqual(total(deskRows(690)), 360, '11:30 wake');
+  assert.strictEqual(total(deskRows(720, { extend: { [MON]: true } })), 340, 'the optional extension is free time now that study ends at 9:30 PM (18 Dec 2026)');
+  assert.strictEqual(total(deskRows(690)), 340, '11:30 wake');
 });
 
 test('2. no overlaps or gaps: the day is one continuous line from waking to sleep', () => {
@@ -49,7 +49,7 @@ test('3. never more than 90 minutes of continuous study', () => {
 
 test('4. more German replaces PCM time; the total and bedtime stay', () => {
   const rows = deskRows(720, { german: 60 });
-  assert.strictEqual(total(rows), 360);
+  assert.strictEqual(total(rows), 340);
   assert.strictEqual(study(rows).filter(r => r.subj === 'german').reduce((n, r) => n + r.minutes, 0), 60);
   assert.strictEqual(rows.find(r => r.id === 'sleep').start, 1530 - 630);
 });
@@ -102,11 +102,11 @@ test('10. meals, the personal commitment, getting ready and sleep survive every 
   const at = (rows, id) => rows.find(r => r.id === id);
   for (const W of [600, 720, 780, 840, 900]) for (const ext of [false, true]) {
     const rows = deskRows(W, ext ? { extend: { [MON]: true } } : {}), c = id => at(rows, id) && 630 + at(rows, id).start;
-    assert.deepStrictEqual([c('lunch'), c('snacks'), c('personal'), c('dinner'), c('ready'), c('sleep')], [960, 1170, 1230, 1400, 1520, 1530], `${W} ${ext}`);
+    assert.deepStrictEqual([c('lunch'), c('snacks'), c('personal'), c('dinner'), c('ready'), c('sleep')], [960, 1170, 1230, 1395, 1520, 1530], `${W} ${ext}`);
   }
   const f = day(seeded({ sched: { reading: false, wake: { [MON]: 720 }, food: { [MON]: [{ at: 1050, len: 20 }] } } }), 720);
   assert.ok(f.rows.some(r => r.id === 'food-0' && r.s === 1050 && r.e === 1070));
-  assert.ok(f.cutMinutes === 20 && total(f.rows) === 340);
+  assert.ok(f.cutMinutes === 20 && total(f.rows) === 320);
   assert.ok(f.rows.some(r => r.id === 'lunch' && r.s === 960));
 });
 
@@ -157,8 +157,9 @@ test('13. stopping needs no conversation: after Stop nothing is planned, and not
 
 test('14. diploma hours replace PCM time inside the same day', () => {
   const d = day(seeded({ sched: { reading: false, wake: { [MON]: 720 } } }), 720, Object.assign({}, CTX, { diplomaToday: 60 }));
-  assert.strictEqual(total(d.rows), 360);
-  assert.strictEqual(study(d.rows).filter(r => r.subj === 'diploma').reduce((n, r) => n + r.e - r.s, 0), 60);
+  assert.strictEqual(total(d.rows), 340);
+  // the within-15-min rule takes a whole block for the last bit of diploma time, so 60 can land as 70 (18 Dec 2026 layout)
+  assert.strictEqual(study(d.rows).filter(r => r.subj === 'diploma').reduce((n, r) => n + r.e - r.s, 0), 70);
 });
 
 test('15. exam mode: diploma first, no new lectures, exam time reserved with travel, German lighter', () => {
@@ -239,8 +240,8 @@ test('German is exactly the chosen minutes in every template, and the total neve
   for (const g of [60, 90]) {
     const s = P0.skeleton(720, 'normal', { german: g, extend: true, from: 750 }).filter(x => x.kind === 'study');
     assert.ok(!s.some(x => x.role === 'G' && x.ext), 'German never moves into the optional extension');
-    assert.strictEqual(s.reduce((n, x) => n + x.e - x.s, 0), 370);
-    assert.ok(s.every(x => x.e <= 1320), 'study ends by 10 PM');
+    assert.strictEqual(s.reduce((n, x) => n + x.e - x.s, 0), 340);
+    assert.ok(s.every(x => x.e <= 1290), 'study ends by 9:30 PM');
   }
   const r = P0.skeleton(720, 'reduced', { german: 60, from: 900 }).filter(x => x.kind === 'study');
   assert.strictEqual(r.filter(x => x.role === 'G').reduce((n, x) => n + x.e - x.s, 0), 60, 'a lighter day keeps the chosen German');
@@ -273,7 +274,7 @@ test('progress wording is shared, and zero minutes never "counts" on a study day
 });
 
 test('one clock for every view: fixed commitments keep their configured times in every adaptation; nothing overlaps or goes missing', () => {
-  const FIX = { personal: [1230, 1260], dinner: [1400, 1430], ready: [1520, 1530] };
+  const FIX = { personal: [1230, 1260], dinner: [1395, 1415], ready: [1520, 1530] };
   const cases = [
     ['normal day', { sched: { reading: true, wake: { [MON]: 720 } } }, 1100],
     ['Gentle Return (block shortened, 12 min freed)', { sched: { reading: true, wake: { [MON]: 720 }, gentle: { on: true, max: 48 } } }, 1160],

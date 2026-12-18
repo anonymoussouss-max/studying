@@ -108,3 +108,42 @@ test('review time is 5 to 60 minutes in 5-minute steps, with 15 as the default',
   assert.strictEqual(P.reviewBudget(0), 5);
   assert.strictEqual(P.reviewBudget('x'), 15);
 });
+
+// ---- 18 Dec 2026: adaptive share, pinning the longest-untested skills, exam-result boosts ----
+test('shareAdvice suggests a different allowance only from enough trial results and a clear rate', () => {
+  const many = okN => Array.from({ length: 10 }, (_, i) => ({ d: '2026-11-18', mix: 1, ok: i < okN }));
+  const up = P.shareAdvice(many(9), '2026-11-15', TODAY, 15);
+  assert.strictEqual(up.verdict, 'raise'); assert.strictEqual(up.next, 20); assert.strictEqual(up.current, 15); assert.strictEqual(up.n, 10);
+  const down = P.shareAdvice(many(4), '2026-11-15', TODAY, 15);
+  assert.strictEqual(down.verdict, 'lower'); assert.strictEqual(down.next, 10);
+  const steady = P.shareAdvice(many(7), '2026-11-15', TODAY, 15);
+  assert.strictEqual(steady.verdict, 'keep'); assert.strictEqual(steady.next, 15);
+  const few = P.shareAdvice([{ d: '2026-11-18', mix: 1, ok: true }], '2026-11-15', TODAY, 15);
+  assert.strictEqual(few.verdict, 'keep'); assert.strictEqual(few.n, 1);
+  assert.strictEqual(P.shareAdvice(many(10), '2026-11-15', TODAY, 30).next, 30, 'never above 30');
+  assert.strictEqual(P.shareAdvice(many(0), '2026-11-15', TODAY, 10).next, 10, 'never below 10');
+  assert.strictEqual(P.shareAdvice(many(10), '2026-11-15', TODAY, 15).n, 10, 'results before the trial start do not count');
+  assert.strictEqual(P.shareAdvice([{ d: '2026-10-01', mix: 1, ok: true }], '2026-11-15', TODAY, 15).n, 0);
+});
+
+test('pinUntested pins the three skills longest untested, and pinned skills come first in the next mix', () => {
+  const skills = [sk({ id: 'a', lastTested: '2026-11-05' }), sk({ id: 'b', lastTested: '2026-10-01' }), sk({ id: 'c', lastTested: '2026-10-20' }), sk({ id: 'd', lastTested: null, made: '2026-10-05' }), sk({ id: 'e', lastTested: '2026-11-01' })];
+  const pinned = P.pinUntested(skills, TODAY, 3);
+  assert.deepStrictEqual(pinned.filter(s => s.pin === TODAY).map(s => s.id).sort(), ['b', 'c', 'd']);
+  const first = P.pickMix(pinned, 'Maths', TODAY, 2).map(s => s.id);
+  assert.ok(first.every(id => ['b', 'c', 'd'].includes(id)), 'pinned skills are chosen first: ' + first);
+  assert.deepStrictEqual(P.pickMix(pinned, 'Maths', TODAY, 5).map(s => s.id).slice(0, 3).sort(), ['b', 'c', 'd']);
+  assert.strictEqual(P.isPinned(pinned.find(s => s.id === 'b'), TODAY), true);
+  assert.strictEqual(P.isPinned(pinned.find(s => s.id === 'a'), TODAY), false);
+});
+
+test('a logged exam result lifts its weak chapters in the mix for 7 days, then lets go', () => {
+  const skills = [sk({ id: 'wt', ch: 'waves', lastTested: '2026-11-05' }), sk({ id: 'op', ch: 'optics', lastTested: '2026-11-05', strength: 'shaky' }), sk({ id: 'el', ch: 'electro', lastTested: '2026-11-05' })];
+  const res = [{ d: '2026-11-18', weak: ['electro'] }];
+  assert.deepStrictEqual(J(P.weakChapters(res, TODAY)), ['electro']);
+  assert.deepStrictEqual(J(P.weakChapters(res, '2026-11-26')), [], 'eight days later the boost has let go');
+  assert.strictEqual(P.pickMix(skills, 'Maths', TODAY, 2, J(P.weakChapters(res, TODAY)))[0].id, 'el');
+  assert.strictEqual(P.pickMix(skills, 'Maths', TODAY, 2)[0].id, 'op', 'without a result the shaky skill still comes first');
+  const q = P.reviewQueue(skills, [], TODAY, 15, 'Maths', [], ['electro']);
+  assert.strictEqual(q.items[0].item.id, 'el');
+});

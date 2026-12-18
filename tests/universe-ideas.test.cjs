@@ -52,3 +52,58 @@ test('#73 Gu banner: off by default; only Ayan turns it on; Claire sees new or g
   R.act('ayan', 'gu.publish', { earned: [{ k: a.k, stage: 'proven' }, { k: b.k, stage: 'obtained' }] }); assert.ok(R.view('partner').guGrow);
   R.act('ayan', 'gu.banner', { on: false }); assert.equal(R.view('partner').guGrow, null);
 });
+
+// ---- 18 Dec 2026: our songs, tonight's mood (with quiet evening), a round's moment saved to the wall, slow-turn games ----
+test('our songs: either adds a track with a note; a repeated title replaces the note; only the one who added it can take it off', () => {
+  const R = room();
+  R.act('ayan', 'song.add', { title: 'Yellow', note: 'our drive home' });
+  R.act('partner', 'song.add', { title: 'Fix You', note: '' });
+  assert.equal(R.view('ayan').songs.length, 2); assert.equal(R.view('ayan').songs[0].note, 'our drive home');
+  assert.equal(R.view('partner').songs.length, 2);
+  R.act('ayan', 'song.add', { title: 'yellow', note: 'the first one, again' });
+  assert.equal(R.S.songs.length, 2); assert.equal(R.S.songs.find(s => s.title === 'yellow').note, 'the first one, again');
+  const other = R.S.songs.find(s => s.title === 'Fix You');
+  assert.throws(() => R.act('ayan', 'song.del', { song: other.id }), /only the one who added it/);
+  R.act('partner', 'song.del', { song: other.id }); assert.equal(R.S.songs.length, 1);
+  assert.throws(() => R.act('ayan', 'song.add', { title: '', note: 'x' }), /give the song a name/);
+});
+
+test("tonight's mood is shared; quiet evening keeps the wheel and the dice to gentle games", () => {
+  const R = room();
+  R.act('ayan', 'mood.set', { mood: 'quiet' });
+  assert.equal(R.view('partner').nightMood.mood, 'quiet');
+  R.act('partner', 'mood.set', { mood: 'her' }); assert.equal(R.view('ayan').nightMood.mood, 'her', 'the latest pick is for both');
+  R.act('partner', 'mood.set', { mood: 'quiet' });
+  for (let i = 0; i < 8; i++) {
+    const Q = room(); Q.act('ayan', 'mood.set', { mood: 'quiet' });
+    Q.act('ayan', 'spin', { mood: 'quiet', basis: null }, 'qsp' + i);
+    assert.ok(O.QUIET.has(Q.S.wheel.game), 'quiet spin ' + i + ' gave ' + Q.S.wheel.game);
+  }
+  const D = room(); D.act('ayan', 'mood.set', { mood: 'quiet' }); D.act('partner', 'dice', {}, 'qdice');
+  assert.ok(O.QUIET.has(D.S.round.game), 'quiet dice gave ' + D.S.round.game);
+  assert.throws(() => R.act('ayan', 'mood.set', { mood: 'nope' }), /unknown mood/);
+  R.act('ayan', 'mood.clear', {}); assert.equal(R.view('ayan').nightMood, null);
+});
+
+test('a finished round can be saved straight to the wall as a moment, visible to both', () => {
+  const R = room();
+  R.act('ayan', 'moment.save', { game: 'chess', title: 'A draw after 40 moves', body: 'Neither of us would give in.' });
+  const k = R.view('partner').keeps.find(x => x.kind === 'moment');
+  assert.ok(k, 'both see the moment'); assert.equal(k.title, 'A draw after 40 moves'); assert.equal(k.body, 'Neither of us would give in.');
+  assert.throws(() => R.act('ayan', 'moment.save', { game: 'chess', title: '', body: '' }), /nothing to keep/);
+});
+
+test('slow-turn: while the partner is away a board game can be started and a move left for later; a normal start is still refused', () => {
+  const R = room(); O.presence(R.S, 'partner', -1, R.now, 'left');
+  assert.throws(() => R.act('ayan', 'round.start', { game: 'chess' }), /needs both of you here/);
+  R.act('ayan', 'round.start', { game: 'chess', slow: true });
+  const r = R.S.round; assert.equal(r.game, 'chess'); assert.equal(r.slow, true);
+  assert.equal(R.view('partner').round && R.view('partner').round.slow, true, 'the partner sees it waiting');
+  R.act(r.A, 'play', { do: 'move', from: 'e2', to: 'e4' });
+  assert.equal(R.S.round.data.turnColor, 'b', 'the move is kept');
+  assert.equal(R.S.round.turn, r.B, 'now it waits for the partner');
+  assert.throws(() => R.act(r.A, 'play', { do: 'move', from: 'e4', to: 'e5' }), /your turn|turn/i);
+  // and a non-slow round cannot be played once the partner steps away
+  const R2 = room(); R2.act('ayan', 'round.start', { game: 'chess' }); O.presence(R2.S, 'partner', -1, R2.now, 'left');
+  assert.throws(() => R2.act(R2.S.round.A, 'play', { do: 'move', from: 'e2', to: 'e4' }), /stepped away/);
+});

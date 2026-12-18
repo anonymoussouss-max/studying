@@ -22,10 +22,11 @@ test('the rest of the day keeps its blocks; missed work only goes where there is
     assert.deepStrictEqual(JSON.stringify(fut(b)), JSON.stringify(fut(a)), `wake ${W}, re-plan ${at}: nothing moves`);
   }
   const on = day(895, 50, 1010, 1010); assert.strictEqual(on.shift.carried, 0); assert.strictEqual(on.shift.left.length, 0);
-  // 45 min behind on a full day: the missed Maths still fits by 10 PM, because Courses and German give way first (7 Dec 2026)
+  // 45 min behind on a full day: Courses and German give way first; with study ending at 9:30 PM 30 min of the missed Maths still fits and 15 min is named as left over (18 Dec 2026)
   const behind = day(660, 150, 900, 900); assert.strictEqual(behind.shift.carried, 45);
-  assert.ok(!behind.shift.left.some(x => x.role === 'K'), 'no PCM package work is left over');
-  assert.ok(study(behind).every(r => r.e <= 1320), 'nothing after 10 PM');
+  assert.ok(behind.shift.left.reduce((n, x) => n + x.min, 0) <= 15, 'at most 15 min of carried work is left over');
+  assert.ok(!behind.shift.left.some(x => x.role === 'K' && x.min > 15), 'no whole package block is left over');
+  assert.ok(study(behind).every(r => r.e <= 1290), 'nothing after 9:30 PM');
 });
 
 test('behind: what wasn\'t done is carried, the lecture stays whole, and nothing moves into meals or past the limit', () => {
@@ -42,7 +43,7 @@ test('across wake times, moments and logged study: no overlap with fixed rows, n
   for (const W of [660, 720, 780, 840, 895]) for (const off of [60, 180, 300, 420]) for (const used of [0, 45, 200]) for (const dip of [0, 300]) {
     const at = W + off; if (at > 1350) continue;
     const a = day(W, used, null, at, dip), b = day(W, used, at, at, dip), lim = b.shift.limit, tag = `wake ${W} at ${at} used ${used} dip ${dip}`;
-    assert.strictEqual(lim, 1320, tag + ': study ends by 10 PM');
+    assert.strictEqual(lim, 1290, tag + ': study ends by 9:30 PM');
     const fx = b.rows.filter(r => (r.kind === 'life' || r.kind === 'sleep') && !/^(brk-|cx-break)/.test(r.id || ''));
     for (const r of study(b).filter(r => r.s >= at)) {
       assert.ok(!fx.some(f => f.s < r.e && r.s < f.e), `${tag}: ${r.title} overlaps a fixed row`);

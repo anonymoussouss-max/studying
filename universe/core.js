@@ -51,7 +51,7 @@
     return { v: 1, seq: 0, members: {}, applied: {}, pres: {}, visit: { shared: 0, both: false },
       night: null, prefTarget: null, wheel: null, round: null, parked: null, offer: null, guests: 'none', guestAsk: null, easier: {},
       notes: [], gifts: [], invites: [], sit: null, mems: [], wedges: [], chat: [], chatN: 0, read: {}, priv: {}, keeps: [], reminders: [], lantern: {}, objects: {},
-      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null, stickers: {}, openWhen: [], meet: { date: null, by: null, at: 0, list: [] }, tzs: {} };
+      gu: { earned: [], at: 0 }, claireGu: { n: 0, equip: [], at: 0 }, guMode: {}, tour: null, tourGate: { ready: {}, later: null, open: false }, tourDone: false, days: [], tz: null, watch: null, call: null, aiOk: {}, explained: {}, pages: [], welcomed: {}, comp: {}, ribbons: [], prompts: [], favs: {}, recent: [], carry: null, log: [], music: null, stickers: {}, openWhen: [], meet: { date: null, by: null, at: 0, list: [] }, tzs: {}, songs: [], nightMood: null };
   }
   // music: only a provider name and a validated playlist id ever enter the room; the page builds the player address itself
   const MUSIC_ID = { youtube: /^[A-Za-z0-9_-]{12,64}$/ };
@@ -153,6 +153,10 @@
   // a replacement deal of the same match (redeal, something lighter, a rerolled die) keeps what was already used and the loadout
   const keepGu = (nr, r) => { ['cgu', 'cguLog', 'guUsed', 'guLast', 'moves', 'cload', 'gmode'].forEach(k => { if (r[k] !== undefined) nr[k] = r[k]; }); return nr; };
   const TURNS = new Set(['date', 'constellation', 'tuesday', 'chess', 'twenty', 'fib', 'emoji', 'drop4', 'boxes', 'gallows', 'memory', 'fleet', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
+  // board games that may be left half-played across visits: "leave your move", answered when the other one is back
+  const SLOWTURN = new Set(['chess', 'twenty', 'fib', 'emoji', 'drop4', 'boxes', 'gallows', 'memory', 'fleet', 'hex', 'ultimate', 'reversi', 'comet', 'starlock']);
+  // tonight's "quiet evening": the gentle, slow games the wheel chooses from when the room is tired
+  const QUIET = new Set(['question', 'constellation', 'twowin', 'radio', 'postcard', 'putme', 'tuesday', 'earlier', 'qtoo', 'reversi', 'memory', 'scramble', 'twenty', 'thisthat', 'wyr', 'meld', 'tides', 'goodnews', 'jar', 'rtb', 'capsule', 'mixtape', 'daily', 'dream', 'kind', 'bykm', 'date', 'halfway', 'samememory', 'kci', 'museum', 'wavelength']);
   const sealPut = (r, key, mid, v) => { (r.seal[key] = r.seal[key] || {})[mid] = v; const ks = Object.keys(r.seal[key]); if (ks.length >= 2) { r.open[key] = r.seal[key]; delete r.seal[key]; return true; } return false; };
   const sealDone = (r, key) => !!r.open[key];
 
@@ -596,26 +600,31 @@
         if (S.night) { S.night.gn = Object.assign({}, S.night.gn, { [mid]: true }); if (Object.keys(S.members).every(m => S.night.gn[m])) { closeNight(S, now); S.night = null; } } tick(S, now); break; } // the evening ends when both have said goodnight; midnight never ends it
       // ----- wheel -----
       case 'spin': { need(!r || r.status !== 'active', 'finish or set aside the current game first'); if (act.basis !== undefined && (S.wheel ? S.wheel.id : null) !== act.basis) return { S: S0, stale: true };
-        const rnd = seed(act.id), mood = act.mood && MOODS.find(x => x.id === act.mood) ? act.mood : pick(rnd, MOODS).id;
+        const quiet = act.mood === 'quiet' || (!act.mood && S.nightMood && S.nightMood.mood === 'quiet');
+        const rnd = seed(act.id), mood = !quiet && act.mood && MOODS.find(x => x.id === act.mood) ? act.mood : pick(rnd, MOODS).id;
         const wedge = bothHere(S, now) ? S.wedges.find(w => !w.used) : null;
+        const fits = m => GAMES.filter(x => (quiet ? QUIET.has(x.id) : x.moods.includes(m)) && x.id !== 'tribunal');
         let item; if (wedge) { wedge.used = now; item = { game: wedge.game || 'question', q: wedge.text || null, wedge: { from: wedge.from, name: nameOf(S, wedge.from) }, mood: wedge.mood || mood }; }
-        else { const pool = GAMES.filter(x => x.moods.includes(mood) && x.id !== 'tribunal' && !(S.recent || []).includes(x.id)); const gm = pick(rnd, pool.length ? pool : GAMES.filter(x => x.moods.includes(mood))); item = { game: gm.id, mood }; }
+        else { const pool = fits(mood).filter(x => !(S.recent || []).includes(x.id)); const gm = pick(rnd, pool.length ? pool : fits(mood).length ? fits(mood) : GAMES.filter(x => x.moods.includes(mood))); item = { game: gm.id, mood, quiet: quiet || undefined }; }
         S.wheel = Object.assign({ id: act.id, by: mid, at: now, angle: Math.floor(rnd() * 360) }, item); break; }
       // ----- rounds -----
       // rose dice: one roll per request. The server picks from the games that fit right now and starts it, so both screens reveal the same game.
       // A second click (or the partner clicking at the same moment) while that roll is still fresh just joins it.
       case 'dice': { if (S.dice && now - S.dice.at < 8000 && r && r.status === 'active' && r.id === S.dice.id) return { S: S0, stale: true };
         need(!r || r.status !== 'active', 'a game is already on the table');
-        const both = P && here(S, P, now), fit = GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || S.guests === 'both'));
+        const both = P && here(S, P, now); let fit = GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || S.guests === 'both'));
+        if (S.nightMood && S.nightMood.mood === 'quiet') { const q = fit.filter(g => QUIET.has(g.id)); if (q.length) fit = q; }
         need(fit.length, 'no game fits right now; the dice will be ready when someone joins');
         const fresh = fit.filter(g => !(S.recent || []).includes(g.id)), gm = pick(seed(act.id), fresh.length ? fresh : fit);
         S.dice = { id: act.id, game: gm.id, title: gm.title, by: mid, at: now }; act = Object.assign({}, act, { game: gm.id, mood: null }); }
       // falls through: the rolled game starts exactly as if it had been picked
       case 'round.start': {
         const gid = act.game, gm = GAME[gid]; need(gm, 'unknown game'); if (T === 'round.start' && r && r.status === 'active' && r.game === gid && now - r.at < 8000) return { S: S0, stale: true }; need(!r || r.status !== 'active', 'a game is already on the table');
-        if (!gm.solo) need(P && here(S, P, now), 'this game needs both of you here; leave it on the wheel for later instead');
+        const slow = !!act.slow && SLOWTURN.has(gid);
+        if (!gm.solo && !slow) need(P && here(S, P, now), 'this game needs both of you here; leave it on the wheel for later instead');
         if (gid === 'tribunal') need(S.guests === 'both', 'invite both Kaguya and Iroha first');
         const nr = newRound(S, gid, mid, now, act.id, act.mood || (S.wheel && S.wheel.game === gid ? S.wheel.mood : null));
+        if (slow) { nr.slow = true; if (nr.step === 'choose' && nr.game === 'chess') { const h = act.helper === 'iroha' ? 'iroha' : 'kaguya'; nr.data.helpers = { [nr.A]: h, [nr.B]: h }; nr.step = 'play'; nr.data.log.push({ n: 1, text: 'White to move. Helpers: ' + nameOf(S, nr.A) + ' with ' + (h === 'iroha' ? 'Iroha' : 'Kaguya') + ', ' + nameOf(S, nr.B) + ' with ' + (h === 'iroha' ? 'Iroha' : 'Kaguya') + '.' }); } }
         if (S.wheel && S.wheel.q && S.wheel.game === gid && gid === 'question') { nr.data.q = S.wheel.q; nr.data.alt = CONCRETE[nr.data.q] || null; }
         if (S.wheel && S.wheel.wedge && S.wheel.game === gid) nr.wedge = S.wheel.wedge;
         S.round = nr; S.wheel = null; S.easier = {}; if (S.night) { S.night.stay = false; } S.recent = (S.recent || []).concat(gid).slice(-6); break; }
@@ -623,7 +632,7 @@
         if (v === 'lighter') { const nr = keepGu(newRound(S, 'question', r.by, now, r.id + 'L', 'sleepy'), r); delete nr.ask; nr.step = 'play'; nr.quiet = 'Something lighter, then.'; S.round = nr; break; }
         if (Object.keys(r.ask.votes).length >= Object.keys(S.members).length) delete r.ask; break; }
       case 'play': { need(r && r.status === 'active', 'no game on the table'); need(!r.ask, 'waiting for both to choose'); need(Object.keys(S.members).includes(mid), 'not a player');
-        if (!GAME[r.game].solo && !(P && here(S, P, now)) && !['end', 'away'].includes(act.do)) E('your partner stepped away; the round is saved for when you are both here');
+        if (!GAME[r.game].solo && !(r.slow && SLOWTURN.has(r.game)) && !(P && here(S, P, now)) && !['end', 'away'].includes(act.do)) E('your partner stepped away; the round is saved for when you are both here');
         const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; r.moves = Object.assign({}, r.moves, { [mid]: ((r.moves || {})[mid] || 0) + 1 }); r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
       case 'round.redeal': { need(r && r.status === 'active', 'no game'); need(!r.acts, 'this round has started; end it to deal a new one'); need((r.deals || 0) < 20, 'that is plenty of deals');
         const nr = keepGu(newRound(S, r.game, r.by, now, r.id.split('~')[0] + '~' + ((r.deals || 0) + 1), r.mood), r); nr.gu = r.gu; nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
@@ -801,6 +810,16 @@
       case 'gu.companion': { if (!act.key) { delete S.comp[mid]; break; } need(guUsable(S, act.key), 'that Gu has not been earned'); S.comp[mid] = act.key; break; }
       case 'gu.ribbon': { const a = ABIL_BY_KEY[act.key]; need(a && !earnedKeys(S).has(act.key), 'ribbons go on undiscovered Gu'); S.ribbons = S.ribbons.filter(x => !(x.k === act.key && x.from === mid)); S.ribbons.push({ id: act.id, k: act.key, from: mid, msg: txt(act.msg, 200), at: now }); break; }
       case 'gu.ribbon.seen': { const x = S.ribbons.find(y => y.id === act.ribbon); need(x, 'gone'); x.seen = Object.assign({}, x.seen, { [mid]: now }); break; }
+      // ----- a finished round's moment saved straight to the wall (one of you may keep it; both see it approved) -----
+      case 'moment.save': { const gid = act.game && GAME[act.game] ? act.game : '', title = txt(act.title, 80), body = txt(act.body, 600); need(title, 'nothing to keep'); need((S.keeps || []).length < 200, 'the wall is full');
+        const ok = {}; Object.keys(S.members).forEach(m => { ok[m] = true; }); const last = S.lastRound && S.lastRound.game === gid ? S.lastRound : null;
+        S.keeps.push({ id: act.id, kind: 'moment', game: gid, title, body, by: mid, ok, at: now, from: last ? last.id : undefined, moment: true }); break; }
+      // ----- our songs: a shared list of tracks with a line on why, played from either desk -----
+      case 'song.add': { const title = txt(act.title, 60), note = txt(act.note, 80); need(title, 'give the song a name'); S.songs = (S.songs || []).filter(x => x.title.toLowerCase() !== title.toLowerCase()).concat({ id: act.id, by: mid, title, note, at: now }).slice(-60); break; }
+      case 'song.del': { const s0 = (S.songs || []).find(x => x.id === act.song); need(s0, 'gone'); need(s0.by === mid, 'only the one who added it can take it off'); S.songs = S.songs.filter(x => x !== s0); break; }
+      // ----- tonight's mood: one shared pick that steers the wheel, and 'quiet' hides the competitive games -----
+      case 'mood.set': { const m = act.mood === 'quiet' ? 'quiet' : (MOODS.find(x => x.id === act.mood) || {}).id; need(m, 'unknown mood'); S.nightMood = { mood: m, by: mid, at: now }; break; }
+      case 'mood.clear': { S.nightMood = null; break; }
       default: E('unknown action');
     }
     if (bothHere(S, now)) markDay(S, now); // an evening that runs past midnight counts the new day too
@@ -860,7 +879,7 @@
     V.guBanner = !!S.guBanner;
     // a letter for you shows only when it is for and who wrote it, until you open it
     V.openWhen = (S.openWhen || []).filter(x => x.from === mid || x.to === mid).map(x => x.to === mid && !x.openedAt ? { id: x.id, from: x.from, to: x.to, when: x.when, at: x.at, sealed: true } : clone(x));
-    V.meet = clone(S.meet || { date: null, list: [] }); V.tzs = clone(S.tzs || {});
+    V.meet = clone(S.meet || { date: null, list: [] }); V.tzs = clone(S.tzs || {}); V.songs = clone(S.songs || []); V.nightMood = clone(S.nightMood || null);
     V.guGrow = S.guBanner && S.guGrow && S.members[mid] && S.members[mid].role === 'partner' && now - S.guGrow.at < 3 * 864e5 && (S.guGrowSeen || {})[mid] !== S.guGrow.id ? clone(S.guGrow) : null;
     return V;
   }
@@ -876,6 +895,6 @@
     return v;
   }
 
-  const API = { OPEN_WHEN, GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { OPEN_WHEN, GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, SLOWTURN, QUIET, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);

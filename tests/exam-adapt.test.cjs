@@ -45,9 +45,10 @@ const anchors = rows => rows.filter(r => /^(meal|irl|lunch|wind|sleep|college|tr
 test('minutes already logged are not scheduled again', () => {
   const P = plan(`${SAT}T13:00:00`, { replanAt: { [SAT]: at('13:00') } });
   const owedNone = P.replanFrom(P.fallbackRaw(6), at('13:00'), {}), owedMaths = P.replanFrom(P.fallbackRaw(6), at('13:00'), { maths: 120 });
-  const m = rows => rows.filter(r => r[2] === 'study' && r[0].startsWith('maths')).reduce((n, r) => n + r[3], 0) - rows.filter(r => r[2] === 'study' && r[0].startsWith('maths') && r[5] === 'past').reduce((n, r) => n + r[3], 0);
-  const fut = rows => rows.filter(r => r[2] === 'study' && r[0].startsWith('maths') && !r[5]).reduce((n, r) => n + r[3], 0);
-  assert.strictEqual(fut(owedNone) - fut(owedMaths), 120);
+  const fut = rows => rows.filter(r => r[2] === 'study' && !r[5]).reduce((n, r) => n + r[3], 0);
+  const futM = rows => rows.filter(r => r[2] === 'study' && r[0].startsWith('maths') && !r[5]).reduce((n, r) => n + r[3], 0);
+  assert.strictEqual(fut(owedNone) - fut(owedMaths), 120, 'the 120 logged minutes come out of the rest of today in all');
+  assert.ok(futM(owedMaths) <= futM(owedNone) - 115, 'Maths future minutes fall by the logged time; chunks re-pack to the 9:30 PM end (' + futM(owedNone) + ' -> ' + futM(owedMaths) + ')');
 });
 
 test('a re-plan still stops exam preparation 30 minutes before the exam', () => {

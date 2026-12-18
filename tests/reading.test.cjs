@@ -1,5 +1,5 @@
-// Tests for the evening (protected reading removed 5 Dec 2026; past reading logs are untouched). Moved after dinner on 29 Nov 2026: 11:50 PM-1:20 AM is personal reading time, on by default.
-// Study ends by dinner (11:20 PM). Since 29 Nov 2026 a day is a set of lecture packages (6 / 8 / 10 h), placed before dinner;
+// Tests for the evening (protected reading removed 5 Dec 2026; past reading logs are untouched). Moved after dinner on 29 Nov 2026: 11:35 PM-1:20 AM is personal reading time, on by default.
+// Study ends by 9:30 PM, dinner is 11:15-11:35 PM (18 Dec 2026). Since 29 Nov 2026 a day is a set of lecture packages (6 / 8 / 10 h), placed before dinner;
 // a package that does not fit moves whole to tomorrow. Dinner and the 1:30 AM bedtime stay; piano and the
 // after-dinner study block are off. All fixtures are synthetic. Run: node --test tests/reading.test.cjs
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm'), path = require('path');
@@ -16,15 +16,15 @@ const SP = load(), D = '2026-11-24', SUN = '2026-11-29', C0 = { actual14: {}, lo
 const day = (sched, now = -1, d = D) => SP.templateDay({ syl: SP.seedSyllabus(), sched }, d, new Date(d + 'T12:00:00').getDay(), now, C0);
 const study = t => t.rows.filter(r => r.kind === 'study'), sum = rs => rs.reduce((n, r) => n + r.e - r.s, 0);
 const find = (t, id) => t.rows.find(r => r.id === id);
-const DINNER = 1400;
+const DINNER = 1395;
 
 test('protected reading is gone from the routine (5 Dec 2026): 11:50 PM-1:20 AM is free time, open for planning', () => {
   const t = day({ wake: { [D]: 720 } }), r = find(t, 'free-open');
   assert.ok(r, 'free slot present');
-  assert.deepStrictEqual([r.s, r.e, r.kind], [1430, 1520, 'rest']);
+  assert.deepStrictEqual([r.s, r.e, r.kind], [1415, 1520, 'rest']);
   assert.match(r.title, /Free time/);
   assert.ok(!t.rows.some(x => /Reading/.test(x.title)), 'no reading block');
-  assert.deepStrictEqual([find(t, 'dinner').s, find(t, 'ready').s], [1400, 1520], 'dinner and getting ready keep their own times');
+  assert.deepStrictEqual([find(t, 'dinner').s, find(t, 'ready').s], [1395, 1520], 'dinner and getting ready keep their own times');
 });
 
 const pcm = t => study(t).filter(r => ['maths', 'physics', 'chem'].includes(r.subj));
@@ -32,10 +32,10 @@ test('every wake time: study ends by dinner, the day\'s package is whole or move
   for (const W of [600, 720, 780, 840, 900]) {
     const t = day({ wake: { [D]: +W } }), lec = pcm(t).filter(r => r.part === 'lec');
     assert.ok(lec.length + t.moved.length >= 1, 'wake ' + W + ': a lecture is planned or moves whole');
-    assert.ok(sum(pcm(t)) <= 390, 'wake ' + W + ': within the 6-hour package set');
-    assert.ok(study(t).every(r => r.e <= DINNER), 'nothing after 11:20 PM, wake ' + W);
+    assert.ok(sum(pcm(t)) <= 480, 'wake ' + W + ': within the 8-hour default package set');
+    assert.ok(study(t).every(r => r.e <= DINNER), 'nothing after 11:15 PM, wake ' + W);
     const dinner = find(t, 'dinner'), ready = find(t, 'ready'), sleep = t.rows.find(r => r.kind === 'sleep');
-    assert.deepStrictEqual([dinner.s, dinner.e], [1400, 1430], 'dinner 11:20-11:50 PM');
+    assert.deepStrictEqual([dinner.s, dinner.e], [1395, 1415], 'dinner 11:15-11:35 PM');
     assert.deepStrictEqual([ready.s, ready.e], [1520, 1530], 'getting ready 1:20 AM');
     assert.strictEqual(sleep.s, 1530, 'bed at 1:30 AM');
     assert.ok(!t.rows.some(r => r.id === 'piano'), 'no piano');
@@ -76,5 +76,5 @@ test('an edit cannot move study past dinner into reading', () => {
 test('switching reading off restores the old evening', () => {
   const t = day({ reading: false, wake: { [D]: 720 } });
   assert.ok(!find(t, 'free-open'));
-  assert.strictEqual(sum(study(t)), 360);
+  assert.strictEqual(sum(study(t)), 340);
 });

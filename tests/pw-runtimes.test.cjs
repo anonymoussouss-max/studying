@@ -116,7 +116,7 @@ test('Day and Week agree: today\'s lectures, and every fixed commitment on all s
 test('late start and overrun: personal commitment and dinner keep both clock times (Monday and Friday)', () => {
   for (const d of [MON, FRI]) {
     const L = lab(), base = day(L, 720, 0, d), keep = rows => rows.filter(r => /^(personal|dinner)$/.test(r.id)).map(r => `${r.id}@${r.s}-${r.e}`).join(' ');
-    assert.match(keep(base.rows), /personal@\d+-\d+ dinner@1400-1430$/);
+    assert.match(keep(base.rows), /personal@\d+-\d+ dinner@1395-1415$/);
     const late = day(lab(null, { wake: { [d]: 840 } }), 840, 0, d);
     assert.strictEqual(keep(late.rows), keep(base.rows), d + ' late start');
     const done = base.rows.filter(r => r.kind === 'study').reduce((n, r) => n + Math.max(0, Math.min(r.e, 1200) - r.s), 0), over = day(L, 1200, done + 45, d);

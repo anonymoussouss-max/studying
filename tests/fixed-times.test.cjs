@@ -8,7 +8,7 @@ vm.runInNewContext(scripts.find(s => s.includes('root.StudyPlan=api')), ctx);
 const P = ctx.StudyPlan, D = '2026-12-01', DOW = 2;
 const day = (food, extra = {}) => { const t = P.templateDay({ sched: Object.assign({ food: { [D]: food } }, extra) }, D, DOW); return t.rows || t; };
 const at = (rows, id) => { const r = rows.find(x => x.id === id); return r && [r.s, r.e]; };
-const FIXED = { personal: [1230, 1260], dinner: [1400, 1430], ready: [1520, 1530] };
+const FIXED = { personal: [1230, 1260], dinner: [1395, 1415], ready: [1520, 1530] };
 const fixedKept = rows => { for (const [id, se] of Object.entries(FIXED)) assert.deepStrictEqual(at(rows, id), se, id + ' keeps its time'); };
 const noOverlapWithFixed = (rows, id) => { const f = rows.find(x => x.id === id); for (const k of Object.keys(FIXED)) { const [s, e] = FIXED[k]; assert.ok(!(f.s < e && f.e > s), `${id} must not overlap ${k}`); } };
 
