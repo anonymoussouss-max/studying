@@ -1066,7 +1066,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   // The chosen plan lives with the Moon Lab data, so sync and backups carry it.
   // The parsed copy is cached: the planner reads it dozens of times per render, and re-parsing it each time made the desk slow.
   let labCacheRaw=null,labCacheVal=null;
-  const labData=()=>{try{const raw=root.localStorage.getItem('kg-lab-v1')||'{}';if(raw!==labCacheRaw){labCacheRaw=raw;labCacheVal=JSON.parse(raw);}return labCacheVal;}catch(e){labCacheRaw=null;labCacheVal=null;return {};}};
+  const labData=()=>{try{const raw=root.localStorage.getItem('kg-lab-v1')||'{}';if(raw!==labCacheRaw){labCacheRaw=raw;const v=JSON.parse(raw);labCacheVal=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};}return labCacheVal;}catch(e){labCacheRaw=null;labCacheVal=null;return {};}};
   const hours=()=>Math.round(realDay(!!labData().lateSchedule).filter(r=>r[2]==='study').reduce((n,r)=>n+r[3],0)/60*100)/100; // 2 decimals at most, e.g. 6.11
   // a short day is any plan under 12 hours; the 12-hour plan's own short fallback is the 8-hour day
   const shortHours=()=>{const h=hours();return h<12?h:8;};
@@ -1498,9 +1498,10 @@ body.habit-shh #hb-session-card {text-align:center;}
   function skeleton(W,plan,o={}){
     W=Math.max(480,Math.min(1260,Math.round(W/5)*5));
     const seg=[],add=(s,e,kind,id,title,x={})=>{if(e-s>=1)seg.push(Object.assign({s,e,kind,id,title},x));};
-    // the real day's fixed times (29 Nov 2026) apply with reading on: tea 45 min, lunch 4:30-5, evening tea 7:30-7:45,
+    // the real day's fixed times (29 Nov 2026) apply with reading on: tea 45 min, evening tea 7:30-7:45,
     // the IRL commitment 8:30-9 PM (Fridays 9-9:30 PM, none on Sundays), dinner 11:15; reading off keeps the old layout
-    const PK=!!o.reading,TEA=PK?45:30,LUN=PK?[990,1020]:T_LUNCH,PER=!PK?T_PERSONAL:o.dow===0?null:o.dow===5?[1260,1290]:T_PERSONAL;
+    // lunch is 4 hours after waking (10:30 wake -> 2:30 PM), held between 1 PM and 5 PM so an early or late wake still gets a midday meal
+    const PK=!!o.reading,TEA=PK?45:30,L0=Math.max(780,Math.min(1020,W+240)),LUN=PK?[L0,L0+30]:[L0,L0+60],PER=!PK?T_PERSONAL:o.dow===0?null:o.dow===5?[1260,1290]:T_PERSONAL;
     // (16 Dec 2026) a day with an hours target ends when the hours are used up (6 h by ~7:30 PM, 8 h by ~9:30 PM
     // from a noon wake) instead of always running to 10 PM; the tea stays after waking and the breaks are shorter
     const HRS=+o.hours||0;
@@ -1529,7 +1530,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(plan==='sunday'){
       // Sunday (handoff 25 Nov): 90 minutes in total, never a catch-up day. 60 min of the PCM subject furthest below its
       // share (unfinished examples or assigned questions first), then 30 min of German. Lowering or stopping stays available.
-      const from=Math.max(start,T_LUNCH[1]),a=freeAfter(seg,from,60,END);if(a)put(a.s,a.s+60,'SUN',{optional:true});
+      const from=Math.max(start,LUN[1]),a=freeAfter(seg,from,60,END);if(a)put(a.s,a.s+60,'SUN',{optional:true});
       if(G){const b=freeAfter(seg.concat(study.map(x=>({s:x.s,e:x.e}))),a?a.s+75:from,Gb,END);if(b)put(b.s,b.s+Gb,'G',{optional:true});}
       return finish(seg,study,o,W);
     }
@@ -1543,11 +1544,11 @@ body.habit-shh #hb-session-card {text-align:center;}
     // before lunch: 90 + 60 minutes of lecture (an early day also fits revision and homework), 20-minute breaks between
     const prof=adherenceProfile(),skipHour=h=>{const s=prof.byHour[h];return s&&s.n>=4&&s.actual/s.planned<0.35;},lecRatio=(()=>{const t=prof.byType.lecture;return t&&t.n>=3&&t.planned>0?Math.max(1,Math.min(1.5,t.actual/t.planned)):1;})(),lightAt=h=>prof.peakIntr!=null&&h===prof.peakIntr;
     const early=W<=630,gRes=o.german===0?0:30,preCap=Math.min(early?270:HRS?240:150,budget0-gRes),sizes=[[Math.round(90*lecRatio),'L'],[Math.round(60*lecRatio),'L'],[90,'R'],[40,'H']];let t=start,used=0,carry=null,i=0;
-    if(start<T_LUNCH[0]){
-      while(i<sizes.length&&used<preCap){const room=T_LUNCH[0]-t;if(room<15)break;const [sz,role]=sizes[i];const m=Math.min(sz,room,preCap-used);
+    if(start<LUN[0]){
+      while(i<sizes.length&&used<preCap){const room=LUN[0]-t;if(room<15)break;const [sz,role]=sizes[i];const m=Math.min(sz,room,preCap-used);
         put(t,t+m,role);if(m<sz)carry={role,m:sz-m};used+=m;t+=m;i++;
-        if(used<preCap&&T_LUNCH[0]-t>=35){const br=HRS?5:20;add(t,t+br,'life','brk-'+t,'Break · away from the desk',{brk:true});t+=br;}else break;}
-      if(t<T_LUNCH[0])add(t,T_LUNCH[0],'rest','buffer-'+t,'Buffer · unscheduled');
+        if(used<preCap&&LUN[0]-t>=35){const br=HRS?5:20;add(t,t+br,'life','brk-'+t,'Break · away from the desk',{brk:true});t+=br;}else break;}
+      if(t<LUN[0])add(t,LUN[0],'rest','buffer-'+t,'Buffer · unscheduled');
     }
     // after lunch: fixed slots, filled until the day's study budget (8 hours) is used
     const budget=budget0;let left=budget-used,gDone=G===0,reached3=false;
@@ -1555,14 +1556,25 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(HRS){
       // (16 Dec 2026) an hours target packs the afternoon into the free windows up to the day's end time instead of
       // the fixed 5:00/6:30/7:45/9:00/10:50 slots, so 6 h from noon finishes around 7 PM and 8 h around 9 PM
-      const busy=seg.filter(x=>x.kind==='life'&&x.s>=T_LUNCH[1]&&x.s<END).map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);
-      const wins=[];let t0=T_LUNCH[1];for(const [a,b] of busy){if(a>t0&&t0<END)wins.push([t0,Math.min(a,END)]);t0=Math.max(t0,b);}if(t0<END)wins.push([t0,END]);
+      const busy=seg.filter(x=>x.kind==='life'&&x.s>=LUN[1]&&x.s<END).map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);
+      const wins=[];let t0=LUN[1];for(const [a,b] of busy){if(a>t0&&t0<END)wins.push([t0,Math.min(a,END)]);t0=Math.max(t0,b);}if(t0<END)wins.push([t0,END]);
       const raw=[];for(const [a,b] of wins){let t1=a;while(t1+15<=b){const len=Math.min(90,b-t1);raw.push([t1,t1+len]);t1+=len+5;if(t1+15<=b)add(t1-5,t1,'life','brk-'+(t1-5),'Break · away from the desk',{brk:true});}}
       const roles=['P','H','G','P','P','P','P','P'];slots=raw.map((x,k)=>[x[0],x[1],roles[k]||'P']);
-    } else slots=[[1020,1110,sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R'],[1130,1170,'H'],[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
+    } else {
+      // (18 Dec 2026) lunch is 4 h after waking, so the afternoon starts when lunch ends instead of waiting for 5 PM:
+      // study blocks with 20-min breaks fill the time to evening tea; with the noon wake this keeps the old 5:00-6:30 layout
+      const lunchSeg=seg.filter(x=>x.id==='lunch').pop(),r1=sizes.slice(0,i).some(x=>x[1]==='R')?'P':'R',rN=['H','P','P','P'];
+      const pm=[];{let t1=Math.max(lunchSeg?lunchSeg.e:LUN[1],start);
+        while(T_SNACK[0]-t1>=15){let len=Math.min(90,T_SNACK[0]-t1);const rest=T_SNACK[0]-t1-len;
+          if(rest>0&&rest<35)len=Math.round((T_SNACK[0]-t1-20)/2);
+          pm.push([t1,t1+len,pm.length?rN[Math.min(pm.length-1,3)]:r1]);t1+=len;
+          if(T_SNACK[0]-t1>=35){pm.push([t1,t1+20,'brk']);t1+=20;}}}
+      slots=[...pm,[1185,1215,'G'],...(RD?[[1260,1350,'P'],[1370,1400,'P']]:[[1260,1310,'P']])].filter(x=>x[1]>start&&x[0]<END).map(x=>[x[0],Math.min(x[1],END),x[2]]);
+    }
     // (16 Dec 2026) skip a slot you always skip, and put lighter work at your peak interruption hour
-    slots=slots.filter(x=>!skipHour(Math.floor(x[0]/60))).map(x=>lightAt(Math.floor(x[0]/60))&&x[2]==='P'?[x[0],x[1],'R']:x);
+    slots=slots.filter(x=>x[2]==='brk'||!skipHour(Math.floor(x[0]/60))).map(x=>x[2]==='brk'?x:(lightAt(Math.floor(x[0]/60))&&x[2]==='P'?[x[0],x[1],'R']:x));
     for(const [s0,e0,role] of slots){const s=Math.max(s0,start);if(left<5)break;
+      if(role==='brk'){add(s0,e0,'life','brk-'+s0,'Break · away from the desk',{brk:true});continue;}
       if(s0===1260){reached3=true;if(ext)break;}
       if(RD&&s0===1370)add(Math.max(1350,start),1370,'life','brk-1350','Break · away from the desk',{brk:true});
       if(role==='G'){if(G===0){put(s,e0,'P');left-=e0-s;continue;}const g=Math.min(Gb,e0-s);put(s,s+g,'G');if(e0-s-g>=5)put(s+g,e0,'P');gDone=true;left-=e0-s;continue;}
@@ -1571,7 +1583,6 @@ body.habit-shh #hb-session-card {text-align:center;}
       if(carry&&s0===slots[0][0]){const c=Math.min(carry.m,len);put(p,p+c,carry.role,{carry:true});p+=c;len-=c;left-=c;carry=null;}
       // German with no slot left later today takes the latest study time at the end of the day (topUp below), never the middle of a lecture
       if(len>=5){put(p,p+len,role);left-=len;}
-      if(s0===slots[0][0]&&left>=5&&slots.some(x=>x[0]===1130))add(1110,1130,'life','brk-1110','Break · away from the desk',{brk:true});
     }
     if(ext){
       if(reached3){put(Math.max(1260,start),STUDY_END,'P',{ext:true});add(Math.max(STUDY_END,start),1470,'rest','free-ext','Free time · study ends at 9:30 PM');
@@ -1654,7 +1665,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(C){const f=freeList(bz(),Math.max(start,T_SNACK[1])).find(x=>x[0]===Math.max(start,T_SNACK[1]));const m=f?Math.min(C,f[1]-f[0]):0;if(m>=15){study.push({s:f[0],e:f[0]+m,role:'C'});cGot=m;}}
     while(C-cGot>=15){const want=C-cGot;let s=near(want,T_SNACK[1]),m=want;if(s==null){for(m=want-5;m>=15;m-=5){s=near(m,T_SNACK[1]);if(s!=null)break;}}if(s==null)break;study.push({s,e:s+m,role:'C'});cGot+=m;}
     if(C-cGot>=5)noRoom.push({what:'Courses',min:C-cGot});
-    const out=finish(seg,study,o,W);out.noRoom=noRoom;out.moved=best.moved.map(p=>({subj:p.subj,lec:p.lec,fu:p.fu,title:p.title}));return out;
+    // a package chosen for today whose lecture got no block is reported as moving whole, like one the layout dropped (18 Dec 2026)
+    const gotLec=new Set(best.st.filter(x=>x.part==='lec').map(x=>x.subj));
+    const out=finish(seg,study,o,W);out.noRoom=noRoom;
+    out.moved=best.moved.map(p=>({subj:p.subj,lec:p.lec,fu:p.fu,title:p.title}))
+      .concat(o.pkgs.filter(p=>!gotLec.has(p.subj)&&!best.moved.some(m=>m.subj===p.subj)).map(p=>({subj:p.subj,lec:p.lec,fu:p.fu,title:p.title})));
+    return out;
   }
   // first free interval of at least `len` minutes at or after `from`, before `until`
   function freeAfter(seg,from,len,until){const busy=seg.map(x=>[x.s,x.e]).sort((a,b)=>a[0]-b[0]);let t=from;
@@ -1943,8 +1959,12 @@ body.habit-shh #hb-session-card {text-align:center;}
           // (12 Dec 2026) a revision block names its items: this subject's most urgent due items that fit; independent problems only when nothing is due
           if(rv){rows.push(Object.assign({},g,{s:t,subj:fs,title:rv.title,task:{type:'review',subj:fs,items:rv.items}}));t=g.e;break;}
           rows.push(Object.assign({},g,{s:t,subj:fs,title:SNAME[fs]+' · independent problems (older topics count within today\'s allowance)',task:{type:'practice',subj:fs}}));t=g.e;break;}
+        // (18 Dec 2026) a lecture already given time today whose remaining minutes are 1-4 is rounding from the plan's
+        // own blocks, not a block of its own: finish it here instead of planning a "Watch … 1 min" row in the middle of
+        // another task (a resumed lecture's 3-minute tail from logged time is kept)
+        if(k.type==='lecture'&&k.started&&k.rem>0&&k.rem<5){k.rem=0;k.started=false;}
         const m=Math.min(k.rem,g.e-t),last=k.type==='lecture'?t+m:(g.e-t-m<5?g.e:t+m);
-        rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:Object.assign({type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null},k.est?{est:k.est,watch:m}:{})}));
+        if(m>0)rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:Object.assign({type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null},k.est?{est:k.est,watch:m}:{})}));
         k.rem-=m;t=last;
         // a lecture longer than this block carries its remaining watch time into the next eligible block (or the next day)
         if(k.type==='lecture'&&k.rem>0)k.started=true;
@@ -2118,7 +2138,7 @@ body.habit-shh #hb-session-card {text-align:center;}
         const whole=x=>x.part==='lec'?!spread(x):(!split&&x.len<=45);
         // a spread lecture whose last piece would be under 15 minutes starts that much later (free time before it, never inside it)
         if(w.part==='lec'&&!w.went&&!w.late&&spread(w)){let r=w.len,last=0;for(const g of room2()){if(r<=0)break;if(g<15&&g<r)continue;last=Math.min(g,r);r-=last;}
-          w.late=true;if(r<=0&&last<15&&last<w.len&&room-(15-last)>=15){free(t,t+15-last);t+=15-last;continue;}}
+          if(r<=0&&last<15&&last<w.len&&room-(15-last)>=15){w.late=true;free(t,t+15-last);t+=15-last;continue;}}
         if(whole(w)&&w.len>room){ // a lecture or a short block waits for a gap that holds it; other work can use this one
           // work planned later in this gap may come forward to its own start (12 Dec 2026: a 105-minute lecture no gap before lunch held
           // left 2:50-4:30 PM empty, though an independent block was planned from 3:35 PM)
