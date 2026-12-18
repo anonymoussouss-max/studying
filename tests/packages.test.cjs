@@ -65,7 +65,7 @@ test('a package that doesn\'t fit moves whole to tomorrow; it is never squeezed 
 test('unfinished follow-up of a subject comes before its new lecture', () => {
   const syl = SP.seedSyllabus(); syl.revs.push({ id: 'rv0', subj: 'maths', title: 'Basic Mathematics · lecture 20', done: false, made: TUE });
   const t = pcm(day({ wake: { [TUE]: 600 }, hours: { [TUE]: 10 } }, TUE, {}, syl)).map(r => r.title);
-  const old = t.findIndex(x => /^Revise Basic Mathematics · lecture 20/.test(x)), l = t.findIndex(x => /^Watch /.test(x));
+  const old = t.findIndex(x => /^Revise Basic Mathematics · lecture 20/.test(x)), l = t.findIndex(x => /^Watch Basic Mathematics/.test(x));
   assert.ok(old >= 0, 'the earlier re-solving is planned'); assert.ok(l >= 0, 'the new Maths lecture is planned today'); assert.ok(old < l, 'before the new lecture');
 });
 
@@ -77,9 +77,9 @@ test('pauses between subjects are 10-20 minutes, never forced inside a package',
   }
 });
 
-test('fixed times: tea 45 min, lunch 4:30, evening tea 7:30, IRL 8:30 (Fridays 9:00, none on Sundays), dinner 11:15', () => {
+test('fixed times: tea 45 min, lunch 4 h after waking (noon -> 4:00 PM), evening tea 7:30, IRL 8:30 (Fridays 9:00, none on Sundays), dinner 11:15', () => {
   const t = day({ wake: { [TUE]: 720 } }), at = (x, id) => { const r = x.rows.find(y => y.id === id); return r && [r.s, r.e]; };
-  assert.deepStrictEqual(at(t, 'tea'), [720, 765]); assert.deepStrictEqual(at(t, 'lunch'), [990, 1020]); assert.deepStrictEqual(at(t, 'snacks'), [1170, 1185]);
+  assert.deepStrictEqual(at(t, 'tea'), [720, 765]); assert.deepStrictEqual(at(t, 'lunch'), [960, 990]); assert.deepStrictEqual(at(t, 'snacks'), [1170, 1185]);
   assert.deepStrictEqual(at(t, 'personal'), [1230, 1260]); assert.deepStrictEqual(at(t, 'dinner'), [1395, 1415]);
   assert.deepStrictEqual(at(day({ wake: { [FRI]: 720 } }, FRI), 'personal'), [1260, 1290], 'Friday 9:00-9:30 PM');
   assert.strictEqual(at(day({ wake: { [SUN]: 720 }, plan: { [SUN]: 'normal' } }, SUN), 'personal'), undefined, 'none on Sundays');
@@ -99,7 +99,7 @@ test('Courses (1 h) and German (30 min) sit outside the PCM budget and only use 
   const t = day({ wake: { [TUE]: 630 } }), c = study(t).filter(r => r.subj === 'courses'), g = study(t).filter(r => r.subj === 'german');
   assert.strictEqual(sum(c) + (t.noRoom.find(x => x.what === 'Courses') || { min: 0 }).min, 60, 'Courses placed whole or named "no room today"');
   assert.strictEqual(sum(g) + (t.noRoom.find(x => x.what === 'German') || { min: 0 }).min, 30, 'German placed whole or named "no room today"');
-  assert.ok(c.some(r => r.s === 1150), 'Courses get the free gap before evening tea');
+  assert.ok(c.some(r => r.s === 1155), 'Courses get the free gap before evening tea');
   assert.ok(g.every(r => r.s >= 1185), 'German sits after the evening tea slot when Courses take that gap first');
   assert.ok(sum(pcm(t)) >= 420, 'the Maths + Physics packages are whole beside them');
   const sat = day({ wake: { [TUE]: 720 }, hours: { [TUE]: 8 } });

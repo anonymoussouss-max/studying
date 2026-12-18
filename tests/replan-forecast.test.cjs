@@ -76,7 +76,7 @@ test('an eight-hour day after the weekly review is re-planned inside eight hours
 test('capacity is the selected allowance minus German, astrophysics and diploma: never a fixed six hours', () => {
   const six = SP.pcmCapacity(lab(), MON), eight = SP.pcmCapacity(lab({ allow8: { from: MON } }), MON);
   assert.strictEqual(six.weekly, 2370, '6 days of the reading-off day plan (Monday 310 with the piano, Tue–Sat 400 each) + Sunday 60; no diploma assignment, no diploma time');
-  assert.strictEqual(eight.weekly, 2450, 'allow8 lifts the Monday plan to 390; Tue–Sat already plan 400 (18 Dec 2026)');
+  assert.strictEqual(eight.weekly, 2525, 'allow8 lifts the Monday plan to 390; Tue–Sat pack 415 with lunch 4 h after waking (18 Dec 2026)');
   const gentle = SP.pcmCapacity(lab({ gentle: { on: true, max: 90, from: MON, day: {} } }), MON);
   assert.ok(gentle.weekly < six.weekly && gentle.days.every(d => d.pcm <= 90), 'Gentle Return cap lowers capacity');
   const astro = SP.pcmCapacity(lab({ astro: { min: 30 } }), MON);

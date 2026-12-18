@@ -21,7 +21,8 @@ test('the rest of the day keeps its blocks; missed work only goes where there is
     const fut = t => sig(study(t).filter(r => r.e > at).map(r => Object.assign({}, r, { s: Math.max(r.s, at) })));
     assert.deepStrictEqual(JSON.stringify(fut(b)), JSON.stringify(fut(a)), `wake ${W}, re-plan ${at}: nothing moves`);
   }
-  const on = day(895, 50, 1010, 1010); assert.strictEqual(on.shift.carried, 0); assert.strictEqual(on.shift.left.length, 0);
+  // 70 min logged is the whole 3:15-4:25 PM plan up to the re-plan moment (lunch is 5:00-5:30 PM at this wake, 18 Dec 2026)
+  const on = day(895, 70, 1010, 1010); assert.strictEqual(on.shift.carried, 0); assert.strictEqual(on.shift.left.length, 0);
   // 45 min behind on a full day: Courses and German give way first; with study ending at 9:30 PM 30 min of the missed Maths still fits and 15 min is named as left over (18 Dec 2026)
   const behind = day(660, 150, 900, 900); assert.strictEqual(behind.shift.carried, 45);
   assert.ok(behind.shift.left.reduce((n, x) => n + x.min, 0) <= 15, 'at most 15 min of carried work is left over');
@@ -34,7 +35,7 @@ test('behind: what wasn\'t done is carried, the lecture stays whole, and nothing
   assert.ok(b.shift.carried > 0, 'something was carried');
   const lec = study(b).filter(r => r.part === 'lec' && r.s >= at), la = study(a).filter(r => r.part === 'lec' && r.s >= at);
   assert.strictEqual(lec.length, 1, 'one lecture block'); assert.strictEqual(lec[0].e - lec[0].s, la[0].e - la[0].s, 'the whole lecture');
-  assert.strictEqual(lec[0].s, 17 * 60, 'right after lunch');
+  assert.strictEqual(lec[0].s, 17.5 * 60, 'right after lunch (4:00-4:30 PM at this wake, 18 Dec 2026)');
   assert.ok(b.shift.left.length && b.shift.left.every(x => x.role !== 'K'), 'what has no room before 10 PM is named, and it is never package work');
   assert.deepStrictEqual(JSON.stringify(fixed(b)), JSON.stringify(fixed(a)), 'meals, tea, the commitment and bed keep their times');
 });
@@ -85,7 +86,7 @@ test('the button sits beside "I just woke up" on the table, and on the desk\'s C
 const dayH = (W, h, shift, now, used) => SP.templateDay({ syl: SP.seedSyllabus(), sched: { wake: { [D]: W }, hours: { [D]: h }, shift: shift == null ? {} : { [D]: shift } } }, D, 1, now,
   { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used });
 test('study logged after the re-plan keeps the carried lecture where it was put', () => {
-  const at = 840, a = dayH(600, 6, { at, used: 0 }, at, 0), b = dayH(600, 6, { at, used: 0 }, at + 60, 60);
+  const at = 870, a = dayH(600, 6, { at, used: 0 }, at, 0), b = dayH(600, 6, { at, used: 0 }, at + 60, 60);
   const fut = t => JSON.stringify(t.rows.filter(r => r.kind === 'study' && r.s >= at).map(r => [r.role, r.part || '', r.s, r.e]));
   assert.strictEqual(fut(b), fut(a), 'the same blocks at the same times');
   assert.ok(a.rows.some(r => r.part === 'lec' && r.s === at), 'the missed lecture starts at the moment of the re-plan');

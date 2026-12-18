@@ -21,7 +21,8 @@ const total = rows => study(rows).reduce((n, r) => n + (r.e != null ? r.e - r.s 
 const day = (lab, now, ctx = CTX, d = MON, dow = 1) => plan(iso(d, now), lab).templateDay(lab, d, dow, now, ctx);
 // whole desk rows (offsets from 10:30 AM) for a wake time, seen at the wake time
 const deskRows = (W, more = {}) => { const lab = seeded(Object.assign({ sched: Object.assign({ reading: false, wake: { [MON]: W } }, more) })); return plan(iso(MON, W), lab).fallback(1); };
-const TEMPLATES = { normal: [720, 340], early: [600, 460], late: [780, 320], later: [840, 280], verylate: [900, 220] };
+// lunch is 4 h after waking (clamped 1-5 PM, 18 Dec 2026): the 1 PM and 3 PM wakes lunch later than before and plan 300 / 240 study minutes
+const TEMPLATES = { normal: [720, 340], early: [600, 460], late: [780, 300], later: [840, 280], verylate: [900, 240] };
 
 test('1. every template has its checked study total, German included', () => {
   for (const [name, [W, want]] of Object.entries(TEMPLATES)) {
@@ -30,7 +31,7 @@ test('1. every template has its checked study total, German included', () => {
     assert.strictEqual(study(rows).filter(r => r.subj === 'german').reduce((n, r) => n + r.minutes, 0), 30, name + ' German');
   }
   assert.strictEqual(total(deskRows(720, { extend: { [MON]: true } })), 340, 'the optional extension is free time now that study ends at 9:30 PM (18 Dec 2026)');
-  assert.strictEqual(total(deskRows(690)), 340, '11:30 wake');
+  assert.strictEqual(total(deskRows(690)), 370, '11:30 wake (lunch 3:30 PM, 18 Dec 2026)');
 });
 
 test('2. no overlaps or gaps: the day is one continuous line from waking to sleep', () => {
@@ -102,7 +103,8 @@ test('10. meals, the personal commitment, getting ready and sleep survive every 
   const at = (rows, id) => rows.find(r => r.id === id);
   for (const W of [600, 720, 780, 840, 900]) for (const ext of [false, true]) {
     const rows = deskRows(W, ext ? { extend: { [MON]: true } } : {}), c = id => at(rows, id) && 630 + at(rows, id).start;
-    assert.deepStrictEqual([c('lunch'), c('snacks'), c('personal'), c('dinner'), c('ready'), c('sleep')], [960, 1170, 1230, 1395, 1520, 1530], `${W} ${ext}`);
+    const L = Math.max(780, Math.min(1020, W + 240)); // lunch 4 h after waking, held between 1 PM and 5 PM (18 Dec 2026)
+    assert.deepStrictEqual([c('lunch'), c('snacks'), c('personal'), c('dinner'), c('ready'), c('sleep')], [L, 1170, 1230, 1395, 1520, 1530], `${W} ${ext}`);
   }
   const f = day(seeded({ sched: { reading: false, wake: { [MON]: 720 }, food: { [MON]: [{ at: 1050, len: 20 }] } } }), 720);
   assert.ok(f.rows.some(r => r.id === 'food-0' && r.s === 1050 && r.e === 1070));
