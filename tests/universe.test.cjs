@@ -328,3 +328,9 @@ test('Game Wheel UI: sheet controls are wired and Rose Dice stays usable', () =>
   assert.doesNotMatch(helper, /act\('tone', \{ tone:/);
   assert.match(helper, /paintPicker\(\)/);
 });
+
+test('Game Wheel overlay: open sheets hide background controls and phone label stays readable', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.match(html, /body:has\(dialog\[open\]\) #scene \.hot,body:has\(dialog\[open\]\) #table,body:has\(dialog\[open\]\) \.roomnav\{display:none\}/);
+  assert.match(html, /wheel: 'Game wheel'/);
+});
