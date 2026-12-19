@@ -1657,10 +1657,10 @@ body.habit-shh #hb-session-card {text-align:center;}
     // PCM before the extras (18 Dec 2026): free windows of 30+ minutes left before 9:30 PM go to PCM up to the day's hours
     // (owed work only: a lecture in progress, revision, homework; never a new lecture), before German and Courses get time.
     const bz=()=>blockerSegs(seg,o,W).map(x=>[x.s,x.e]).concat(study.map(x=>[x.s,x.e]));
-    {const allow=Math.min(cap-30,+o.budget||cap);let pm=best.mins||0;for(const [x,y] of freeList(bz(),from0)){if(allow-pm<30)break;const len=Math.min(y-x,allow-pm);if(len<30)continue;study.push({s:x,e:x+len,role:'F'});pm+=len;}}
+    {const allow=Math.min(cap-30,+o.budget||cap);let pm=best.mins||0;for(const [x,y] of freeList(bz(),from0).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])||a[0]-b[0])){if(allow-pm<15)break;let len=Math.min(y-x,allow-pm);if(len<15)continue;if(y-x-len>0&&y-x-len<15)len=y-x-15;if(len<15)continue;study.push({s:x,e:x+len,role:'F'});pm+=len;}}
     // extras, outside the study budget: German nearest 7:45 PM first, then Courses after evening tea when free (18 Dec 2026: German before Courses)
     const C=Math.max(0,Math.min(120,Math.round((o.courses==null?60:+o.courses)/5)*5)),G=o.german===0?0:Math.max(15,Math.min(90,o.german||30));let cGot=0;
-    const near=(len,pref)=>{let c=null;for(const [a,b] of freeList(bz(),start)){if(b-a<len)continue;const x=Math.max(a,Math.min(pref,b-len));if(c==null||Math.abs(x-pref)<Math.abs(c-pref))c=x;}return c;};
+    const near=(len,pref)=>{let c=null;for(const [a,b] of freeList(bz(),from0)){if(b-a<len)continue;const x=Math.max(a,Math.min(pref,b-len));if(c==null||Math.abs(x-pref)<Math.abs(c-pref))c=x;}return c;};
     if(G){const s=near(G,T_SNACK[1]);if(s!=null)study.push({s,e:s+G,role:'G'});else noRoom.push({what:'German',min:G});}
     if(C){const f=freeList(bz(),Math.max(start,T_SNACK[1])).find(x=>x[0]===Math.max(start,T_SNACK[1]));const m=f?Math.min(C,f[1]-f[0]):0;if(m>=15){study.push({s:f[0],e:f[0]+m,role:'C'});cGot=m;}}
     while(C-cGot>=15){const want=C-cGot;let s=near(want,T_SNACK[1]),m=want;if(s==null){for(m=want-5;m>=15;m-=5){s=near(m,T_SNACK[1]);if(s!=null)break;}}if(s==null)break;study.push({s,e:s+m,role:'C'});cGot+=m;}
@@ -1963,7 +1963,7 @@ body.habit-shh #hb-session-card {text-align:center;}
         // own blocks, not a block of its own: finish it here instead of planning a "Watch … 1 min" row in the middle of
         // another task (a resumed lecture's 3-minute tail from logged time is kept)
         if(k.type==='lecture'&&k.started&&k.rem>0&&k.rem<5){k.rem=0;k.started=false;}
-        const m=Math.min(k.rem,g.e-t),last=k.type==='lecture'?t+m:(g.e-t-m<5?g.e:t+m);
+        const m=Math.min(k.rem,g.e-t),last=k.type==='lecture'?t+m:(g.e-t-m<15?g.e:t+m);
         if(m>0)rows.push(Object.assign({},g,{s:t,e:last,subj:k.subj,title:k.title,task:Object.assign({type:k.type,subj:k.subj,cont:!!k.cont,ref:k.ref?{chapter:k.ref.chapter,lec:k.ref.lec,id:k.ref.id}:null},k.est?{est:k.est,watch:m}:{})}));
         k.rem-=m;t=last;
         // a lecture longer than this block carries its remaining watch time into the next eligible block (or the next day)
