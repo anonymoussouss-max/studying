@@ -280,6 +280,24 @@ body:not(:has(#room)){background:linear-gradient(170deg,#f6dccb,#ecc6b6 60%,#dcb
 dialog{background:rgb(255 244 234 / .96);color:#4a2433;border-color:rgb(190 140 130 / .4)}dialog .in .small{color:#7a5060}
 dialog button{background:#fff8f2;color:#4a2433;border-color:rgb(170 120 110 / .4)}dialog button.pri{background:#7d3b52;border-color:#7d3b52;color:#fff}
 dialog .sealed{background:rgb(125 59 82 / .06);border-color:rgb(170 120 110 / .35)}dialog :focus-visible{outline-color:#7d3b52}
+dialog .gw-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:.4rem;margin:.35rem 0 .65rem}
+dialog .gw-modes button{min-height:44px;padding:.35em .55em;line-height:1.2}
+dialog .gw-filter{display:flex;align-items:center;gap:.55rem;margin:.4rem 0 .6rem;padding-right:3.2rem}
+dialog .gw-filter label{flex:none;color:#7a5060;font-size:.86rem}
+dialog .gw-filter select{flex:1;min-width:0;min-height:44px;background:#fff8f2;color:#4a2433;border:1px solid rgb(170 120 110 / .4);border-radius:10px;padding:.45em .65em}
+dialog .gw-card{margin:.8rem 0;padding:.9rem 1rem;border-radius:14px;background:#fffaf5;border:1px solid rgb(170 120 110 / .35);color:#4a2433;text-align:left}
+dialog .gw-card:focus{outline:none}
+dialog .gw-card h3{font-size:1.18rem;line-height:1.25;margin:0 0 .2rem;text-wrap:balance}
+dialog .gw-sub{display:block;font-size:.85rem;color:#7a5060;margin-bottom:.45rem}
+dialog .gw-meta{display:flex;flex-wrap:wrap;gap:.35rem .65rem;margin:0 0 .55rem;font-size:.85rem;color:#7a5060}
+dialog .gw-tag{display:inline-block;padding:.08em .55em;border-radius:999px;background:rgb(125 59 82 / .1);color:#4a2433}
+dialog .gw-card p{margin:.4rem 0;line-height:1.5}
+dialog .gw-card .gw-why{font-size:.86rem;color:#7a5060}
+dialog .gw-pass{margin:.55rem 0 0;padding:.45rem .65rem;border-left:3px solid #7d3b52;background:rgb(125 59 82 / .06);border-radius:0 8px 8px 0;font-size:.86rem;color:#7a5060}
+dialog .gw-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+dialog .gw-actions button{min-height:44px}
+dialog .dice .gw-actions{margin-top:0}
+#sheetin .chips:has(>[data-pick-game="chess"]:only-child){grid-template-columns:1fr}
 .dice{background:rgb(125 59 82 / .06);border-color:rgb(170 120 110 / .3)}
 #chat{background:rgb(255 244 234 / .96);color:#4a2433}#chat header b{font-family:var(--head)}
 #chat button{background:#fff8f2;color:#4a2433;border-color:rgb(170 120 110 / .4)}#chat button.pri{background:#7d3b52;border-color:#7d3b52;color:#fff}
@@ -706,7 +724,8 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   <div id="replybar" hidden></div>
   <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/light.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/core.js"></script><script src="universe/music.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/light.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/wheel-games.js"></script>
+  <script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
 (() => {
@@ -1406,6 +1425,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   document.addEventListener('click', e => {
     const t = e.target.closest('button,[data-do],[data-open]'); if (!t || !V || !t.closest('#main')) return; const d = t.dataset;
     if (d.react) return act('react', { e: d.react });
+    if (wheelClick(d)) return;
     if (d.tone) return act('tone', { v: d.tone });
     if (d.open) return openSheet(d.open === 'wheel' ? 'picker' : d.open);
     if (d.ui === 'fleetv') { ui.fleetView = d.v === 'own' ? 'own' : 'sea'; return render(); }
@@ -1596,8 +1616,28 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     lantern() { const l = V.lantern[ME()], p = P(), pl = p && V.lantern[p];
       return `<h2>A lantern for a short visit</h2>${pl ? `<p>${esc(nm(p))} is around for a bit (until ${new Date(pl.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</p>` : ''}
         ${l ? `<p>Your lantern burns until ${new Date(l.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p><div class="chips"><button data-s="lantern" data-mins="15" data-extend="1">+15 min</button><button data-s="lantern" data-mins="0">Put it out</button></div>` : `<p>I’m around for a bit:</p><div class="chips">${[15, 30, 60].map(m => `<button data-s="lantern" data-mins="${m}">${m} minutes</button>`).join('')}</div>`}${closeBtn}`; },
-    picker() { return `<h2>All the games</h2><div class="row tone" role="group" aria-label="Tonight’s tone"><span class="small">Tonight’s tone:</span>${[['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']].map(([v, l]) => `<button data-tone="${v}" aria-pressed="${V.tone === v}">${l}</button>`).join('')}</div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">Can’t decide? Let the rose choose.</p><button class="pri" data-roll="1"${rolling ? ' disabled aria-busy="true"' : ''}>🌹 Roll for a game</button></div>${['play', 'deep'].map(k => `<h3>${k === 'play' ? 'Playful, creative and cooperative' : 'For deeper conversations'}</h3><div class="chips">${O.GAMES.filter(g => g.kind === k).map(g => `<button data-pick-game="${g.id}">${esc(g.title)}</button>`).join('')}</div>`).join('')}
-      <p class="small">Starting a game needs you both here (except Tomorrow’s Postcard). On a solo visit, put one on the wheel instead.</p>${closeBtn}`; },
+    picker() {
+      const modes = [['deep', '🌙 Deep'], ['in_between', '✨ In-Between'], ['casual', '🎲 Casual'], ['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']];
+      const wm = window._wheelMode || 'playful';
+      const wv = window._wheelVibe || 'all';
+      const wc = window._wheelCard || null;
+      const WG = window.OLU_WHEEL_GAMES;
+      const families = (WG && WG.VIBE_FAMILIES) || ['cozy', 'deep-talk', 'luck-speed', 'memory-story', 'puzzle-board', 'roleplay', 'silly-debate', 'trivia', 'visual-play', 'word'];
+      const nice = v => v === 'all' ? 'All vibes' : v.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
+      const flag = { tender: 'Tender territory', vulnerable: 'Vulnerable territory' }[wc && wc.content_flag] || '';
+      const cardHtml = wc ? `<div class="gw-card" id="gwcard" tabindex="-1" aria-live="polite">
+        <h3>${esc(wc.title)}</h3>
+        <span class="gw-sub">${esc(nice(wc.vibe_family))} · ${esc(wc.subtitle)}</span>
+        <p class="gw-meta"><span>⏱ ${wc.minutes} min</span><span>🎒 ${esc(wc.prep)}</span><span>🎯 ${wc.intensity}/3</span><span class="gw-tag">${esc(wc.source_type)}</span>${flag ? `<span class="gw-tag">${esc(flag)}</span>` : ''}</p>
+        <p><b>Setup:</b> ${esc(wc.steps.setup)}</p>
+        <p><b>Round:</b> ${esc(wc.steps.round)}</p>
+        <p><b>End:</b> ${esc(wc.steps.end)}</p>
+        <p class="gw-why"><b>Why it helps:</b> ${esc(wc.why)}</p>
+        ${wc.pass_rule ? `<p class="gw-pass">🕊️ ${esc(wc.pass_rule)}</p>` : ''}
+        <div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll another</button>${wc.pass_rule ? `<button data-wheel-pass="1">Pass without explaining</button>` : ''}</div>
+      </div>` : '';
+      return `<h2>Game Wheel</h2><p class="small">550 ideas for two, from deep talks to silly dares. Pick a mood, narrow the vibe, then let the rose choose.</p><div class="row tone gw-modes" role="group" aria-label="Game Wheel mode">${modes.map(([v, l]) => `<button data-wheel-mode="${v}" aria-pressed="${wm === v}">${l}</button>`).join('')}</div><div class="gw-filter"><label for="gwvibe">Vibe</label><select id="gwvibe" data-wheel-vibe>${['all', ...families].map(v => `<option value="${esc(v)}"${wv === v ? ' selected' : ''}>${esc(nice(v))}</option>`).join('')}</select></div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">${wc ? esc(wc.title) : 'Can’t decide? Let the rose choose.'}</p><div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll for a game</button><button data-roll="1">🎲 Pick from our table games</button></div></div>${cardHtml}<div class="chips" style="margin-top:10px"><button data-pick-game="chess">♟️ Chess</button></div>${closeBtn}`;
+    },
     mood() { const cur = V.nightMood ? V.nightMood.mood : null, p = P();
       return `<h2>🌙 Tonight’s mood</h2><p class="small">One pick for both of you. It steers the wheel; <b>Quiet evening</b> keeps the wheel and the dice to gentle games.</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-mood-set="${m.id}" aria-pressed="${cur === m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}<button data-mood-set="quiet" aria-pressed="${cur === 'quiet'}">🌙 Quiet evening</button></div>${cur ? `<div class="row"><button data-mood-clear="1">Clear tonight’s mood</button></div><p class="small">Set by ${V.nightMood.by === ME() ? 'you' : esc(nm(V.nightMood.by))}.</p>` : ''}${closeBtn}`; },
     songs() { const L = (V.songs || []).slice().reverse(), p = P();
@@ -1649,9 +1689,33 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   function finishRoll(d, wait) { rollBtns(false);
     setTimeout(() => { roseSay(roseBox(), `${d.title}`); floaty('🌹', 2);
       setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'picker') sheet.close(); const o = $('roseroll'); if (o) o.hidden = true; rollBtns(true); }, calmNow() ? 900 : 1500); }, wait); }
+  function paintPicker() {
+    ui.sheetHtml = SHEETS.picker();
+    $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + ui.sheetHtml;
+  }
+  function wheelClick(d) {
+    if (d.wheelMode) { window._wheelMode = d.wheelMode; window._wheelCard = null; if (d.wheelMode === 'playful' || d.wheelMode === 'sweet') act('tone', { v: d.wheelMode }); paintPicker(); const b = $('sheetin').querySelector(`[data-wheel-mode="${d.wheelMode}"]`); if (b) b.focus(); return true; }
+    if (d.wheelRoll) {
+      const WG = window.OLU_WHEEL_GAMES;
+      if (WG) {
+        window._wheelSeen = window._wheelSeen || [];
+        const picked = WG.pick(window._wheelMode || 'playful', { exclude: window._wheelSeen.slice(-25), vibe: window._wheelVibe || 'all', safeOnly: !!(V.nightMood && V.nightMood.mood === 'quiet') });
+        window._wheelCard = picked; window._wheelSeen = window._wheelSeen.slice(-80); window._wheelSeen.push(picked.id);
+        paintPicker();
+        const card = $('sheetin').querySelector('.gw-card');
+        if (card) { card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
+        else { const b = $('sheetin').querySelector('[data-wheel-roll]'); if (b) b.focus(); }
+      }
+      return true;
+    }
+    if (d.wheelPass) { window._wheelCard = null; paintPicker(); const b = $('sheetin').querySelector('[data-wheel-roll]'); if (b) b.focus(); return true; }
+    return false;
+  }
   function bindSheet(kind) { const S = $('sheetin');
+    S.onchange = e => { const v = e.target.closest('[data-wheel-vibe]'); if (!v) return; window._wheelVibe = v.value; window._wheelCard = null; paintPicker(); const s = $('gwvibe'); if (s) s.focus(); };
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
+      if (wheelClick(d)) return;
       if (d.owSend) { const w = S.querySelector('input[name=owwhen]:checked'), tx = $('owtx'), t = tx ? tx.value.trim() : ''; if (!t) return toast('Write the letter first'); act('ow.write', { when: w ? w.value : O.OPEN_WHEN[0], text: t }); tx.value = ''; return toast('💌 Sealed'); }
       if (d.owOpen) { ui.owJust = d.owOpen; act('ow.open', { ow: d.owOpen }); return liveSheet(); }
       if (d.owRemove) { act('ow.remove', { ow: d.owRemove }); return toast('Taken back'); }

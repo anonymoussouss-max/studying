@@ -285,3 +285,46 @@ test('chess: castling, en passant, and a helper who always offers a legal move',
   assert.equal(O.chessStatus(chk, 'w'), 'check');
   assert.ok(O.chessLegal(chk, 'w').length > 0);
 });
+
+test('Game Wheel: 550 normalized playable games match the JSON reference and picks honor filters', () => {
+  const WG = require('../universe/wheel-games.js'), ref = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'universe', 'wheel-games.json'), 'utf8'));
+  assert.equal(WG.GAMES.length, 550); assert.equal(ref.total, 550);
+  assert.deepEqual(JSON.parse(JSON.stringify(WG.GAMES)), ref.games);
+  assert.equal(WG.VIBE_FAMILIES.length, 10);
+  const count = (arr, fn) => arr.reduce((m, x) => (m[fn(x)] = (m[fn(x)] || 0) + 1, m), {});
+  assert.deepEqual(count(WG.GAMES, g => g.tier), { close_deep: 200, in_between: 150, casual: 200 });
+  assert.deepEqual(count(WG.GAMES, g => g.source_type), { original: 458, classic: 47, published: 45 });
+  assert.equal(WG.GAMES.filter(g => g.curated).length, 45);
+  for (const g of WG.GAMES) {
+    assert.ok(WG.VIBE_FAMILIES.includes(g.vibe_family), g.id + ' vibe');
+    assert.ok(['none', 'tender', 'vulnerable'].includes(g.content_flag), g.id + ' flag');
+    assert.ok(g.steps && g.steps.setup && g.steps.round && g.steps.end, g.id + ' steps');
+    assert.ok(g.minutes > 0 && g.prep && g.intensity >= 1 && g.intensity <= 3 && g.why, g.id + ' card metadata');
+  }
+  for (const g of WG.GAMES.filter(x => x.tier === 'close_deep')) assert.equal(g.pass_rule, 'Pass or skip anytime without explaining.');
+  for (let i = 0; i < 60; i++) {
+    const g = WG.pick('deep', { vibe: 'deep-talk', exclude: ['d-001'] });
+    assert.equal(g.modes.includes('deep'), true); assert.equal(g.vibe_family, 'deep-talk'); assert.notEqual(g.id, 'd-001');
+  }
+  const deep = WG.GAMES.filter(g => g.modes.includes('deep')), vi = deep.findIndex(g => g.content_flag === 'vulnerable'), real = Math.random;
+  assert.ok(vi >= 0);
+  let n = 0; Math.random = () => (++n === 1 ? 0.99 : (vi + 0.1) / deep.length);
+  try {
+    const got = WG.pick('deep', { exclude: deep.filter(g => g.content_flag !== 'vulnerable').map(g => g.id), safeOnly: true });
+    assert.notEqual(got.content_flag, 'vulnerable', 'safeOnly must not fall back to vulnerable cards');
+  } finally { Math.random = real; }
+});
+
+test('Game Wheel UI: sheet controls are wired and Rose Dice stays usable', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.match(html, /<script src="universe\/wheel-games\.js"><\/script>/);
+  const pi = html.indexOf('    picker() {'), pick = html.slice(pi, html.indexOf('\n    },', pi));
+  for (const attr of ['data-wheel-mode=', 'data-wheel-vibe', 'data-wheel-roll="1"', 'data-wheel-pass="1"', 'data-roll="1"', 'data-pick-game="chess"']) assert.ok(pick.includes(attr), attr);
+  const wi = html.indexOf('  function bindSheet(kind)'), sheet = html.slice(wi, wi + 700);
+  assert.match(sheet, /if \(wheelClick\(d\)\) return;/);
+  assert.match(sheet, /S\.onchange = e =>/);
+  const hi = html.indexOf('  function wheelClick(d)'), helper = html.slice(hi, wi);
+  assert.match(helper, /act\('tone', \{ v: d\.wheelMode \}\)/);
+  assert.doesNotMatch(helper, /act\('tone', \{ tone:/);
+  assert.match(helper, /paintPicker\(\)/);
+});
