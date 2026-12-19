@@ -334,3 +334,8 @@ test('Game Wheel overlay: open sheets hide background controls and phone label s
   assert.match(html, /body:has\(dialog\[open\]\) #scene \.hot,body:has\(dialog\[open\]\) #table,body:has\(dialog\[open\]\) \.roomnav\{display:none\}/);
   assert.match(html, /wheel: 'Game wheel'/);
 });
+
+test('Game Wheel overlay: presence and heart chips hide behind open sheets', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  assert.match(html, /body:has\(dialog\[open\]\) \.presence,body:has\(dialog\[open\]\) \.pchip\{display:none\}/);
+});
