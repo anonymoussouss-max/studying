@@ -1523,7 +1523,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:35 PM-1:20 AM is protected reading; study ends by dinner (11:15 PM),
     // the extended evening can run before dinner, but the after-dinner study block and piano are off,
     // and study the block displaces is simply not scheduled (no catch-up, no squeezed breaks, gaps stay free)
-    const RD=!!o.reading,budget0=Math.max(60,Math.min(HRS?600:480,+o.budget||480)),studyEnd=HRS?Math.min(STUDY_END,W+budget0+90):STUDY_END,END=Math.min(RD?T_DINNER[0]:T_READY,studyEnd);if(RD)add(Math.max(T_RD[0],start),T_RD[1],'rest','free-open','Free time · open for planning'); // 5 Dec 2026: protected reading removed from the routine at Ayan's request; dinner and bedtime keep their own times. 18 Dec 2026: an unset day is 8 h
+    const RD=!!o.reading,budget0=Math.max(60,Math.min(HRS?600:480,+o.budget||480)),studyEnd=(HRS&&!o.pkgNow&&!(PK&&Array.isArray(o.pkgs)))?Math.min(STUDY_END,W+budget0+90):STUDY_END,END=Math.min(RD?T_DINNER[0]:T_READY,studyEnd);if(RD)add(Math.max(T_RD[0],start),T_RD[1],'rest','free-open','Free time · open for planning'); // 5 Dec 2026: protected reading removed from the routine at Ayan's request; dinner and bedtime keep their own times. 18 Dec 2026: an unset day is 8 h
     const study=[],put=(s,e,role,x={})=>{if(e-s>=5)study.push(Object.assign({s,e,role},x));};
     // with reading after dinner the evening (9:00-10:30, 10:50-11:20 PM) is ordinary budgeted study, so the old fixed extension stays for reading-off days only
     const ext=!!o.extend&&!RD&&!HRS;
@@ -1706,7 +1706,7 @@ body.habit-shh #hb-session-card {text-align:center;}
             after=t=>{for(let ch=true;ch;){ch=false;for(const x of fx)if(x.s<=t&&x.e>t){t=x.e;ch=true;}}return t;};
           // window by window: rows move along by what the lecture still needs; a lecture running into a fixed row goes on after it
           // (as the plan spreads lectures), anything else running into one gives way
-          let from=lec.e,carry=e-Math.max(s,lec.s),piece=Object.assign({},lec,{s:e,e:lec.e+carry});lec.e=Math.max(lec.s,s);const add=[piece];
+          let from=lec.e,carry=e-Math.max(s,lec.s),piece=Object.assign({},lec,{s:e,e:lec.e+carry}),dropLec=null;lec.e=Math.max(lec.s,s);const add=[piece];
           while(carry>0&&from<T_READY){const F=nextF(from);const spill=[];
             for(const L of [study,seg])for(let k=L.length-1;k>=0;k--){const y=L[k];if(L===seg&&!y.brk||y.s<from||y.s>=F||y===lec)continue;y.s+=carry;y.e+=carry;
               if(y.s>=F||y.e>F){const over=y.s>=F?y.e-y.s:y.e-F;if(y.s>=F)L.splice(k,1);else y.e=F;
@@ -1715,9 +1715,10 @@ body.habit-shh #hb-session-card {text-align:center;}
                 if(L===study&&y.role==='K'&&y.part==='lec')spill.push({t:y,m:over,s:y.s});else if(L===study)cuts.push({role:y.role,m:over});}}
             for(const q of add)if(q.e>F&&q.s<=F){spill.push({t:q,m:q.e-Math.max(q.s,F),s:q.s});q.e=Math.max(q.s,F);}
             if(!spill.length)break;const w=after(F);let over=0;
-            for(const p of spill.sort((a,b)=>a.s-b.s)){const last=add[add.length-1];if(last&&last.title===p.t.title&&last.e===w+over)last.e+=p.m;else add.push(Object.assign({},p.t,{s:w+over,e:w+over+p.m}));over+=p.m;}
+            for(const p of spill.sort((a,b)=>a.s-b.s)){if(p.t.role==='K'&&p.t.part==='lec'&&p.m<5)(dropLec=dropLec||new Set()).add(p.t.subj);const last=add[add.length-1];if(last&&last.title===p.t.title&&last.e===w+over)last.e+=p.m;else add.push(Object.assign({},p.t,{s:w+over,e:w+over+p.m}));over+=p.m;}
             from=w;carry=over;}
           for(const q of add)if(q.e>q.s){if(q.e>T_READY){cuts.push({role:q.role,m:q.e-T_READY});q.e=T_READY;}study.push(q);}if(lec.e<=lec.s)study.splice(study.indexOf(lec),1);
+          if(dropLec)for(let k=study.length-1;k>=0;k--){const y=study[k];if(y.role==='K'&&y.part==='lec'&&dropLec.has(y.subj))study.splice(k,1);}
           study.sort((p,q)=>p.s-q.s);}}
       for(let k=study.length-1;k>=0;k--){const x=study[k];if(x.e<=s||x.s>=e)continue;cuts.push({role:x.role,m:Math.min(x.e,e)-Math.max(x.s,s)});
         if(x.s<s&&x.e>e){study.splice(k+1,0,Object.assign({},x,{s:e}));x.e=s;}else if(x.s<s)x.e=s;else if(x.e>e)x.s=e;else study.splice(k,1);}
@@ -2148,11 +2149,11 @@ body.habit-shh #hb-session-card {text-align:center;}
       free(t,g1);}
     return {work:work.concat(skip),placed};};
     // when not everything fits by the end of the day, PCM goes first, then German, then Courses (18 Dec 2026); with room, times stay as planned
-    const rank=w=>w.role==='G'?1:w.role==='C'?2:0,short=R=>R.work.some(w=>!w.brk&&w.len>=5&&rank(w)===0);
+    const rank=w=>w.role==='G'?1:w.role==='C'?2:0,short=R=>R.work.some(w=>!w.brk&&w.len>=5&&rank(w)===0),carryK=carry.some(w=>w.role==='K'),fill=w=>carryK&&w.role==='F'&&w.s0!=null?1:0;
     // the order used: subjects grouped (9 Dec 2026) and short blocks whole, unless that fits less PCM work than the plain order
     // (a lecture must not lose its only gap) or than cutting a short block around a meal; PCM goes before Courses and German when short
     const pcmLeft=X=>X.work.filter(w=>!w.brk&&rank(w)===0).reduce((m,w)=>m+w.len,0);
-    const full=(ord,split)=>{let X=lay(ord,split);if(short(X))X=lay(ord.map((w,i)=>[w,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]),split);return X;};
+    const full=(ord,split)=>{let X=lay(ord,split);if(short(X))X=lay(ord.map((w,i)=>[w,i]).sort((a,b)=>rank(a[0])-rank(b[0])||fill(a[0])-fill(b[0])||a[1]-b[1]).map(x=>x[0]),split);return X;};
     // free time the layout left before the limit takes work that would otherwise go to another day, earlier than planned: never a
     // lecture, never a lecture's follow-up while that lecture is still ahead (12 Dec 2026: a re-plan left 2:50-3:35 PM free and sent
     // 45 minutes of Maths revision planned for 7:45 PM to another day)
@@ -2165,7 +2166,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       R.work=R.work.filter(w=>w.brk||w.len>=5);}
     const {work,placed}=R;
     const r=out.concat(fx,placed).filter(x=>x.e>x.s).sort((a,b)=>a.s-b.s);r.cuts=segs.cuts||[];
-    r.shift={at,limit,carried:Math.round(carried),left:work.filter(w=>!w.brk&&w.len>=5&&w.role!=='C').map(w=>({role:w.role,subj:w.subj||null,min:Math.round(w.len)}))};
+    r.shift={at,limit,carried:Math.round(carried),left:work.filter(w=>!w.brk&&w.len>=5&&w.role!=='C'&&!(w.role==='F'&&w.s0!=null)).map(w=>({role:w.role,subj:w.subj||null,min:Math.round(w.len)}))};
     return r;}
   function templateDay(L,dayIso,dow,nowClock,ctx={}){
     const S=schedOf(L),W0=(S.wake||{})[dayIso]!=null?+S.wake[dayIso]:null,chosen=PLAN_IDS.includes((S.plan||{})[dayIso])?S.plan[dayIso]:'auto';
