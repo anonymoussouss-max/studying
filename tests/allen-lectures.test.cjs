@@ -193,3 +193,22 @@ test('the active lecture source sets the block length: ALLEN runtime in ALLEN mo
   assert.strictEqual(SP.nextLecture(allen, 'maths').chapter, 'Sets and Relations', 'ALLEN mode follows the ALLEN syllabus chapter order');
   assert.strictEqual(SP.nextLecture(syl, 'maths').chapter, 'Basic Mathematics', 'PW mode keeps the PW syllabus');
 });
+
+test('ALLEN nextLecture: a chapter whose lecture count is still unknown does not block later chapters; it is reported only when nothing is left', () => {
+  const syl = { order: { physics: ['a11phy'] }, courses: { a11phy: { subj: 'physics', cls: 11, name: 'Class 11 Physics', teacher: 'ALLEN', chapters: [['Kinematics 1D', 3], ['Friction', null], ['Rotation', 5]], done: [3, 0, 0] } } };
+  const next = SP.nextLecture(syl, 'physics');
+  assert.deepStrictEqual({ ...next }, { course: 'a11phy', ci: 2, chapter: 'Rotation', lec: 1, of: 5, teacher: 'ALLEN' }, 'an unknown lecture count is skipped while lecturable chapters remain');
+  const tail = { order: { physics: ['a11phy'] }, courses: { a11phy: { subj: 'physics', cls: 11, name: 'x', teacher: 'ALLEN', chapters: [['Kinematics 1D', 3], ['Friction', null]], done: [3, 0] } } };
+  assert.deepStrictEqual({ ...SP.nextLecture(tail, 'physics') }, { missing: true, course: 'a11phy', chapter: 'Friction' }, 'the first unknown count is reported once every counted chapter is finished');
+});
+
+test('ALLEN mode reads the ALLEN syllabus view: ALLEN-only chapters keep their own keys while PW progress and evidence fold in', () => {
+  const pw = { courses: { p11: { subj: 'physics', cls: 11, name: 'PW Physics', chapters: [['Motion in a Straight Line', 15]], done: [2] } }, qs: [] };
+  const allen = { courses: { a11phy: { subj: 'physics', cls: 11, name: 'Class 11 Physics', chapters: [['Kinematics 1D', 15], ['Friction', 8]], done: [9, 1] } }, qs: [] };
+  const lab = { lecSource: 'ALLEN', syl: pw, allen, medals: {} };
+  const view = K.sylOf(lab);
+  assert.notStrictEqual(view, pw, 'ALLEN mode no longer falls back to the PW syllabus');
+  assert.deepStrictEqual(Object.keys(view.courses).sort(), ['a11phy'], 'the ALLEN view carries the ALLEN courses');
+  assert.deepStrictEqual(view.courses.a11phy.chapters.map(c => c[0]), ['Kinematics 1D', 'Friction']);
+  assert.strictEqual(view.courses.a11phy.done[0], 9, 'ALLEN lecture progress stays the max of the two sources');
+});
