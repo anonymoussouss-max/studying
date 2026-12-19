@@ -24644,8 +24644,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // ---- 4. check-up page
   const ago = t => { if (!t) return 'never'; const h = (Date.now() - t) / 36e5; return h < 1 ? 'under an hour ago' : h < 48 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago'; };
   const dot = c => `<span aria-hidden="true">${c === 'g' ? '🟢' : c === 'a' ? '🟠' : '🔴'}</span> `;
-  let est = null, dirName = '';
-  const refresh = async () => { try { est = await navigator.storage?.estimate?.(); } catch (e) {} const d = await hGet(); dirName = d ? d.name : ''; };
+  let est = null, dirName = '', estDone = false, estAsked = false;
+  const refresh = async () => { try { est = await navigator.storage?.estimate?.(); } catch (e) {} const d = await hGet(); dirName = d ? d.name : ''; estDone = true; };
   // (13 Dec 2026) Copy bug details: a short plain-text report for a bug report, without personal data. Links keep only their file name
   // (no folders, no query strings, so no signed URLs), local paths keep only their last part, emails are masked. Nothing is sent anywhere.
   const scrub = s => String(s == null ? '' : s)
@@ -24665,14 +24665,14 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.bugText = bugText; M.bugScrub = scrub;
   M.SECTIONS.settings.push(['checkup', '🩺 Desk check-up']);
   M.PANELS.checkup = () => {
-    if (!est) refresh().then(() => M.render?.());
+    if (!est && !estAsked) { estAsked = true; refresh().then(() => M.render?.(), () => { estDone = true; M.render?.(); }); }
     let fb = {}; try { fb = JSON.parse(get('kg-folder-backup') || '{}'); } catch (e) {}
     const dl = +(get('kg-full-backup') || 0), last = Math.max(fb.at || 0, dl), age = last ? (Date.now() - last) / 864e5 : 99;
     const per = get('kg-persist'), e = errs(), recent = e.filter(x => Date.now() - x.t < 7 * 864e5).length;
     const np = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, mb = x => (x / 1048576).toFixed(1) + ' MB';
     const rows = [
       [per === '1' ? 'g' : 'r', 'Storage kept by the browser', per === '1' ? 'Yes: the browser won\'t clear it to free space.' : 'Not yet. The browser may clear the desk\'s data when the disk is full.', per === '1' ? '' : '<button type="button" data-a="kgcpersist">Ask again</button>'],
-      [est && est.quota && est.usage / est.quota > .8 ? 'a' : 'g', 'Space used', est ? `${mb(est.usage || 0)} of ${mb(est.quota || 0)}` : 'checking…', ''],
+      [est && est.quota && est.usage / est.quota > .8 ? 'a' : 'g', 'Space used', est ? `${mb(est.usage || 0)} of ${mb(est.quota || 0)}` : estDone ? 'not available in this browser' : 'checking…', ''],
       [age < 1.5 ? 'g' : age < 8 ? 'a' : 'r', 'Last backup', ago(last) + (fb.at ? ` (folder: ${esc(dirName || 'chosen')}, ${fb.kept || 0} kept)` : ' (download only)'), '<button type="button" data-a="kgcbackup">Back up now</button>'],
       [dirName ? 'g' : 'a', 'Daily backup folder', dirName ? `${esc(dirName)}: a backup every day on your first click; the newest 7 days and 4 Sundays are kept.` : (window.showDirectoryPicker ? 'Not chosen. Pick a folder, ideally one OneDrive copies off this laptop.' : 'This browser can\'t write to folders. Use the weekly download in Backup.'), window.showDirectoryPicker ? `<button type="button" data-a="kgcdir">${dirName ? 'Change folder' : 'Choose folder'}</button>` : ''],
       [np === 'granted' ? 'g' : 'a', 'Notifications', np === 'granted' ? 'On' : np === 'denied' ? 'Blocked in the browser settings' : 'Not allowed yet', ''],
@@ -27138,6 +27138,269 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
   }
   M.ACTIONS.kgwnote = () => { const t = today(); L().weekNote = Object.assign({}, L().weekNote || {}, { at: t, dismissed: t }); M.save(); M.render(); };
   M.TODAY.unshift(weekNoteCard);
+})();
+</script>
+<style id="kg-period-style">
+/* ===== Period Tracker (Settings › Desk check-up) ===== */
+.kg-pt h2{font-size:clamp(22px,2.8vw,30px)}
+.kg-pt-now{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:6px 0 2px}
+.kg-pt-badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:5px 11px;font-weight:800;font-size:12px;line-height:1.2;color:#241a3f;white-space:nowrap}
+.kg-pt-menstrual,.kg-pt-bar i.m,.kg-pt-days i.m,.kg-pt-dot.m{background:#ff9fbe}
+.kg-pt-follicular,.kg-pt-bar i.f,.kg-pt-days i.f,.kg-pt-dot.f{background:#b9e8b4}
+.kg-pt-ovulation,.kg-pt-bar i.o,.kg-pt-days i.o,.kg-pt-dot.o{background:#ffe3a1}
+.kg-pt-luteal,.kg-pt-bar i.l,.kg-pt-days i.l,.kg-pt-dot.l{background:#b5e6fa}
+.kg-pt-barwrap{position:relative;margin:12px 0 6px;padding:2px 0}
+.kg-pt-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;border:1px solid var(--kl-line)}
+.kg-pt-bar i{display:block;height:100%}
+.kg-pt-mark{position:absolute;top:-2px;width:4px;height:18px;border-radius:99px;background:var(--kl-gold);border:1px solid #241a3f;transform:translateX(-50%)}
+.kg-pt-line{margin:2px 0 8px}
+.kg-pt-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+#moon-lab .kg-pt .kg-pt-tabs button{border-radius:999px;padding:7px 13px;min-height:36px;font-size:12.5px;background:transparent}
+#moon-lab .kg-pt .kg-pt-tabs button[aria-pressed=true]{background:var(--kl-pink)!important;border-color:var(--kl-pink)!important;color:#241a3f!important;box-shadow:0 0 14px rgba(255,111,174,.3)}
+html[data-desk-theme] #moon-lab .kg-pt .kg-pt-tabs button[aria-pressed=true],html[data-desk-theme] #moon-lab .kg-pt .kg-pt-tabs button[aria-pressed=true]:hover{background:var(--desk-accent)!important;border-color:var(--desk-accent)!important;color:var(--desk-on-accent)!important;box-shadow:none}
+html body.kt-on #moon-lab .kg-pt .kg-pt-tabs button[aria-pressed=true],html body.kt-on #moon-lab .kg-pt .kg-pt-tabs button[aria-pressed=true]:hover{background:var(--g-celadon)!important;border-color:var(--g-celadon-d)!important;color:var(--g-on)!important;box-shadow:none}
+.kg-pt-sec{margin:8px 0 10px}
+.kg-pt-h{margin:10px 0 4px!important;font-weight:800;font-size:13px}
+.kg-pt-happy{list-style:none;margin:6px 0 8px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kg-pt-happy li{border:1px solid var(--kl-line);border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.4;background:rgba(127,127,127,.08);overflow-wrap:anywhere}
+.kg-pt-chips{display:flex;flex-wrap:wrap;gap:6px}
+.kg-pt-chip{display:inline-flex;align-items:center;border:1px solid var(--kl-line);border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:700;background:rgba(127,127,127,.08);white-space:nowrap}
+.kg-pt-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:6px}
+.kg-pt-list li{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4}
+.kg-pt-dot{flex:0 0 10px;width:10px;height:10px;border-radius:50%;margin-top:4px;border:1px solid rgba(36,26,63,.35)}
+.kg-pt-list li>span:last-child{min-width:0}
+.kg-pt-key{display:grid;gap:8px}
+.kg-pt-key>div{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-start}
+.kg-pt-key .kg-pt-badge{flex:0 0 auto}
+.kg-pt-keytxt{display:grid;gap:4px;min-width:0;flex:1 1 180px}
+.kg-pt-cal{margin:10px 0 4px;border:1px solid var(--kl-line);border-radius:14px;padding:8px 10px}
+.kg-pt-cal>summary{cursor:pointer;font-weight:800;font-size:13px;padding:2px 0;border-radius:8px}
+.kg-pt-cal>summary:focus-visible{outline:3px solid var(--kl-gold);outline-offset:2px}
+.kg-pt-calgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;margin-top:8px}
+.kg-pt-cyc{border:1px solid var(--kl-line);border-radius:12px;padding:7px;min-width:0}
+.kg-pt-cyc.cur{border-color:var(--kl-gold)}
+.kg-pt-cyc h4{margin:0 0 6px;font-size:11px;font-weight:800;line-height:1.3}
+.kg-pt-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.kg-pt-days i{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:5px;font-style:normal;font-size:9px;font-weight:700;color:#241a3f;line-height:1}
+.kg-pt-days i.past{opacity:.5}
+.kg-pt-days i.now{outline:2px solid var(--kl-gold);outline-offset:1px;box-shadow:0 0 8px rgba(245,210,122,.7);font-weight:900}
+body.kg-light #moon-lab .kg-pt-days i,body.kg-light #moon-lab .kg-pt-badge{color:#241a3f}
+.kg-pt-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:12px 0 4px}
+.kg-pt-form label{display:grid;gap:4px;font-size:12px;font-weight:700;flex:1 1 160px;min-width:0}
+.kg-pt-form .kg-pt-num{display:flex;align-items:center;gap:6px}
+#moon-lab .kg-pt .kg-pt-form input[type=number]{width:84px;max-width:84px;flex:0 0 84px}
+@media(max-width:720px){
+  .kg-pt-happy{grid-template-columns:1fr}
+  .kg-pt-form label{flex-basis:100%}
+  .kg-pt-form button{width:100%}
+  .kg-pt-calgrid{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.kg-pt *{transition:none!important;animation:none!important}}
+</style>
+<script id="kg-period-script">
+/* ---- 19 Dec 2026: Period Tracker inside Settings › Desk check-up.
+   Anchor defaults to 4 Dec 2026 with a 28-day cycle (editable 21–45 days, saved to M.L.periodTracker on this device).
+   Views: CURRENTLY / What's gonna make me happy / What's next / What was before, plus a phase to-do key and a
+   collapsible 24-cycle (~two-year) calendar. Phases: menstrual, follicular, ovulation, luteal. ---- */
+(function () {
+  'use strict';
+  const M = window.MoonLab; if (!M || !M.PANELS || !M.PANELS.checkup) return;
+  const L = () => M.L;
+  const esc = M.esc || (s => String(s));
+  const DEF_A = '2026-12-04', DEF_N = 28, MIN_N = 21, MAX_N = 45, CYCLES = 24;
+  const DAY = 864e5;
+  const parse = d => new Date(String(d) + 'T12:00:00').getTime();
+  const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(parse(d));
+  const iso = t => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const add = (d, n) => iso(parse(d) + n * DAY);
+  const diff = (a, b) => Math.round((parse(a) - parse(b)) / DAY);
+  const today = () => { try { const t = M.today && M.today(); if (validDay(t)) return t; } catch (e) {} return iso(Date.now()); };
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const short = d => { const x = new Date(parse(d)); return x.getDate() + ' ' + MON[x.getMonth()]; };
+  const pretty = d => { const x = new Date(parse(d)); return x.getDate() + ' ' + MON[x.getMonth()] + ' ' + x.getFullYear(); };
+  const longDay = d => { const x = new Date(parse(d)); return DOW[x.getDay()] + ' ' + pretty(d); };
+
+  function cfg() {
+    const r = L().periodTracker || {};
+    const n = Math.round(+r.length);
+    return { anchor: validDay(r.anchor) ? r.anchor : DEF_A, length: n >= MIN_N && n <= MAX_N ? n : DEF_N };
+  }
+  function bounds(n) {
+    const period = Math.min(5, Math.max(3, Math.round(n * 0.18)));
+    const ov = Math.max(period + 2, Math.round(n / 2));
+    return { period, ov, fs: ov - 1, fe: ov + 1 };
+  }
+  function phaseOf(day, n) {
+    const b = bounds(n);
+    if (day <= b.period) return 'menstrual';
+    if (day < b.fs) return 'follicular';
+    if (day <= b.fe) return 'ovulation';
+    return 'luteal';
+  }
+  function cycleAt(d, c) {
+    const off = diff(d, c.anchor), idx = Math.floor(off / c.length);
+    return { day: ((off % c.length) + c.length) % c.length + 1, idx, start: add(c.anchor, idx * c.length) };
+  }
+  const ORDER = ['menstrual', 'follicular', 'ovulation', 'luteal'];
+  const PH = {
+    menstrual: { name: 'Menstrual', icon: '🩸', cls: 'm', line: 'Energy is at its lowest — rest is part of the plan, not a delay.',
+      happy: ['Hot water bottle or a warm shower', 'Iron-rich comfort food (dal, spinach, dates)', 'Slow stretch or a short gentle walk', 'Softest clothes and an early night', 'A comfort film or your calmest playlist', 'One square of dark chocolate'],
+      todo: ['Rest first', 'Heat + iron', 'Early night'] },
+    follicular: { name: 'Follicular', icon: '🌱', cls: 'f', line: 'Energy and mood are climbing — a good week to begin things.',
+      happy: ['Start the thing you keep postponing', 'Plan something to look forward to', 'A new playlist or a new recipe', 'Get outside in the daylight', 'Tidy one small corner', 'Say yes to an invitation'],
+      todo: ['Start new things', 'Move daily', 'Sunlight'] },
+    ovulation: { name: 'Ovulation', icon: '✨', cls: 'o', line: 'Peak energy and warmth — the easiest days to be seen and to be social.',
+      happy: ['See or call a friend', 'Wear the outfit that feels great', 'Take a photo of today', 'Do the hardest task first', 'Give someone a real compliment', 'The biggest workout of the week'],
+      todo: ['Hardest task', 'Be social', 'Dress up'] },
+    luteal: { name: 'Luteal', icon: '🌙', cls: 'l', line: 'Energy settles inward — finish gently, protect quiet time and be kind to yourself.',
+      happy: ['Protect one quiet hour', 'Warm meals and less caffeine', 'Gentle yoga or a slow walk', "Finish, don't start anything new", 'Write the week out of your head', 'Say no without guilt'],
+      todo: ["Finish, don't start", 'Warm food', 'Quiet time'] }
+  };
+  function range(n, k) {
+    const b = bounds(n);
+    if (k === 'menstrual') return [1, b.period];
+    if (k === 'follicular') return [b.period + 1, b.fs - 1];
+    if (k === 'ovulation') return [b.fs, b.fe];
+    return [b.fe + 1, n];
+  }
+  const badge = k => `<span class="kg-pt-badge kg-pt-${k}">${PH[k].icon} ${PH[k].name}</span>`;
+  const chips = arr => `<span class="kg-pt-chips">${arr.map(x => `<span class="kg-pt-chip">${esc(x)}</span>`).join('')}</span>`;
+  function dot(k) { return `<span class="kg-pt-dot ${PH[k].cls}" aria-hidden="true"></span>`; }
+  function bar(day, n) {
+    const segs = ORDER.map(k => { const [a, b] = range(n, k); return `<i class="${PH[k].cls}" style="width:${((b - a + 1) / n * 100).toFixed(2)}%"></i>`; }).join('');
+    const pct = ((day - 1) / n * 100).toFixed(2);
+    return `<div class="kg-pt-barwrap"><div class="kg-pt-bar" role="img" aria-label="Cycle day ${day} of ${n}">${segs}</div><span class="kg-pt-mark" style="left:${pct}%" aria-hidden="true"></span></div>`;
+  }
+
+  let view = 'currently';
+  const VIEWS = [['currently', 'CURRENTLY'], ['happy', "What's gonna make me happy"], ['next', "What's next"], ['before', 'What was before']];
+
+  function currentlyView(t, c, cur, ph) {
+    const next = add(cur.start, c.length), wait = diff(next, t);
+    return `<div class="kg-pt-sec">
+      <p><b>Right now:</b> ${PH[ph].name} phase, day ${cur.day} of ${c.length}. Your period ${wait <= 0 ? 'starts today' : `is due in ${wait} day${wait === 1 ? '' : 's'} — ${longDay(next)}`}.</p>
+      <p class="kl-small">Today's to-do for this phase:</p>
+      <div>${chips(PH[ph].todo)}</div>
+      <p class="kg-pt-h">A few things that help today</p>
+      <ul class="kg-pt-happy">${PH[ph].happy.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="kl-small">This cycle began ${pretty(cur.start)}${cur.day > 1 ? ` (${cur.day - 1} day${cur.day === 2 ? '' : 's'} ago)` : ''}.</p>
+    </div>`;
+  }
+  function happyView(t, c, cur, ph) {
+    return `<div class="kg-pt-sec">
+      <p><b>What's gonna make me happy</b> — chosen for your ${PH[ph].name.toLowerCase()} phase (day ${cur.day} of ${c.length}).</p>
+      <ul class="kg-pt-happy">${PH[ph].happy.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="kl-small">Small, cheap and gentle on purpose. When the phase changes, this list changes with it.</p>
+    </div>`;
+  }
+  function nextView(t, c, cur, ph) {
+    const b = bounds(c.length);
+    const rows = [];
+    for (let i = 1; i <= 14; i++) {
+      const d = add(t, i), cc = cycleAt(d, c), k = phaseOf(cc.day, c.length);
+      rows.push(`<li>${dot(k)}<span><b>${longDay(d)}</b> · Day ${cc.day} · ${PH[k].name}</span></li>`);
+    }
+    const nextStart = add(cur.start, c.length), nextEnd = add(nextStart, b.period - 1);
+    let ovStart = add(cur.start, b.fs - 1), ovEnd = add(cur.start, b.fe - 1);
+    if (diff(ovEnd, t) < 0) { ovStart = add(nextStart, b.fs - 1); ovEnd = add(nextStart, b.fe - 1); }
+    const wait = diff(nextStart, t);
+    const starts = [nextStart, add(nextStart, c.length), add(nextStart, 2 * c.length)];
+    return `<div class="kg-pt-sec">
+      <p class="kg-pt-h">What's next</p>
+      <ul class="kg-pt-list">
+        <li>${dot('menstrual')}<span><b>Next period:</b> ${longDay(nextStart)} – ${short(nextEnd)} · in ${wait} day${wait === 1 ? '' : 's'}</span></li>
+        <li>${dot('ovulation')}<span><b>Fertile window:</b> ${short(ovStart)} – ${short(ovEnd)}${diff(ovEnd, t) >= 0 && diff(ovStart, t) <= 0 ? ' · now' : diff(ovStart, t) > 0 ? ` · in ${diff(ovStart, t)} day${diff(ovStart, t) === 1 ? '' : 's'}` : ''}</span></li>
+        <li>${dot('luteal')}<span><b>Next cycle starts:</b> ${starts.map(short).join(' · ')}</span></li>
+      </ul>
+      <p class="kg-pt-h">The next 14 days</p>
+      <ul class="kg-pt-list">${rows.join('')}</ul>
+    </div>`;
+  }
+  function beforeView(t, c, cur, ph) {
+    const sofar = ORDER.map(k => {
+      const [a, b] = range(c.length, k);
+      if (a > cur.day) return '';
+      const e = Math.min(b, cur.day);
+      return `<li>${dot(k)}<span><b>${PH[k].name}</b> · ${short(add(cur.start, a - 1))} – ${short(add(cur.start, e - 1))}${e < b ? ' · so far' : ''}</span></li>`;
+    }).join('');
+    const earlier = [1, 2, 3].map(k => {
+      const s = add(cur.start, -k * c.length), e = add(s, c.length - 1);
+      return `<li>${dot('menstrual')}<span><b>${pretty(s)} – ${pretty(e)}</b> <span class="kl-small">(${c.length} days)</span></span></li>`;
+    }).join('');
+    const since = diff(t, cur.start);
+    return `<div class="kg-pt-sec">
+      <p>Your last period started <b>${since === 0 ? 'today' : since === 1 ? 'yesterday' : `${since} days ago`}</b> (${pretty(cur.start)}).</p>
+      <p class="kg-pt-h">This cycle so far</p>
+      <ul class="kg-pt-list">${sofar}</ul>
+      <p class="kg-pt-h">Cycles before this one</p>
+      <ul class="kg-pt-list">${earlier}</ul>
+      <p class="kl-small">Earlier cycles are counted back from the anchor using your saved cycle length.</p>
+    </div>`;
+  }
+  function keyView(c) {
+    const rows = ORDER.map(k => {
+      const [a, b] = range(c.length, k);
+      return `<div>${badge(k)}<span class="kg-pt-keytxt"><span class="kl-small">Days ${a}–${b}</span>${chips(PH[k].todo)}</span></div>`;
+    }).join('');
+    return `<div class="kg-pt-sec"><p class="kg-pt-h">Phase to-do key</p><div class="kg-pt-key">${rows}</div></div>`;
+  }
+  function calendar(t, c, cur) {
+    const blocks = [];
+    for (let k = 0; k < CYCLES; k++) {
+      const s = add(cur.start, k * c.length), e = add(s, c.length - 1);
+      const days = [];
+      for (let d = 1; d <= c.length; d++) {
+        const dt = add(s, d - 1), pk = phaseOf(d, c.length);
+        const cls = PH[pk].cls + (dt === t ? ' now' : '') + (dt < t ? ' past' : '');
+        days.push(`<i class="${cls}" title="${pretty(dt)} · Day ${d} · ${PH[pk].name}">${d}</i>`);
+      }
+      blocks.push(`<div class="kg-pt-cyc${k === 0 ? ' cur' : ''}"><h4>${k === 0 ? '📍 Now · ' : ''}${short(s)} – ${pretty(e)}</h4><div class="kg-pt-days" role="group" aria-label="Cycle starting ${pretty(s)}">${days.join('')}</div></div>`);
+    }
+    return `<details class="kg-pt-cal"><summary>📅 Two-year calendar · ${CYCLES} cycles</summary>
+      <p class="kl-small">Each square is one day; colours match the key above, and day numbers restart at 1 on each period. Hover a square for its date and phase.</p>
+      <div class="kg-pt-calgrid">${blocks.join('')}</div></details>`;
+  }
+  function form(c) {
+    return `<form data-f="kgpt" class="kg-pt-form">
+      <label>First day of last period <input type="date" name="anchor" value="${esc(c.anchor)}" required></label>
+      <label>Cycle length <span class="kg-pt-num"><input type="number" name="length" min="${MIN_N}" max="${MAX_N}" step="1" inputmode="numeric" value="${c.length}" required> <span class="kl-small">days</span></span></label>
+      <button type="submit" class="kl-primary">Save</button>
+    </form>
+    <p class="kl-small">Defaults: anchor 4 Dec 2026, 28-day cycle. Your anchor and length are saved on this device only. These dates are an estimate from your own numbers — bodies vary.</p>`;
+  }
+  function card() {
+    const t = today(), c = cfg(), cur = cycleAt(t, c), ph = phaseOf(cur.day, c.length);
+    let body = currentlyView(t, c, cur, ph);
+    if (view === 'happy') body = happyView(t, c, cur, ph);
+    else if (view === 'next') body = nextView(t, c, cur, ph);
+    else if (view === 'before') body = beforeView(t, c, cur, ph);
+    return `<section class="kl-card kg-pt" data-kg="period" aria-label="Period tracker">
+      <p class="kl-eyebrow">🌸 PERIOD TRACKER</p>
+      <h2>Your cycle, gently</h2>
+      <div class="kg-pt-now">${badge(ph)}<span><b>Day ${cur.day} of ${c.length}</b> <span class="kl-small">· ${longDay(t)}</span></span></div>
+      ${bar(cur.day, c.length)}
+      <p class="kg-pt-line">${esc(PH[ph].line)}</p>
+      <nav class="kg-pt-tabs" aria-label="Period tracker views">${VIEWS.map(v => `<button type="button" data-a="kgptview" data-v="${v[0]}" aria-pressed="${view === v[0] ? 'true' : 'false'}">${esc(v[1])}</button>`).join('')}</nav>
+      ${body}
+      ${keyView(c)}
+      ${calendar(t, c, cur)}
+      ${form(c)}
+    </section>`;
+  }
+
+  M.ACTIONS.kgptview = b => { const v = b && b.dataset && b.dataset.v; if (!VIEWS.some(x => x[0] === v)) return; view = v; M.render?.(); };
+  M.FORMS.kgpt = v => {
+    const a = String((v && v.anchor) || '').trim(), n = Math.round(+((v && v.length) || 0));
+    if (!validDay(a)) { M.notify?.('Pick the first day of your last period as a full date.'); return; }
+    if (!(n >= MIN_N && n <= MAX_N)) { M.notify?.(`Cycle length should be between ${MIN_N} and ${MAX_N} days.`); return; }
+    L().periodTracker = { anchor: a, length: n };
+    if (M.save) M.save();
+    M.notify?.(`Period tracker saved: anchor ${pretty(a)}, ${n}-day cycle.`);
+    M.render?.();
+  };
+  const base = M.PANELS.checkup;
+  M.PANELS.checkup = () => base() + card();
 })();
 </script>
 </body></html>
