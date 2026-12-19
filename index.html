@@ -2246,8 +2246,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     // no longer fits to the next study day. Nothing is ever added; Gentle Return days keep their own cap and Done.
     let replan=null;
     {const nowC=nowClock==null?-1:nowClock,used=ctx.used!=null?+ctx.used:dayIso===studyDate()?gentleUsed(dayIso):null;
-      if(!GR&&nowC>=0&&used!=null){const st=segs.filter(x=>x.kind==='study'),elapsed=st.reduce((n,x)=>n+Math.max(0,Math.min(x.e,nowC)-x.s),0);
-        const undo=(((S.replanUndo||{})[dayIso])||[]).reduce((n,u)=>n+Math.max(0,+(u&&u.grant)||0),0),over=Math.round(used-elapsed-undo);
+      if(!GR&&nowC>=0&&used!=null){const st=segs.filter(x=>x.kind==='study'),elapsed=st.reduce((n,x)=>n+Math.max(0,Math.min(x.e,nowC)-x.s),0),future=st.reduce((n,x)=>n+Math.max(0,x.e-Math.max(x.s,nowC)),0);
+        const undo=(((S.replanUndo||{})[dayIso])||[]).reduce((n,u)=>n+Math.max(0,+(u&&u.grant)||0),0),allowCap=hrs?hrs*60:(wbNow||480),over=elapsed>0?Math.round(used-elapsed-undo):Math.min(Math.round(used-undo),Math.max(0,Math.round(used+future-allowCap-undo)));
         if(over>=5){let left=over;const trimmed=[];
           for(let i=segs.length-1;i>=0&&left>0;i--){const x=segs[i];if(x.kind!=='study'||x.s<nowC||!['L','P','R','H','SUN','K','F'].includes(x.role))continue;
             // a lecture is never cut short, and never dropped for an overrun smaller than itself (7 Dec 2026: 7 min over freed a 2 h 24 min lecture)
