@@ -8130,7 +8130,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (window.MoonLab?.ACTIONS[a]) return window.MoonLab.ACTIONS[a](b, e);
     if (a === 'peek') { peekUntil = Date.now() + 10 * 60000; return render(); }
     if (a === 'go') { const [sec, t] = b.dataset.v.split(':'); return window.dispatchEvent(new CustomEvent('moonlab:go', { detail: { section: sec, tab: t } })); }
-    if (a === 'tab') { tab = b.dataset.v; render(); if (tab === 'rank') verdict(false); return; }
+    if (a === 'tab') { tab = b.dataset.v; render(); if (tab === 'rank') verdict(false); const pnl = document.querySelector('#moon-lab'); if (pnl) window.scrollTo(0, Math.max(0, pnl.getBoundingClientRect().top + scrollY - (document.getElementById('kg-bar')?.offsetHeight || 0) - 36)); return; }
     if (a === 'subj') { subj = b.dataset.s; return render(); }
     if (a === 'weak') { weak = b.checked; return render(); }
     if (a === 'conf') { const c = L.ch[id] = L.ch[id] || {}, v = Number(b.dataset.v); c.c = c.c === v ? v - 1 : v; save(); render(); return checkStickers(); }
@@ -16964,7 +16964,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   window.__irohaAdmin = Object.freeze({ setPlan: p => { if (!SP().PLAN_IDS.includes(p)) return false; M.ACTIONS.kgdplan({ dataset: { v: p } }); return true; }, replan: () => M.ACTIONS.kgreplan?.(), askBreak: open, undo: () => window.__kgDeskUndo(), log: getLog });
   function launch() {
     const bar = $('kg-mode'); if (!bar || $('kg-council-launch')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'kg-council-launch'; b.innerHTML = '💬 <span class="kc-l">Talk to Iroha about today</span><span class="kc-s">Talk to Iroha</span>'; b.setAttribute('aria-label', 'Talk to Iroha about today'); b.onclick = () => open(); bar.after(b);
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'kg-council-launch'; b.innerHTML = '💬 <span class="kc-l">Talk to Iroha about today</span><span class="kc-s">Talk to Iroha</span>'; b.onclick = () => open(); bar.after(b);
   }
   launch(); setInterval(launch, 3000);
   const old = M.PANELS.companions;
@@ -23320,10 +23320,11 @@ html body.kt-p-settings #kg-main #moon-lab>.kl-tabs{position:relative}
     const [a, b] = t.split(':'); M.go(a, b);
   }
   // the band names the place you are in
-  const band = document.createElement('header'); band.id = 'kt-band'; band.innerHTML = '<div><h1 tabindex="-1" class="kt-place"></h1><p></p></div>';
+  const band = document.createElement('header'); band.id = 'kt-band'; band.innerHTML = '<div><h1 tabindex="-1" class="kt-place"></h1><p></p><a href="#quarters" class="kt-band-back">↩ Return to quarters</a></div>';
   const main = $('kg-main'); if (main) main.prepend(band);
   const ret = document.createElement('a'); ret.id = 'kt-return'; ret.href = '#quarters'; ret.innerHTML = '<span aria-hidden="true">↩</span> Return to quarters';
   ret.addEventListener('click', e => { e.preventDefault(); home(); });
+  band.querySelector('.kt-band-back').addEventListener('click', e => { e.preventDefault(); home(); });
   B.append(ret);
   function home() {
     const v = document.querySelector('video.klib-video'); if (v && !v.paused) v.pause(); // its position saves on pause
@@ -27403,4 +27404,24 @@ body.kg-light #moon-lab .kg-pt-days i,body.kg-light #moon-lab .kg-pt-badge{color
   M.PANELS.checkup = () => base() + card();
 })();
 </script>
+<style id="kg-layout-fixes">
+/* 19 Dec 2026: keep the top bar readable at every width and keep floating desk widgets off the settings form. */
+@media (max-width:720px){
+  html body.kt-on #kg-bar{flex-wrap:wrap;row-gap:6px!important;column-gap:6px!important}
+  html body.kt-on #kg-bar .kg-brand{flex:1 1 100%!important;min-width:0!important;max-width:none!important;overflow:visible!important}
+  html body.kt-on #kg-bar .kg-brand #kg-status{font-size:11px;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35}
+  html body.kt-on #kg-bar > :not(.kg-brand){flex:0 0 auto}
+}
+@media (min-width:721px){
+  #kg-bar .kg-brand{max-width:360px!important;overflow:visible!important}
+  #kg-bar .kg-brand #kg-status{display:block;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.3}
+}
+.kt-band-back{display:none;align-items:center;gap:6px;margin-top:10px;min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--g-ctl);background:var(--g-paper);color:var(--g-ink);font-weight:700;font-size:13px;text-decoration:none;width:max-content}
+.kt-band-back:hover{background:var(--g-celadon-p)}
+.kt-band-back:focus-visible{outline:3px solid var(--g-celadon);outline-offset:2px}
+body.kg-sec-settings .kt-band-back{display:inline-flex}
+body.kg-sec-settings #kg-bar{position:relative!important;top:auto!important}
+body.kg-sec-settings :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill){display:none!important}
+body.kg-sec-settings :is(#iroha-widget,#ame-widget).ame-focused{display:block!important}
+</style>
 </body></html>
