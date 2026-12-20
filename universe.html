@@ -735,7 +735,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let cfg = null; try { cfg = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) {}
-  let V = null, es = null, conn = 'off', pending = [], flushing = false, ui = { away: false, cupLift: false, placing: null }, lastSeq = -1;
+  let V = null, localRound = null, es = null, conn = 'off', pending = [], flushing = false, ui = { away: false, cupLift: false, placing: null }, lastSeq = -1;
   try { pending = JSON.parse(localStorage.getItem(K + '-pending') || '[]'); } catch (e) {}
   const savePending = () => { try { localStorage.setItem(K + '-pending', JSON.stringify(pending)); } catch (e) {} };
   const nm = m => (V && V.members[m] && V.members[m].name) || 'Your partner';
@@ -747,7 +747,43 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   function status() { const s = $('saved'); if (pending.length) { s.className = 'warn'; s.textContent = conn === 'on' && navigator.onLine !== false ? 'Saving…' : `Kept on this device · ${pending.length} change${pending.length === 1 ? '' : 's'} will send when you’re back online`; } else { s.className = ''; s.textContent = V ? 'Saved' : ''; } }
 
   // ---------- sending: every action has a stable id, so a retry or a second tap applies once ----------
-  function act(type, o) { const a = Object.assign({ id: uid(), type }, o || {}); pending.push(a); savePending(); status(); flush(); return a.id; }
+  function act(type, o) { const a = Object.assign({ id: uid(), type }, o || {});
+    if (localRound && !(V && V.round) && localWheelAct(a)) return a.id;
+    pending.push(a); savePending(); status(); flush(); return a.id; }
+  // an older Worker may not know wheel.roll yet: the rolled card lives on this device until the round ends
+  function localWheelAct(a) {
+    const S = { members: (V && V.members) || {} };
+    try {
+      if (a.type === 'play') {
+        const done = O.WE.act(localRound, ME(), a, S, O.seed);
+        localRound.acts = (localRound.acts || 0) + 1;
+        if (done) localRound = null;
+        render(); return true;
+      }
+      if (a.type === 'round.redeal') {
+        if (localRound.acts) throw Object.assign(new Error('this round has started; end it to deal a new one'), { room: 1 });
+        if ((localRound.deals || 0) >= 20) throw Object.assign(new Error('that is plenty of deals'), { room: 1 });
+        const nid = String(localRound.id).split('~')[0] + '~' + ((localRound.deals || 0) + 1);
+        const card = O.WE.pickSeeded(O.seed(nid), localRound.wmode || 'playful', { vibe: localRound.wvibe || 'all', exclude: window._wheelSeen || [], safeOnly: !!(V && V.nightMood && V.nightMood.mood === 'quiet') });
+        if (!card) return true;
+        window._wheelSeen = (window._wheelSeen || []).filter(x => x !== card.id).concat(card.id).slice(-80);
+        const A = localRound.A, B = localRound.B;
+        localRound = Object.assign({}, localRound, { id: nid, deals: (localRound.deals || 0) + 1, step: 'play', turn: null, acts: 0, at: Date.now(), seal: {}, open: {}, priv: { [A]: {}, [B]: {} }, drafts: {}, timer: null, data: {} });
+        O.WE.start(localRound, O.seed(nid), card);
+        render(); return true;
+      }
+      if (a.type === 'round.timer') { const m = Math.max(0, Math.min(10, Math.round(+a.mins || 0))); localRound.timer = m ? { until: Date.now() + m * 60000, by: ME() } : null; render(); return true; }
+      if (a.type === 'talk') { const t = String(a.text == null ? '' : a.text).trim().slice(0, 600); if (!t) return true; (localRound.talk = localRound.talk || []).push({ from: ME(), text: t, at: Date.now() }); render(); return true; }
+      if (a.type === 'easier' || a.type === 'round.abandon') {
+        O.WE.act(localRound, ME(), { do: 'end' }, S, O.seed);
+        localRound = null; render(); if (a.type === 'easier') toast('Set aside for now'); return true;
+      }
+    } catch (e) {
+      if (e && e.room) { toast(e.message); render(); return true; }
+      throw e;
+    }
+    return false;
+  }
   async function flush() {
     if (flushing || !cfg) return; flushing = true; const c0 = cfg;
     while (pending.length) { const a = pending[0];
@@ -756,7 +792,26 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
         if (cfg !== c0 || pending[0] !== a) { flushing = false; return; }
         if (r.status === 401) { signedOut(); break; }
         // a refused action is dropped with a note, so it can't block everything queued behind it; only busy or server trouble is retried
-        if (r.status === 400 || r.status === 409 || r.status === 422) { const j = await r.json().catch(() => ({})); toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done'); }
+        if (r.status === 400 || r.status === 409 || r.status === 422) {
+          const j = await r.json().catch(() => ({}));
+          // an older Worker has no wheel.roll yet: deal the rolled card on this device so the rose still lands on the table
+          if (a.type === 'wheel.roll' && O.WE && V && !(V && V.round)) {
+            pending.shift(); savePending(); a.failed = false;
+            const t0 = rolling ? rolling.t0 : Date.now();
+            if (rolling) { clearTimeout(rolling.timer); rolling = null; }
+            const card = O.WE.pickSeeded(O.seed(a.id), a.mode, { vibe: a.vibe, exclude: window._wheelSeen || [], safeOnly: !!(V && V.nightMood && V.nightMood.mood === 'quiet') });
+            if (card) {
+              window._wheelSeen = (window._wheelSeen || []).filter(x => x !== card.id).concat(card.id).slice(-80);
+              const other = Object.keys(V.members || {}).find(k => k !== ME()) || 'partner';
+              localRound = { id: a.id, game: 'wheelcard', mood: a.mode === 'deep' ? 'deep' : 'us', by: ME(), at: Date.now(), status: 'active', step: 'play', A: ME(), B: other, turn: null, solo: !(P() && isHere(P())), wmode: a.mode || 'playful', wvibe: a.vibe || 'all', data: {}, priv: { [ME()]: {}, [other]: {} }, seal: {}, open: {}, talk: [], drafts: {}, n: 0, acts: 0 };
+              O.WE.start(localRound, O.seed(a.id), card);
+              finishRoll({ id: a.id, title: card.title }, Math.max(0, 1400 - (Date.now() - t0)));
+              render();
+            } else toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done');
+            continue;
+          }
+          toast(j.err === 'bad request' ? 'That could not be done' : j.err || 'That could not be done');
+        }
         else if (!r.ok) throw new Error('retry');
         pending.shift(); savePending(); a.failed = false;
       } catch (e) { flushing = false; if (cfg !== c0) return; a.failed = true; savePending(); status(); renderChat(); setTimeout(flush, 4000); return; } }
@@ -772,14 +827,14 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   function connect() {
     stopped = false; lastMsg = Date.now(); clearTimeout(retryT); if (es) es.close(); es = new EventSource(cfg.server + '/api/events?t=' + encodeURIComponent(cfg.token));
     es.addEventListener('ping', () => { lastMsg = Date.now(); });
-    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); breakAsk(); turnNote(); });
+    es.addEventListener('view', e => { lastMsg = Date.now(); V = JSON.parse(e.data); if (V && V.round) localRound = null; conn = 'on'; $('conn').textContent = ''; render(); OLUMusic.onView(V); breakAsk(); turnNote(); });
     es.onerror = () => { conn = 'retry'; $('conn').textContent = 'Reconnecting…'; status();
       fetch(cfg.server + '/api/view', { headers: { authorization: 'Bearer ' + cfg.token } }).then(r => { if (r.status === 401) signedOut(); }).catch(() => {});
       // the browser gives up on a hard failure; keep trying while signed in
       if (es.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(() => { if (cfg && !stopped) connect(); }, 4000); } };
     es.onopen = () => { conn = 'on'; $('conn').textContent = ''; flush(); };
   }
-  function signedOut(msg) { OLUMusic.leave(); stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); flushing = false; cfg = null; V = null; landing(msg || 'This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
+  function signedOut(msg) { OLUMusic.leave(); stopped = true; clearTimeout(retryT); if (es) es.close(); es = null; localStorage.removeItem(K); pending = []; savePending(); flushing = false; cfg = null; V = null; localRound = null; landing(msg || 'This device is no longer signed in to the pavilion. Ask for a fresh invitation link to come back.'); }
   // a request that gives up after a few seconds, so leaving never hangs on a bad network
   const quick = (path, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 5000); return fetch(cfg.server + path, { method: 'POST', headers: { authorization: 'Bearer ' + cfg.token }, signal: c.signal }).catch(() => null).finally(() => clearTimeout(t)); };
   // "left" survives a reload of this tab, so a phone that reloads the page doesn't walk her back in
@@ -876,9 +931,9 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
 
   // ---------- rendering ----------
   const MOOD = Object.fromEntries(CT.MOODS.map(m => [m.id, m]));
-  const GT = (id, r) => (r && r.wcard && r.wcard.title) || (id === 'wheelcard' && V && V.round && V.round.wcard && V.round.wcard.title) || (O.GAME[id] || {}).title || id;
+  const GT = (id, r) => (r && r.wcard && r.wcard.title) || (id === 'wheelcard' && R() && R().wcard && R().wcard.title) || (O.GAME[id] || {}).title || id;
   const rMeta = r => (r && r.wcard) ? { id: 'wheelcard', title: r.wcard.title, kind: r.wcard.tier === 'close_deep' ? 'deep' : 'play', vulnerable: r.wcard.content_flag === 'vulnerable' } : (O.GAME[r && r.game] || { id: r && r.game, title: (r && r.title) || 'Game', kind: 'play', vulnerable: false });
-  const R = () => V && V.round;
+  const R = () => (V && V.round) || localRound;
   function render() {
     if (!V || !$('scene')) return;
     { const r0 = R(), k = r0 ? r0.id + ':' + r0.turn : ''; if (k !== ui.fleetKey) { ui.fleetKey = k; ui.fleetView = null; } }
@@ -1114,13 +1169,19 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     const wc = r.wcard, g = rMeta(r), A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
     const REDEAL = new Set(['wheelcard', 'wavelength', 'dark', 'alibi', 'date', 'question', 'radio', 'ferry', 'museum', 'halfway', 'counterfeit', 'directions', 'tribunal', 'samememory', 'earlier', 'twowin']);
     let h = `<div class="card stack" aria-live="polite"><div class="row" style="justify-content:space-between"><h2>${esc(g.title)}</h2>${r.turn ? `<span class="turn">${r.turn === Ime ? 'Your turn' : esc(nm(r.turn)) + '’s turn'}</span>` : ''}</div>`;
-    if (wc) h += `<p class="small"><span class="pill">${esc(wc.vibe_family.replace(/-/g, ' '))} · ${esc(wc.subtitle)}</span> · ⏱ ${wc.minutes} min · 🎯 ${wc.intensity}/3</p><details class="howto"><summary>How to play</summary><p><b>Setup:</b> ${esc(wc.steps.setup)}</p><p><b>Round:</b> ${esc(wc.steps.round)}</p><p><b>End:</b> ${esc(wc.steps.end)}</p><p class="small"><b>Why it helps:</b> ${esc(wc.why)}</p>${wc.pass_rule ? `<p class="small">🕊️ ${esc(wc.pass_rule)}</p>` : ''}</details>`;
+    if (wc) {
+      h += `<p class="small"><span class="pill">${esc(wc.vibe_family.replace(/-/g, ' '))} · ${esc(wc.subtitle)}</span> · ⏱ ${wc.minutes} min · 🎯 ${wc.intensity}/3</p>`;
+      if (!r.acts) h += `<div class="intro"><p>${esc(wc.steps.round)}</p><p class="first">👉 <b>Your part:</b> ${esc(O.WE.yourPart(wc, r.data.mech, I_isA(r, Ime)))}</p></div>`;
+      h += `<details class="howto"><summary>How to play</summary><p><b>Setup:</b> ${esc(wc.steps.setup)}</p><p><b>Round:</b> ${esc(wc.steps.round)}</p><p><b>End:</b> ${esc(wc.steps.end)}</p><p class="small"><b>Why it helps:</b> ${esc(wc.why)}</p>${wc.pass_rule ? `<p class="small">🕊️ ${esc(wc.pass_rule)}</p>` : ''}</details>`;
+      const gl = V.guests !== 'none' ? guestLine(r) : ''; if (gl) h += `<p class="guest">${gl}</p>`;
+      h += explainBox(r);
+    }
     if (r.wedge) h += `<p class="small"><i>${esc(r.wedge.name)} put this one here.</i></p>`;
     if (r.quiet) h += `<p class="small">${esc(r.quiet)}</p>`;
     const IN = CT.INTRO[r.game]; if (IN) { const mine = I_isA(r, Ime) ? IN.A : IN.B;
       if (!r.acts) h += `<div class="intro"><p>${esc(IN.about)}</p><p class="first">👉 <b>Your part:</b> ${esc(mine)}</p></div>`;
       h += `<details class="howto"><summary>How to play</summary><p>${esc(IN.about)}</p><p><b>${esc(nm(A))}:</b> ${esc(IN.A)}</p>${B ? `<p><b>${esc(nm(B))}:</b> ${esc(IN.B)}</p>` : ''}<p class="small">Pass, “Something easier?” or Finish is always there. Nothing personal is shared until you choose to.</p></details>`; }
-    const gl = V.guests !== 'none' ? guestLine(r) : ''; if (gl) h += `<p class="guest">${gl}</p>`; h += explainBox(r);
+    if (!wc) { const gl = V.guests !== 'none' ? guestLine(r) : ''; if (gl) h += `<p class="guest">${gl}</p>`; h += explainBox(r); }
     if (r.ask) h += r.ask.mine ? `<p>Thanks. Waiting for the other answer…</p>` : `<p>Do you feel like a closer question tonight?</p><p class="small">Only the outcome is shared, never who chose what.</p><div class="row"><button class="pri" data-a="ask.vote" data-v="closer">A closer one</button><button data-a="ask.vote" data-v="lighter">Something lighter</button></div>`;
     else h += (GV[r.game] || (() => ''))(r, Ime, A, B);
     if (r.guMoment) h += `<p class="gu-moment"><b>${esc(r.guMoment.name)}</b> · ${esc(r.guMoment.action)}: ${esc(r.guMoment.effect)}</p>`;
@@ -1138,20 +1199,34 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     const L = G[k].intro; return esc(L[(r.id.length + r.n) % L.length]); }
   const GV = {
     wheelcard(r, I, A, B) {
-      const d = r.data || {}, wc = r.wcard || { steps: {} }, P_ = P(), mech = d.mech || 'duet';
-      const scorePill = `You ${(d.score && d.score[I]) || 0} · ${esc(nm(P_))} ${(d.score && d.score[P_]) || 0}` + (d.goal ? ` (to ${d.goal})` : '');
-      const pointBtns = `<div class="row"><button data-do="point" data-who="${esc(I)}">+1 pt for you</button><button data-do="point" data-who="${esc(P_)}">+1 pt for ${esc(nm(P_))}</button>${wc.pass_rule ? btn('pass', '🕊️ Pass') : btn('pass', 'Next / Pass')}${btn('end', 'Finish', '', !!d.winner)}</div>`;
-      const stepsBar = !r.acts ? `<div class="intro"><p><b>Round:</b> ${esc(wc.steps.round || '')}</p><p class="small"><b>End:</b> ${esc(wc.steps.end || '')}</p>${wc.pass_rule ? `<p class="small">🕊️ ${esc(wc.pass_rule)}</p>` : ''}</div>` : `<p class="small"><b>Prompt:</b> ${esc(wc.steps.round || '')}</p>`;
+      const d = r.data || {}, wc = r.wcard || { steps: {} }, P_ = P(), mech = d.mech || 'duet', other = P_ || r.B || 'partner';
+      const scorePill = `You ${(d.score && d.score[I]) || 0} · ${esc(nm(P_))} ${(d.score && d.score[other]) || 0}` + (d.goal ? ` (to ${d.goal})` : '');
+      const pointBtns = `<div class="row">${d.scored ? `<button data-do="point" data-who="${esc(I)}">+1 pt for you</button><button data-do="point" data-who="${esc(other)}">+1 pt for ${esc(nm(P_))}</button>` : ''}${wc.pass_rule ? btn('pass', '🕊️ Pass') : btn('pass', 'Next / Pass')}${btn('end', 'Finish', '', !!d.winner)}</div>`;
+      const stepsBar = `<p class="small"><b>Prompt:</b> ${esc(wc.steps.round || '')}</p>`;
+      const top = d.scored ? tgTop(r, I, scorePill) : '';
 
       if (mech === 'sealed') {
-        const sk = 's' + d.roundNo, mine = r.seal && r.seal[sk] && r.seal[sk][I], theirs = r.seal && r.seal[sk] && r.seal[sk][P_];
-        const past = (d.shown || []).slice().reverse().map(s => `<div class="cl-pair">${[I, P_].map(m => `<div class="cl-ans"><h4>${m === I ? 'You' : esc(nm(m))}</h4>${esc((s.a || {})[m] || '—')}${s.notes && s.notes[m] ? `<div class="resp">${esc(s.notes[m])}</div>` : ''}</div>`).join('')}</div>`).join('');
+        const sk = 's' + d.roundNo, mine = r.seal && r.seal[sk] && r.seal[sk][I], theirs = r.seal && r.seal[sk] && r.seal[sk][other];
+        const past = (d.shown || []).slice().reverse().map(s => `<div class="cl-pair">${[I, other].map(m => `<div class="cl-ans"><h4>${m === I ? 'You' : esc(nm(m))}</h4>${esc((s.a || {})[m] || '—')}${s.notes && s.notes[m] ? `<div class="resp">${esc(s.notes[m])}</div>` : ''}</div>`).join('')}</div>`).join('');
+        const canReveal = !!(r.seal && r.seal[sk] && Object.keys(r.seal[sk]).length);
         if (r.step === 'answer') {
+          if (d.scored) {
+            return top + stepsBar + `<p class="cl-step">Round ${d.roundNo}${d.topic ? ' · ' + esc(d.topic) : ''}</p>`
+              + `<div class="row">${box('wtopic', 'Optional topic for this round')}${btn('topic', 'Set topic', ' data-text="wtopic"')}</div>`
+              + (mine ? `<p class="sealed">Your answer is sealed.${theirs ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p><div class="row">${theirs ? btn('revealNow', 'Reveal now', '', 1) : ''}${btn('withdraw', 'Edit mine')}</div>`
+                : `<div class="cl-in"><p class="small"><b>Your sealed answer</b></p>${box('wans', 'Write your pick or answer (sealed until the reveal)…', 1)}${btn('answer', 'Seal my answer', ' data-text="wans"', 1)}</div>${theirs ? `<p class="small">${esc(nm(P_))}’s answer is sealed and waiting.</p>` : ''}`)
+              + pointBtns + (past ? `<details><summary>Earlier rounds (${d.shown.length})</summary>${past}</details>` : '');
+          }
           return stepsBar + `<p class="cl-step">Round ${d.roundNo}${d.topic ? ' · ' + esc(d.topic) : ''}</p>`
             + `<div class="row">${box('wtopic', 'Optional card / topic for this round')}${btn('topic', 'Set topic', ' data-text="wtopic"')}</div>`
-            + (mine ? `<p class="sealed">Your answer is sealed.${theirs ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>${btn('withdraw', 'Edit mine')}`
+            + (mine ? `<p class="sealed">Your answer is sealed.${theirs ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>${canReveal ? btn('revealNow', 'Reveal now') : ''}${btn('withdraw', 'Edit mine')}`
               : `<div class="cl-in">${box('wans', 'Write your response (sealed until you’re both ready)…', 1)}${btn('answer', 'Seal my answer', ' data-text="wans"', 1)}</div>${theirs ? `<p class="small">${esc(nm(P_))}’s answer is sealed and waiting.</p>` : ''}`)
             + `<div class="row">${btn('pass', '🕊️ Pass without explaining')}${btn('end', 'Finish')}</div>` + (past ? `<details><summary>Earlier rounds (${d.shown.length})</summary>${past}</details>` : '');
+        }
+        if (d.scored) {
+          return top + stepsBar + `<p class="cl-step">Round ${d.roundNo} · Revealed!</p>${past || '<p class="small">Nothing sealed yet.</p>'}`
+            + `<div class="row">${box('wnote', 'Add a quick reaction or reflection')}${btn('note', 'Send note', ' data-text="wnote"')}</div>`
+            + pointBtns + `<div class="row">${btn('next', 'Next round', '', 1)}${btn('pass', '🕊️ Pass')}${btn('end', 'Finish')}</div>`;
         }
         return stepsBar + `<p class="cl-step">Round ${d.roundNo} · Revealed!</p>${past}`
           + `<div class="row">${box('wnote', 'Add a quick reaction or reflection')}${btn('note', 'Send note', ' data-text="wnote"')}</div>`
@@ -1191,7 +1266,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       }
 
       const mySec = (r.priv || {}).secret;
-      return tgTop(r, I, scorePill) + stepsBar
+      return top + stepsBar
         + `<div class="row">${mySec ? `<span class="sealed">Hidden word/note: <b>${esc(mySec)}</b></span>${btn('revealSecret', 'Reveal to table')}` : `${box('wdsec', 'Optional hidden answer/word (only you see it)')}${btn('secret', 'Hide word', ' data-text="wdsec"')}`}</div>`
         + `<div class="row">${box('wentry', r.turn === I ? 'Your turn — type your word, clue, or line…' : 'Add a reply or guess…', wc.vibe_family === 'memory-story' || wc.vibe_family === 'roleplay' ? 1 : 0)}${btn('entry', 'Play turn', ' data-text="wentry"', 1)}</div>`
         + ((d.entries && d.entries.length) ? `<ul class="lg-log">${d.entries.slice(-12).reverse().map(e => `<li><b>#${e.n} ${who(r, e.by)}:</b> ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="small">No moves yet — kick off Round 1 above!</p>')
@@ -1685,23 +1760,10 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       const modes = [['deep', '🌙 Deep'], ['in_between', '✨ In-Between'], ['casual', '🎲 Casual'], ['playful', '🎈 Playful'], ['sweet', '🌸 Sweet']];
       const wm = window._wheelMode || 'playful';
       const wv = window._wheelVibe || 'all';
-      const wc = window._wheelCard || null;
       const WG = window.OLU_WHEEL_GAMES;
       const families = (WG && WG.VIBE_FAMILIES) || ['cozy', 'deep-talk', 'luck-speed', 'memory-story', 'puzzle-board', 'roleplay', 'silly-debate', 'trivia', 'visual-play', 'word'];
       const nice = v => v === 'all' ? 'All vibes' : v.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
-      const flag = { tender: 'Tender territory', vulnerable: 'Vulnerable territory' }[wc && wc.content_flag] || '';
-      const cardHtml = wc ? `<div class="gw-card" id="gwcard" tabindex="-1" aria-live="polite">
-        <h3>${esc(wc.title)}</h3>
-        <span class="gw-sub">${esc(nice(wc.vibe_family))} · ${esc(wc.subtitle)}</span>
-        <p class="gw-meta"><span>⏱ ${wc.minutes} min</span><span>🎒 ${esc(wc.prep)}</span><span>🎯 ${wc.intensity}/3</span><span class="gw-tag">${esc(wc.source_type)}</span>${flag ? `<span class="gw-tag">${esc(flag)}</span>` : ''}</p>
-        <p><b>Setup:</b> ${esc(wc.steps.setup)}</p>
-        <p><b>Round:</b> ${esc(wc.steps.round)}</p>
-        <p><b>End:</b> ${esc(wc.steps.end)}</p>
-        <p class="gw-why"><b>Why it helps:</b> ${esc(wc.why)}</p>
-        ${wc.pass_rule ? `<p class="gw-pass">🕊️ ${esc(wc.pass_rule)}</p>` : ''}
-        <div class="gw-actions">${P() && isHere(P()) && !R() ? `<button class="pri" data-wheel-card="${esc(wc.id)}">▶ Play on the table</button>` : ''}<button class="${P() && isHere(P()) && !R() ? '' : 'pri'}" data-wheel-roll="1">🌹 Roll another</button>${wc.pass_rule ? `<button data-wheel-pass="1">Pass without explaining</button>` : ''}</div>
-      </div>` : '';
-      return `<h2>Game Wheel</h2><p class="small">550 ideas for two, from deep talks to silly dares. Pick a mood, narrow the vibe, then let the rose choose.</p><div class="row tone gw-modes" role="group" aria-label="Game Wheel mode">${modes.map(([v, l]) => `<button data-wheel-mode="${v}" aria-pressed="${wm === v}">${l}</button>`).join('')}</div><div class="gw-filter"><label for="gwvibe">Vibe</label><select id="gwvibe" data-wheel-vibe>${['all', ...families].map(v => `<option value="${esc(v)}"${wv === v ? ' selected' : ''}>${esc(nice(v))}</option>`).join('')}</select></div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">${wc ? esc(wc.title) : 'Can’t decide? Let the rose choose.'}</p><div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll for a game</button><button data-roll="1">🎲 Pick from our table games</button></div></div>${cardHtml}<div class="chips" style="margin-top:10px"><button data-pick-game="chess">♟️ Chess</button></div>${closeBtn}`;
+      return `<h2>Game Wheel</h2><p class="small">550 ideas for two, from deep talks to silly dares. Pick a mood, narrow the vibe, then let the rose choose.</p><div class="row tone gw-modes" role="group" aria-label="Game Wheel mode">${modes.map(([v, l]) => `<button data-wheel-mode="${v}" aria-pressed="${wm === v}">${l}</button>`).join('')}</div><div class="gw-filter"><label for="gwvibe">Vibe</label><select id="gwvibe" data-wheel-vibe>${['all', ...families].map(v => `<option value="${esc(v)}"${wv === v ? ' selected' : ''}>${esc(nice(v))}</option>`).join('')}</select></div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">Can’t decide? Let the rose choose.</p><div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll for a game</button><button data-roll="1">🎲 Pick from our table games</button><button data-wheel-pass="1">🕊️ Pass without explaining</button></div></div><div class="chips" style="margin-top:10px"><button data-pick-game="chess">♟️ Chess</button></div>${closeBtn}`;
     },
     mood() { const cur = V.nightMood ? V.nightMood.mood : null, p = P();
       return `<h2>🌙 Tonight’s mood</h2><p class="small">One pick for both of you. It steers the wheel; <b>Quiet evening</b> keeps the wheel and the dice to gentle games.</p><div class="chips">${CT.MOODS.map(m => `<button class="moodbtn" style="--c:${m.color}" data-mood-set="${m.id}" aria-pressed="${cur === m.id}">${m.icon} ${esc(m.name)}</button>`).join('')}<button data-mood-set="quiet" aria-pressed="${cur === 'quiet'}">🌙 Quiet evening</button></div>${cur ? `<div class="row"><button data-mood-clear="1">Clear tonight’s mood</button></div><p class="small">Set by ${V.nightMood.by === ME() ? 'you' : esc(nm(V.nightMood.by))}.</p>` : ''}${closeBtn}`; },
@@ -1758,41 +1820,30 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     ui.sheetHtml = SHEETS.picker();
     $('sheetin').innerHTML = '<div style="position:sticky;top:0;display:flex;justify-content:flex-end"><button data-close="1" aria-label="Close">✕</button></div>' + ui.sheetHtml;
   }
+  function startWheelRoll(extra) {
+    if (rolling) return true;
+    const o = Object.assign({ mode: window._wheelMode || 'playful', vibe: window._wheelVibe || 'all' }, extra || {});
+    const id = act('wheel.roll', o);
+    rollMark(id); rolling = { id, t0: Date.now() }; rollBtns(false);
+    const bx = roseBox(); roseSay(bx, 'Rolling…'); roseSpin(bx);
+    rolling.timer = setTimeout(() => { if (!rolling || rolling.id !== id) return; rolling = null; rollBtns(true); roseSay(roseBox(), 'The rose didn’t land. Try again in a moment.'); }, 9000);
+    return true;
+  }
   function wheelClick(d) {
-    if (d.wheelMode) { window._wheelMode = d.wheelMode; window._wheelCard = null; if (d.wheelMode === 'playful' || d.wheelMode === 'sweet') act('tone', { v: d.wheelMode }); paintPicker(); const b = $('sheetin').querySelector(`[data-wheel-mode="${d.wheelMode}"]`); if (b) b.focus(); return true; }
+    if (d.wheelMode) { window._wheelMode = d.wheelMode; if (d.wheelMode === 'playful' || d.wheelMode === 'sweet') act('tone', { v: d.wheelMode }); paintPicker(); const b = $('sheetin').querySelector(`[data-wheel-mode="${d.wheelMode}"]`); if (b) b.focus(); return true; }
     if (d.wheelCard) {
-      if (!(P() && isHere(P()))) { toast('This game needs you both in the pavilion'); return true; }
       if (R()) { toast('Finish or set aside the game on the table first'); return true; }
-      if (sheet.open) sheet.close();
-      act('wheel.roll', { mode: window._wheelMode || 'playful', vibe: window._wheelVibe || 'all', cardId: d.wheelCard });
-      return true;
+      return startWheelRoll({ cardId: d.wheelCard });
     }
     if (d.wheelRoll) {
-      if (P() && isHere(P()) && !R() && O.WE) {
-        if (rolling) return true;
-        const id = act('wheel.roll', { mode: window._wheelMode || 'playful', vibe: window._wheelVibe || 'all' });
-        rollMark(id); rolling = { id, t0: Date.now() }; rollBtns(false);
-        const bx = roseBox(); roseSay(bx, 'Rolling…'); roseSpin(bx);
-        rolling.timer = setTimeout(() => { if (!rolling || rolling.id !== id) return; rolling = null; rollBtns(true); roseSay(roseBox(), 'The rose didn’t land. Try again in a moment.'); }, 9000);
-        return true;
-      }
-      const WG = window.OLU_WHEEL_GAMES;
-      if (WG) {
-        window._wheelSeen = window._wheelSeen || [];
-        const picked = WG.pick(window._wheelMode || 'playful', { exclude: window._wheelSeen.slice(-25), vibe: window._wheelVibe || 'all', safeOnly: !!(V.nightMood && V.nightMood.mood === 'quiet') });
-        window._wheelCard = picked; window._wheelSeen = window._wheelSeen.slice(-80); window._wheelSeen.push(picked.id);
-        paintPicker();
-        const card = $('sheetin').querySelector('.gw-card');
-        if (card) { card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); }
-        else { const b = $('sheetin').querySelector('[data-wheel-roll]'); if (b) b.focus(); }
-      }
-      return true;
+      if (R()) { toast('Finish or set aside the game on the table first'); return true; }
+      return startWheelRoll({});
     }
-    if (d.wheelPass) { window._wheelCard = null; paintPicker(); const b = $('sheetin').querySelector('[data-wheel-roll]'); if (b) b.focus(); return true; }
+    if (d.wheelPass) { paintPicker(); const b = $('sheetin').querySelector('[data-wheel-roll]'); if (b) b.focus(); return true; }
     return false;
   }
   function bindSheet(kind) { const S = $('sheetin');
-    S.onchange = e => { const v = e.target.closest('[data-wheel-vibe]'); if (!v) return; window._wheelVibe = v.value; window._wheelCard = null; paintPicker(); const s = $('gwvibe'); if (s) s.focus(); };
+    S.onchange = e => { const v = e.target.closest('[data-wheel-vibe]'); if (!v) return; window._wheelVibe = v.value; paintPicker(); const s = $('gwvibe'); if (s) s.focus(); };
     S.onclick = async e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
       if (d.close) return sheet.close();
       if (wheelClick(d)) return;
@@ -2332,7 +2383,9 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       return s ? s.replace(new RegExp('^\\**' + GNAME[who] + '\\**\\s*:\\s*', 'i'), '').slice(0, 1800) : null; } catch (e) { return null; } finally { clearTimeout(t); } }
   const pavScene = () => `You are a guest in "Our Little Universe", a small private online pavilion where ${nm('ayan')} and ${nm('partner')}, a couple, spend evenings together: talking, calling and playing small two-player games. This is not study time: don't bring up studying, exams, schedules, marks or the desk. Speak in character and warmly, in plain text with no markdown or headings.`;
   // what the game itself dealt out this round, for a worked example: never secret targets, private words or anything either of you typed
-  function roundExample(r) { const d = r.data || {}, j = a => (Array.isArray(a) ? a : []).map(x => typeof x === 'string' ? x : x && (x.text || x.name || x.t) || '').filter(Boolean).join('; ');
+  const explainKey = r => r && r.wcard ? 'wc:' + r.wcard.id : (r ? r.game : '');
+  function roundExample(r) { const wc = r.wcard; if (wc) return `Setup: ${wc.steps.setup} Round: ${wc.steps.round} End: ${wc.steps.end}`;
+    const d = r.data || {}, j = a => (Array.isArray(a) ? a : []).map(x => typeof x === 'string' ? x : x && (x.text || x.name || x.t) || '').filter(Boolean).join('; ');
     switch (r.game) {
       case 'halfway': { const p = (d.trail && d.trail[0] && d.trail[0].pair) || d.pair; return p ? `The starting words are "${p[0]}" and "${p[1]}".` : ''; }
       case 'wavelength': return d.scale ? `The scale runs from "${d.scale[0]}" to "${d.scale[1]}" (the target is secret; never guess it).` : '';
@@ -2347,14 +2400,14 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       default: return ''; } }
   function explainPrompt(who, r) { const wc = r.wcard, g = rMeta(r), IN = CT.INTRO[r.game] || {}, how = wc ? `Setup: ${wc.steps.setup}\nRound: ${wc.steps.round}\nEnd: ${wc.steps.end}` : (CT.HOW[r.game] || IN.about || ''), other = seatedG().filter(x => x !== who)[0], B = r.by === 'ayan' ? 'partner' : 'ayan';
     return pavScene() + `\n\nThey have just opened "${g.title}" for the first time, and you are explaining it to them before they start${other ? ` (${GNAME[other]} is sitting with you)` : ''}. Explain it the way a friend would at the table, using this round as a worked example, in plain text laid out like this:\n- one or two sentences on what the game is and the goal;\n- 'How a round works:' then numbered steps (1. 2. 3.) saying what each of them does, naming the buttons, and walking through this round's actual content with a made-up example (for instance two possible answers and what happens next with them);\n- exactly how the round ends: by itself, or which button to press;\n- 'Tips:' with two or three short tips, including a couple of example answers for this round;\n- one line on how to stop early.\nUse only the rules below; don't invent extra rules, scores or buttons.${g.vulnerable ? ' This one can be personal: be gentle, and remind them either of them can pass at any time.' : ''} About 200 to 320 words. No markdown symbols like ** or #.\n\nRules:\n${how}${roundExample(r) ? '\n\nThis round: ' + roundExample(r) : ''}\n\n${nm(r.by)} started it (A): ${IN.A || ''}\n${nm(B)} (B): ${IN.B || ''}`; }
-  function chatPrompt(who, named) { const r = V.round, other = seatedG().filter(x => x !== who)[0];
+  function chatPrompt(who, named) { const r = R(), other = seatedG().filter(x => x !== who)[0];
     const lines = V.chat.filter(c => !c.del && c.text).slice(-20).map(c => (c.guest ? GNAME[c.guest] : nm(c.from)) + ': ' + c.text).join('\n');
-    return pavScene() + `\n\nYou${other ? ` and ${GNAME[other]}` : ''} are sitting on the cushions by the window, and they have both agreed you can read the chat.${r && O.GAME[r.game] ? ` Right now they are playing "${rMeta(r).title}". Never guess at or reveal anyone's secret answers.` : ''}\n\nRecent chat, oldest first:\n${lines}\n\n${named ? 'They just spoke to you. Reply' : 'Join in naturally if you have something kind or funny to add. Reply'} in one to three short sentences, as ${GNAME[who]} only.`; }
+    return pavScene() + `\n\nYou${other ? ` and ${GNAME[other]}` : ''} are sitting on the cushions by the window, and they have both agreed you can read the chat.${r && (O.GAME[r.game] || r.wcard) ? ` Right now they are playing "${rMeta(r).title}". Never guess at or reveal anyone's secret answers.` : ''}\n\nRecent chat, oldest first:\n${lines}\n\n${named ? 'They just spoke to you. Reply' : 'Join in naturally if you have something kind or funny to add. Reply'} in one to three short sentences, as ${GNAME[who]} only.`; }
   async function explain(who, r, again) { if (!who) return; aiBusy = true; let text = await askGuest(who, explainPrompt(who, r), 45000); const ai = !!text; aiBusy = false;
-    if (!text) text = (who === 'iroha' ? 'A new game. Let me walk you through it. ' : 'Ooh, a new one! Here’s how it goes. ') + (CT.HOW[r.game] || (CT.INTRO[r.game] || {}).about || '');
-    if (seatedG().includes(who)) act('guest.say', { who, kind: 'explain', game: r.game, text, ai, again: !!again }); }
+    if (!text) text = (who === 'iroha' ? 'A new game. Let me walk you through it. ' : 'Ooh, a new one! Here’s how it goes. ') + (r.wcard ? `Setup: ${r.wcard.steps.setup} Round: ${r.wcard.steps.round} End: ${r.wcard.steps.end}` : (CT.HOW[r.game] || (CT.INTRO[r.game] || {}).about || ''));
+    if (seatedG().includes(who)) act('guest.say', { who, kind: 'explain', game: explainKey(r), text, ai, again: !!again }); }
   async function aiGuests() { if (!V || !cfg || aiBusy || !aiHost()) return; const G = seatedG(); if (!G.length) { aiSeenN = V.chatN; return; }
-    const r = V.round; if (r && O.GAME[r.game] && !(V.explained || {})[r.game] && !aiTried[r.game]) { aiTried[r.game] = 1; return explain(pickExplainer(r.game), r, false); }
+    const r = R(); const rk = explainKey(r); if (r && (O.GAME[r.game] || r.wcard) && !(V.explained || {})[rk] && !aiTried[rk]) { aiTried[rk] = 1; return explain(pickExplainer(r.game), r, false); }
     if (!V.aiReads || aiSeenN == null) { aiSeenN = V.chatN; return; } // never answers messages from before they could read
     const fresh = V.chat.filter(c => c.n > aiSeenN && !c.del && !c.guest && c.text); if (!fresh.length) return;
     const named = G.find(g => fresh.some(c => new RegExp('\\b' + g + '\\b', 'i').test(c.text))) || (G.length === 1 && fresh.some(c => /\b(both of you|you two|guys)\b/i.test(c.text)) ? G[0] : null);
@@ -2363,16 +2416,16 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     aiSeenN = V.chatN; aiLastChat = Date.now(); const who = named || G[Math.floor(Math.random() * G.length)];
     aiBusy = true; const reply = await askGuest(who, chatPrompt(who, !!named), 25000); aiBusy = false;
     if (reply && V.aiReads && seatedG().includes(who)) act('guest.say', { who, kind: 'chat', text: reply }); }
-  function explainBox(r) { const G = seatedG(); if (!G.length || !O.GAME[r.game]) return ''; const e = (V.explained || {})[r.game];
+  function explainBox(r) { const G = seatedG(); const rk = explainKey(r); if (!G.length || !(O.GAME[r.game] || r.wcard)) return ''; const e = (V.explained || {})[rk];
     if (!e) return `<p class="small guest">${GNAME[pickExplainer(r.game)]} is getting ready to explain this one…</p>`;
-    return `<details class="howto gexp"${r.acts ? '' : ' open'}><summary>${GNAME[e.who]} explains ${esc(rMeta(r).title)}</summary><p class="gtext">${esc(e.text)}</p>${seatedG().includes(e.who) ? `<button data-aiexplain="${esc(r.game)}">Ask ${GNAME[e.who]} to explain again</button>` : ''}</details>`; }
+    return `<details class="howto gexp"${r.acts ? '' : ' open'}><summary>${GNAME[e.who]} explains ${esc(rMeta(r).title)}</summary><p class="gtext">${esc(e.text)}</p>${seatedG().includes(e.who) ? `<button data-aiexplain="${esc(rk)}">Ask ${GNAME[e.who]} to explain again</button>` : ''}</details>`; }
   function aiConsentHTML() { const me = ME(), p = P(), ok = V.aiOk || {};
     return `<h3>Let them read the chat?</h3><p class="small">While they’re on a cushion and you’ve both agreed, the recent chat (about the last 20 messages) is sent to the AI service the desk uses, so they can join in and answer when you say their names. Sealed answers, drafts, private notes, letters and study data are never sent. When a game is new to you, they explain it using only its rules, the words or prompt the game dealt out, and your names. Either of you can switch chat reading off at once.</p>
       <p>You: ${ok[me] ? '✅ agreed' : 'not yet'}${p ? ` · ${esc(nm(p))}: ${ok[p] ? '✅ agreed' : 'not yet'}` : ''}${V.aiReads ? ' · <b>On</b>' : ''}</p><div class="row">${ok[me] ? '<button data-aiok="0">Stop letting them read the chat</button>' : '<button class="pri" data-aiok="1">I agree</button>'}</div>`; }
   document.addEventListener('click', e => { const t = e.target.closest('[data-aiok],[data-aiexplain],[data-aisheet]'); if (!t || !V) return; const d = t.dataset;
     if (d.aisheet) return openSheet('guests');
     if (d.aiok != null) { act('ai.consent', { on: d.aiok === '1' }); toast(d.aiok === '1' ? 'Agreed' : 'They won’t read the chat'); return setTimeout(() => { if (sheet.open && sheet.dataset.kind === 'guests') $('sheetin').innerHTML = SHEETS.guests(); }, 400); }
-    if (d.aiexplain) { const r = V.round; if (!r || aiBusy) return; t.disabled = true; t.textContent = 'Thinking…'; const e2 = (V.explained || {})[r.game]; explain(e2 && seatedG().includes(e2.who) ? e2.who : pickExplainer(r.game), r, true); } });
+    if (d.aiexplain) { const r = R(); if (!r || aiBusy) return; t.disabled = true; t.textContent = 'Thinking…'; const e2 = (V.explained || {})[explainKey(r)]; explain(e2 && seatedG().includes(e2.who) ? e2.who : pickExplainer(r.game), r, true); } });
   // ---------- the study journal: a book beside Ayan's cup ----------
   // Ayan's view reads the desk's private summary from this device (localStorage, written by the desk with its own rules); it never goes to the room.
   // Claire's view shows only a page Ayan chose to tuck in.

@@ -425,3 +425,175 @@ test('Game Wheel overlay: presence and heart chips hide behind open sheets', () 
   const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
   assert.match(html, /body:has\(dialog\[open\]\) \.presence,body:has\(dialog\[open\]\) \.pchip\{display:none\}/);
 });
+
+test('Game Wheel solo: wheel.roll starts a solo wheelcard table without a partner present, plays and reveals', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  const card = WG.GAMES.find(g => WE.mechanicOf(g) === 'sealed' && g.content_flag !== 'vulnerable');
+  const R = room(); R.in('ayan');
+  R.act('ayan', 'night.begin', { id: 'nt-solo' });
+  R.act('ayan', 'wheel.roll', { cardId: card.id, mode: 'deep', vibe: 'deep-talk' }, 'solo-roll');
+  let r = R.S.round;
+  assert.equal(r.id, 'solo-roll'); assert.equal(r.game, 'wheelcard'); assert.equal(r.status, 'active');
+  assert.equal(r.solo, true); assert.equal(r.A, 'ayan'); assert.equal(r.wcard.id, card.id);
+  assert.equal(r.data.mech, 'sealed');
+  assert.equal(R.S.dice.game, 'wheelcard'); assert.equal(R.S.dice.cardId, card.id); assert.equal(R.S.dice.title, card.title);
+  const v = R.view('ayan');
+  assert.equal(v.round.wcard.id, card.id); assert.equal(v.round.solo, true); assert.equal(v.dice.title, card.title);
+  R.play('ayan', { do: 'answer', text: 'Solo answer' });
+  r = R.S.round;
+  assert.equal(r.step, 'reveal');
+  assert.equal(r.data.shown[0].a.ayan, 'Solo answer');
+  R.play('ayan', { do: 'pass' });
+  assert.equal(R.S.round.data.passed, 1);
+  R.play('ayan', { do: 'end' });
+  assert.equal(R.S.round, null);
+  assert.equal(R.S.lastRound.game, 'wheelcard');
+  assert.equal(R.S.night.done, 0, 'a solo round does not count toward the shared evening');
+
+  R.act('ayan', 'wheel.roll', {}, 'solo-rand');
+  const r2 = R.S.round;
+  assert.equal(r2.game, 'wheelcard'); assert.equal(r2.status, 'active'); assert.equal(r2.solo, true); assert.equal(r2.A, 'ayan');
+  assert.ok(r2.wcard && r2.wcard.id); assert.ok(R.S.wheelRecent.includes(r2.wcard.id));
+  assert.equal(R.view('ayan').round.wcard.id, r2.wcard.id);
+  R.play('ayan', { do: 'pass' });
+  R.play('ayan', { do: 'end' });
+  assert.equal(R.S.round, null);
+});
+
+test('Game Wheel two-player: wheel.roll starts the same synced wheelcard table for both and guest explanations key by wc:<id>', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  const card = WG.GAMES.find(g => g.id === 'cas-002');
+  const other = WG.GAMES.find(g => WE.mechanicOf(g) === 'dial' && g.content_flag !== 'vulnerable');
+  const R = both();
+  R.act('ayan', 'guests', { who: 'iroha' });
+  R.act('partner', 'guests.ok');
+  assert.equal(R.S.guests, 'iroha');
+  R.act('ayan', 'night.begin', { id: 'nt-two' });
+  R.act('ayan', 'wheel.roll', { cardId: card.id, mode: 'casual' }, 'two-roll');
+  const r = R.S.round;
+  assert.equal(r.game, 'wheelcard'); assert.equal(r.status, 'active'); assert.equal(r.solo, false);
+  assert.equal(r.wcard.id, card.id); assert.equal(r.data.mech, WE.mechanicOf(card));
+  for (const m of ['ayan', 'partner']) {
+    const v = R.view(m);
+    assert.equal(v.round.id, 'two-roll'); assert.equal(v.round.game, 'wheelcard'); assert.equal(v.round.status, 'active');
+    assert.equal(v.round.wcard.id, card.id); assert.equal(v.round.data.mech, WE.mechanicOf(card));
+    assert.equal(v.dice.game, 'wheelcard'); assert.equal(v.dice.title, card.title);
+  }
+  assert.throws(() => R.act('ayan', 'guest.say', { who: 'iroha', kind: 'explain', game: 'not-a-game', text: 'x' }), /unknown game/);
+  const key = 'wc:' + card.id;
+  R.act('ayan', 'guest.say', { who: 'iroha', kind: 'explain', game: key, text: 'Both seal a pick, then reveal side by side and score points.', ai: true });
+  assert.equal(R.S.explained[key].who, 'iroha');
+  assert.equal(R.S.explained[card.id], undefined, 'the explanation lives under the card key, not the shared game id');
+  assert.equal(R.view('ayan').explained[key].text, 'Both seal a pick, then reveal side by side and score points.');
+  assert.equal(R.view('partner').explained[key].who, 'iroha');
+  const dup = R.act('partner', 'guest.say', { who: 'iroha', kind: 'explain', game: key, text: 'Should not replace' });
+  assert.equal(dup.stale, true);
+  R.act('partner', 'guest.say', { who: 'iroha', kind: 'explain', game: key, text: 'Updated from scratch.', again: true });
+  assert.equal(R.S.explained[key].text, 'Updated from scratch.');
+  R.act('ayan', 'guest.say', { who: 'iroha', kind: 'explain', game: 'wc:' + other.id, text: 'A spectrum clue and a hidden dial.' });
+  assert.equal(R.S.explained['wc:' + other.id].text, 'A spectrum clue and a hidden dial.');
+  assert.equal(R.S.explained[key].text, 'Updated from scratch.');
+  R.play('ayan', { do: 'pass' }); R.play('ayan', { do: 'end' });
+  assert.equal(R.S.night.done, 1);
+});
+
+test('Game Wheel yourPart: every mechanic gives each side a clear part to play', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  assert.equal(typeof WE.yourPart, 'function');
+  const byMech = {};
+  for (const g of WG.GAMES) { const m = WE.mechanicOf(g); if (!byMech[m]) byMech[m] = g; }
+  for (const m of ['sealed', 'duet', 'luck', 'canvas', 'dial']) {
+    const a = WE.yourPart(byMech[m], m, true), b = WE.yourPart(byMech[m], m, false);
+    assert.equal(typeof a, 'string'); assert.equal(typeof b, 'string');
+    assert.ok(a.length > 20, m + ' explains the first side’s part'); assert.ok(b.length > 20, m + ' explains the second side’s part');
+    if (m === 'sealed') assert.equal(a, b);
+    else assert.notEqual(a, b, m + ' gives each side a different part');
+  }
+  assert.match(WE.yourPart(byMech.dial, 'dial', true), /clue/i);
+  assert.match(WE.yourPart(byMech.dial, 'dial', false), /dial/i);
+  assert.match(WE.yourPart(byMech.canvas, 'canvas', true), /canvas/i);
+  assert.match(WE.yourPart(byMech.duet, 'duet', true), /Round 1/i);
+  assert.match(WE.yourPart(byMech.luck, 'luck', true), /roll|card draw/i);
+});
+
+test('Game Wheel scored sealed: Rock, Paper, Whatever seals answers, reveals side by side, awards points, supports revealNow and names a winner', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  const card = WG.GAMES.find(g => g.id === 'cas-002') || WG.GAMES.find(g => /Rock, Paper, Whatever/i.test(g.title));
+  assert.equal(card.title, 'Rock, Paper, Whatever');
+  assert.equal(WE.mechanicOf(card), 'sealed');
+  assert.equal(WE.hasPoints(card, 'sealed'), true);
+  assert.equal(WE.targetPoints(card), 3);
+
+  const R = both();
+  R.act('ayan', 'night.begin', { id: 'nt-scored' });
+  R.act('ayan', 'wheel.roll', { cardId: card.id, mode: 'casual' }, 'scored-roll');
+  let r = R.S.round;
+  assert.equal(r.game, 'wheelcard'); assert.equal(r.data.mech, 'sealed');
+  assert.equal(r.data.scored, true); assert.equal(r.data.goal, 3);
+  assert.equal(r.step, 'answer');
+
+  R.play('ayan', { do: 'answer', text: 'Rock' });
+  r = R.S.round;
+  assert.equal(r.step, 'answer', 'waits for the partner before auto-revealing');
+  assert.equal(r.seal.s1.ayan, 'Rock');
+  const pv = R.view('partner').round;
+  assert.equal(pv.seal.s1.ayan, true, 'the partner only sees that a sealed answer exists');
+  assert.equal(pv.seal.s1.partner, undefined);
+  assert.equal(R.view('ayan').round.seal.s1.ayan, 'Rock');
+
+  R.play('partner', { do: 'revealNow' });
+  r = R.S.round;
+  assert.equal(r.step, 'reveal');
+  assert.equal(r.data.shown[0].a.ayan, 'Rock');
+  assert.equal(r.data.shown[0].a.partner, undefined);
+
+  R.play('ayan', { do: 'point', who: 'ayan' });
+  R.play('partner', { do: 'point', who: 'partner' });
+  r = R.S.round;
+  assert.equal(r.data.score.ayan, 1); assert.equal(r.data.score.partner, 1);
+
+  R.play('ayan', { do: 'next' });
+  r = R.S.round;
+  assert.equal(r.step, 'answer'); assert.equal(r.data.roundNo, 2); assert.equal(r.data.shown.length, 1);
+  R.play('ayan', { do: 'answer', text: 'Scissors' });
+  R.play('partner', { do: 'answer', text: 'Paper' });
+  r = R.S.round;
+  assert.equal(r.step, 'reveal');
+  assert.equal(r.data.shown.length, 2);
+  assert.deepEqual(r.data.shown[1].a, { ayan: 'Scissors', partner: 'Paper' });
+  R.play('ayan', { do: 'point', who: 'ayan' });
+  R.play('ayan', { do: 'point', who: 'ayan' });
+  r = R.S.round;
+  assert.equal(r.data.score.ayan, 3); assert.equal(r.data.winner, 'ayan');
+  assert.match(r.data.result, /Ayan reached 3/);
+
+  R.play('ayan', { do: 'end' });
+  assert.equal(R.S.round, null);
+  assert.equal(R.S.lastRound.game, 'wheelcard');
+  assert.equal(R.S.night.done, 1);
+  assert.equal(R.S.rival['wc:' + card.id].w.ayan, 1);
+});
+
+test('Game Wheel client: roll always animates the rose, keeps picker attributes, and has a local fallback for an old Worker', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
+  for (const a of ['data-wheel-mode', 'data-wheel-vibe', 'data-wheel-roll="1"', 'data-wheel-pass="1"', 'data-roll="1"', 'data-pick-game="chess"']) assert.ok(html.includes(a), 'picker keeps ' + a);
+  assert.match(html, /function startWheelRoll\(extra\)[\s\S]*?roseSay\(bx, 'Rolling…'\); roseSpin\(bx\);/);
+  assert.match(html, /if \(d\.wheelCard\) \{\s*if \(R\(\)\) \{[\s\S]*?return startWheelRoll\(\{ cardId: d\.wheelCard \}\);/);
+  assert.match(html, /let V = null, localRound = null/);
+  assert.match(html, /const R = \(\) => \(V && V\.round\) \|\| localRound;/);
+  assert.match(html, /if \(V && V\.round\) localRound = null;/);
+  assert.match(html, /a\.type === 'wheel\.roll' && O\.WE && V && !\(V && V\.round\)/);
+  assert.match(html, /O\.WE\.pickSeeded\(O\.seed\(a\.id\), a\.mode/);
+  assert.match(html, /a\.type === 'round\.redeal'/);
+  assert.match(html, /if \(d\.wheelRoll\) \{\s*if \(R\(\)\) \{[\s\S]*?return startWheelRoll\(\{\}\);/);
+  const pkStart = html.indexOf('picker() {'), pk = html.slice(pkStart, html.indexOf('\n    },', pkStart));
+  assert.ok(pk.length > 500, 'picker sheet markup found');
+  assert.ok(!pk.includes('gw-card'), 'the picker no longer renders a static card preview');
+  assert.ok(!html.includes('window._wheelCard'), 'no static card state remains');
+  assert.match(html, /<div class="intro"><p>\$\{esc\(wc\.steps\.round\)\}<\/p><p class="first">👉 <b>Your part:<\/b> \$\{esc\(O\.WE\.yourPart\(wc, r\.data\.mech, I_isA\(r, Ime\)\)\)\}<\/p><\/div>/);
+  assert.match(html, /const explainKey = r => r && r\.wcard \? 'wc:' \+ r\.wcard\.id : \(r \? r\.game : ''\);/);
+  assert.match(html, /if \(wc\) return `Setup: \$\{wc\.steps\.setup\} Round: \$\{wc\.steps\.round\} End: \$\{wc\.steps\.end\}`;/);
+  assert.match(html, /data-aiexplain="\$\{esc\(rk\)\}"/);
+  assert.match(html, /const top = d\.scored \? tgTop\(r, I, scorePill\) : '';/);
+  assert.match(html, /Round \$\{d\.roundNo\} · Revealed!<\/p>\$\{past \|\| '<p class="small">Nothing sealed yet\.<\/p>'\}/);
+});
