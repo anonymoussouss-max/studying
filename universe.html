@@ -726,7 +726,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   <div id="replybar" hidden></div>
   <form id="chatform"><button type="button" class="att" id="attimg" aria-label="Send a picture" title="Send a picture">📎</button><button type="button" class="att" id="attstk" aria-label="Stickers" title="Stickers">🙂</button><input type="file" id="imgin" accept="image/*" hidden><label class="sr" for="chatin">Message</label><textarea id="chatin" placeholder="Write a message"></textarea><button class="pri send" type="submit" aria-label="Send">↑</button></form></aside>
 <dialog id="sheet"><div class="in" id="sheetin" tabindex="-1"></div></dialog>
-<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/light.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/wheel-games.js"></script>
+<script src="universe/abilities.js"></script><script src="universe/content.js"></script><script src="claire/gu-catalogue.js"></script><script src="universe/gu-effects.js"></script><script src="universe/light.js"></script><script src="universe/party.js"></script><script src="universe/think.js"></script><script src="universe/close.js"></script><script src="universe/wheel-games.js"></script><script src="universe/wheel-engine.js"></script>
   <script src="universe/core.js"></script><script src="universe/music.js"></script>
 <script>
 'use strict';
@@ -876,7 +876,8 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
 
   // ---------- rendering ----------
   const MOOD = Object.fromEntries(CT.MOODS.map(m => [m.id, m]));
-  const GT = id => (O.GAME[id] || {}).title || id;
+  const GT = (id, r) => (r && r.wcard && r.wcard.title) || (id === 'wheelcard' && V && V.round && V.round.wcard && V.round.wcard.title) || (O.GAME[id] || {}).title || id;
+  const rMeta = r => (r && r.wcard) ? { id: 'wheelcard', title: r.wcard.title, kind: r.wcard.tier === 'close_deep' ? 'deep' : 'play', vulnerable: r.wcard.content_flag === 'vulnerable' } : (O.GAME[r && r.game] || { id: r && r.game, title: (r && r.title) || 'Game', kind: 'play', vulnerable: false });
   const R = () => V && V.round;
   function render() {
     if (!V || !$('scene')) return;
@@ -966,14 +967,14 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     if (V.guestAsk && V.guestAsk.by !== ME()) out.push(`<div class="card stack"><p>${esc(nm(V.guestAsk.by))} would like to invite ${V.guestAsk.who === 'both' ? 'Kaguya and Iroha' : V.guestAsk.who === 'kaguya' ? 'Kaguya' : 'Iroha'} to the cushions.</p><div class="row"><button class="pri" data-a="guests.ok">Sure</button><button data-a="guests" data-who="none">Just us</button></div></div>`);
     if (N && N.ask && N.ask.by !== ME()) out.push(`<div class="card row"><p>${esc(nm(N.ask.by))} suggests ${N.ask.target ? N.ask.target + ' game' + (N.ask.target === 1 ? '' : 's') : 'no set number'} tonight.</p><button class="pri" data-a="night.agree">Agree</button></div>`);
     // returning to an unfinished game
-    if (r && ui.away) out.push(`<div class="card stack"><h3>Resume our game</h3><p>${esc(GT(r.game))} · ${r.turn ? (r.turn === ME() ? 'your turn' : esc(nm(r.turn)) + '’s turn') : ''}${N ? ` · tonight ${N.done}${N.target ? ' of ' + N.target : ''}` : ''}</p><div class="row"><button class="pri" data-ui="back">Resume our game</button></div></div>`);
+    if (r && ui.away) out.push(`<div class="card stack"><h3>Resume our game</h3><p>${esc(GT(r.game, r))} · ${r.turn ? (r.turn === ME() ? 'your turn' : esc(nm(r.turn)) + '’s turn') : ''}${N ? ` · tonight ${N.done}${N.target ? ' of ' + N.target : ''}` : ''}</p><div class="row"><button class="pri" data-ui="back">Resume our game</button></div></div>`);
     if (r && !ui.away) out.push(roundHTML(r));
     else if (!r) {
       const LN = V.lastNight; if (LN && !N && !hasSeen('night', LN.id) && Date.now() - LN.end < 36 * 3600e3) { const uniq = [...new Set(LN.games)]; const when = new Date(LN.start).toLocaleDateString([], { weekday: 'long' });
         out.push(`<div class="card stack tonight"><p class="small">Evening #${LN.n} together · ${esc(when)}</p><h2>Last time, we…</h2><p>played ${uniq.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}${LN.games.length > uniq.length ? ` (${LN.games.length} games in all)` : ''}.</p><div class="row"><button class="pri" data-save-night="1">Save to keepsakes</button><button data-seen-night="${esc(LN.id)}">Close</button></div></div>`); }
       if (V.parked) out.push(`<div class="card stack"><h3>Set aside: ${esc(V.parked.title)}</h3><p class="small">${esc(V.parked.turnName)}’s turn when you come back to it.</p><div class="row"><button class="pri" data-a="resume">Resume our game</button><button data-a="parked.end">${V.parked.endOk[ME()] ? 'Waiting for ' + esc(nm(p)) + ' to agree' : 'End it (both must agree)'}</button></div></div>`);
       if (V.easier && V.easier.by) out.push(`<div class="card stack"><h3>Something easier</h3><p class="small">Nothing is counted. Pick something gentle, or just sit.</p><div class="row"><button data-offer="question" data-mood="sleepy">One light question</button><button data-offer="halfway">A quick silly game</button><button data-ui="chat">Sit with chat</button><button data-a="offer.decline" data-clear-easier="1">Just sit</button></div></div>`);
-      if (V.lastRound && !V.lastRound.abandoned && !V.lastRound.keep && Date.now() - V.lastRound.at < 30 * 60e3 && !O.GAME[V.lastRound.game].vulnerable) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished. 🎉</p><div class="row"><button class="pri" data-start="${esc(V.lastRound.game)}">▶ Play again</button><button data-ui="dice">🎲 Roll for another</button>${V.keeps.some(k => k.kind === 'moment' && k.from === V.lastRound.id) ? '' : '<button data-save-moment="1">⭐ Save to our wall</button>'}</div></div>`);
+      if (V.lastRound && !V.lastRound.abandoned && !V.lastRound.keep && Date.now() - V.lastRound.at < 30 * 60e3 && !rMeta(V.lastRound).vulnerable) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished. 🎉</p><div class="row">${V.lastRound.wcard ? `<button class="pri" data-wheel-card="${esc(V.lastRound.wcard.id)}">▶ Play again</button><button data-wheel-roll="1">🌹 Roll another</button>` : `<button class="pri" data-start="${esc(V.lastRound.game)}">▶ Play again</button><button data-ui="dice">🎲 Roll for another</button>`}${V.keeps.some(k => k.kind === 'moment' && k.from === V.lastRound.id) ? '' : '<button data-save-moment="1">⭐ Save to our wall</button>'}</div></div>`);
       if (V.lastRound && V.lastRound.keep && !V.lastRound.abandoned && !V.keeps.some(k => k.from === V.lastRound.id)) out.push(`<div class="card stack"><p>${esc(V.lastRound.title)} is finished.</p><button data-keep-last="1">Save “${esc(V.lastRound.keep.title)}” to keepsakes</button><p class="small">It is kept only if you both agree.</p></div>`);
       const toOk = V.keeps.filter(k => !k.approved && !k.ok[ME()]); if (toOk.length) out.push(`<div class="card stack"><h3>Keep these?</h3>${toOk.map(k => `<div class="row"><span><b>${esc(k.title)}</b> · ${esc(k.kind)}</span><button data-a="keep.ok" data-keep="${k.id}">Keep it</button><button data-a="keep.remove" data-keep="${k.id}">No thanks</button></div>`).join('')}</div>`);
       if (N && N.closing && !N.stay) out.push(`<div class="card stack"><h2>That was ${N.done} game${N.done === 1 ? '' : 's'}</h2><div class="row"><button data-a="night.more">One more?</button><button class="pri" data-a="night.stay">Stay a little longer ♡</button><button data-a="goodnight" data-leave="1">Goodnight</button></div></div>`);
@@ -1110,9 +1111,10 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   }
   const I_isA = (r, m) => m === r.A;
   function roundHTML(r) {
-    const g = O.GAME[r.game], A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
-    const REDEAL = new Set(['wavelength', 'dark', 'alibi', 'date', 'question', 'radio', 'ferry', 'museum', 'halfway', 'counterfeit', 'directions', 'tribunal', 'samememory', 'earlier', 'twowin']);
+    const wc = r.wcard, g = rMeta(r), A = r.A, B = r.B, Ime = me(), deep = g.kind === 'deep' || (MOOD[r.mood] || {}).deep;
+    const REDEAL = new Set(['wheelcard', 'wavelength', 'dark', 'alibi', 'date', 'question', 'radio', 'ferry', 'museum', 'halfway', 'counterfeit', 'directions', 'tribunal', 'samememory', 'earlier', 'twowin']);
     let h = `<div class="card stack" aria-live="polite"><div class="row" style="justify-content:space-between"><h2>${esc(g.title)}</h2>${r.turn ? `<span class="turn">${r.turn === Ime ? 'Your turn' : esc(nm(r.turn)) + '’s turn'}</span>` : ''}</div>`;
+    if (wc) h += `<p class="small"><span class="pill">${esc(wc.vibe_family.replace(/-/g, ' '))} · ${esc(wc.subtitle)}</span> · ⏱ ${wc.minutes} min · 🎯 ${wc.intensity}/3</p><details class="howto"><summary>How to play</summary><p><b>Setup:</b> ${esc(wc.steps.setup)}</p><p><b>Round:</b> ${esc(wc.steps.round)}</p><p><b>End:</b> ${esc(wc.steps.end)}</p><p class="small"><b>Why it helps:</b> ${esc(wc.why)}</p>${wc.pass_rule ? `<p class="small">🕊️ ${esc(wc.pass_rule)}</p>` : ''}</details>`;
     if (r.wedge) h += `<p class="small"><i>${esc(r.wedge.name)} put this one here.</i></p>`;
     if (r.quiet) h += `<p class="small">${esc(r.quiet)}</p>`;
     const IN = CT.INTRO[r.game]; if (IN) { const mine = I_isA(r, Ime) ? IN.A : IN.B;
@@ -1130,11 +1132,71 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     h += `<div class="row" style="margin-top:.8rem">${!r.acts && !r.ask && !g.vulnerable && REDEAL.has(r.game) ? '<button data-a="round.redeal" title="Same game, a different setup">🎲 Roll another</button>' : ''}<button data-a="easier">Something easier?</button><button data-ui="away">Go to the pavilion</button><button data-a="round.abandon">${g.vulnerable ? 'Put the card away' : 'End this round'}</button></div></div>`;
     return h;
   }
-  function guestLine(r) { const G = CT.GUEST, g = V.guests, vul = O.GAME[r.game].vulnerable, k = g === 'iroha' ? 'iroha' : 'kaguya';
+  function guestLine(r) { const G = CT.GUEST, g = V.guests, vul = rMeta(r).vulnerable, k = g === 'iroha' ? 'iroha' : 'kaguya';
     if (vul) return esc(G[k].soft); if (r.game === 'radio' && /kaguya|both/.test(g)) { const f = CT.C.radioFormats.find(x => x.id === r.data.format); return esc(f ? 'Kaguya leans into the microphone: ' + f.kaguya : G.kaguya.radio); } if (r.game === 'ferry' && /iroha|both/.test(g)) return esc(G.iroha.ferry);
     if (r.game === 'museum') return esc(/iroha/.test(g) ? G.iroha.museum : G.kaguya.museum); if (r.game === 'tribunal') return '';
     const L = G[k].intro; return esc(L[(r.id.length + r.n) % L.length]); }
   const GV = {
+    wheelcard(r, I, A, B) {
+      const d = r.data || {}, wc = r.wcard || { steps: {} }, P_ = P(), mech = d.mech || 'duet';
+      const scorePill = `You ${(d.score && d.score[I]) || 0} · ${esc(nm(P_))} ${(d.score && d.score[P_]) || 0}` + (d.goal ? ` (to ${d.goal})` : '');
+      const pointBtns = `<div class="row"><button data-do="point" data-who="${esc(I)}">+1 pt for you</button><button data-do="point" data-who="${esc(P_)}">+1 pt for ${esc(nm(P_))}</button>${wc.pass_rule ? btn('pass', '🕊️ Pass') : btn('pass', 'Next / Pass')}${btn('end', 'Finish', '', !!d.winner)}</div>`;
+      const stepsBar = !r.acts ? `<div class="intro"><p><b>Round:</b> ${esc(wc.steps.round || '')}</p><p class="small"><b>End:</b> ${esc(wc.steps.end || '')}</p>${wc.pass_rule ? `<p class="small">🕊️ ${esc(wc.pass_rule)}</p>` : ''}</div>` : `<p class="small"><b>Prompt:</b> ${esc(wc.steps.round || '')}</p>`;
+
+      if (mech === 'sealed') {
+        const sk = 's' + d.roundNo, mine = r.seal && r.seal[sk] && r.seal[sk][I], theirs = r.seal && r.seal[sk] && r.seal[sk][P_];
+        const past = (d.shown || []).slice().reverse().map(s => `<div class="cl-pair">${[I, P_].map(m => `<div class="cl-ans"><h4>${m === I ? 'You' : esc(nm(m))}</h4>${esc((s.a || {})[m] || '—')}${s.notes && s.notes[m] ? `<div class="resp">${esc(s.notes[m])}</div>` : ''}</div>`).join('')}</div>`).join('');
+        if (r.step === 'answer') {
+          return stepsBar + `<p class="cl-step">Round ${d.roundNo}${d.topic ? ' · ' + esc(d.topic) : ''}</p>`
+            + `<div class="row">${box('wtopic', 'Optional card / topic for this round')}${btn('topic', 'Set topic', ' data-text="wtopic"')}</div>`
+            + (mine ? `<p class="sealed">Your answer is sealed.${theirs ? '' : ' Waiting for ' + esc(nm(P_)) + '…'}</p>${btn('withdraw', 'Edit mine')}`
+              : `<div class="cl-in">${box('wans', 'Write your response (sealed until you’re both ready)…', 1)}${btn('answer', 'Seal my answer', ' data-text="wans"', 1)}</div>${theirs ? `<p class="small">${esc(nm(P_))}’s answer is sealed and waiting.</p>` : ''}`)
+            + `<div class="row">${btn('pass', '🕊️ Pass without explaining')}${btn('end', 'Finish')}</div>` + (past ? `<details><summary>Earlier rounds (${d.shown.length})</summary>${past}</details>` : '');
+        }
+        return stepsBar + `<p class="cl-step">Round ${d.roundNo} · Revealed!</p>${past}`
+          + `<div class="row">${box('wnote', 'Add a quick reaction or reflection')}${btn('note', 'Send note', ' data-text="wnote"')}</div>`
+          + `<div class="row">${btn('next', 'Next round', '', 1)}${btn('pass', '🕊️ Pass')}${btn('end', 'Finish')}</div>`;
+      }
+
+      if (mech === 'luck') {
+        const lr = d.lastRoll;
+        const big = !lr ? '🎲' : lr.kind === 'dice' ? lr.dice.map(n => '⚀⚁⚂⚃⚄⚅'[n - 1]).join(' ') + ` (${lr.sum})` : lr.kind === 'card' ? `🃏 ${lr.card}` : `🪙 ${lr.face}`;
+        return tgTop(r, I, scorePill + (d.pot ? ` · Turn pot: ${d.pot}` : '')) + stepsBar
+          + `<p class="lg-emoji" aria-live="polite">${esc(big)}</p>`
+          + `<div class="chips">${btn('roll', '🎲 Roll 1 die', '', 1)}<button data-do="roll" data-i="2">🎲🎲 Roll 2 dice</button><button data-do="roll" data-i="5">🎲×5 Roll 5</button>${d.pot ? btn('bank', `💰 Bank +${d.pot}`, '', 1) : ''}${btn('card', '🃏 Flip card')}${btn('coin', '🪙 Flip coin')}${btn('turn', 'Next turn')}</div>`
+          + ((d.history && d.history.length) ? `<ul class="lg-log">${d.history.slice(-6).reverse().map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '')
+          + pointBtns;
+      }
+
+      if (mech === 'canvas') {
+        const mySec = (r.priv || {}).secret;
+        return tgTop(r, I, scorePill) + stepsBar
+          + `<div class="row">${mySec ? `<span class="sealed">Secret target: <b>${esc(mySec)}</b></span>${btn('reveal', 'Reveal answer')}` : `${box('wsec', 'Optional secret target (only you see it)')}${btn('secret', 'Lock target', ' data-text="wsec"')}`}</div>`
+          + `<div data-canvas="draw"></div>`
+          + `<div class="row">${btn('undo', 'Undo stroke')}${btn('clear', 'Clear canvas')}</div>`
+          + `<div class="row">${box('wgs', 'Send emoji clue, caption, or guess…')}${btn('guess', 'Send', ' data-text="wgs"', 1)}</div>`
+          + ((d.guesses && d.guesses.length) ? `<ul class="lg-log">${d.guesses.slice(-8).reverse().map(g => `<li><b>${who(r, g.by)}:</b> ${esc(g.text)}</li>`).join('')}</ul>` : '')
+          + pointBtns;
+      }
+
+      if (mech === 'dial') {
+        const s = d.scale || ['Low / Calm', 'High / Intense'];
+        const scl = marks => `<div class="row small" style="justify-content:space-between"><span>${esc(s[0])}</span><span>${esc(s[1])}</span></div><div class="scale">${marks}</div>`;
+        if (r.step === 'clue') return tgTop(r, I, scorePill) + stepsBar
+          + (I === A ? scl(`<i style="left:${r.priv.target}%;background:#3f6b5c"></i>`) + `<p>Your secret spot is <b>${r.priv.target}</b>. Give a clue!</p><div class="row">${box('wclue', 'Your clue')}${btn('clue', 'Send clue', ' data-text="wclue"', 1)}</div>` : scl('') + waitFor(A)) + pointBtns;
+        if (r.step === 'place') return tgTop(r, I, scorePill) + stepsBar + scl('') + `<p>Clue: <b>${esc(d.clue)}</b></p>`
+          + (I === B ? `<label>Dial your guess:<input type="range" min="0" max="100" value="50" data-k="wmark" style="width:100%"></label>${btn('place', 'Lock dial', ' data-v="wmark"', 1)}` : waitFor(B)) + pointBtns;
+        return tgTop(r, I, scorePill) + stepsBar + scl(`<i style="left:${d.target}%;background:#3f6b5c"></i><i style="left:${d.marker}%;background:#c9837a"></i>`)
+          + `<p>Target <b>${d.target}</b> · Guess <b>${d.marker}</b> (off by ${Math.abs(d.target - d.marker)}).</p><div class="row">${btn('swap', 'Swap roles', '', 1)}${btn('end', 'Finish')}</div>`;
+      }
+
+      const mySec = (r.priv || {}).secret;
+      return tgTop(r, I, scorePill) + stepsBar
+        + `<div class="row">${mySec ? `<span class="sealed">Hidden word/note: <b>${esc(mySec)}</b></span>${btn('revealSecret', 'Reveal to table')}` : `${box('wdsec', 'Optional hidden answer/word (only you see it)')}${btn('secret', 'Hide word', ' data-text="wdsec"')}`}</div>`
+        + `<div class="row">${box('wentry', r.turn === I ? 'Your turn — type your word, clue, or line…' : 'Add a reply or guess…', wc.vibe_family === 'memory-story' || wc.vibe_family === 'roleplay' ? 1 : 0)}${btn('entry', 'Play turn', ' data-text="wentry"', 1)}</div>`
+        + ((d.entries && d.entries.length) ? `<ul class="lg-log">${d.entries.slice(-12).reverse().map(e => `<li><b>#${e.n} ${who(r, e.by)}:</b> ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="small">No moves yet — kick off Round 1 above!</p>')
+        + pointBtns;
+    },
     wavelength(r, I, A, B) { const d = r.data, s = d.scale || ['', ''];
       const scl = (marks) => `<div class="row small" style="justify-content:space-between"><span>${esc(s[0])}</span><span>${esc(s[1])}</span></div><div class="scale">${marks}</div>`;
       if (r.step === 'clue') return I === A ? scl(`<i style="left:${r.priv.target}%;background:#3f6b5c"></i>`) + `<p>The target is the green line. Give a clue over the call or here.</p><div class="row">${box('clue', 'Your clue')}${btn('clue', 'Send clue', ' data-text="clue"', 1)}</div>` : scl('') + waitFor(A);
@@ -1440,7 +1502,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     if (d.seenNight) { seen('night', d.seenNight); return render(); }
     if (d.timer != null) return act('round.timer', { mins: +d.timer });
     if (d.slow) { if (!O.SLOWTURN.has(d.slow)) return toast('That one needs you both here'); return act('round.start', { game: d.slow, slow: true }); }
-    if (d.saveMoment) { const LR = V.lastRound; if (!LR) return; const body = (LR.keep && LR.keep.body) || `${LR.title || O.GAME[LR.game].title}.`; act('moment.save', { game: LR.game, title: LR.title || O.GAME[LR.game].title, body }); return toast('⭐ Saved to our wall'); }
+    if (d.saveMoment) { const LR = V.lastRound; if (!LR) return; const t0 = LR.title || rMeta(LR).title, body = (LR.keep && LR.keep.body) || `${t0}.`; act('moment.save', { game: LR.game, title: t0, body }); return toast('⭐ Saved to our wall'); }
     if (d.dismissRecap) { try { localStorage.setItem('olu-recap-seen', String(Math.floor(Date.now() / (7 * 864e5)))); } catch (err) {} return render(); }
     if (d.start) { const g = O.GAME[d.start]; if (!g.solo && !(P() && isHere(P()))) { if (O.SLOWTURN.has(d.start)) return act('round.start', { game: d.start, slow: true }); return toast('This game needs you both here'); } return act('round.start', { game: d.start }); }
     if (d.offer) return act(R() ? 'offer' : 'offer', { game: d.offer });
@@ -1464,7 +1526,8 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     if (d.words) o.words = d.words.split(',').map(val);
     if (d.star) { if (!ui.placing) return toast('Tap the sky to place your star first'); o.x = ui.placing[0]; o.y = ui.placing[1]; o.text = val('star'); if (!o.text.trim()) return toast('Add a sentence'); clear('star'); ui.placing = null; }
     if (d.bykm) { const c = document.querySelector('input[name="bk"]:checked'); o.i = c ? +c.value : 0; o.own = val('own'); const tt = document.querySelector('input[name="bkt"]:checked'), ii = document.querySelector('input[name="bki"]:checked'); o.tone = tt ? tt.value : null; o.inv = ii ? ii.value : null; }
-    if (d.do === 'helper') o.who = d.who;
+    if (d.do === 'helper' || d.who) o.who = d.who;
+    if (d.do === 'roll' && d.i != null) o.count = +d.i;
     if (d.cfields) { o.fields = [...Array(+d.cfields).keys()].map(k => val('cf' + k)); if (!o.fields.some(x => x.trim())) return toast('Write something first, or pass'); }
     if (d.wyrp) { const c = document.querySelector('#table input[name=wyrp]:checked'); o.i = c ? +c.value : 0; }
     if (d.cpicks) o.picks = [...document.querySelectorAll('#table input[name=cpick]:checked')].map(x => +x.value);
@@ -1533,9 +1596,9 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   const closeBtn = '<div class="row" style="justify-content:flex-end"><button data-close="1">Close</button></div>';
   const SHEETS = {
     // (13 Dec 2026, idea #72) head-to-head across the games that name a winner, with a rematch offer
-    rivalry() { const rows = Object.entries(V.rival || {}).filter(([g]) => O.GAME[g]).sort((a, b) => ((b[1].last || {}).at || 0) - ((a[1].last || {}).at || 0)), me = ME(), p = P();
+    rivalry() { const rows = Object.entries(V.rival || {}).filter(([g, x]) => O.GAME[g] || (x && x.title)).sort((a, b) => ((b[1].last || {}).at || 0) - ((a[1].last || {}).at || 0)), me = ME(), p = P();
       const tot = rows.reduce((t, [, x]) => { t.me += (x.w || {})[me] || 0; t.p += p ? (x.w || {})[p] || 0 : 0; t.d += x.d || 0; return t; }, { me: 0, p: 0, d: 0 });
-      return `<h2>⚔️ Rivalry</h2>${rows.length ? `<p>Overall: you <b>${tot.me}</b> · ${esc(nm(p))} <b>${tot.p}</b>${tot.d ? ` · level <b>${tot.d}</b>` : ''}</p><ul class="list">${rows.map(([g, x]) => `<li><b>${esc(O.GAME[g].title)}</b> · you ${(x.w || {})[me] || 0}, ${esc(nm(p))} ${p ? (x.w || {})[p] || 0 : 0}${x.d ? `, level ${x.d}` : ''}${x.last ? ` <span class="small">· last: ${x.last.w ? esc(x.last.w === me ? 'you won' : nm(x.last.w) + ' won') : 'level'}, ${esc(new Date(x.last.at).toLocaleDateString([], { day: 'numeric', month: 'short' }))}</span>` : ''} <button data-offer="${esc(g)}">Rematch</button></li>`).join('')}</ul><p class="small">A rematch is an offer: it starts when ${esc(nm(p))} says yes.</p>` : '<p class="small">No head-to-head games finished yet. Games with a winner, like Chess, Drop Four or Bridge the Stars, show up here.</p>'}${closeBtn}`; },
+      return `<h2>⚔️ Rivalry</h2>${rows.length ? `<p>Overall: you <b>${tot.me}</b> · ${esc(nm(p))} <b>${tot.p}</b>${tot.d ? ` · level <b>${tot.d}</b>` : ''}</p><ul class="list">${rows.map(([g, x]) => `<li><b>${esc((O.GAME[g] && O.GAME[g].title) || x.title || g)}</b> · you ${(x.w || {})[me] || 0}, ${esc(nm(p))} ${p ? (x.w || {})[p] || 0 : 0}${x.d ? `, level ${x.d}` : ''}${x.last ? ` <span class="small">· last: ${x.last.w ? esc(x.last.w === me ? 'you won' : nm(x.last.w) + ' won') : 'level'}, ${esc(new Date(x.last.at).toLocaleDateString([], { day: 'numeric', month: 'short' }))}</span>` : ''} ${g.startsWith('wc:') ? `<button data-wheel-card="${esc(g.slice(3))}">Play again</button>` : `<button data-offer="${esc(g)}">Rematch</button>`}</li>`).join('')}</ul><p class="small">A rematch is an offer: it starts when ${esc(nm(p))} says yes.</p>` : '<p class="small">No head-to-head games finished yet. Games with a winner, like Chess, Drop Four or Bridge the Stars, show up here.</p>'}${closeBtn}`; },
     // (13 Dec 2026, idea #71) one question a day, sealed until you have both answered
     openwhen() { const p = P(); if (!p) return `<p>No one has joined yet.</p>${closeBtn}`;
       const L = V.openWhen || [], forMe = L.filter(x => x.to === ME()), mine = L.filter(x => x.from === ME()), sealed = forMe.filter(x => x.sealed), opened = forMe.filter(x => !x.sealed);
@@ -1636,7 +1699,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
         <p><b>End:</b> ${esc(wc.steps.end)}</p>
         <p class="gw-why"><b>Why it helps:</b> ${esc(wc.why)}</p>
         ${wc.pass_rule ? `<p class="gw-pass">🕊️ ${esc(wc.pass_rule)}</p>` : ''}
-        <div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll another</button>${wc.pass_rule ? `<button data-wheel-pass="1">Pass without explaining</button>` : ''}</div>
+        <div class="gw-actions">${P() && isHere(P()) && !R() ? `<button class="pri" data-wheel-card="${esc(wc.id)}">▶ Play on the table</button>` : ''}<button class="${P() && isHere(P()) && !R() ? '' : 'pri'}" data-wheel-roll="1">🌹 Roll another</button>${wc.pass_rule ? `<button data-wheel-pass="1">Pass without explaining</button>` : ''}</div>
       </div>` : '';
       return `<h2>Game Wheel</h2><p class="small">550 ideas for two, from deep talks to silly dares. Pick a mood, narrow the vibe, then let the rose choose.</p><div class="row tone gw-modes" role="group" aria-label="Game Wheel mode">${modes.map(([v, l]) => `<button data-wheel-mode="${v}" aria-pressed="${wm === v}">${l}</button>`).join('')}</div><div class="gw-filter"><label for="gwvibe">Vibe</label><select id="gwvibe" data-wheel-vibe>${['all', ...families].map(v => `<option value="${esc(v)}"${wv === v ? ' selected' : ''}>${esc(nice(v))}</option>`).join('')}</select></div><div class="dice"><img class="rose" src="universe/rose-dice.webp" width="360" height="360" alt=""><p id="dicename" class="rosename" aria-live="polite">${wc ? esc(wc.title) : 'Can’t decide? Let the rose choose.'}</p><div class="gw-actions"><button class="pri" data-wheel-roll="1">🌹 Roll for a game</button><button data-roll="1">🎲 Pick from our table games</button></div></div>${cardHtml}<div class="chips" style="margin-top:10px"><button data-pick-game="chess">♟️ Chess</button></div>${closeBtn}`;
     },
@@ -1670,7 +1733,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     o.hidden = false; return o; }
   function roseSpin(box) { const img = box.querySelector('.rose'); if (img && roseGif && !calmNow()) img.src = 'data:image/webp;roll=' + (++rollN) + ';base64,' + roseGif; }
   function roseSay(box, text) { const img = box.querySelector('.rose'); if (img && text !== 'Rolling…') img.src = 'universe/rose-dice.webp'; const p = box.querySelector('.rosename'); if (p) p.textContent = text; }
-  const rollBtns = on => document.querySelectorAll('[data-roll]').forEach(b => { b.disabled = !on; b.toggleAttribute('aria-busy', !on); });
+  const rollBtns = on => document.querySelectorAll('[data-roll],[data-wheel-roll]').forEach(b => { b.disabled = !on; b.toggleAttribute('aria-busy', !on); });
   function rollDice(btn) { if (rolling || !btn) return;
     const both = P() && isHere(P()), fit = O.GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || V.guests === 'both'));
     if (!fit.length) return roseSay(roseBox(), 'No game fits right now. The rose is ready when you’re both here.');
@@ -1697,7 +1760,22 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   }
   function wheelClick(d) {
     if (d.wheelMode) { window._wheelMode = d.wheelMode; window._wheelCard = null; if (d.wheelMode === 'playful' || d.wheelMode === 'sweet') act('tone', { v: d.wheelMode }); paintPicker(); const b = $('sheetin').querySelector(`[data-wheel-mode="${d.wheelMode}"]`); if (b) b.focus(); return true; }
+    if (d.wheelCard) {
+      if (!(P() && isHere(P()))) { toast('This game needs you both in the pavilion'); return true; }
+      if (R()) { toast('Finish or set aside the game on the table first'); return true; }
+      if (sheet.open) sheet.close();
+      act('wheel.roll', { mode: window._wheelMode || 'playful', vibe: window._wheelVibe || 'all', cardId: d.wheelCard });
+      return true;
+    }
     if (d.wheelRoll) {
+      if (P() && isHere(P()) && !R() && O.WE) {
+        if (rolling) return true;
+        const id = act('wheel.roll', { mode: window._wheelMode || 'playful', vibe: window._wheelVibe || 'all' });
+        rollMark(id); rolling = { id, t0: Date.now() }; rollBtns(false);
+        const bx = roseBox(); roseSay(bx, 'Rolling…'); roseSpin(bx);
+        rolling.timer = setTimeout(() => { if (!rolling || rolling.id !== id) return; rolling = null; rollBtns(true); roseSay(roseBox(), 'The rose didn’t land. Try again in a moment.'); }, 9000);
+        return true;
+      }
       const WG = window.OLU_WHEEL_GAMES;
       if (WG) {
         window._wheelSeen = window._wheelSeen || [];
@@ -1802,7 +1880,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   function memNotify() { const ask = (V.mems || []).filter(x => x.st === 'pending' && !x.ok[ME()]).map(x => x.id + ':' + x.rev), seen = JSON.parse(localStorage.getItem('olu-mem-seen') || '[]'), fresh = ask.filter(k => !seen.includes(k));
     if (fresh.length) { toast(`🧠 ${nm(P())} would like Iroha and Kaguya to remember something. Open Menu → Shared memory.`); localStorage.setItem('olu-mem-seen', JSON.stringify(seen.concat(fresh).slice(-80))); } }
   function renderChat() {
-    if (!V) return; const n = unread(), quiet = R() && (O.GAME[R().game].kind === 'deep' || (MOOD[R().mood] || {}).deep);
+    if (!V) return; const n = unread(), quiet = R() && (rMeta(R()).kind === 'deep' || (MOOD[R().mood] || {}).deep);
     chatbtn.innerHTML = n ? `💬<span class="lbl"> Chat · ${n} new message${n === 1 ? '' : 's'}</span><span class="ph" aria-hidden="true"> ${n}</span>${quiet ? '' : '<span class="dot"></span>'}` : '💬<span class="lbl"> Chat</span>';
     if (!chatOpen) return; const log = $('chatlog'), fromBottom = log.scrollHeight - log.scrollTop - log.clientHeight, atBottom = fromBottom < 40, firstNew = V.chat.find(c => c.from !== ME() && !c.del && c.n > V.read);
     const sent = new Set(V.chat.map(c => c.id)), mine = pending.filter(a => a.type === 'chat' && !sent.has(a.id));
@@ -1859,7 +1937,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
   $('chatform').onsubmit = e => { e.preventDefault(); const tx = $('chatin').value.trim(); if (!tx) return; act('chat', { text: tx, re: replyTo || undefined }); setReply(null); $('chatin').value = ''; clearTimeout(draftT); act('draft', { text: '' }); renderChat(); };
   // a soft chime for a partner's new message, unless muted or a vulnerable round is open
   let lastN = null; const chime = () => { try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.05, A.currentTime); g.gain.exponentialRampToValueAtTime(.0001, A.currentTime + .6); o.connect(g).connect(A.destination); o.start(); o.stop(A.currentTime + .6); } catch (e) {} };
-  setInterval(() => { if (!V) return; const n = V.chatN; if (lastN != null && n > lastN && V.chat.some(c => c.n > lastN && c.from !== ME()) && V.priv.chime && !V.priv.mute && !(R() && (O.GAME[R().game].kind === 'deep'))) chime(); lastN = n; }, 1000);
+  setInterval(() => { if (!V) return; const n = V.chatN; if (lastN != null && n > lastN && V.chat.some(c => c.n > lastN && c.from !== ME()) && V.priv.chime && !V.priv.mute && !(R() && (rMeta(R()).kind === 'deep'))) chime(); lastN = n; }, 1000);
 
   $('menubtn').onclick = () => openSheet('menu');
   $('easierbtn').onclick = () => act('easier');
@@ -2035,12 +2113,12 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     if (now.mems > was.mems) { spark('stamp', 'drawer'); }
     if (now.gifts > was.gifts) spark('petal', 'mycup');
     if (now.opened !== was.opened) setTimeout(() => document.querySelectorAll('#sheetin .petal-card.open .petal-words').forEach(e => fxEl(e, 'fx-fold')), 450);
-    if (r && now.round !== was.round) { const card = document.querySelector('#table .card[aria-live]'), g = O.GAME[r.game], mode = g && g.vulnerable ? 'quiet' : KIT_MODE[r.game] || 'reveal';
+    if (r && now.round !== was.round) { const card = document.querySelector('#table .card[aria-live]'), g = rMeta(r), mode = g && g.vulnerable ? 'quiet' : KIT_MODE[r.game] || 'reveal';
       if (now.rid !== was.rid) { fxEl(card && card.querySelector('.intro'), 'fx-fold'); if (r.game === 'radio') fxEl(card, 'fx-radio'); }
       else if (r.game === 'radio' && now.rn !== was.rn) fxEl(card, 'fx-radio'); // a new host goes live
       else if (r.game !== 'tribunal') fxEl(card, 'fx-' + mode); }
     if (now.parked && !was.parked) fxEl(document.querySelector('#table .card'), 'fx-quiet');
-    if (now.last && now.last !== was.last && !r) { const lr = V.lastRound, g = lr && O.GAME[lr.game]; fxEl([...document.querySelectorAll('#table .card')].find(c => /is finished/.test(c.textContent)), g && g.vulnerable ? 'fx-quiet' : 'fx-pin'); }
+    if (now.last && now.last !== was.last && !r) { const lr = V.lastRound, g = lr && rMeta(lr); fxEl([...document.querySelectorAll('#table .card')].find(c => /is finished/.test(c.textContent)), g && g.vulnerable ? 'fx-quiet' : 'fx-pin'); }
   }
   // local panels animate as soon as they open: the Gu specimen cards get a soft reveal
   { const _openSheet = openSheet; openSheet = function (kind) { const out = _openSheet.apply(this, arguments); if (kind === 'case' && !calmNow()) { const s = $('sheetin'); s.classList.add('opening'); setTimeout(() => s.classList.remove('opening'), 900); } return out; }; }
@@ -2267,11 +2345,11 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       case 'tribunal': return d.case ? `The charge: "${d.case}". Iroha's first exhibit: "${d.fact}".` : '';
       case 'earlier': return d.age ? `The age to ask about: ${d.age}.` : '';
       default: return ''; } }
-  function explainPrompt(who, r) { const g = O.GAME[r.game], IN = CT.INTRO[r.game] || {}, how = CT.HOW[r.game] || IN.about || '', other = seatedG().filter(x => x !== who)[0], B = r.by === 'ayan' ? 'partner' : 'ayan';
+  function explainPrompt(who, r) { const wc = r.wcard, g = rMeta(r), IN = CT.INTRO[r.game] || {}, how = wc ? `Setup: ${wc.steps.setup}\nRound: ${wc.steps.round}\nEnd: ${wc.steps.end}` : (CT.HOW[r.game] || IN.about || ''), other = seatedG().filter(x => x !== who)[0], B = r.by === 'ayan' ? 'partner' : 'ayan';
     return pavScene() + `\n\nThey have just opened "${g.title}" for the first time, and you are explaining it to them before they start${other ? ` (${GNAME[other]} is sitting with you)` : ''}. Explain it the way a friend would at the table, using this round as a worked example, in plain text laid out like this:\n- one or two sentences on what the game is and the goal;\n- 'How a round works:' then numbered steps (1. 2. 3.) saying what each of them does, naming the buttons, and walking through this round's actual content with a made-up example (for instance two possible answers and what happens next with them);\n- exactly how the round ends: by itself, or which button to press;\n- 'Tips:' with two or three short tips, including a couple of example answers for this round;\n- one line on how to stop early.\nUse only the rules below; don't invent extra rules, scores or buttons.${g.vulnerable ? ' This one can be personal: be gentle, and remind them either of them can pass at any time.' : ''} About 200 to 320 words. No markdown symbols like ** or #.\n\nRules:\n${how}${roundExample(r) ? '\n\nThis round: ' + roundExample(r) : ''}\n\n${nm(r.by)} started it (A): ${IN.A || ''}\n${nm(B)} (B): ${IN.B || ''}`; }
   function chatPrompt(who, named) { const r = V.round, other = seatedG().filter(x => x !== who)[0];
     const lines = V.chat.filter(c => !c.del && c.text).slice(-20).map(c => (c.guest ? GNAME[c.guest] : nm(c.from)) + ': ' + c.text).join('\n');
-    return pavScene() + `\n\nYou${other ? ` and ${GNAME[other]}` : ''} are sitting on the cushions by the window, and they have both agreed you can read the chat.${r && O.GAME[r.game] ? ` Right now they are playing "${O.GAME[r.game].title}". Never guess at or reveal anyone's secret answers.` : ''}\n\nRecent chat, oldest first:\n${lines}\n\n${named ? 'They just spoke to you. Reply' : 'Join in naturally if you have something kind or funny to add. Reply'} in one to three short sentences, as ${GNAME[who]} only.`; }
+    return pavScene() + `\n\nYou${other ? ` and ${GNAME[other]}` : ''} are sitting on the cushions by the window, and they have both agreed you can read the chat.${r && O.GAME[r.game] ? ` Right now they are playing "${rMeta(r).title}". Never guess at or reveal anyone's secret answers.` : ''}\n\nRecent chat, oldest first:\n${lines}\n\n${named ? 'They just spoke to you. Reply' : 'Join in naturally if you have something kind or funny to add. Reply'} in one to three short sentences, as ${GNAME[who]} only.`; }
   async function explain(who, r, again) { if (!who) return; aiBusy = true; let text = await askGuest(who, explainPrompt(who, r), 45000); const ai = !!text; aiBusy = false;
     if (!text) text = (who === 'iroha' ? 'A new game. Let me walk you through it. ' : 'Ooh, a new one! Here’s how it goes. ') + (CT.HOW[r.game] || (CT.INTRO[r.game] || {}).about || '');
     if (seatedG().includes(who)) act('guest.say', { who, kind: 'explain', game: r.game, text, ai, again: !!again }); }
@@ -2287,7 +2365,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
     if (reply && V.aiReads && seatedG().includes(who)) act('guest.say', { who, kind: 'chat', text: reply }); }
   function explainBox(r) { const G = seatedG(); if (!G.length || !O.GAME[r.game]) return ''; const e = (V.explained || {})[r.game];
     if (!e) return `<p class="small guest">${GNAME[pickExplainer(r.game)]} is getting ready to explain this one…</p>`;
-    return `<details class="howto gexp"${r.acts ? '' : ' open'}><summary>${GNAME[e.who]} explains ${esc(O.GAME[r.game].title)}</summary><p class="gtext">${esc(e.text)}</p>${seatedG().includes(e.who) ? `<button data-aiexplain="${esc(r.game)}">Ask ${GNAME[e.who]} to explain again</button>` : ''}</details>`; }
+    return `<details class="howto gexp"${r.acts ? '' : ' open'}><summary>${GNAME[e.who]} explains ${esc(rMeta(r).title)}</summary><p class="gtext">${esc(e.text)}</p>${seatedG().includes(e.who) ? `<button data-aiexplain="${esc(r.game)}">Ask ${GNAME[e.who]} to explain again</button>` : ''}</details>`; }
   function aiConsentHTML() { const me = ME(), p = P(), ok = V.aiOk || {};
     return `<h3>Let them read the chat?</h3><p class="small">While they’re on a cushion and you’ve both agreed, the recent chat (about the last 20 messages) is sent to the AI service the desk uses, so they can join in and answer when you say their names. Sealed answers, drafts, private notes, letters and study data are never sent. When a game is new to you, they explain it using only its rules, the words or prompt the game dealt out, and your names. Either of you can switch chat reading off at once.</p>
       <p>You: ${ok[me] ? '✅ agreed' : 'not yet'}${p ? ` · ${esc(nm(p))}: ${ok[p] ? '✅ agreed' : 'not yet'}` : ''}${V.aiReads ? ' · <b>On</b>' : ''}</p><div class="row">${ok[me] ? '<button data-aiok="0">Stop letting them read the chat</button>' : '<button class="pri" data-aiok="1">I agree</button>'}</div>`; }

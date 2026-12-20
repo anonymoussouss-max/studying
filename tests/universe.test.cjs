@@ -335,6 +335,92 @@ test('Game Wheel overlay: open sheets hide background controls and phone label s
   assert.match(html, /wheel: 'Game wheel'/);
 });
 
+test('Game Wheel playable rounds: wheel.roll starts a synced wheelcard table for all five mechanics, plays, passes and counts the night', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  const cards = {};
+  for (const g of WG.GAMES) { const m = WE.mechanicOf(g); if (!cards[m] && g.content_flag !== 'vulnerable') cards[m] = g; }
+  for (const mech of ['sealed', 'duet', 'luck', 'canvas', 'dial']) {
+    const card = cards[mech];
+    assert.ok(card, 'a card exists for mechanic ' + mech);
+    const R = both();
+    R.act('ayan', 'night.begin', { id: 'nt-' + mech });
+    assert.equal(R.S.night.done, 0);
+    R.act('ayan', 'wheel.roll', { cardId: card.id }, 'roll-' + mech);
+    let r = R.S.round;
+    assert.equal(r.id, 'roll-' + mech);
+    assert.equal(r.game, 'wheelcard'); assert.equal(r.status, 'active');
+    assert.equal(r.wcard.id, card.id); assert.equal(r.data.mech, mech);
+    const va = R.view('ayan').round, vb = R.view('partner').round;
+    assert.equal(va.game, 'wheelcard'); assert.equal(vb.game, 'wheelcard');
+    assert.equal(va.wcard.id, card.id); assert.equal(vb.wcard.id, card.id);
+    assert.equal(va.data.mech, mech); assert.equal(vb.data.mech, mech);
+    assert.equal(va.step, r.step); assert.equal(vb.step, r.step);
+    assert.equal(va.status, 'active'); assert.equal(vb.status, 'active');
+
+    if (mech === 'sealed') {
+      R.play('ayan', { do: 'answer', text: 'A' });
+      R.play('partner', { do: 'answer', text: 'B' });
+      assert.equal(R.S.round.step, 'reveal');
+      assert.deepEqual(R.S.round.data.shown[0].a, { ayan: 'A', partner: 'B' });
+    } else if (mech === 'duet') {
+      R.play('ayan', { do: 'entry', text: 'Once' });
+      R.play('partner', { do: 'entry', text: 'Twice' });
+      assert.deepEqual(R.S.round.data.entries.map(e => [e.by, e.text]), [['ayan', 'Once'], ['partner', 'Twice']]);
+      assert.equal(R.S.round.turn, 'ayan');
+    } else if (mech === 'luck') {
+      R.play('ayan', { do: 'roll', count: 2 });
+      const rolled = R.S.round.data.lastRoll;
+      assert.equal(rolled.kind, 'dice'); assert.equal(rolled.dice.length, 2);
+      R.play('ayan', { do: 'bank' });
+      assert.equal(R.S.round.data.score.ayan, rolled.sum);
+      assert.equal(R.S.round.data.pot, 0); assert.equal(R.S.round.turn, 'partner');
+    } else if (mech === 'canvas') {
+      R.play('ayan', { do: 'stroke', pts: [[10, 10], [20, 20]] });
+      R.play('partner', { do: 'guess', text: 'a cat' });
+      r = R.S.round;
+      assert.equal(r.data.strokes.length, 1); assert.deepEqual(r.data.strokes[0].pts, [[10, 10], [20, 20]]);
+      assert.equal(r.data.guesses.length, 1); assert.equal(r.data.guesses[0].text, 'a cat');
+    } else if (mech === 'dial') {
+      R.play('ayan', { do: 'clue', text: 'warm' });
+      assert.equal(R.S.round.step, 'place'); assert.equal(R.S.round.turn, 'partner');
+      R.play('partner', { do: 'place', v: 50 });
+      r = R.S.round;
+      assert.equal(r.step, 'reveal'); assert.equal(r.data.marker, 50);
+      assert.equal(typeof r.data.target, 'number');
+    }
+
+    R.play('ayan', { do: 'pass' });
+    r = R.S.round;
+    assert.equal(r.status, 'active'); assert.equal(r.data.passed, 1); assert.ok(r.data.roundNo >= 2);
+    assert.equal(R.view('partner').round.data.passed, 1);
+
+    R.play('ayan', { do: 'end' });
+    assert.equal(R.S.round, null);
+    assert.equal(R.S.lastRound.game, 'wheelcard');
+    assert.equal(R.S.night.done, 1);
+  }
+});
+
+test('Game Wheel playable rounds: round.redeal swaps in a fresh synced table only before the first move', () => {
+  const WE = require('../universe/wheel-engine.js'), WG = require('../universe/wheel-games.js');
+  const card = WG.GAMES.find(g => WE.mechanicOf(g) === 'sealed' && g.content_flag !== 'vulnerable');
+  const R = both();
+  R.act('ayan', 'night.begin', { id: 'nt-redeal' });
+  R.act('ayan', 'wheel.roll', { cardId: card.id }, 'deal');
+  assert.equal(R.S.round.wcard.id, card.id);
+  R.act('partner', 'round.redeal', {});
+  const r = R.S.round;
+  assert.equal(r.id, 'deal~1'); assert.equal(r.game, 'wheelcard'); assert.equal(r.status, 'active');
+  assert.equal(r.deals, 1); assert.ok(r.wcard && r.wcard.id);
+  assert.equal(R.view('ayan').round.wcard.id, r.wcard.id);
+  assert.equal(R.view('partner').round.wcard.id, r.wcard.id);
+  assert.equal(R.view('ayan').round.data.mech, WE.mechanicOf(r.wcard));
+  R.play('ayan', { do: 'pass' });
+  assert.throws(() => R.act('partner', 'round.redeal', {}), /this round has started/);
+  R.play('ayan', { do: 'end' });
+  assert.equal(R.S.night.done, 1);
+});
+
 test('Game Wheel overlay: presence and heart chips hide behind open sheets', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'universe.html'), 'utf8');
   assert.match(html, /body:has\(dialog\[open\]\) \.presence,body:has\(dialog\[open\]\) \.pchip\{display:none\}/);
