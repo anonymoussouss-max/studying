@@ -44,7 +44,7 @@
     ['kind', 'Kind Mirror', 'deep', ['her', 'us', 'deep']], ['lore', 'Universe Rules', 'deep', ['chaos', 'stars']], ['adventure', 'Seven-Minute Adventure', 'deep', ['chaos', 'us']], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
   ].map(([id, title, kind, moods, solo, vulnerable]) => ({ id, title, kind, moods, solo: !!solo, vulnerable: !!vulnerable }));
   const GAME = Object.fromEntries(GAMES.map(x => [x.id, x]));
-  GAME.wheelcard = { id: 'wheelcard', title: 'Wheel Game', kind: 'play', moods: ['us', 'chaos', 'deep', 'sleepy', 'stars', 'her'], solo: false, vulnerable: false };
+  GAME.wheelcard = { id: 'wheelcard', title: 'Wheel Game', kind: 'play', moods: ['us', 'chaos', 'deep', 'sleepy', 'stars', 'her'], solo: true, vulnerable: false };
   const rTitle = r => (r && r.wcard && r.wcard.title) || (GAME[r && r.game] && GAME[r.game].title) || 'Wheel Game';
   const rVuln = r => (r && r.wcard) ? r.wcard.content_flag === 'vulnerable' : !!(GAME[r && r.game] && GAME[r.game].vulnerable);
   const ABIL_BY_KEY = Object.fromEntries(AB.map(a => [a.k, a]));
@@ -114,7 +114,7 @@
 
   // ---------------- night ----------------
   function countRound(S, r, now) {
-    if (!r || r.counted || r.status !== 'done') return;
+    if (!r || r.counted || r.status !== 'done' || (r.solo && !bothHere(S, now))) return;
     r.counted = true; if (!S.night) S.night = { id: 'n' + now, start: now, target: null, done: 0, closing: false, stay: false };
     S.night.done++; S.night.games = (S.night.games || []).concat(rTitle(r)).slice(-30); if (S.night.done === 1) S.evenings = (S.evenings || 0) + 1;
     if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
@@ -619,7 +619,7 @@
       case 'wheel.roll': {
         if (S.dice && now - S.dice.at < 8000 && r && r.status === 'active' && r.id === S.dice.id) return { S: S0, stale: true };
         need(!r || r.status !== 'active', 'a game is already on the table');
-        need(P && here(S, P, now), 'this game needs both of you here; browse cards solo or wait until you’re both in the pavilion');
+        const both = !!(P && here(S, P, now));
         const wmode = ['deep', 'in_between', 'casual', 'playful', 'sweet'].includes(act.mode) ? act.mode : 'playful';
         const wvibe = txt(act.vibe, 32) || 'all';
         const safe = !!(S.nightMood && S.nightMood.mood === 'quiet');
@@ -629,7 +629,7 @@
         S.wheelRecent = (S.wheelRecent || []).filter(x => x !== card.id).concat(card.id).slice(-80);
         S.dice = { id: act.id, game: 'wheelcard', cardId: card.id, title: card.title, by: mid, at: now };
         const nr = newRound(S, 'wheelcard', mid, now, act.id, wmode === 'deep' ? 'deep' : 'us');
-        nr.wmode = wmode; nr.wvibe = wvibe; delete nr.ask;
+        nr.wmode = wmode; nr.wvibe = wvibe; nr.solo = !both; delete nr.ask;
         WE.start(nr, seed(act.id), card);
         S.round = nr; S.wheel = null; S.easier = {}; if (S.night) { S.night.stay = false; }
         break; }
@@ -710,7 +710,7 @@
       // kind 'chat' needs both of you to have agreed to chat reading
       case 'guest.say': { const who = act.who === 'iroha' ? 'iroha' : act.who === 'kaguya' ? 'kaguya' : null; need(who && seated(S, who), 'that guest isn’t on a cushion');
         const text = txt(act.text, 1800); need(text, 'empty'); if (!S.explained) S.explained = {};
-        if (act.kind === 'explain') { need(GAME[act.game], 'unknown game'); if (S.explained[act.game] && !act.again) return { S: S0, stale: true }; S.explained[act.game] = { who, text, at: now, ai: !!act.ai }; }
+        if (act.kind === 'explain') { const ek = (typeof act.game === 'string' && /^wc:[\w-]+$/.test(act.game)) ? act.game : (GAME[act.game] ? act.game : null); need(ek, 'unknown game'); if (S.explained[ek] && !act.again) return { S: S0, stale: true }; S.explained[ek] = { who, text, at: now, ai: !!act.ai }; }
         else need(aiReads(S), 'they can only join the chat once you’ve both agreed');
         S.chat.push({ id: act.id, n: ++S.chatN, from: mid, guest: who, text, at: now, game: act.kind === 'explain' ? act.game : undefined }); if (S.chat.length > CHAT_KEEP) S.chat.shift(); break; }
       case 'guests.ok': { need(S.guestAsk && S.guestAsk.by !== mid, 'nothing to agree to'); S.guests = S.guestAsk.who; S.guestAsk = null; break; }
