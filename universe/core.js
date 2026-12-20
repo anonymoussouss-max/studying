@@ -11,6 +11,7 @@
   const LI = typeof module === 'object' && module.exports ? require('./light.js') : g.OLU_LIGHT;
   const PA = typeof module === 'object' && module.exports ? require('./party.js') : g.OLU_PARTY;
   const TH = typeof module === 'object' && module.exports ? require('./think.js') : g.OLU_THINK;
+  const WE = typeof module === 'object' && module.exports ? require('./wheel-engine.js') : g.OLU_WHEEL_ENGINE;
   const { MOODS, CONCRETE, C, FERRY_RULES, GUEST } = CT;
   const GRACE = 60e3, CHAT_KEEP = 2000, APPLIED_KEEP = 4000;
   const E = m => { const e = new Error(m); e.room = 1; throw e; };
@@ -43,6 +44,9 @@
     ['kind', 'Kind Mirror', 'deep', ['her', 'us', 'deep']], ['lore', 'Universe Rules', 'deep', ['chaos', 'stars']], ['adventure', 'Seven-Minute Adventure', 'deep', ['chaos', 'us']], ['chess', 'Chess', 'play', ['us', 'chaos', 'deep']]
   ].map(([id, title, kind, moods, solo, vulnerable]) => ({ id, title, kind, moods, solo: !!solo, vulnerable: !!vulnerable }));
   const GAME = Object.fromEntries(GAMES.map(x => [x.id, x]));
+  GAME.wheelcard = { id: 'wheelcard', title: 'Wheel Game', kind: 'play', moods: ['us', 'chaos', 'deep', 'sleepy', 'stars', 'her'], solo: false, vulnerable: false };
+  const rTitle = r => (r && r.wcard && r.wcard.title) || (GAME[r && r.game] && GAME[r.game].title) || 'Wheel Game';
+  const rVuln = r => (r && r.wcard) ? r.wcard.content_flag === 'vulnerable' : !!(GAME[r && r.game] && GAME[r.game].vulnerable);
   const ABIL_BY_KEY = Object.fromEntries(AB.map(a => [a.k, a]));
   const SIGNATURE = { 'm11:Sets': 'venn', analyze: 'lynx', 'bayesian-statistics': 'cuttle', 'space-mission-design-and-operations': 'tern', 'approximation-methods': 'moth', 'm11:Basic Mathematics': 'serpent' };
 
@@ -112,10 +116,10 @@
   function countRound(S, r, now) {
     if (!r || r.counted || r.status !== 'done') return;
     r.counted = true; if (!S.night) S.night = { id: 'n' + now, start: now, target: null, done: 0, closing: false, stay: false };
-    S.night.done++; S.night.games = (S.night.games || []).concat(GAME[r.game].title).slice(-30); if (S.night.done === 1) S.evenings = (S.evenings || 0) + 1;
+    S.night.done++; S.night.games = (S.night.games || []).concat(rTitle(r)).slice(-30); if (S.night.done === 1) S.evenings = (S.evenings || 0) + 1;
     if (S.night.target && S.night.done >= S.night.target) S.night.closing = true;
     // (13 Dec 2026, idea #72) the rivalry page: a game that names a winner (or ends level) adds to its head-to-head; games without one add nothing
-    if (r.data && (Object.prototype.hasOwnProperty.call(r.data, 'winner') || /\bdraw\b/i.test(String(r.data.result || '')))) { const R = S.rival = S.rival || {}, g = R[r.game] = R[r.game] || { w: {}, d: 0 }, w = r.data.winner;
+    if (r.data && (Object.prototype.hasOwnProperty.call(r.data, 'winner') || /\bdraw\b/i.test(String(r.data.result || '')))) { const rk = r.wcard ? 'wc:' + r.wcard.id : r.game, R = S.rival = S.rival || {}, g = R[rk] = R[rk] || { w: {}, d: 0, title: rTitle(r) }, w = r.data.winner;
       if (w && S.members[w]) g.w[w] = (g.w[w] || 0) + 1; else g.d = (g.d || 0) + 1; g.last = { at: now, w: w && S.members[w] ? w : null }; }
   }
   // (13 Dec 2026, idea #71) the question of the day: one question per day (from the daily deck), answered on your own time; each answer stays
@@ -196,6 +200,7 @@
     earlier(r, rnd, S) { r.data.age = fresh(S, rnd, 'earlierAges'); r.data.asked = []; },
     tuesday(r, rnd, S) { r.data.details = []; r.step = 'add'; },
     bykm(r, rnd, S) { r.data.cards = pickN(rnd, C.bykmOpen, 3); r.data.card = null; r.data.tone = null; r.data.inv = null; r.step = 'choose'; },
+    wheelcard(r, rnd, S) { const c = r.wcard || WE.pickSeeded(rnd, r.wmode || 'playful', { vibe: r.wvibe || 'all', exclude: (S && S.wheelRecent) || [], safeOnly: !!(S && S.nightMood && S.nightMood.mood === 'quiet') }); WE.start(r, rnd, c); },
     chess(r, rnd, S) { r.data.board = chessStart(); r.data.turnColor = 'w'; r.data.helpers = {}; r.data.plies = []; r.data.log = []; r.data.moveNo = 1; r.data.stalemateCalls = {}; r.data.rights = chessRights(); r.data.ep = null; r.data.halfmoves = 0; r.data.positions = [chessKey(chessStart(), 'w', { rights: chessRights(), ep: null })]; r.step = 'choose'; r.turn = r.A; }
   };
 
@@ -204,6 +209,7 @@
   function B_(r, mid) { if (r.B !== mid) E('not your part of this round'); }
   function T_(r, mid) { if (r.turn !== mid) E('not your turn'); }
   const ACT = {
+    wheelcard(r, m, a, S) { return WE.act(r, m, a, S, seed); },
     wavelength(r, m, a, S) {
       if (a.do === 'clue' && r.step === 'clue') { A_(r, m); r.data.clue = txt(a.text, 80); r.step = 'place'; return; }
       if (a.do === 'place' && r.step === 'place') { B_(r, m); r.data.marker = clamp(a.v); r.data.target = r.priv[r.A].target; r.step = 'reveal'; return; }
@@ -610,6 +616,23 @@
       // ----- rounds -----
       // rose dice: one roll per request. The server picks from the games that fit right now and starts it, so both screens reveal the same game.
       // A second click (or the partner clicking at the same moment) while that roll is still fresh just joins it.
+      case 'wheel.roll': {
+        if (S.dice && now - S.dice.at < 8000 && r && r.status === 'active' && r.id === S.dice.id) return { S: S0, stale: true };
+        need(!r || r.status !== 'active', 'a game is already on the table');
+        need(P && here(S, P, now), 'this game needs both of you here; browse cards solo or wait until you’re both in the pavilion');
+        const wmode = ['deep', 'in_between', 'casual', 'playful', 'sweet'].includes(act.mode) ? act.mode : 'playful';
+        const wvibe = txt(act.vibe, 32) || 'all';
+        const safe = !!(S.nightMood && S.nightMood.mood === 'quiet');
+        const explicit = act.cardId ? WE.byId(act.cardId) : null;
+        const card = (explicit && (!safe || explicit.content_flag !== 'vulnerable')) ? explicit : WE.pickSeeded(seed(act.id), wmode, { vibe: wvibe, exclude: (S.wheelRecent || []).slice(-25), safeOnly: safe });
+        need(card, 'no game fits right now');
+        S.wheelRecent = (S.wheelRecent || []).filter(x => x !== card.id).concat(card.id).slice(-80);
+        S.dice = { id: act.id, game: 'wheelcard', cardId: card.id, title: card.title, by: mid, at: now };
+        const nr = newRound(S, 'wheelcard', mid, now, act.id, wmode === 'deep' ? 'deep' : 'us');
+        nr.wmode = wmode; nr.wvibe = wvibe; delete nr.ask;
+        WE.start(nr, seed(act.id), card);
+        S.round = nr; S.wheel = null; S.easier = {}; if (S.night) { S.night.stay = false; }
+        break; }
       case 'dice': { if (S.dice && now - S.dice.at < 8000 && r && r.status === 'active' && r.id === S.dice.id) return { S: S0, stale: true };
         need(!r || r.status !== 'active', 'a game is already on the table');
         const both = P && here(S, P, now); let fit = GAMES.filter(g => (both || g.solo) && (g.id !== 'tribunal' || S.guests === 'both'));
@@ -635,14 +658,23 @@
         if (!GAME[r.game].solo && !(r.slow && SLOWTURN.has(r.game)) && !(P && here(S, P, now)) && !['end', 'away'].includes(act.do)) E('your partner stepped away; the round is saved for when you are both here');
         const fin = ACT[r.game](r, mid, act, S, now); r.acts = (r.acts || 0) + 1; r.moves = Object.assign({}, r.moves, { [mid]: ((r.moves || {})[mid] || 0) + 1 }); r.drafts[mid] = null; if (fin) { r.status = 'done'; r.doneAt = now; countRound(S, r, now); S.lastRound = summary(r); S.round = null; } break; }
       case 'round.redeal': { need(r && r.status === 'active', 'no game'); need(!r.acts, 'this round has started; end it to deal a new one'); need((r.deals || 0) < 20, 'that is plenty of deals');
-        const nr = keepGu(newRound(S, r.game, r.by, now, r.id.split('~')[0] + '~' + ((r.deals || 0) + 1), r.mood), r); nr.gu = r.gu; nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
+        const nid = r.id.split('~')[0] + '~' + ((r.deals || 0) + 1);
+        const nr = keepGu(newRound(S, r.game, r.by, now, nid, r.mood), r);
+        if (r.game === 'wheelcard') {
+          nr.wmode = r.wmode || 'playful'; nr.wvibe = r.wvibe || 'all';
+          const safe = !!(S.nightMood && S.nightMood.mood === 'quiet');
+          const card = WE.pickSeeded(seed(nid), nr.wmode, { vibe: nr.wvibe, exclude: (S.wheelRecent || []).slice(-25), safeOnly: safe });
+          S.wheelRecent = (S.wheelRecent || []).filter(x => x !== card.id).concat(card.id).slice(-80);
+          WE.start(nr, seed(nid), card); delete nr.ask;
+        }
+        nr.gu = r.gu; nr.deals = (r.deals || 0) + 1; nr.wedge = r.wedge; if (!r.ask) delete nr.ask; S.round = nr; break; }
       case 'tone': { S.tone = act.v === 'sweet' ? 'sweet' : 'playful'; break; }
       case 'round.timer': { need(r && r.status === 'active', 'no game'); const m = int(act.mins, 0, 10); r.timer = m ? { until: now + m * 60000, by: mid } : null; break; }
       case 'round.draft': { need(r && r.status === 'active', 'no game'); r.drafts[mid] = txt(act.text, 2000); break; }
       case 'round.abandon': { need(r, 'no game'); S.lastRound = Object.assign(summary(r), { abandoned: true }); S.round = null; break; } // sealed drafts and temporary talk go with it, uncounted
       case 'talk': { need(r && r.status === 'active', 'no game'); r.talk.push({ id: act.id, from: mid, text: txt(act.text, 1000), at: now }); if (r.talk.length > 200) r.talk.shift(); break; }
       case 'easier': { // pause my participation: the round is parked, a lighter option is offered, nothing is counted
-        if (r && r.status === 'active') { if (GAME[r.game].vulnerable) { S.round = null; } else { need(!S.parked, 'one game is already set aside'); r.parkedAt = now; S.parked = r; S.round = null; } }
+        if (r && r.status === 'active') { if (rVuln(r)) { S.round = null; } else { need(!S.parked, 'one game is already set aside'); r.parkedAt = now; S.parked = r; S.round = null; } }
         S.easier = { by: mid, at: now }; break; }
       case 'offer': { need(!r || r.status !== 'active', 'a game is on the table'); need(GAME[act.game], 'unknown game'); S.offer = { id: act.id, by: mid, game: act.game, at: now }; const bm = act.mins == null ? 0 : int(act.mins, 0, 10); if (bm) S.offer.mins = bm; break; }
       case 'offer.accept': { if (!S.offer && r && r.status === 'active' && now - r.at < 8000) return { S: S0, stale: true }; need(S.offer && S.offer.by !== mid, 'nothing to accept'); const o = S.offer; S.offer = null; S.round = newRound(S, o.game, o.by, now, o.id, null); if (o.mins && S.round) S.round.timer = { until: now + o.mins * 60000, by: o.by }; S.easier = {}; break; }
@@ -727,8 +759,8 @@
         else { text = txt(act.text, 600); src = (Array.isArray(act.src) ? act.src : []).map(String).filter(id => S.chat.some(c => c.id === id && !c.del)).slice(0, 12); }
         need(text, 'nothing to remember');
         // the game on the table (or just finished) when it was proposed, so "our last radio game" finds it even if the words never say "radio"
-        const lr = S.lastRound, gm2 = r && r.status === 'active' ? GAME[r.game] : lr && now - lr.at < 3 * 3600e3 ? GAME[lr.game] : null;
-        S.mems.push({ game: gm2 ? gm2.title : '', id: act.id, kind: act.msgs && act.msgs.length ? 'quote' : 'summary', by: mid, text, src, title: txt(act.title, 60), at: now, rev: 1, ok: { [mid]: true }, st: 'pending' });
+        const lr = S.lastRound, gmTitle = r && r.status === 'active' ? rTitle(r) : lr && now - lr.at < 3 * 3600e3 ? (lr.title || (GAME[lr.game] && GAME[lr.game].title) || '') : '';
+        S.mems.push({ game: gmTitle, id: act.id, kind: act.msgs && act.msgs.length ? 'quote' : 'summary', by: mid, text, src, title: txt(act.title, 60), at: now, rev: 1, ok: { [mid]: true }, st: 'pending' });
         if (S.mems.length > 200) S.mems = S.mems.filter(x => x.st === 'approved' || x.st === 'pending').slice(-200); break; }
       case 'mem.ok': { const x = S.mems.find(y => y.id === act.mem); need(x && x.st === 'pending', 'nothing to approve'); if (act.rev != null && +act.rev !== x.rev) E('the text changed; read it again before approving');
         x.ok[mid] = true; if (Object.keys(S.members).every(m => x.ok[m])) { x.st = 'approved'; x.okAt = now; } break; }
@@ -828,8 +860,9 @@
     return { S };
   }
   const approved = (S, k) => Object.keys(S.members).every(m => k.ok[m]);
-  function summary(r) { const g2 = GAME[r.game]; const d = r.data || {};
-    return { id: r.id, game: r.game, title: g2.title, at: r.doneAt || Date.now(), keep: r.game === 'constellation' && d.name ? { kind: 'constellation', title: d.name, body: (d.stars || []).map(s => s.text).join(' ') + (d.ending ? ' — ' + d.ending : '') }
+  function summary(r) { const d = r.data || {};
+    return { id: r.id, game: r.game, title: rTitle(r), wcard: r.wcard || null, at: r.doneAt || Date.now(), keep: r.game === 'wheelcard' ? WE.keepOf(r)
+      : r.game === 'constellation' && d.name ? { kind: 'constellation', title: d.name, body: (d.stars || []).map(s => s.text).join(' ') + (d.ending ? ' — ' + d.ending : '') }
       : r.game === 'postcard' && d.back ? { kind: 'postcard', title: 'Postcard', body: 'Front: ' + d.front + '\nBack: ' + d.back }
       : r.game === 'museum' && r.open.label ? { kind: 'museum', title: 'Museum of Us', body: Object.values(r.open.label).join('\n\n') }
       : r.game === 'date' && d.parts ? { kind: 'date', title: 'A date to try', body: Object.entries(d.parts).map(([k, v]) => k + ': ' + v).join('\n') }
@@ -849,7 +882,7 @@
     V.react = S.react && now - S.react.at < 15000 ? S.react : null;
     V.music = S.music ? Object.assign({}, S.music, { inMs: S.music.start ? S.music.start - now : null }) : null;
     V.round = S.round ? roundView(S.round, mid, now) : null;
-    V.parked = S.parked ? { game: S.parked.game, title: GAME[S.parked.game].title, turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
+    V.parked = S.parked ? { game: S.parked.game, title: rTitle(S.parked), turn: S.parked.turn, turnName: nameOf(S, S.parked.turn), endOk: S.parked.endOk || {} } : null;
     V.chat = S.chat.slice(-80); V.chatN = S.chatN; V.read = S.read[mid] || 0; V.readPartner = null; // a partner's read position is not shown
     V.stickers = ((S.stickers || {})[mid] || []).slice();
     // time capsules: a letter to you stays sealed until its day; your own letters you can always reread
@@ -895,6 +928,6 @@
     return v;
   }
 
-  const API = { OPEN_WHEN, GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, SLOWTURN, QUIET, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
+  const API = { WE, OPEN_WHEN, GE, TH, CL, PA, LI, GAMES, GAME, MOODS, SIGNATURE, GRACE, SLOWTURN, QUIET, blank, apply, viewFor, presence, tick, here, bothHere, ferryCheck, chessStart, chessMove, chessLegal, chessStatus, chessTip, chessKey, guUsable, seed, nameOf, partnerOf, ABIL_BY_KEY };
   if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU = API;
 })(typeof self !== 'undefined' ? self : this);
