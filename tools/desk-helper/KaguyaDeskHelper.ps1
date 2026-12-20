@@ -223,7 +223,11 @@ $BridgeScript = Join-Path $PSScriptRoot 'openjarvis-bridge.cjs'
 function Start-AiServices {
   if (Test-Path $JarvisExe) {
     $running = Get-CimInstance Win32_Process -Filter "Name='jarvis.exe'" | Where-Object { $_.CommandLine -like '*serve*' }
-    if (-not $running) { Start-Process -FilePath $JarvisExe -ArgumentList 'serve', '--host', '127.0.0.1', '--port', '8000' -WindowStyle Hidden }
+    if (-not $running) {
+      $outLog = Join-Path $PSScriptRoot 'openjarvis.log'
+      $errLog = Join-Path $PSScriptRoot 'openjarvis.err.log'
+      Start-Process -FilePath $JarvisExe -ArgumentList 'serve', '--host', '127.0.0.1', '--port', '8000' -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    }
   }
   if ($NodeExe -and (Test-Path $BridgeScript)) {
     $running = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*openjarvis-bridge.cjs*' }
