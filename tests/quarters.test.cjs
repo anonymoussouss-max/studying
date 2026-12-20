@@ -19,7 +19,7 @@ function tabs() {
 }
 const KEYB = 'bm:Basic Mathematics';
 const syl = done => ({ courses: { bm: { cls: 11, subj: 'maths', name: 'Maths', chapters: [['Basic Mathematics', 23], ['Sets', 10]], done: [done, 4] } } });
-function load({ withM = true, prefs = null, stage = null, done = 20, cult = null, habit = null, flow = null } = {}) {
+function load({ withM = true, prefs = null, stage = null, done = 20, cult = null, habit = null, flow = null, mm = null } = {}) {
   const store = { 'kg-lab-v1': '{}' }, writes = [], clicks = [], went = [];
   if (prefs) store['kg-quarters-v1'] = JSON.stringify(prefs);
   if (cult) store['kg-cult-v1'] = JSON.stringify(cult);
@@ -28,7 +28,7 @@ function load({ withM = true, prefs = null, stage = null, done = 20, cult = null
   const body = { classList: { toggle() {}, contains: () => false, add() {}, remove() {} } }, root = { classList: { toggle() {} } };
   const doc = { createElement: () => ({}), head: { appendChild() {} }, body, documentElement: root, querySelector: () => null, addEventListener: (t, f) => { if (t === 'click') clicks.push(f); },
     getElementById: id => id === 'kg-scene' && stage ? { querySelector: s => stage.q(s), classList: { toggle() {}, add() {}, remove() {} } } : null };
-  const ctx = { Math, JSON, Number, String, Object, Array, Set, Map, Date, console, localStorage: ls, document: doc, requestAnimationFrame: f => f(), matchMedia: () => ({ matches: false }),
+  const ctx = { Math, JSON, Number, String, Object, Array, Set, Map, Date, console, localStorage: ls, document: doc, requestAnimationFrame: f => f(), matchMedia: mm || (() => ({ matches: false })),
     MouseEvent: function () {}, MutationObserver: function () { this.observe = () => {}; }, addEventListener() {}, setTimeout: () => 0, clearTimeout() {}, setInterval() {} };
   ctx.window = ctx; ctx.globalThis = ctx;
   vm.runInNewContext(CULT, ctx); vm.runInNewContext(RANK, ctx);
@@ -220,4 +220,27 @@ test('kept ring: one segment per essential skill, gold for each kept one; no app
   assert.match(r, /<title>1 of 3 skills kept<\/title>/);
   assert.strictEqual(Kq.keptRing(gu('Sets', 'learning', ['x'])), '', 'a Gu without an approved list has no ring');
   ctx.KgGuHome = { kept: () => { throw new Error('boom'); } }; assert.strictEqual(Kq.keptRing(g), '', 'errors never break the cabinet');
+});
+
+test('portrait tablets use the portrait quarters painting, keeping the Steward’s station lantern in the viewport', () => {
+  const breakpoint = html.match(/\(max-aspect-ratio:(\d+)\/(\d+)\)/);
+  assert.ok(breakpoint, 'the scene has a portrait breakpoint');
+  const ratio = +breakpoint[1] / +breakpoint[2];
+  assert.ok(768 / 900 <= ratio, 'a 768x900 tablet is portrait layout, not the cropped desktop painting');
+  assert.ok(1280 / 800 > ratio, 'a 1280x800 desktop stays on the desktop painting');
+  assert.ok(!/aspect-ratio:4\/5/.test(html), 'every scene rule uses the same portrait breakpoint');
+  const mm = q => { const m = q.match(/\(max-aspect-ratio:(\d+)\/(\d+)\)/); return { matches: !!m && 768 / 900 <= +m[1] / +m[2] }; };
+  const st = fakeStage(); load({ stage: st, mm });
+  assert.match(st.html, /href="art\/quarters-day-phone\.webp"/);
+  assert.match(st.html, /viewBox="0 0 941 1672" preserveAspectRatio="none"/);
+  assert.match(st.html, /data-kv="settings" tabindex="0" role="button" aria-label="Steward’s station · hanging lantern"><rect class="kq-hit" x="35" y="0" width="150" height="245"/);
+  const scale = 768 / 941, vh = 900;
+  for (const [, , , [x, y, w, h]] of [['qgo', 'study:cultivation', 'Gu cabinet', [8, 270, 225, 420]], ['kv', 'today', 'Writing table', [130, 618, 380, 182]], ['kv', 'settings', 'Steward’s station', [35, 0, 150, 245]]]) {
+    assert.ok(x * scale >= 0 && (x + w) * scale <= 768 && y * scale >= 0 && (y + h) * scale <= vh, 'hotspot stays on screen');
+  }
+  assert.ok(768 * 1672 / 941 * .5 > 800 * scale, 'the card starts below the table, never covering its hotspot');
+  assert.match(html, /padding:calc\(100vw \* 1672 \/ 941 \* \.5\) 12px 120px!important/);
+  assert.match(html, /@media \(max-aspect-ratio:1\/1\) and \(min-width:641px\)\{[^}]*kqp-id\.kqp-id\{left:auto!important;right:12px!important;max-width:calc\(\(100vw - 230px\) \/ var\(--kgz, 1\)\)\}/, 'on portrait tablets the plaque clears the lantern hotspot');
+  const desk = fakeStage(); load({ stage: desk, mm: q => ({ matches: false }) });
+  assert.match(desk.html, /viewBox="0 0 1672 941" preserveAspectRatio="none"/);
 });
