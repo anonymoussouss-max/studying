@@ -3381,6 +3381,8 @@ window.__KG_BUILTIN = {
     // (the open question, its grade line) sit at the end, so an over-long message loses its middle here instead of its end.
     { const l = messages[messages.length - 1], MAXL = 13900; if (l && typeof l.content === "string" && l.content.length > MAXL) { const mark = "\n\n[the middle of the page's notes was trimmed here, not typed by me]\n";
       messages = messages.slice(0, -1).concat(Object.assign({}, l, { content: l.content.slice(0, 3000) + mark + l.content.slice(-(MAXL - 3000 - mark.length)) })); } }
+    // keep the whole conversation within a token budget so the model's per-minute limit is not exceeded
+    { let total = 0; const keep = []; for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]; const len = typeof m.content === "string" ? m.content.length : 0; if (keep.length && total + len > 16000) break; keep.unshift(m); total += len; } messages = keep; }
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort("timeout"), ms);
     try {
@@ -4145,7 +4147,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
     try {
       // a picture is paid for in tokens: with one attached, send only the last few messages and skip the desk notes,
       // so the model has room for the picture itself (15 Dec 2026)
-      await window.__kgMemFresh?.(); const msgs = image ? iconv.slice(-2).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv, "iroha");
+      await window.__kgMemFresh?.(); const msgs = image ? iconv.slice(-2).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv.slice(-6), "iroha");
       // the site's own notes ride on your message, so the cap leaves room for them as well as your words
       // (13 Dec 2026) the backend keeps only the first 14000 characters of my last message: the PDF note and the review block's
       // reminder (the open question, its grade line, "the PDF parts are not a new upload") were added after a 13000-character body

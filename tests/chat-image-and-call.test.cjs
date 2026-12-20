@@ -24,7 +24,7 @@ test('more than one photo can be sent to Iroha at once', () => {
 });
 
 test('a picture message sends only the last few messages, so the picture has room', () => {
-  assert.ok(html.includes('const msgs = image ? iconv.slice(-2).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv, "iroha");'),
+  assert.ok(html.includes('const msgs = image ? iconv.slice(-2).map(m => ({ role: m.role, content: m.content })) : ipdf ? withActivity(iconv.slice(-6), "iroha") : withActivity(iconv.slice(-6), "iroha");'),
     'the history is trimmed when a picture or PDF is attached');
 });
 
