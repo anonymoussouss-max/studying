@@ -8405,7 +8405,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return v;
   };
   const answerNum = s => {
-    const raw = String(s ?? '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g, c => SUPD[c]).replace(/−/g, '-').replace(/,/g, '');
+    const raw0 = String(s ?? '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g, c => SUPD[c]).replace(/−/g, '-');
+    const cm = /^\s*case\s*#?\s*(\d+)\b/i.exec(raw0);
+    if (cm) return Number(cm[1]);
+    const raw = raw0.replace(/(\d),(?=\d{3}\b)/g, '$1');
     const tail = raw.split(/=| is /i).pop();
     const fm = /([-+]?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/.exec(tail);
     if (fm) return Number(fm[1]) / Number(fm[2]);
@@ -8429,8 +8432,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function qCard(kind, set, i) {
     const q = set.qs[i], done = set.state === 'done';
     return `<div class="kl-qitem ${done ? (q.ok ? 'ok' : 'bad') : ''}"><p><b>${i + 1}.</b> ${esc(q.t)}</p>${M.optRow ? M.optRow(kind, i, q, done) : ''}${done
-      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
-      : q.opts ? '' : `<div class="kl-row"><input data-qset="${kind}" data-qi="${i}" inputmode="decimal" placeholder="Answer${q.u ? ' in ' + esc(q.u) : ''}" value="${esc(q.x || '')}" aria-label="Answer to question ${i + 1}"><span class="kl-conf" role="group" aria-label="How sure are you?">${['sure', '50-50', 'guess'].map(c => `<button type="button" data-a="qconf" data-set="${kind}" data-i="${i}" data-v="${c}" aria-pressed="${q.conf === c}">${c}</button>`).join('')}</span></div>`}</div>`;
+      ? `<p class="kl-small">You: ${esc(M.yourText(q))} · key: ${esc(M.keyText(q))} ${q.ok ? '✔' : '✘'}${q.disputed ? ' · re-checked' : ''}${q.s ? ' · ' + (q.s >= 60 ? Math.floor(q.s / 60) + 'm ' : '') + (q.s % 60) + 's' : ''}${q.unv ? " · ⚠ key wasn't double-checked" : ''}</p>${M.badRow ? M.badRow(kind, i, q) : ''}${!q.ok && !q.disputed && !q.opts ? `<button class="kl-ghost" data-a="qdispute" data-set="${kind}" data-i="${i}">Dispute this key</button><button class="kl-ghost" data-a="qoverride" data-set="${kind}" data-i="${i}">Mark as right (format slip)</button>` : ''}${q.dtext ? `<details><summary>Iroha's re-check</summary><pre class="kl-paper">${esc(q.dtext)}</pre></details>` : ''}`
+      : q.opts ? '' : `<div class="kl-row"><input data-qset="${kind}" data-qi="${i}" inputmode="decimal" placeholder="Number only (e.g. 3 or 9/2)${q.u ? ' in ' + esc(q.u) : ''}" value="${esc(q.x || '')}" aria-label="Answer to question ${i + 1}"><span class="kl-conf" role="group" aria-label="How sure are you?">${['sure', '50-50', 'guess'].map(c => `<button type="button" data-a="qconf" data-set="${kind}" data-i="${i}" data-v="${c}" aria-pressed="${q.conf === c}">${c}</button>`).join('')}</span></div>`}</div>`;
   }
   // (13 Dec 2026) JEE Main marking for a finished set: +4 right, −1 wrong, 0 blank; wrong guesses are what blank would have saved
   const jeeMarks = qs => { let r = 0, w = 0, b = 0, gw = 0; for (const q of qs || []) { if (!String(q.x || '').trim()) b++; else if (q.ok) r++; else { w++; if (q.conf === 'guess') gw++; } } return { pts: 4 * r - w, max: 4 * (qs || []).length, r, w, b, gw }; };
@@ -8700,7 +8703,34 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       if (v === 5 && !L.medals[id]) { c.c = 4; save(); M.render(); return I('Five dots means proven. Pass the timed proof for this chapter first.', { face: 'stern' }); }
       c.c = c.c === v ? v - 1 : v; save(); M.render(); M.checkStickers();
     },
-    setgrade: b => grade(b.dataset.set),
+    setgrade: b => {
+      const kind = b.dataset.set, set = L[kind];
+      if (set && set.state === 'open' && !set.warnedFmt) {
+        const bad = [];
+        (set.qs || []).forEach((q, i) => {
+          if (q.opts) return;
+          const x = String(q.x || '').trim();
+          if (!x) return;
+          const isList = /\d\s*,\s*\d/.test(x) && !/\d,\d{3}\b/.test(x);
+          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/root|sqrt|√/i.test(x) && (x.match(/\d+(?:\.\d+)?/g) || []).length > 1 && /[a-z]/i.test(x);
+          if (isList || multiNum) bad.push('Q' + (i + 1));
+        });
+        if (bad.length) {
+          set.warnedFmt = true;
+          I(`${bad.join(', ')} looks like a list or sentence instead of a single number. Fix it if you meant a count, or tap Submit again to grade as-is.`, { face: 'stern' });
+          return;
+        }
+      }
+      grade(kind);
+    },
+    qoverride: b => {
+      const kind = b.dataset.set, set = L[kind], q = set && set.qs && set.qs[+b.dataset.i];
+      if (!q || q.ok) return;
+      q.ok = true; q.overridden = true;
+      set.score = set.qs.filter(x => x.ok).length;
+      if (kind === 'proof') proofResult(false);
+      save(); M.render(); M.checkStickers();
+    },
     setclose: b => { L[b.dataset.set] = null; save(); M.render(); },
     proofnew: () => { const id = L.proof && L.proof.ch; if (!id) return; const p = L.proof; if (p && p.state === 'done' && !L.medals[id] && p.doneAt && Date.now() - p.doneAt < 24 * 3600 * 1000) { I(`Next proof in ${Math.ceil((p.doneAt + 24 * 3600 * 1000 - Date.now()) / 3600000)} h. The cooldown stops retrying on a bad day.`, { face: 'stern' }); return; } startSet('proof', [id], 10, 60, { ch: id }); },
     proofrestore: () => { if (!L.proofPrev) return; L.proof = L.proofPrev; delete L.proofPrev; save(); M.render(); M.checkStickers(); },

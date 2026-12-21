@@ -128,6 +128,60 @@ test('Try again cancels the old proof attempt and ignores its late result', () =
   assert.match(html, /long === "set" \? 90000 : long \? 55000/);
 });
 
+test('Case N answers and thousands commas are read cleanly', () => {
+  assert.strictEqual(answerNum('Case 3'), 3);
+  assert.strictEqual(answerNum('case #2: length is 4'), 2);
+  assert.strictEqual(answerNum('1,000'), 1000);
+  assert.strictEqual(answerNum('1,200/4'), 300);
+});
+
+test('Submit warns before grading comma lists or multi-number sentences, then grades on the second tap', () => {
+  const m = /    setgrade: b => \{([\s\S]*?)\n    \},\n    qoverride:/.exec(html);
+  assert.ok(m, 'setgrade handler present');
+  const graded = [], msgs = [];
+  const L = { proof: { state: 'open', qs: [
+    { x: '1, 2' },
+    { x: '3' },
+    { x: 'length is 4 and width is 5' },
+    { x: 'Case 3 gives 4' },
+    { x: 'total length = 4' },
+    { x: '1,000' },
+    { x: '1/2, 3' },
+    { x: '5 + root 13 + root 3' },
+    { x: '' },
+  ] } };
+  const handlers = new Function('L', 'I', 'grade', 'return { setgrade: b => {' + m[1] + '\n} };')(L, msg => msgs.push(msg), kind => graded.push(kind));
+  handlers.setgrade({ dataset: { set: 'proof' } });
+  assert.deepStrictEqual(graded, [], 'the first Submit is held back by the warning');
+  assert.strictEqual(msgs.length, 1);
+  assert.match(msgs[0], /^Q1, Q3, Q7 looks like a list or sentence instead of a single number\./);
+  handlers.setgrade({ dataset: { set: 'proof' } });
+  assert.deepStrictEqual(graded, ['proof'], 'the second Submit grades as-is');
+  assert.strictEqual(msgs.length, 1, 'the warning is shown once');
+});
+
+test('Mark as right (format slip) overrides a wrong key and recomputes the score', () => {
+  const m = /    qoverride: b => \{([\s\S]*?)\n    \},\n    setclose:/.exec(html);
+  assert.ok(m, 'qoverride handler present');
+  const calls = [];
+  const L = { proof: { qs: [{ ok: false, x: '1,2' }, { ok: true }, { ok: false }] } };
+  const M = { render: () => calls.push('render'), checkStickers: () => calls.push('stickers') };
+  const qoverride = new Function('L', 'proofResult', 'save', 'M', 'return b => {' + m[1] + '\n};')(L, v => calls.push('result:' + v), () => calls.push('save'), M);
+  qoverride({ dataset: { set: 'proof', i: '0' } });
+  assert.strictEqual(L.proof.qs[0].ok, true);
+  assert.strictEqual(L.proof.qs[0].overridden, true);
+  assert.strictEqual(L.proof.score, 2);
+  assert.deepStrictEqual(calls, ['result:false', 'save', 'render', 'stickers']);
+  qoverride({ dataset: { set: 'proof', i: '2' } });
+  assert.strictEqual(L.proof.qs[2].overridden, true);
+  assert.deepStrictEqual(calls.slice(4), ['result:false', 'save', 'render', 'stickers']);
+});
+
+test('the numeric answer box asks for one number and offers a format-slip override button', () => {
+  assert.match(html, /placeholder="Number only \(e\.g\. 3 or 9\/2\)\$\{q\.u \? ' in ' \+ esc\(q\.u\) : ''\}"/);
+  assert.match(html, /data-a="qdispute" data-set="\$\{kind\}" data-i="\$\{i\}">Dispute this key<\/button><button class="kl-ghost" data-a="qoverride" data-set="\$\{kind\}" data-i="\$\{i\}">Mark as right \(format slip\)<\/button>/);
+});
+
 test('Basic Mathematics proof papers draw from the checked questions in maths.json', async () => {
   const bankJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maths.json'), 'utf8'));
   const a = html.indexOf('  M.bankPick = async'), b = html.indexOf('  const qbad', a);
