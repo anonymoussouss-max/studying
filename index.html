@@ -3376,7 +3376,7 @@ window.__KG_BUILTIN = {
   }
   // One backend call shared by Kaguya and Iroha. Resolves to { reply } or { error, detail }.
   // `image` ({ media_type, data }) attaches a screenshot to the last user message, for Iroha's screen watch.
-  async function postChat(messages, context, who, ms = 15000, image, long) {
+  async function postChat(messages, context, who, ms = 15000, image, long, signal) {
     // (13 Dec 2026) the backend keeps the first 14000 characters of the last message and drops the rest. The notes that matter most
     // (the open question, its grade line) sit at the end, so an over-long message loses its middle here instead of its end.
     { const l = messages[messages.length - 1], MAXL = 13900; if (l && typeof l.content === "string" && l.content.length > MAXL) { const mark = "\n\n[the middle of the page's notes was trimmed here, not typed by me]\n";
@@ -3385,6 +3385,9 @@ window.__KG_BUILTIN = {
     { let total = 0; const keep = []; for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]; const len = typeof m.content === "string" ? m.content.length : 0; if (keep.length && total + len > 16000) break; keep.unshift(m); total += len; } messages = keep; }
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort("timeout"), ms);
+    // (21 Dec 2026) a retry or a closed card cancels the call it replaced, so the old request stops using the backend and cannot land later
+    const onAbort = () => ctrl.abort("aborted");
+    if (signal) { if (signal.aborted) { clearTimeout(to); return { error: "aborted" }; } signal.addEventListener("abort", onAbort, { once: true }); }
     try {
       const res = await fetch(backendURL(), {
         method: "POST",
@@ -3409,10 +3412,11 @@ window.__KG_BUILTIN = {
       if (isBusyLine(data.reply)) { busyUntil = Date.now() + 45000; return { error: "busy" }; }
       return { reply: cleanReply(data.reply), provider: data.provider || "", model: data.model || "" };
     } catch (err) {
+      if (signal && signal.aborted) return { error: "aborted" };
       const isTimeout = err && (err.name === "AbortError" || err === "timeout");
       console.error("[companion backend] fetch failed", err);
       return { error: isTimeout ? "timeout" : "network" };
-    } finally { clearTimeout(to); }
+    } finally { clearTimeout(to); if (signal) signal.removeEventListener("abort", onAbort); }
   }
   // The model sometimes echoes a speaker tag; strip it so bubbles read naturally.
   const cleanReply = r => String(r).replace(/^\s*(?:\[(?:iroha|kaguya)\]|(?:iroha|kaguya)\s*:)\s*/i, "").replace(/—/g, ", ").trim();
@@ -4618,7 +4622,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   };
   window.__kaguyaAsk = text => { if (!isOpen) openChat(); input.value = text; sendMessage(); };
   // photo-proof reading and marking get no persona note: the backend's proof briefs are the whole instruction
-  window.__kgAsk = (who, text, image, long) => postChat([{ role: "user", content: /^proof-(read|mark)$/.test(window.__kgPurpose || "") ? text : text + "\n\n" + (who === "iroha" ? IROHA_NOTE : KAGUYA_NOTE) }], ameContext(), who, long ? 55000 : image ? 30000 : 25000, image, long);
+  window.__kgAsk = (who, text, image, long, signal) => postChat([{ role: "user", content: /^proof-(read|mark)$/.test(window.__kgPurpose || "") ? text : text + "\n\n" + (who === "iroha" ? IROHA_NOTE : KAGUYA_NOTE) }], ameContext(), who, long === "set" ? 90000 : long ? 55000 : image ? 30000 : 25000, image, long ? true : false, signal);
 
   // ---------- the timed session on the desk: both of them can see it ----------
   const activeSession = () => { try { const a = JSON.parse(localStorage.getItem("ame-habit-v1") || "null")?.active; return a && a.targetMs ? a : null; } catch (e) { return null; } };
@@ -8251,7 +8255,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const HC = window.HabitCore;
   L.attempts = L.attempts || []; L.blocks = L.blocks || {}; L.lecture = L.lecture || {}; L.formulas = L.formulas || {}; L.insights = L.insights || {}; L.plans = L.plans || {}; L.rocket = L.rocket || {}; L.bossQ = L.bossQ || {};
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
-  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long) : Promise.resolve({ error: 'network' });
+  let setSig = null, setSigKind = '';
+  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig) : Promise.resolve({ error: 'network' });
   L.badQ = L.badQ || [];
   const CAUSES = ['knowledge gap', 'careless slip', 'misread', 'time pressure'];
   const causeOptions = () => `<option value="">Why did it break?</option>${CAUSES.map(c => `<option>${c}</option>`).join('')}`;
@@ -8314,7 +8319,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   // retries when the free tier says it's busy (a "rate limited" reply or postChat's busy error)
   async function askWait(text) {
     for (let k = 0; ; k++) {
-      const r = await ask('iroha', text, null, true);
+      const r = await ask('iroha', text, null, 'set');
       const busy = r && (r.error === 'busy' || (r.reply && /rate limited/i.test(r.reply)));
       if (busy && k < 3) { await sleep(20000); continue; }
       return r;
@@ -8331,7 +8336,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     }
     return qs;
   }
-  // Writes small batches, double-checks each, and tops up until the set is full.
+  // Writes the whole set in one request, double-checks it once, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
     // the bank comes first: checked problems, free and instant
     const good = M.bankPick && !o.focus && !o.fromNotes ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
@@ -8341,13 +8346,17 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
       return good.length ? { qs: good.slice(0, n) } : { error: 'bank' };
     }
-    while (good.length < n && tries < Math.ceil(n / 2) + 3) {
+    // (21 Dec 2026) one request for the whole set and one answer check (2 calls instead of 6): a proof lands in about a minute
+    while (good.length < n && tries < 4) {
       tries++;
-      const r = await writeSet(chs, Math.min(4, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
-      if (r.error) { lastErr = r.error; if (r.error === 'network' || r.error === 'busy') break; continue; }
+      const r = await writeSet(chs, Math.min(10, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
+      if (r.error) { lastErr = r.error; break; }
       await verify(r.qs);
+      const checked = r.qs.some(q => q.chk !== 'unknown');
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
       progress?.(good.length);
+      // the check timed out or did not parse: keep the written problems as unverified instead of writing the set again
+      if (!checked && r.qs.length >= n - good.length) break;
     }
     for (const q of unsure) if (good.length < n) { q.unv = true; good.push(q); }
     // the AI is down or busy: reuse older bank problems rather than fail
@@ -8449,11 +8458,15 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     // (16 Dec 2026) keep the last finished paper so a failed new one can be restored
     if (L[kind] && L[kind].state === 'done' && Array.isArray(L[kind].qs)) L[kind + 'Prev'] = L[kind];
     const at = Date.now();
+    // (21 Dec 2026) Try again cancels the attempt it replaces; a late reply from the old attempt is ignored, so an old timeout cannot replace the new paper
+    if (setSig && setSigKind === kind) { try { setSig.abort(); } catch (e) {} }
+    setSigKind = kind; setSig = typeof AbortController !== 'undefined' ? new AbortController() : null;
     L[kind] = Object.assign({ state: 'loading', chs, limit: limitMin * 60000, at }, extra); save(); M.render();
-    // (16 Dec 2026) a reload or a dropped request left the paper stuck on "writing…" forever: after 3 minutes it
+    // (16 Dec 2026) a reload or a dropped request left the paper stuck on "writing…" forever: after 4 minutes it
     // becomes an error with Try again, and the loading card always offers Try again / Close
-    setTimeout(() => { if (L[kind] && L[kind].state === 'loading' && L[kind].at === at) { L[kind].state = 'error'; L[kind].err = 'timeout'; save(); M.render(); } }, 180000);
+    setTimeout(() => { if (L[kind] && L[kind].state === 'loading' && L[kind].at === at) { L[kind].state = 'error'; L[kind].err = 'timeout'; save(); M.render(); } }, 240000);
     const r = await getSet(chs, n, null, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard, bankOnly: kind === 'proof' && chs.every(bankOnlyChapter), fromNotes: kind === 'proof' && !chs.every(bankOnlyChapter) });
+    if (!L[kind] || L[kind].at !== at || L[kind].state !== 'loading') return;
     if (r.error) { L[kind] = Object.assign(L[kind], { state: 'error', err: r.error }); save(); return M.render(); }
     Object.assign(L[kind], { state: 'open', qs: r.qs, start: Date.now() }); save(); M.render();
   }
@@ -8492,7 +8505,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
-    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : p.err === 'timeout' ? 'The AI backend took too long to write the paper. Tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else {
       const cdLeft = p.state === 'done' && !L.medals[p.ch] && p.doneAt ? Math.max(0, p.doneAt + 24 * 3600 * 1000 - Date.now()) : 0;
       const cdH = Math.ceil(cdLeft / 3600000);
