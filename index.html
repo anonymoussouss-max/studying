@@ -1328,7 +1328,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       :t.type==='german'?'German: a mix of listening, saying things out loud, a little reading and recalling useful words. Not just flashcards.'
       :t.type==='explore'?'Play with Physics or Maths: a puzzle, a derivation, a simulation or a question you are curious about. Stop whenever you like.'
       :t.type==='diploma'?'Diploma work. This time replaces part of today\'s PCM, it does not add to the day.'
-      :t.type==='gentle'?'Fifteen minutes of Physics counts as real study. When it ends you choose: stop for today (a complete day) or carry on. Nothing escalates on its own.'
+      :t.type==='mastery'?t.how||'Iroha Mastery Dojo: 5-question adaptive waves mixing PW + ALLEN notes, instant diagnosis, >4m shortcut checks, and sub-skill repair.':t.type==='gentle'?'Fifteen minutes of Physics counts as real study. When it ends you choose: stop for today (a complete day) or carry on. Nothing escalates on its own.'
       :'Independent problems. Older-topic practice counts here, inside today\'s allowance (see Mix in on Today); it is never charged twice.';
     return entry+what+(m.optional?' Optional.':'');
   }
@@ -1441,8 +1441,8 @@ body.habit-shh #hb-session-card {text-align:center;}
   const PLAN_NAME={normal:'Normal day',early:'Early day',late:'Late day',later:'Later day',verylate:'Very late day',sunday:'Sunday · light exploration',gentle:'Difficult day · 15 minutes of Physics',reduced:'Reduced day',stop:'Stopped for today'};
   const PLAN_WAKE={normal:630,early:600,late:780,later:840,verylate:900};
   const T_RD=[1415,1520]; // protected reading after dinner, 11:35 PM-1:20 AM (moved 18 Dec 2026 with dinner; was 11:50 PM-1:20 AM)
-  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{},hoursPattern:{},studyStart:{},templates:{},onlySubj:{},noNewLec:{}},(L&&L.sched)||{});
-    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates','onlySubj','noNewLec'])if(!s[k]||typeof s[k]!=='object')s[k]={};
+  function schedOf(L){const s=Object.assign({reading:true,wake:{},plan:{},extend:{},piano:{},pianoLen:45,food:{},switches:{},edits:{},german:30,courses:60,germanExam:'light',diploma:{week:120,heavy:{}},exams:[],split:{maths:45,physics:30,chem:25},focus:{},hoursPattern:{},studyStart:{},templates:{},onlySubj:{},noNewLec:{},masteryDay:{}},(L&&L.sched)||{});
+    for(const k of ['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates','onlySubj','noNewLec','masteryDay'])if(!s[k]||typeof s[k]!=='object')s[k]={};
     if(!s.diploma||typeof s.diploma!=='object')s.diploma={week:120,heavy:{}};if(!s.diploma.heavy)s.diploma.heavy={};if(!Array.isArray(s.diploma.due))s.diploma.due=[];if(!Array.isArray(s.exams))s.exams=[];
     s.german=Math.max(15,Math.min(90,Math.round((+s.german||30)/5)*5));return s;}
   // ---- diploma assignments (8 Dec 2026): diploma time is planned only for assignments Ayan adds, never from a weekly amount.
@@ -2275,6 +2275,52 @@ body.habit-shh #hb-session-card {text-align:center;}
     const cut=(segs.cuts||[]).reduce((a,c)=>a+c.m,0);
     if(GR)deferred.length=0; // gentle return: nothing is pushed onto another day; unfinished work waits in the parked list
     if(replan)replan.moved=deferred.map(x=>x.title+' ('+x.min+' min)');
+    const mRaw=(S.masteryDay||{})[dayIso],mCfg=mRaw?(typeof mRaw==='object'?mRaw:{ch:String(mRaw)}):null;
+    if(mCfg&&mCfg.ch&&!['stop','gentle','reduced'].includes(plan)&&!GR&&!SPECIAL_DAYS[dayIso]){
+      const chId=mCfg.ch,cSubj=/^p-/.test(chId)?'physics':/^c-/.test(chId)?'chem':'maths';
+      const cTitle=mCfg.name||chId.replace(/^[mpc]-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+      const skMap=((L&&L.dojoSkills)||{})[chId]||{},skVals=Object.values(skMap);
+      const rdy=!!(L&&L.medals&&L.medals[chId])||(skVals.filter(x=>x&&x.st==='ready').length>=4&&!skVals.some(x=>x&&x.st==='shaky')&&((L&&L.dojoWaves&&L.dojoWaves[chId])||0)>=2);
+      const isFixedLife=r=>(r.kind==='life'&&!/^(brk-|Pause)/.test(r.id||'')&&!r.brk)||r.kind==='sleep';
+      const anchorsOnly=rows.filter(r=>isFixedLife(r)).map(r=>Object.assign({},r)).sort((a,b)=>a.s-b.s);
+      const startM=Math.max(W+45,(S.studyStart||{})[dayIso]||0),endM=STUDY_END;
+      const busy=anchorsOnly.map(a=>[a.s,a.e]);
+      const freeWins=(from,to)=>{const b=busy.slice().sort((x,y)=>x[0]-y[0]),out=[];let t=from;for(const [s,e] of b){if(e<=t)continue;if(s>=to)break;if(s>t)out.push([t,s]);t=Math.max(t,e);}if(t<to)out.push([t,to]);return out.filter(w=>w[1]-w[0]>=15);};
+      const mBlocks=[],addMB=(s,e,title,how,kind='study',id='')=>{if(e>s)mBlocks.push(kind==='study'?{s,e,kind:'study',subj:cSubj,role:'M',title,task:{type:'mastery',subj:cSubj,ch:chId,how}}:{s,e,kind,id:id||('brk-m'+s),title});};
+      // Unbroken 60m Chapter Proof slot at 18:30–19:30 (1110–1170), respecting Lunch, 7:30 Evening tea, 8:30 Commitment & 9:30 Hard Stop
+      const proofWin=[1110,1170],canProofSlot=startM<=1110&&!busy.some(([s,e])=>s<1170&&e>1110);
+      if(canProofSlot){
+        busy.push(proofWin);
+        addMB(1110,1170,rdy?`🏅 Chapter Proof · ${cTitle} · 60m medal exam (UNLOCKED — sub-skills ready)`:`🔒 Mastery Dojo · ${cTitle} · Final sub-skill repair wave (60m Chapter Proof unlocks once all sub-skills hit Ready)`,rdy?'All sub-skills are marked Ready by Iroha. Open Study › Exams and take the 60-minute Chapter Proof for your medal.':'Complete repair waves in Iroha’s Mastery Dojo until zero sub-skills remain shaky to unlock the Chapter Proof.');
+      }
+      const stages=[
+        [`Mastery Dojo · ${cTitle} · Wave 1 (Diagnostic 5: PW + ALLEN notes) & closed-note formula check`,'Deal Wave 1 in Study › Practice or Exams. Solve all 5 without hints so Iroha maps your sub-skills across PW and ALLEN notes.'],
+        [`Mastery Dojo · ${cTitle} · Wave 2 (Targeted Repair / Escalation) & worked-solution rebuild`,'Iroha targets any missed sub-skills with twin problems (or escalates to proof-tier on 5/5) and flags >4m slow wins.'],
+        [`Mastery Dojo · ${cTitle} · Wave 3 (PW Rigor + ALLEN Shortcut Synthesis)`,'Focus on dual-path efficiency: lock in <4 min per problem using ALLEN boundary/graphical shortcuts alongside PW derivations.'],
+        [`Mastery Dojo · ${cTitle} · Wave 4 (Hard Proof-Tier Lock-In)`,'Push remaining warming sub-skills to Ready with hard-tier multi-concept problems.'],
+        [`Mastery Dojo · ${cTitle} · Post-Proof Review & Spaced Skill Polish`,'Review today’s proof or final wave misses and lock every sub-skill into long-term retention.'],
+        [`Mastery Dojo · ${cTitle} · Evening Light Recall & Error-Sheet Lock`,'Light closed-note check of any formulas or shortcuts flagged today before the 9:30 PM hard stop.']
+      ];
+      let si=0;
+      for(const [w0,w1] of freeWins(startM,endM)){
+        let t=w0;
+        while(w1-t>=20){
+          const rem=w1-t,len=rem<=75?rem:Math.min(60,rem-15);
+          const st=stages[Math.min(si++,stages.length-1)];
+          addMB(t,t+len,st[0],st[1]);t+=len;
+          if(w1-t>=25&&t<1110){addMB(t,t+15,'Pause · away from the desk','','life','brk-md'+t);t+=15;}
+          else break;
+        }
+      }
+      const merged=anchorsOnly.concat(mBlocks).sort((a,b)=>a.s-b.s),finalRows=[];let cur=W;
+      for(const r of merged){
+        if(r.s>cur)finalRows.push({s:cur,e:r.s,kind:'rest',id:'free-md'+cur,title:cur>=endM?'Free time · nothing owed':'Free time'});
+        finalRows.push(r);cur=Math.max(cur,r.e);
+      }
+      const nowC=nowClock==null?-1:nowClock;
+      const outRows=finalRows.map(r=>nowC>=0&&r.kind==='study'&&r.e<=nowC?Object.assign({},r,{title:'Earlier study block',past:true,subj:null}):r);
+      return {rows:outRows,special:'Mastery Prep Day · '+cTitle,masteryDay:{ch:chId,name:cTitle,ready:rdy},deferred:[],shift:null,moved:[],noRoom:[],packages:null,cutMinutes:0,plan,chosen,wake:W,focus:cSubj,hours:hrs||8,gentle:null,replan:null,replanUndo:[],extend:false,examPrep:'',examDays:examDays.length,switched:sw.length};
+    }
     const sx=SPECIAL_DAYS[dayIso],spOn=!!sx&&!['stop','gentle','reduced'].includes(plan)&&!GR;
     return {rows:spOn?specialRows(sx,rows):rows,special:spOn?sx.name:'',deferred,shift:shifted,moved:spOn?[]:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
   }
@@ -8341,7 +8387,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   // Writes the whole set in one request, double-checks it once, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
-    // the bank comes first: checked problems, free and instant (including for chapter proofs so Iroha never times out)
+    // the bank comes first: checked problems, free and instant (including for chapter proofs when M.bankPick is loaded so Iroha never times out)
     const good = M.bankPick && !o.focus ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
     progress?.(good.length);
     // a mastery proof uses only the checked bank: no written problem fills the gaps
@@ -8349,7 +8395,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
       return good.length ? { qs: good.slice(0, n) } : { error: 'bank' };
     }
-    // (21 Dec 2026) top up any remaining slots in at most 2 fast AI calls, then fall back to the bank if the AI is slow
+    // (21 Dec 2026) one request for remaining problems and one answer check (2 calls instead of 6), falling back to bank if AI fails
     while (good.length < n && tries < 2) {
       tries++;
       const r = await writeSet(chs, Math.min(5, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
@@ -8424,7 +8470,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (q.type === 'mcq') return String(x ?? '') === String(q.a);
     if (q.type === 'multi') return String(x || '').split(',').filter(s => s !== '').sort().join() === q.a.map(String).sort().join();
     const v = answerNum(x); return Number.isFinite(v) && Math.abs(v - q.a) <= Math.max(Math.abs(q.a) * q.tol, 1e-9); };
-  const sets = { sprint: () => L.sprint, proof: () => L.proof, raid: () => L.raid };
+  const sets = { sprint: () => L.sprint, proof: () => L.proof, raid: () => L.raid, dojo: () => L.dojo };
   /* ---------- key and answer text for every question type (here, so a card drawn while the page is still loading can show them) ---------- */
   const L4 = 'ABCD';
   M.keyText = q => q.type === 'mcq' ? L4[Number(q.a)] : q.type === 'multi' ? q.a.map(i => L4[i]).join(', ') : String(+Number(q.a).toPrecision(6)) + (q.u ? ' ' + q.u : '');
@@ -8477,6 +8523,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     Object.assign(L[kind], { state: 'open', qs: r.qs, start: Date.now() }); save(); M.render();
   }
   function grade(kind) {
+    if (kind === 'dojo') return gradeDojo();
     const set = L[kind]; if (!set || set.state !== 'open') return;
     for (const q of set.qs) { q.ok = right(q, q.x); attempt({ src: kind, ch: q.ch, ok: q.ok, conf: q.conf || '', q: q.ok ? '' : q.t.slice(0, 240), a: q.a, secs: q.s || 0, recog: q.recog || '' }); }
     set.state = 'done'; set.score = set.qs.filter(q => q.ok).length; set.doneAt = Date.now(); save();
@@ -8505,11 +8552,279 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
 
   /* ---------- Exams page: the timed proof (medal) above the written sparring exam ---------- */
+
+  /* ---------- Iroha's Mastery Dojo: 5-question adaptive waves, PW + ALLEN dual-note mixing, >4m Slow-Win coaching & Proof Readiness Gate ---------- */
+  L.dojoSkills = L.dojoSkills || {};
+  L.dojoWaves = L.dojoWaves || {};
+
+  // Cross-chapter bridge (#1): maps any desk chapter across adjacent PW & ALLEN chapters so split topics are tested together
+  const DOJO_BRIDGE = {
+    'm-basic-mathematics': { chs: ['m-basic-mathematics', 'm-sets-relations-functions'], re: /modulus|logarithm|log_|inequalit|\|x|wavy|interval|domain/i, pw: ['Basic Mathematics', 'Sets'], allen: ['Sets and Relations', 'Functions', 'Linear Inequalities'] },
+    'm-sets-relations-functions': { chs: ['m-sets-relations-functions'], pw: ['Sets', 'Relations and Functions'], allen: ['Sets and Relations', 'Functions'] },
+    'm-sequences-series': { chs: ['m-sequences-series'], pw: ['Sequence and Series'], allen: ['Sequences and Series'] },
+    'm-permutations-combinations': { chs: ['m-permutations-combinations'], pw: ['Permutations'], allen: ['Permutations and Combinations'] },
+    'm-ellipse': { chs: ['m-ellipse', 'm-hyperbola'], pw: ['Ellipse'], allen: ['Ellipse and Hyperbola'] },
+    'm-hyperbola': { chs: ['m-hyperbola', 'm-ellipse'], pw: ['Hyperbola'], allen: ['Ellipse and Hyperbola'] },
+    'c-mole-concept': { chs: ['c-mole-concept'], pw: ['Basic Concepts'], allen: ['Some Basic Concepts of Chemistry', 'Mole Concept'] },
+    'c-thermodynamics-thermochemistry': { chs: ['c-thermodynamics-thermochemistry'], pw: ['Thermodynamics'], allen: ['Thermodynamics', 'Thermochemistry'] },
+    'c-periodic-table-periodicity': { chs: ['c-periodic-table-periodicity'], pw: ['Classification of Elements and Periodicity in Properties'], allen: ['Classification of Elements and Periodicity'] },
+    'p-thermodynamics': { chs: ['p-thermodynamics', 'p-kinetic-theory-of-gases'], pw: ['Thermodynamics and KTG'], allen: ['Thermodynamics', 'Kinetic Theory of Gases'] },
+    'p-kinetic-theory-of-gases': { chs: ['p-kinetic-theory-of-gases', 'p-thermodynamics'], pw: ['Thermodynamics and KTG'], allen: ['Kinetic Theory of Gases', 'Thermodynamics'] }
+  };
+
+  function dojoNoteContext(chId) {
+    const c = chap(chId); if (!c) return { pwTopics: [], allenTopics: [], pwQs: [], allenQs: [] };
+    const br = DOJO_BRIDGE[chId] || {}, nm = c.name.toLowerCase();
+    const matchName = (s, targets) => {
+      const low = String(s || '').toLowerCase();
+      if (!low) return false;
+      if (low.includes(nm) || nm.includes(low)) return true;
+      return (targets || []).some(t => low.includes(t.toLowerCase()));
+    };
+    const pwLecs = (L.lectures || []).filter(e => e && e.source !== 'ALLEN' && (e.ch === chId || matchName(e.topic, br.pw)));
+    const alLecs = (L.lectures || []).filter(e => e && e.source === 'ALLEN' && (e.ch === chId || matchName(e.topic, br.allen)));
+    const pwQs = ((L.syl && L.syl.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.pw || []).concat(c.name)));
+    const allenQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
+    const alCat = (br.allen && br.allen.length) ? br.allen : [c.name];
+    const pwCat = (br.pw && br.pw.length) ? br.pw : [c.name];
+    return {
+      pwTopics: [...new Set(pwLecs.map(e => e.topic).concat(pwQs.map(q => q.work || q.label)).concat(pwCat).filter(Boolean))].slice(0, 8),
+      allenTopics: [...new Set(alLecs.map(e => e.topic).concat(allenQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
+      pwQs,
+      allenQs
+    };
+  }
+
+  function masteryStatus(chId) {
+    const sk = L.dojoSkills[chId] || {}, entries = Object.entries(sk);
+    const readyList = entries.filter(([, v]) => v.st === 'ready');
+    const warmingList = entries.filter(([, v]) => v.st === 'warming');
+    const shakyList = entries.filter(([, v]) => v.st === 'shaky');
+    const waves = L.dojoWaves[chId] || 0;
+    const hasMedal = !!(L.medals && L.medals[chId]);
+    const ready = hasMedal || (waves >= 2 && readyList.length >= 4 && shakyList.length === 0);
+    return { ready, hasMedal, waves, readyN: readyList.length, warmingN: warmingList.length, shakyN: shakyList.length, entries };
+  }
+  M.masteryReady = masteryStatus;
+
+  async function buildDojoWave(chId, modeHint) {
+    const c = chap(chId); if (!c) return { error: 'no-chapter' };
+    await M.loadBank(c.subj);
+    const br = DOJO_BRIDGE[chId] || {};
+    const bankArr = (await M.loadBank(c.subj)) || [];
+    const pool = bankArr.filter(b => {
+      if (L.badBank && L.badBank[b.id]) return false;
+      if (b.ch === chId || (br.chs && br.chs.includes(b.ch))) {
+        if (chId === 'm-basic-mathematics' && b.ch !== 'm-basic-mathematics') return br.re.test((b.topic || '') + ' ' + (b.t || ''));
+        return true;
+      }
+      if (br.re && br.re.test((b.topic || '') + ' ' + (b.t || ''))) return true;
+      return false;
+    });
+    if (!pool.length) return { error: 'bank' };
+
+    const sk = L.dojoSkills[chId] = L.dojoSkills[chId] || {};
+    const notes = dojoNoteContext(chId);
+    const waveNo = (L.dojoWaves[chId] || 0) + 1;
+    const escalate = modeHint === 'escalate';
+    const shakySkills = Object.entries(sk).filter(([, v]) => v.st === 'shaky' || v.slow).sort((a, b) => (b[1].misses || 0) - (a[1].misses || 0)).map(([k]) => k);
+    const warmingSkills = Object.entries(sk).filter(([, v]) => v.st === 'warming').map(([k]) => k);
+    const solidSkills = Object.entries(sk).filter(([, v]) => v.st === 'ready').sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).map(([k]) => k);
+
+    const usedIds = new Set(((L.dojo && L.dojo.seenIds) || []).slice(-25));
+    const picked = [], pickedFams = new Set();
+    const skillKey = b => String(b.skill || b.topic || 'core').toLowerCase().trim();
+    const famKey = b => b.fam || (b.id ? b.id.replace(/-v\d+$/, '') : b.t.slice(0, 30));
+
+    const takeFrom = (cands, tagFlavor, preferHard) => {
+      let arr = cands.filter(b => !picked.some(p => p.bid === b.id));
+      const unseen = arr.filter(b => !usedIds.has(b.id) && !L.seenQ[b.id]);
+      const notRecent = arr.filter(b => !usedIds.has(b.id));
+      arr = (unseen.length ? unseen : notRecent.length ? notRecent : arr).slice().sort(() => Math.random() - 0.5);
+      if (preferHard) arr = arr.filter(b => b.lv || b.tier === 'proof').concat(arr.filter(b => !b.lv && b.tier !== 'proof'));
+      const diffFam = arr.find(b => !pickedFams.has(famKey(b))) || arr[0];
+      if (!diffFam) return false;
+      pickedFams.add(famKey(diffFam));
+      const q = {
+        t: diffFam.t, a: diffFam.a, u: diffFam.u || '', tol: diffFam.tol || .01, ch: chId,
+        type: diffFam.type || 'num', opts: diffFam.opts, sol: diffFam.sol || '',
+        topic: diffFam.topic || '', skill: diffFam.skill || diffFam.topic || 'core setup',
+        fam: famKey(diffFam), bid: diffFam.id, src: 'bank', lv: diffFam.lv || 0,
+        flavor: tagFlavor
+      };
+      picked.push(q);
+      return true;
+    };
+
+    // Repair mode: 3 targeted twins on shaky/slow skills + 2 spaced checks
+    if (shakySkills.length && !escalate) {
+      for (const sName of shakySkills.slice(0, 3)) {
+        takeFrom(pool.filter(b => skillKey(b) === sName), picked.length === 0 ? 'PW Notes Repair' : picked.length === 1 ? 'ALLEN Shortcut Repair' : 'Targeted Twin', false);
+      }
+      for (const sName of warmingSkills.concat(solidSkills)) {
+        if (picked.length >= 5) break;
+        takeFrom(pool.filter(b => skillKey(b) === sName), 'Spaced Retention', true);
+      }
+    }
+
+    // Dual-Flavor Wave Mixing (#2):
+    // Slot A: PW Rigor / multi-step derivation flavor
+    const pwRe = new RegExp((notes.pwTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'equation|root|sum|prove|value', 'i');
+    if (picked.length < 5) takeFrom(pool.filter(b => pwRe.test((b.topic || '') + ' ' + (b.t || ''))), 'PW Notes · Multi-Step Rigor', escalate);
+
+    // Slot B: ALLEN Kota heuristic / boundary / graphical / count flavor
+    const alRe = new RegExp((notes.allenTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'how many|minimum|maximum|graph|case|configuration|range', 'i');
+    if (picked.length < 5) takeFrom(pool.filter(b => alRe.test((b.topic || '') + ' ' + (b.t || ''))), 'ALLEN Notes · Boundary & Speed', escalate);
+
+    // Fill remaining up to 5 with distinct skill families (escalating to hard/proof-tier on 5/5 or wave >= 2)
+    const flavors = ['Core Sub-Skill', 'PW + ALLEN Synthesis', 'Proof-Tier Edge Case', 'Spaced Retention Check', 'Dual-Note Wildcard'];
+    while (picked.length < Math.min(5, pool.length)) {
+      const ok = takeFrom(pool, flavors[picked.length % flavors.length], escalate || waveNo >= 2);
+      if (!ok) break;
+    }
+    picked.forEach(q => { if (q.bid) L.seenQ[q.bid] = today(); });
+    return {
+      qs: picked,
+      waveNo,
+      mode: escalate ? 'escalate' : shakySkills.length ? 'repair' : waveNo === 1 ? 'diagnostic' : 'build',
+      notesSummary: `PW (${notes.pwTopics.slice(0, 2).join(', ') || c.name}) + ALLEN (${notes.allenTopics.slice(0, 2).join(', ') || c.name})`
+    };
+  }
+
+  async function startDojoWave(chId, modeHint) {
+    if (!chId || !chap(chId)) return I('Pick a chapter first so I can run the Mastery Dojo.', { face: 'stern' });
+    const prevSeen = (L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.seenIds)) ? L.dojo.seenIds : [];
+    L.dojo = { ch: chId, chs: [chId], state: 'loading', at: Date.now(), limit: 25 * 60000, seenIds: prevSeen };
+    save(); M.render();
+    const w = await buildDojoWave(chId, modeHint);
+    if (w.error || !w.qs || !w.qs.length) {
+      L.dojo = { ch: chId, chs: [chId], state: 'error', err: w.error || 'bank', seenIds: prevSeen };
+      save(); return M.render();
+    }
+    L.dojo = {
+      ch: chId, chs: [chId], state: 'open', qs: w.qs, waveNo: w.waveNo, mode: w.mode,
+      notesSummary: w.notesSummary, start: Date.now(), limit: 25 * 60000,
+      seenIds: prevSeen.concat(w.qs.map(q => q.bid).filter(Boolean)).slice(-40)
+    };
+    save(); M.render();
+    const msg = w.mode === 'escalate'
+      ? `Wave ${w.waveNo} (${chName(chId)}): flawless last wave, so I escalated to proof-tier edge cases across PW and ALLEN.`
+      : w.mode === 'repair'
+      ? `Wave ${w.waveNo} (${chName(chId)}): targeted repair twins on the sub-skills that slipped, plus spaced retention.`
+      : `Wave ${w.waveNo} (${chName(chId)}): 5 distinct sub-skills spanning your PW and ALLEN notes. Show me clean numbers.`;
+    I(msg, { face: 'study' });
+  }
+
+  function twoPathHint(q) {
+    const blob = ((q.skill || '') + ' ' + (q.topic || '') + ' ' + (q.t || '')).toLowerCase();
+    if (/\|x|modulus|breakpoint|piecewise/.test(blob)) return 'PW path: split domain at critical breakpoints and solve each linear/quadratic branch. ALLEN shortcut: graph V-shaped sum/difference or check triangle-inequality equality interval |a|+|b|=|a±b| in 20 seconds.';
+    if (/log|logarithm/.test(blob)) return 'PW path: write full domain intersections (argument > 0, base > 0, base ≠ 1) before anti-log. ALLEN shortcut: test base > 1 vs 0 < base < 1 monotonicity direction first to eliminate extraneous intervals immediately.';
+    if (/inequalit|wavy|integer/.test(blob)) return 'PW path: factor completely, move all terms to LHS, track even/odd multiplicities on wavy curve. ALLEN shortcut: test boundary endpoints first — half of off-by-one misses happen at strict (<) vs inclusive (≤) poles.';
+    if (/mole|limiting|stoich|yield|equivalent/.test(blob)) return 'PW path: write balanced mole ratio table (initial / reacted / left). ALLEN shortcut: use POAC (Principle of Atom Conservation) or gram-equivalents to skip balancing intermediate steps.';
+    if (/kinematic|velocity|projectile|motion|force/.test(blob)) return 'PW path: write component equations of motion in lab frame. ALLEN shortcut: switch to relative frame or symmetry/area-under-v-t graph to cut algebra in half.';
+    return 'PW path: full first-principles setup with explicit domain/unit check. ALLEN shortcut: check symmetry, dimensional/limiting cases, or graphical count before expanding.';
+  }
+
+  async function gradeDojo() {
+    const d = L.dojo; if (!d || d.state !== 'open') return;
+    const now = Date.now(), elapsed = Math.max(5, Math.round((now - (d.start || now)) / 1000));
+    const untimed = d.qs.filter(q => !q.s && String(q.x || '').trim());
+    if (untimed.length) {
+      const used = d.qs.reduce((n, q) => n + (q.s || 0), 0);
+      const share = Math.max(15, Math.round(Math.max(15, elapsed - used) / untimed.length));
+      untimed.forEach(q => { q.s = share; });
+    }
+    const sk = L.dojoSkills[d.ch] = L.dojoSkills[d.ch] || {};
+    const slowWins = [], missedSkills = [];
+    for (const q of d.qs) {
+      q.ok = right(q, q.x);
+      q.slowWin = !!(q.ok && (q.s || 0) > 240); // #4: >4 min Slow Win detection!
+      if (q.slowWin || !q.ok) q.twoPath = twoPathHint(q);
+      const k = String(q.skill || q.topic || 'core setup').toLowerCase().trim();
+      const cur = sk[k] || { name: q.skill || q.topic || 'Core setup', st: 'warming', streak: 0, misses: 0, slow: false, at: 0 };
+      if (q.ok && !q.slowWin) {
+        cur.streak = (cur.streak || 0) + 1;
+        cur.slow = false;
+        cur.st = (cur.streak >= 2 || q.lv || d.mode === 'escalate') ? 'ready' : (cur.st === 'ready' ? 'ready' : 'warming');
+      } else if (q.ok && q.slowWin) {
+        cur.slow = true;
+        cur.st = cur.st === 'ready' ? 'warming' : cur.st;
+        slowWins.push(`Q${d.qs.indexOf(q) + 1} (${cur.name}: ${Math.floor(q.s / 60)}m ${q.s % 60}s)`);
+      } else {
+        cur.streak = 0;
+        cur.misses = (cur.misses || 0) + 1;
+        cur.st = 'shaky';
+        missedSkills.push(cur.name);
+      }
+      cur.at = now;
+      sk[k] = cur;
+      attempt({ src: 'dojo', ch: d.ch, ok: q.ok, conf: q.conf || '', q: q.ok ? '' : q.t.slice(0, 240), a: q.a, secs: q.s || 0 });
+    }
+    L.dojoWaves[d.ch] = (L.dojoWaves[d.ch] || 0) + 1;
+    d.state = 'done';
+    d.score = d.qs.filter(q => q.ok).length;
+    d.doneAt = now;
+    d.nextMode = (d.score === d.qs.length && !slowWins.length) ? 'escalate' : 'repair';
+    const st = masteryStatus(d.ch);
+
+    // Instant local Iroha diagnosis + async AI enrichment
+    const lines = [];
+    if (d.score === d.qs.length && !slowWins.length) lines.push(`5/5 clean and fast. Every tested sub-skill moved up — next wave escalates to proof-tier edge cases.`);
+    else if (d.score === d.qs.length && slowWins.length) lines.push(`5/5 accurate, but Slow Win flagged (>4 min) on ${slowWins.join(', ')}. Read the Two-Path PW vs ALLEN shortcut below; I'm queuing a speed twin next.`);
+    else lines.push(`${d.score}/${d.qs.length}. Weak sub-skills flagged: ${[...new Set(missedSkills)].join(', ')}.${slowWins.length ? ' Slow Wins (>4 min): ' + slowWins.join(', ') + '.' : ''} Next wave drills 3 repair twins on these exact gaps + 2 spaced checks.`);
+    lines.push(st.ready ? `✅ Readiness unlocked (${st.readyN} sub-skills Ready, 0 shaky). You are cleared to take the 60-minute Chapter Proof!` : `🔒 Proof readiness: ${st.readyN}/4 Ready · ${st.warmingN} warming · ${st.shakyN} shaky (need ≥4 Ready & 0 shaky across ≥2 waves).`);
+    d.diagnosis = lines.join('\n');
+    save(); M.render(); M.checkStickers();
+    I(lines[0], { face: d.score === d.qs.length ? 'approve' : 'study' });
+
+    // Optional AI deep diagnosis comparing PW rigor vs ALLEN shortcut on misses & slow wins
+    if (missedSkills.length || slowWins.length) {
+      const summary = d.qs.map((q, i) => `Q${i + 1} [${q.flavor} · skill: ${q.skill}] (${q.ok ? (q.slowWin ? 'RIGHT but SLOW ' + q.s + 's' : 'RIGHT ' + (q.s || 0) + 's') : 'WRONG'}): ${q.t.slice(0, 180)} | My answer: ${M.yourText(q)} | Key: ${M.keyText(q)}`).join('\n');
+      const r = await ask('iroha', `[mastery dojo wave review, not typed by me] Chapter: "${chName(d.ch)}". Wave ${d.waveNo} results:\n${summary}\nIn at most 6 tight lines: (1) pinpoint the exact conceptual or algebraic trap on any wrong answer, (2) for any wrong or >240s slow answer, contrast the standard PW multi-step method with the faster ALLEN shortcut/boundary check, and (3) state what I must watch out for in Wave ${d.waveNo + 1}.`);
+      if (r && r.reply && L.dojo && L.dojo.doneAt === now) {
+        L.dojo.aiNote = r.reply.trim();
+        save(); M.render();
+      }
+    }
+  }
+
+  function dojoCardHTML(where) {
+    const d = L.dojo, selCh = (d && d.ch) || (L.proof && L.proof.ch) || suggestCh() || 'm-basic-mathematics';
+    const st = masteryStatus(selCh), td = today(), sc = (L.sched = L.sched || {});
+    const mDay = (sc.masteryDay || {})[td], isPrepToday = !!(mDay && (mDay === selCh || mDay.ch === selCh));
+    const pillRow = st.entries.length
+      ? `<div class="kl-row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${st.entries.map(([, v]) => `<span class="kl-small" style="padding:3px 9px;border-radius:999px;border:1px solid ${v.st === 'ready' ? '#4fa87c' : v.st === 'shaky' ? '#d96b6b' : '#c9a76a'};background:${v.st === 'ready' ? 'rgba(79,168,124,.16)' : v.st === 'shaky' ? 'rgba(217,107,107,.16)' : 'rgba(201,167,106,.14)'}">${v.st === 'ready' ? '✔' : v.st === 'shaky' ? '✘' : '◐'} ${esc(v.name)}${v.slow ? ' ⚡>4m' : ''}</span>`).join('')}</div>`
+      : `<p class="kl-small">No waves run on <b>${esc(chName(selCh))}</b> yet. Complete 2+ waves with ≥4 Ready sub-skills and 0 shaky to unlock the Chapter Proof.</p>`;
+
+    const prepBtn = `<button type="button" class="kl-ghost" data-a="dojoday" data-ch="${esc(selCh)}" aria-pressed="${isPrepToday}">${isPrepToday ? '✓ Today is Mastery Prep Day (6:30 PM Proof slot armed)' : `📅 Dedicate today to ${esc(chName(selCh))} Mastery Prep`}</button>`;
+
+    if (!d) {
+      return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · PW + ALLEN ADAPTIVE 5-WAVE PREP</p><h3>Five problems per wave. Iroha owns the session.</h3><p class="kl-small">Mixes PW multi-step rigor + ALLEN shortcuts across mapped chapters. 5/5 escalates to proof-tier edge cases; any miss or &gt;4 min Slow Win triggers targeted repair twins. Zero 24 h lockout — unlocks the 60m Chapter Proof once your sub-skills hit Ready.</p><form data-f="dojo" class="kl-row" style="flex-wrap:wrap"><select name="ch" aria-label="Mastery Dojo Chapter" data-dojo-ch="1">${chapterOptions(selCh)}</select><button class="kl-primary">Start 5-question wave</button>${prepBtn}</form>${pillRow}</section>`;
+    }
+    if (d.state === 'loading') {
+      return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>Iroha is selecting 5 sub-skills across your PW and ALLEN notes…</p><button class="kl-ghost" data-a="setclose" data-set="dojo">Cancel</button></section>`;
+    }
+    if (d.state === 'error') {
+      return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>Couldn't load bank questions for this chapter.</p><div class="kl-row"><button data-a="dojonext" data-ch="${esc(d.ch)}">Try again</button><button class="kl-ghost" data-a="setclose" data-set="dojo">Close</button></div></section>`;
+    }
+    const done = d.state === 'done';
+    const qHtml = d.qs.map((q, i) => {
+      const base = qCard('dojo', d, i);
+      const badge = `<div class="kl-small" style="opacity:.85;margin-bottom:4px"><div>🏷️ <b>${esc(q.flavor || 'Core')}</b>${q.lv ? ' · 🔥 Proof-tier' : ''}${done && q.slowWin ? ' · ⚡ <b>Slow Win (&gt;4m)</b>' : ''}</div><div>sub-skill: <i>${esc(q.skill || q.topic || 'core')}</i></div></div>`;
+      const extra = done && (!q.ok || q.slowWin)
+        ? `<div class="kl-small" style="margin-top:6px;padding:8px 10px;border-left:3px solid ${q.ok ? '#f5d27a' : '#ff6fae'};background:rgba(255,255,255,.04)">${q.sol ? `<p style="margin:0 0 4px"><b>Worked solution:</b> ${esc(q.sol)}</p>` : ''}<p style="margin:0"><b>Two-Path Check (PW vs ALLEN):</b> ${esc(q.twoPath || twoPathHint(q))}</p></div>`
+        : '';
+      return base.replace('<p><b>', badge + '<p><b>').replace(/<\/div>$/, extra + '</div>');
+    }).join('');
+
+    return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · WAVE ${d.waveNo || 1} · ${esc(d.mode === 'escalate' ? 'PROOF-TIER ESCALATION' : d.mode === 'repair' ? 'TARGETED REPAIR' : 'DUAL-NOTE DIAGNOSTIC')}</p><h3>${esc(chName(d.ch))}${done ? ` · ${d.score}/${d.qs.length}` : ''}</h3><p class="kl-small">Dual-source scope: ${esc(d.notesSummary || chName(d.ch))} · Pace target: &lt;4 min/problem</p>${pillRow}${qHtml}${done && d.diagnosis ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">IROHA'S WAVE DIAGNOSIS</p><pre class="kl-paper">${esc(d.diagnosis)}${d.aiNote ? '\n\n' + esc(d.aiNote) : ''}</pre></section>` : ''}<div class="kl-row" style="flex-wrap:wrap">${!done ? '<button class="kl-primary" data-a="setgrade" data-set="dojo">Iroha: check &amp; diagnose wave</button>' : `<button class="kl-primary" data-a="dojonext" data-ch="${esc(d.ch)}" data-mode="${esc(d.nextMode || '')}">${d.nextMode === 'escalate' ? '🔥 Next wave: Escalate difficulty (5)' : '🛠️ Next wave: Repair weak skills + spaced check (5)'}</button>${st.ready ? `<button data-a="dojoproof" data-ch="${esc(d.ch)}">🏅 Launch 60m Chapter Proof (Ready!)</button>` : ''}`}${prepBtn}<button class="kl-ghost" data-a="setclose" data-set="dojo">${!done ? 'Abandon wave' : 'Switch chapter'}</button></div></section>`;
+  }
+
   const sparring = M.PANELS.exams;
   M.PANELS.exams = () => {
-    const p = L.proof, c = p && chap(p.ch);
+    const p = L.proof, c = p && chap(p.ch), focusCh = (L.dojo && L.dojo.ch) || suggestCh() || 'm-basic-mathematics', gate = masteryStatus(focusCh);
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
-    if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
+    if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank. <b>Readiness gate:</b> Iroha must mark the chapter’s sub-skills Ready in the Mastery Dojo below (≥4 Ready, 0 shaky across 2+ waves) before the 60m exam unlocks.</p><form data-f="proof" class="kl-row" style="flex-wrap:wrap"><select name="ch" aria-label="Chapter">${chapterOptions(focusCh)}</select><button class="kl-primary">Start proof</button><span class="kl-small">${gate.ready ? `✅ ${esc(chName(focusCh))} is Ready` : `🔒 ${esc(chName(focusCh))}: ${gate.readyN}/4 Ready (${gate.shakyN} shaky) — clear in Dojo first`}</span></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : `Iroha is writing your proof paper…${p.got ? ` (${p.got}/${p.want || 10} ready)` : ''}`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : p.err === 'timeout' ? 'The AI backend took too long to write the paper. Tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else {
@@ -8519,7 +8834,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       ${p.state === 'done' && p.analysis ? `<section class="kl-card kl-mini"><p class="kl-eyebrow">IROHA'S ANALYSIS</p><pre class="kl-paper">${esc(p.analysis)}</pre></section>` : ''}
       <div class="kl-row">${p.state === 'open' ? '<button class="kl-primary" data-a="setgrade" data-set="proof">Submit the paper</button>' : cdLeft > 0 ? `<span class="kl-small">Next proof in ${cdH} h — the cooldown stops retrying on a bad day.</span>` : `<button data-a="proofnew">New proof on ${esc(c.name)}</button>`}<button class="kl-ghost" data-a="setclose" data-set="proof">${p.state === 'open' ? 'Abandon' : 'Close'}</button></div>`;
     }
-    return html + '</section>' + sparring();
+    return html + '</section>' + dojoCardHTML('exams') + sparring();
   };
 
   /* ---------- Practice page: sprints, bosses with Iroha's questions, the Saturday raid, Rocket Lab ---------- */
@@ -8540,7 +8855,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const bosses = M.PANELS.bosses;
   M.PANELS.practice = () => {
     const html = bosses().replace(/(<div class="kl-row"><button class="kl-primary" data-a="hit" data-id="([^"]+)")/g, (m, all, id) => `<div class="kl-bossq">${bossQ(id)}</div>${all}`);
-    return sprintCard() + raidCard() + `<section class="kl-card kl-plain"><p class="kl-eyebrow">⚔️ BOSSES</p>${html}</section>` + rocketCard();
+    return dojoCardHTML('practice') + sprintCard() + raidCard() + `<section class="kl-card kl-plain"><p class="kl-eyebrow">⚔️ BOSSES</p>${html}</section>` + rocketCard();
   };
   // Saturday raid: a mixed boss from this week's chapters
   function raidCard() {
@@ -8697,7 +9012,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
 
   /* ---------- actions and forms ---------- */
   Object.assign(M.ACTIONS, {
-    done: b => { const c = L.ch[b.dataset.id] = L.ch[b.dataset.id] || {}; c.done = c.done || today(); save(); M.show('study', 'exams'); startSet('proof', [b.dataset.id], 10, 60, { ch: b.dataset.id }); I(`${chName(b.dataset.id)}: proof paper. Ten problems, sixty minutes, no hints.`, { face: 'study' }); },
+    done: b => { const id = b.dataset.id, c = L.ch[id] = L.ch[id] || {}; c.done = c.done || today(); save(); M.show('study', 'exams'); const st = masteryStatus(id); if (!st.ready) { startDojoWave(id); return I(`${chName(id)} marked complete — clear Iroha's 5-question Mastery Dojo first (${st.readyN}/4 Ready, ${st.shakyN} shaky) to unlock the 60m Chapter Proof.`, { face: 'study' }); } startSet('proof', [id], 10, 60, { ch: id }); I(`${chName(id)}: sub-skills Ready. Proof paper — ten problems, sixty minutes, no hints.`, { face: 'study' }); },
     conf: b => {
       const id = b.dataset.id, v = Number(b.dataset.v), c = L.ch[id] = L.ch[id] || {};
       if (v === 5 && !L.medals[id]) { c.c = 4; save(); M.render(); return I('Five dots means proven. Pass the timed proof for this chapter first.', { face: 'stern' }); }
@@ -8733,7 +9048,29 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       save(); M.render(); M.checkStickers();
     },
     setclose: b => { L[b.dataset.set] = null; save(); M.render(); },
-    proofnew: () => { const id = L.proof && L.proof.ch; if (!id) return; const p = L.proof; if (p && p.state === 'done' && !L.medals[id] && p.doneAt && Date.now() - p.doneAt < 24 * 3600 * 1000) { I(`Next proof in ${Math.ceil((p.doneAt + 24 * 3600 * 1000 - Date.now()) / 3600000)} h. The cooldown stops retrying on a bad day.`, { face: 'stern' }); return; } startSet('proof', [id], 10, 60, { ch: id }); },
+    proofnew: () => { const id = L.proof && L.proof.ch; if (!id) return; const p = L.proof; if (p && p.state === 'done' && !L.medals[id] && p.doneAt && Date.now() - p.doneAt < 24 * 3600 * 1000) { I(`Next proof in ${Math.ceil((p.doneAt + 24 * 3600 * 1000 - Date.now()) / 3600000)} h. The cooldown stops retrying on a bad day.`, { face: 'stern' }); return; } if (p && p.state === 'done' && !masteryStatus(id).ready) { L.proof = null; save(); startDojoWave(id); return I(`Sub-skills on ${chName(id)} aren't marked Ready yet. Let's lock them in the Mastery Dojo first.`, { face: 'stern' }); } startSet('proof', [id], 10, 60, { ch: id }); },
+    dojonext: b => startDojoWave(b.dataset.ch || (L.dojo && L.dojo.ch), b.dataset.mode || ''),
+    dojoproof: b => {
+      const id = b.dataset.ch || (L.dojo && L.dojo.ch); if (!id) return;
+      const st = masteryStatus(id);
+      if (!st.ready) return I(`Not cleared yet: ${st.readyN}/4 Ready, ${st.shakyN} shaky. Finish your repair wave first.`, { face: 'stern' });
+      M.show('study', 'exams');
+      startSet('proof', [id], 10, 60, { ch: id });
+    },
+    dojoday: b => {
+      const chId = b.dataset.ch || (L.dojo && L.dojo.ch) || suggestCh() || 'm-basic-mathematics';
+      const d = today(), sc = (L.sched = L.sched || {}); sc.masteryDay = sc.masteryDay || {};
+      const cur = sc.masteryDay[d], active = !!(cur && (cur === chId || cur.ch === chId));
+      if (active) {
+        delete sc.masteryDay[d];
+        save(); try { window.HabitDesk?.refresh?.(); } catch (e) {} M.render();
+        I('Mastery Prep Day turned off — normal lecture & practice schedule restored.', { face: 'study' });
+      } else {
+        sc.masteryDay[d] = { ch: chId, name: chName(chId) || chId };
+        save(); try { window.HabitDesk?.refresh?.(); } catch (e) {} M.render();
+        I(`Today is dedicated to ${chName(chId)} Mastery Prep: 5-question PW + ALLEN waves all day, fixed breaks protected, and the 60m Chapter Proof armed at 6:30–7:30 PM once sub-skills hit Ready.`, { face: 'study' });
+      }
+    },
     proofrestore: () => { if (!L.proofPrev) return; L.proof = L.proofPrev; delete L.proofPrev; save(); M.render(); M.checkStickers(); },
     qconf: b => { const set = L[b.dataset.set]; if (set && set.qs) { set.qs[Number(b.dataset.i)].conf = b.dataset.v; save(); for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } },
     qdispute: async b => {
@@ -8756,7 +9093,17 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     battleplan: battlePlan
   });
   Object.assign(M.FORMS, {
-    proof: v => { M.show('study', 'exams'); startSet('proof', [v.ch], 10, 60, { ch: v.ch }); },
+    proof: v => {
+      M.show('study', 'exams');
+      const st = masteryStatus(v.ch);
+      if (!st.ready) {
+        if (!L.dojo || L.dojo.ch !== v.ch) startDojoWave(v.ch);
+        else M.render();
+        return I(`🔒 ${chName(v.ch)} Chapter Proof is locked until Iroha marks your sub-skills Ready (${st.readyN}/4 Ready, ${st.shakyN} shaky across ${st.waves} wave${st.waves === 1 ? '' : 's'}). I've opened Wave ${(L.dojo && L.dojo.waveNo) || 1} in the Mastery Dojo below.`, { face: 'stern' });
+      }
+      startSet('proof', [v.ch], 10, 60, { ch: v.ch });
+    },
+    dojo: v => startDojoWave(v.ch),
     sprint: v => startSet('sprint', [v.ch], 10, 25, { hard: v.level === 'hard' }), // (14 Dec 2026, ayan's OK) 10 problems at the same 2.5 min each
     miss: v => { attempt({ src: 'manual', ch: v.ch, ok: false, q: v.q.trim(), cause: v.cause, fix: v.fix.trim() }); M.render(); I('Logged. It comes back tomorrow.', { face: 'study' }); },
     bossans: (v, f) => {
@@ -8815,6 +9162,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }, 60000);
   // (16 Dec 2026) a reload while a paper was being written leaves it on "loading…" forever: reset it so Try again shows
   for (const k of ['proof', 'sprint', 'raid']) if (L[k] && L[k].state === 'loading') { L[k].state = 'error'; L[k].err = 'reload'; }
+  if (L.dojo && L.dojo.state === 'loading') { L.dojo.state = 'error'; L.dojo.err = 'reload'; }
   M.render();
 })();
 
@@ -9924,7 +10272,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return banks[subj] = [];
   }
   M.loadBank = loadBank;
-  const toQ = b => ({ t: b.t, a: b.a, u: b.u || '', tol: b.tol || .01, ch: b.ch, type: b.type || 'num', opts: b.opts, sol: b.sol, topic: b.topic, bid: b.id, src: 'bank', lv: b.lv || 0 });
+  const toQ = b => ({ t: b.t, a: b.a, u: b.u || '', tol: b.tol || .01, ch: b.ch, type: b.type || 'num', opts: b.opts, sol: b.sol, topic: b.topic || '', skill: b.skill || b.topic || 'core', fam: b.fam || (b.id ? b.id.replace(/-v\d+$/, '') : ''), tier: b.tier || '', bid: b.id, src: 'bank', lv: b.lv || 0 });
   // Unseen first, one version of each formula before a second; `again` reaches for older ones when nothing new is left.
   M.bankPick = async (chs, n, o = {}) => {
     const subs = [...new Set(chs.map(id => chap(id)?.subj).filter(Boolean))];
@@ -10576,6 +10924,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       <form data-f="kgdwake" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Woke at <input type="time" name="at" value="${woke != null ? timeVal(+woke) : ''}"></label><button>Set</button>${quick}<button type="button" class="kl-ghost" data-a="kgdwake" data-v="now">Now</button></form>
       <p class="kl-small" data-kg="shift">${sc.shift[v.d] != null ? `<b>Re-planned${sc.shiftAuto && sc.shiftAuto[v.d] ? ' on its own' : ''} from ${clk(typeof sc.shift[v.d] === 'object' ? +sc.shift[v.d].at : +sc.shift[v.d])}.</b> What you hadn't done is carried, then the rest of the day follows, around meals; nothing is dropped unless it would end after ${clk((v.info.shift || {}).limit || 1290)}.${((v.info.shift || {}).left || []).length ? ' Doesn\'t fit today: ' + v.info.shift.left.map(x => esc({ G: 'German', D: 'Diploma', A: 'Astrophysics', X: 'Exploration', CX: 'C exam' }[x.role] || SN[x.subj] || 'study') + ' ' + dur(x.min)).join(', ') + '. An unfinished lecture or revision comes back on the next study day, and the week\'s diploma hours spread over the days left; nothing else is owed.' : ''} <button type="button" class="kl-ghost" data-a="kgdshift" data-v="undo">Undo</button> <button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">Again from now</button>` : `<button type="button" class="kl-ghost" data-a="kgdshift" data-v="now">↻ Re-plan from now · keep my blocks</button> Lays out what's left (and what you didn't get to) from now, around meals. Blocks are only dropped if the day would run past 9:30 PM.`}</p>
       <p class="kl-small">Today is ${esc(SN[v.info.focus] || '')}-heavy${foc === 'auto' ? ' (auto, from the last two weeks)' : ''}: <span role="group">${['auto', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdfocus" data-v="${s}" aria-pressed="${foc === s}">${s === 'auto' ? 'Auto' : SN[s]}</button>`).join(' ')}</span></p>
+      <p class="kl-small">🥋 Mastery Prep Day: ${(sc.masteryDay || {})[v.d] ? `<b>${esc(((sc.masteryDay || {})[v.d].name) || ((sc.masteryDay || {})[v.d]))}</b> (all-day 5-wave dojo + 6:30 PM gated 60m Proof) <button type="button" class="kl-ghost" data-a="dojoday" data-ch="${esc(((sc.masteryDay || {})[v.d].ch) || ((sc.masteryDay || {})[v.d]))}">Turn off Mastery Prep Day</button>` : `<span class="kl-small">Off — pick a chapter in Study › Practice / Exams ("Dedicate today to Mastery Prep") to dedicate today to mastery waves + an evening 60m Chapter Proof.</span>`}</p>
       <p class="kl-small">Only this subject today: <span role="group">${['all', ...SUB].map(s => `<button type="button" class="kl-ghost" data-a="kgdonly" data-v="${s}" aria-pressed="${s === 'all' ? !(sc.onlySubj || {})[v.d] : (sc.onlySubj || {})[v.d] === s}">${s === 'all' ? 'All' : SN[s]}</button>`).join(' ')}</span>${(sc.onlySubj || {})[v.d] ? ` <button type="button" class="kl-ghost" data-a="kgdonly" data-v="lectures" aria-pressed="${!!(sc.noNewLec || {})[v.d]}">${(sc.noNewLec || {})[v.d] ? '✓ ' : ''}revision &amp; homework only</button>` : ''}</p>
       <form data-f="kgdsavetpl" class="kl-row" style="flex-wrap:wrap"><label class="kl-small">Day templates</label><input name="name" maxlength="24" placeholder="e.g. college day" required><button>Save today as template</button>${Object.entries(sc.templates || {}).map(([name]) => `<button type="button" class="kl-ghost" data-a="kgdapplytpl" data-v="${esc(name)}">Apply “${esc(name)}”</button><button type="button" class="kl-ghost" data-a="kgddeltpl" data-v="${esc(name)}" title="Delete this template">✕</button>`).join('')}<span class="kl-small">Saves plan, wake time, hours, heavy subject and extended evening.</span></form>`;
   }
@@ -16793,7 +17142,7 @@ html[data-desk-theme] body #kg-main .kg-act small{color:var(--desk-muted)}
   const deepCopy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
   const refresh = () => { M.save(); window.HabitDesk?.refresh?.(); window.DeskStore?.setState?.({ habitRevision: Date.now() }); setTimeout(() => M.render(), 30); };
   // ---- snapshot before every companion change; Undo restores the previous one ----
-  const SNAP_KEYS = ['sched', 'syl', 'allen', 'lecSource', 'allenIndex', 'dayTypes', 'medsAt', 'doubts'];
+  const SNAP_KEYS = ['sched', 'syl', 'allen', 'lecSource', 'allenIndex', 'dayTypes', 'medsAt', 'doubts', 'dojo', 'dojoSkills', 'dojoWaves'];
   function snapshot(who, summary) {
     const snap = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), who, summary: String(summary).slice(0, 300), data: {} };
     for (const k of SNAP_KEYS) snap.data[k] = deepCopy(L()[k]);
@@ -27457,6 +27806,9 @@ html body.kt-on:not(.kt-p-home):not(.kt-p-settings) #moon-lab > .kl-tabs{positio
   html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #kt-return{left:calc((100% - min(1000px, 54vw)) / 2)}
   html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #ame-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 16px)!important;bottom:70px!important}
   html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #iroha-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 146px)!important;bottom:70px!important}
+}
+@media (max-width:700px){
+  html body.kt-on:not(.kt-p-home) :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill,#mp-widget){display:none!important}
 }
 </style>
 </body></html>
