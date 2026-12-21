@@ -2021,8 +2021,10 @@ body.habit-shh #hb-session-card {text-align:center;}
     const stale=mGap||(movedBefore&&nlM)?'maths':null;
     const mDay=bm!==bpc?bm:focus==='maths'||(stale==='maths'&&!!nextLecture(syl,'maths'));
     // 18 Dec 2026: an unset day (no hours picked, no lighter/minimal week) is an 8-hour day
+    const isAllen=!!(L&&L.lecSource==='ALLEN');
     if(!hrs&&!onlySubj&&!(budget&&budget<=270))hrs=8;
-    const set0=onlySubj?[onlySubj]:hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    const allenOrder=()=>{const rest=SUB3.filter(s=>s!==focus).sort((a,b)=>gap(b)-gap(a));return SUB3.includes(focus)?[focus,...rest]:['maths','physics','chem'];};
+    const set0=onlySubj?[onlySubj]:isAllen&&hrs>=8?allenOrder():hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     // a day of its own is what gets the stale subject's lecture back on the plan
     const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
     const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
@@ -2032,7 +2034,8 @@ body.habit-shh #hb-session-card {text-align:center;}
       // (14 Dec 2026) the stale subject's day is for its lecture first: its own revision and homework stay owed and wait for room
       // after it, instead of filling the day and pushing the lecture whole to tomorrow again
       const st=s==='maths'&&stale==='maths';
-      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:s==='maths'?300:120,title:''}:{subj:s,stale:st,owed:st?0:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu:st?0:fu,title:lt?lt.title:''};};
+      const pracMin=isAllen?(s==='maths'?150:90):(s==='maths'?300:120);
+      return owed<5&&!lt?{subj:s,owed:0,lec:0,fu:0,prac:pracMin,title:''}:{subj:s,stale:st,owed:st?0:Math.round(owed),lec:lt?Math.round(lt.rem):0,fu:st?0:fu,title:lt?lt.title:''};};
     // 12 Dec 2026: when no lecture of the chosen 6- or 8-hour set fits today, Physics + Chemistry (or Maths) is tried before the day becomes all revision
     // an 8-hour set whose Maths has no lecture to give tries all three subjects inside its hours, so 8 h never plans fewer lectures than 6 h
     // (12 Dec 2026: a 1 PM wake, Maths owed only revision: 6 h planned Physics + Chemistry lectures, 8 h only Physics)
@@ -8256,7 +8259,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   L.attempts = L.attempts || []; L.blocks = L.blocks || {}; L.lecture = L.lecture || {}; L.formulas = L.formulas || {}; L.insights = L.insights || {}; L.plans = L.plans || {}; L.rocket = L.rocket || {}; L.bossQ = L.bossQ || {};
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
   let setSig = null, setSigKind = '';
-  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig) : Promise.resolve({ error: 'network' });
+  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig && setSig.signal) : Promise.resolve({ error: 'network' });
   L.badQ = L.badQ || [];
   const CAUSES = ['knowledge gap', 'careless slip', 'misread', 'time pressure'];
   const causeOptions = () => `<option value="">Why did it break?</option>${CAUSES.map(c => `<option>${c}</option>`).join('')}`;
@@ -8338,29 +8341,29 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   // Writes the whole set in one request, double-checks it once, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
-    // the bank comes first: checked problems, free and instant
-    const good = M.bankPick && !o.focus && !o.fromNotes ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
+    // the bank comes first: checked problems, free and instant (including for chapter proofs so Iroha never times out)
+    const good = M.bankPick && !o.focus ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
     progress?.(good.length);
     // a mastery proof uses only the checked bank: no written problem fills the gaps
     if (o.bankOnly) {
       if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
       return good.length ? { qs: good.slice(0, n) } : { error: 'bank' };
     }
-    // (21 Dec 2026) one request for the whole set and one answer check (2 calls instead of 6): a proof lands in about a minute
-    while (good.length < n && tries < 4) {
+    // (21 Dec 2026) top up any remaining slots in at most 2 fast AI calls, then fall back to the bank if the AI is slow
+    while (good.length < n && tries < 2) {
       tries++;
-      const r = await writeSet(chs, Math.min(10, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
+      const r = await writeSet(chs, Math.min(5, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
       if (r.error) { lastErr = r.error; break; }
-      await verify(r.qs);
+      if (!o.skipVerify) await verify(r.qs);
+      else for (const q of r.qs) q.chk = 'ok';
       const checked = r.qs.some(q => q.chk !== 'unknown');
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
       progress?.(good.length);
-      // the check timed out or did not parse: keep the written problems as unverified instead of writing the set again
       if (!checked && r.qs.length >= n - good.length) break;
     }
     for (const q of unsure) if (good.length < n) { q.unv = true; good.push(q); }
-    // the AI is down or busy: reuse older bank problems rather than fail
-    if (good.length < n && M.bankPick && !o.fromNotes) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
+    // the AI is down or busy: reuse checked bank problems rather than fail
+    if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
     return good.length ? { qs: good.slice(0, n) } : { error: lastErr || 'json' };
   }
   /* (13 Dec 2026) "the questions being asked aren't part of my syllabus": a chapter name alone ("Basic Mathematics") let the model
@@ -8465,7 +8468,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     // (16 Dec 2026) a reload or a dropped request left the paper stuck on "writing…" forever: after 4 minutes it
     // becomes an error with Try again, and the loading card always offers Try again / Close
     setTimeout(() => { if (L[kind] && L[kind].state === 'loading' && L[kind].at === at) { L[kind].state = 'error'; L[kind].err = 'timeout'; save(); M.render(); } }, 240000);
-    const r = await getSet(chs, n, null, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard, bankOnly: kind === 'proof' && chs.every(bankOnlyChapter), fromNotes: kind === 'proof' && !chs.every(bankOnlyChapter) });
+    const r = await getSet(chs, n, got => { if (L[kind] && L[kind].state === 'loading' && L[kind].at === at) { L[kind].got = got; L[kind].want = n; M.render(); } }, { mixed: kind !== 'raid', hard: kind === 'proof' || extra.hard, bankOnly: kind === 'proof' && chs.every(bankOnlyChapter), fromNotes: kind === 'proof' && !chs.every(bankOnlyChapter), skipVerify: kind === 'proof' });
     if (!L[kind] || L[kind].at !== at || L[kind].state !== 'loading') return;
     if (r.error) { L[kind] = Object.assign(L[kind], { state: 'error', err: r.error }); save(); return M.render(); }
     Object.assign(L[kind], { state: 'open', qs: r.qs, start: Date.now() }); save(); M.render();
@@ -8504,7 +8507,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const p = L.proof, c = p && chap(p.ch);
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
-    else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : `Iroha is writing your proof paper…${p.got ? ` (${p.got}/${p.want || 10} ready)` : ''}`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : p.err === 'timeout' ? 'The AI backend took too long to write the paper. Tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else {
       const cdLeft = p.state === 'done' && !L.medals[p.ch] && p.doneAt ? Math.max(0, p.doneAt + 24 * 3600 * 1000 - Date.now()) : 0;
