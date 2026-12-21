@@ -19941,35 +19941,7 @@ You entered 25</pre></div>
   const nk = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   function sharedSyl(L) {
     const pw = L && L.syl, al = L && L.allen;
-    if (!pw || !pw.courses || !al || !al.courses) return { syl: (L && L.lecSource === 'ALLEN' && al && al.courses) ? al : pw, canon: {} };
-    if (L && L.lecSource === 'ALLEN') {
-      const courses = {}, canon = {}, alIds = Object.keys(al.courses);
-      for (const cid of alIds) { const c = al.courses[cid]; courses[cid] = Object.assign({}, c, { chapters: (c.chapters || []).map(x => x.slice ? x.slice() : x), done: (c.done || []).slice() }); }
-      const pwIdx = (subj, cls) => { const m = {}; for (const [pcid, pc] of Object.entries(pw.courses)) { if (pc.subj !== subj || pc.cls !== cls) continue; (pc.chapters || []).forEach((ch, k) => { const key = nk(ch[0]); if (!(key in m)) m[key] = [pcid, k, pc]; }); } return m; };
-      const qs = (al.qs || []).slice();
-      for (const [acid, ac] of Object.entries(courses)) {
-        const idx = pwIdx(ac.subj, ac.cls), map = ALLEN_PW[acid] || {}, ren = {};
-        (ac.chapters || []).forEach(([aname, an], k) => {
-          const tgt = map[aname] != null ? map[aname] : aname, names = Array.isArray(tgt) ? tgt : [tgt];
-          let ad = Math.max(0, +((ac.done || [])[k] || 0));
-          for (const tn of names) {
-            const at = idx[nk(tn)]; if (!at) continue;
-            const [pcid, pk, pc] = at, pname = pc.chapters[pk][0], pn = +pc.chapters[pk][1] || 0, pd = Math.max(0, +((pc.done || [])[pk] || 0));
-            canon[pcid + ':' + pname] = acid + ':' + aname;
-            if (!(nk(pname) in ren)) ren[nk(pname)] = aname;
-            if (an && pn && pd >= pn) ad = Math.max(ad, +an);
-            else if (an && pd > ad) ad = Math.min(pd, +an);
-          }
-          ac.done[k] = ad;
-        });
-        for (const q of pw.qs || []) {
-          if (q.subj !== ac.subj) continue;
-          const an = Object.entries(ren).find(([pnk]) => nk(q.lec).startsWith(pnk));
-          if (an) qs.push(Object.assign({}, q, { id: 'pw-' + q.id, lec: an[1] + String(q.lec || '').slice(an[0].length) }));
-        }
-      }
-      return { syl: Object.assign({}, al, { courses, qs }), canon };
-    }
+    if (!pw || !pw.courses || !al || !al.courses) return { syl: pw, canon: {} };
     const courses = {}, canon = {}, pwIds = Object.keys(pw.courses);
     for (const cid of pwIds) { const c = pw.courses[cid]; courses[cid] = Object.assign({}, c, { chapters: (c.chapters || []).map(x => x.slice ? x.slice() : x), done: (c.done || []).slice() }); }
     const indexOf = (subj, cls) => { const m = {}; for (const cid of pwIds) { const c = courses[cid]; if (c.subj !== subj || c.cls !== cls) continue; (c.chapters || []).forEach((ch, k) => { const key = nk(ch[0]); if (!(key in m)) m[key] = [cid, k]; }); } return m; };
@@ -20287,9 +20259,9 @@ Reply with JSON only: {"skills":[{"id":"skill id","verdict":"covered" or "partly
     return `<section class="kl-card kl-stack"><p class="kl-eyebrow">CULTIVATION · PREVIEW</p><h3>Your chapter Gu, from the records you already have</h3>
       <p class="kl-small">Nothing here changes your study record. A Gu is obtained when all its lectures are done and every item on its <b>verified</b> checklist (TAH/KCLS, KTK, homework, DPP) has a genuine attempt: working or a "stuck at" note, on your own or with help. Help counts for acquisition, never for mastery. Without a checklist you've confirmed, the scope shows as unverified, not as missing work. Shares: 40% obtained, rising towards 75% (Learning) as approved essential skills are shown independently, 90% after a proof. No extra study time is added for any of this.</p>
       <p class="kl-small"><b>Catalogue:</b> Class 11 edition 0 ${v.ed.complete ? '(complete)' : `(incomplete: ${v.ed.missing.map(esc).join(', ')})`}. Class 12: ${esc(v.ed.class12)}.</p>
-      ${Object.entries(PLANNED).map(([cid, p]) => { const sy0 = window.KgAllen ? KgAllen.sylOf(M.L) : M.L.syl, c = sy0 && sy0.courses && sy0.courses[cid]; if (!c) return ''; const used = st.catalog[cid];
+      ${Object.entries(PLANNED).map(([cid, p]) => { const sy0 = (M.L && M.L.syl) || {}, c = sy0.courses && sy0.courses[cid]; if (!c) return ''; const used = st.catalog[cid];
         return `<div class="kl-stack"><p class="kl-small"><b>${esc(c.name)}</b> · ${p.versions.length > 1 ? 'conflicting published plans' : 'published plan'}: ${esc(p.note)}</p>${p.versions.map(v => `<p class="kl-small">· <b>${esc(v.label)}</b> (${esc(v.status)}; ${esc(v.src)}): ${v.chapters.map(([n, k]) => esc(n) + ' ' + k).join(', ')}${used && used.version === v.id ? ` · <b>in use${used.confirmed ? ', confirmed by you' : ', provisional'}</b>` : ''}</p>`).join('')}<div class="kl-row">${used ? `${used.confirmed ? '' : `<button class="kl-ghost" data-a="cplan" data-c="${cid}" data-s="confirm">These counts match my course</button>`}<button class="kl-ghost" data-a="cplan" data-c="${cid}" data-s="off">Stop using them</button>` : p.versions.map(v => `<button class="kl-ghost" data-a="cplan" data-c="${cid}" data-v="${v.id}" data-s="on">Use ${esc(v.label)} provisionally</button>`).join('')}</div></div>`; }).join('')}
-      ${SOURCES.filter(x => !Object.values(((window.KgAllen ? KgAllen.sylOf(M.L) : M.L.syl) || {}).courses || {}).some(c => (c.chapters || []).some(r => r[0] === x.chapter))).length ? `<p class="kl-small"><b>Source chapters without a syllabus row:</b> ${SOURCES.filter(x => !Object.values(((window.KgAllen ? KgAllen.sylOf(M.L) : M.L.syl) || {}).courses || {}).some(c => (c.chapters || []).some(r => r[0] === x.chapter))).map(x => `${esc(x.chapter)} (${esc(x.from)}; ${esc(x.note)})`).join('; ')}. Their skills are proposed separately and evidence is credited once.</p>` : ''}
+      ${SOURCES.filter(x => !Object.values(((M.L && M.L.syl) || {}).courses || {}).some(c => (c.chapters || []).some(r => r[0] === x.chapter))).length ? `<p class="kl-small"><b>Source chapters without a syllabus row:</b> ${SOURCES.filter(x => !Object.values(((M.L && M.L.syl) || {}).courses || {}).some(c => (c.chapters || []).some(r => r[0] === x.chapter))).map(x => `${esc(x.chapter)} (${esc(x.from)}; ${esc(x.note)})`).join('; ')}. Their skills are proposed separately and evidence is credited once.</p>` : ''}
       <p class="kl-small"><b>Placement:</b> ${v.placement === 'computable' ? 'all Class 11 subjects catalogued; placement is a proposal for you to accept.' : v.placement === 'provisional' ? `provisional only: the catalogue uses published plans you haven't confirmed (${v.ed.provisionalWhy.map(esc).join('; ')}). No definitive placement or rank is computed from it.` : `not computed yet. ${v.why.map(x => SN[x] || x).join(', ')} ${v.why.length > 1 ? 'have' : 'has'} an incomplete catalogue, and placement never uses partial totals. Missing data is not evidence of a low rank.`}</p></section>` + subj;
   };
   const A = M.ACTIONS, F = M.FORMS;
@@ -20438,7 +20410,7 @@ ${q.t}`, null, true)).then(r => { const o = r && r.reply ? pj(r.reply) : null; i
   M.ACTIONS.carryend = () => { carry = null; carryPick.clear(); M.render(); };
   A.cinv = b => { const s = store(), it = inv(s, b.dataset.k).items[+b.dataset.i]; if (!it) return; it.status = b.dataset.s; it.by = 'you'; put(s, `item ${it.id} -> ${it.status}`); };
   A.cinvstat = b => { const s = store(), i = inv(s, b.dataset.k); if (b.dataset.s === 'verified' && i.items.some(x => x.status === 'proposed' && ACQ_KINDS.includes(x.kind))) return alert('Check the proposed items first: mark each one Assigned or Not assigned.'); i.status = b.dataset.s; put(s, `checklist ${b.dataset.k} -> ${i.status}`); };
-  A.cpropose = b => { const s = store(), sy = window.KgAllen ? KgAllen.sylOf(M.L) : M.L.syl, [cid, ...rest] = b.dataset.k.split(':'), c = sy && sy.courses && sy.courses[cid]; if (!c) return; const n = addItems(s, b.dataset.k, proposeFromLogged(sy, c.subj, rest.join(':'))); put(s, `proposed ${n} from logged questions`); };
+  A.cpropose = b => { const s = store(), sy = (M.L && M.L.syl) || {}, [cid, ...rest] = b.dataset.k.split(':'), c = sy.courses && sy.courses[cid]; if (!c) return; const n = addItems(s, b.dataset.k, proposeFromLogged(sy, c.subj, rest.join(':'))); put(s, `proposed ${n} from logged questions`); };
   A.cplan = b => { const s = store(), p = PLANNED[b.dataset.c]; if (!p) return; s.catalog = s.catalog || {}; const cur = s.catalog[b.dataset.c]; if (b.dataset.s === 'on') { const v = p.versions.find(x => x.id === b.dataset.v); if (!v) return; s.catalog[b.dataset.c] = { version: v.id, label: v.label, chapters: v.chapters.map(([n, c]) => [n, c]), src: v.src, by: 'you', at: Date.now(), confirmed: false }; } else if (b.dataset.s === 'confirm') { if (!cur || !confirm('Confirm these counts match the lectures in your actual course? Until then they stay provisional.')) return; cur.confirmed = true; cur.confirmedAt = Date.now(); } else delete s.catalog[b.dataset.c]; put(s, `catalog ${b.dataset.c} -> ${b.dataset.s} ${b.dataset.v || ''}`); };
   A.cdraft = b => { const s = store(), d = draftFor(b.dataset.k); if (!d || (s.skills[b.dataset.k] && s.skills[b.dataset.k].list.length)) return; s.skills[b.dataset.k] = { status: 'draft', src: d.src, scope: d.scope || '', by: 'draft', list: d.list.map(([n, depth], i) => ({ id: 'd' + i + '-' + norm(n).slice(0, 24).replace(/ /g, '-'), name: n, depth })) }; put(s, 'draft skills loaded ' + b.dataset.k); };
   A.cstarter = b => { const s = store(), k = b.dataset.k, p = STARTERS[k]; if (!p) return; const i = inv(s, k); i.docs = (i.docs || []).filter(d => d.file !== p.doc.file).concat(Object.assign({}, p.doc, { at: Date.now() })); addItems(s, k, p.items.map(x => Object.assign({}, x))); put(s, 'starter checklist ' + p.doc.file); };
@@ -21058,7 +21030,7 @@ window.KgGuArt = {"ART":{"m11:Sets":{"name":"Venn Mussel","design":"Two overlapp
   }
   const KIND = { earned: 'Earned', current: 'Current', upcoming: 'Upcoming', proposed: 'Proposed — not active', roadmap: 'Roadmap', insufficient: 'Insufficient data' };
   const DEF = { agreed: 'Agreed', proposed: 'Proposed — not active', undefined: 'Requirements pending definition' };
-  const proxy12 = L => { const out = {}, sy = window.KgAllen ? KgAllen.sylOf(L) : (L && L.syl), cs = (sy && sy.courses) || {};
+  const proxy12 = L => { const out = {}, sy = (L && L.syl) || {}, cs = sy.courses || {};
     for (const [id, c] of Object.entries(cs)) { if (c.cls !== 12) continue; const s = c.subj === 'chem' ? 'chem' : c.subj;
       (c.chapters || []).forEach(([name, n], k) => { const done = Math.min(+n || 0, +((c.done || [])[k] || 0)); (out[s] = out[s] || []).push({ key: id + ':' + name, name, lectures: +n || 1, done, acq: n && done >= n ? 'scope-unverified' : 'not-obtained', level: 'none', share: 0, proxy: true }); }); }
     return Object.keys(out).length ? out : null; };

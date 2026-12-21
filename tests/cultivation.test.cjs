@@ -221,7 +221,7 @@ test('Class 12 rank stages are estimated against the 2027 planner proxy and neve
   assert.ok(h.includes("<b>Class 12 is estimated from the Lakshya JEE 2027 planner</b> until your 2028 chapters are confirmed."));
 });
 
-test('shared Gu: ALLEN and PW read the same catalogue, the same rank ladder and the same progress; either source finishes the chapter', () => {
+test('shared Gu: toggling lecSource between PW and ALLEN keeps the same Gu keys, cultivation state, bosses and move shelf while still crediting ALLEN lectures', () => {
   const pw = { courses: {
     p11: course('physics', [['Motion in a Straight Line', 15], ['Laws of Motion', 15], ['Thermodynamics and KTG', 6]], [2, 0, 0]) }, qs: [] };
   const allen = { courses: { a11phy: { subj: 'physics', cls: 11, name: 'Class 11 Physics', chapters: [['Kinematics 1D', 15], ['Laws of Motion', 15], ['Thermodynamics', 6], ['Friction', 8]], done: [9, 15, 0, 1] } }, qs: [] };
@@ -229,24 +229,26 @@ test('shared Gu: ALLEN and PW read the same catalogue, the same rank ladder and 
   const st1 = st({ skills: { 'p11:Laws of Motion': skills(SK) }, ev: [{ id: 'e1', gu: 'a11phy:Laws of Motion', skill: 'roots', depth: 'developed', how: 'independent' }] });
   const a = cultivation(Object.assign({ lecSource: 'PW' }, base), null, st1);
   const b = cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st1);
-  // Since 18 Dec 2026 ALLEN mode reads the ALLEN syllabus under its own keys (your "keep both syllabi separate when
-  // switching" rule), while lecture progress, evidence, skills and passes stay one shared view folded across both keys.
-  const prog = v => v.subjects.physics.gu.map(g => [g.lectures, g.done]).sort((m, n) => m[0] - n[0] || m[1] - n[1]);
-  assert.deepStrictEqual(prog(a), prog(b), 'both modes read one shared view: the same chapters, lecture counts and lecture progress');
-  assert.strictEqual(a.subjects.physics.pct, b.subjects.physics.pct, 'both modes compute the same subject progress');
-  assert.deepStrictEqual([...b.subjects.physics.gu].map(g => `${g.key}`).sort(), ['a11phy:Friction', 'a11phy:Kinematics 1D', 'a11phy:Laws of Motion', 'a11phy:Thermodynamics'], 'ALLEN mode reads the ALLEN syllabus under its own keys');
+  // Gu, artwork, bosses and cultivation stay anchored to PW's canonical keys; ALLEN only supplies lecture progress.
+  assert.deepStrictEqual(J(b), J(a), 'the whole cultivation view is identical whichever lecture source is selected');
+  const keys = v => v.subjects.physics.gu.map(g => `${g.key}`).sort();
+  assert.deepStrictEqual(J(keys(a)), ['al-a11phy:Friction', 'p11:Laws of Motion', 'p11:Motion in a Straight Line', 'p11:Thermodynamics and KTG']);
+  assert.deepStrictEqual(J(keys(b)), J(keys(a)), 'ALLEN mode keeps the PW Gu keys plus the ALLEN-only al-* Gu');
   const k = gu(a, 'physics', 'Motion in a Straight Line'), l = gu(a, 'physics', 'Laws of Motion');
-  assert.strictEqual(k.done, 9, 'ALLEN lecture progress counts for the shared Gu (max of the two sources)');
+  assert.strictEqual(k.done, 9, 'ALLEN lecture progress counts for the shared PW Gu (max of the two sources)');
   assert.strictEqual(l.done, 15); assert.strictEqual(l.acq, 'scope-unverified', 'ALLEN-keyed evidence is folded onto the PW key');
+  assert.deepStrictEqual(J(K.MOVES.map(m => K.moveState(b, m, {}))), J(K.MOVES.map(m => K.moveState(a, m, {}))), 'the killer move shelf is identical in both modes');
+  const bossRows = v => keys(v).map((key, i) => ({ gu: key, v: i === 0 ? 'wrong' : 'right' }));
+  assert.deepStrictEqual(J(K.battleSummary(bossRows(b))), J(K.battleSummary(bossRows(a))), 'boss battle summaries use the same Gu keys in both modes');
   const st2 = st({ skills: { 'p11:Laws of Motion': skills(SK) }, inv: { 'p11:Laws of Motion': { status: 'verified', items: [item('d1', 'dpp', 'confirmed', { how: 'independent', note: 'solved all parts' }), item('k1', 'ktk', 'confirmed', { how: 'assisted', note: 'hint at step 2' }), item('t1', 'tah', 'confirmed', { how: 'stuck', note: 'stuck at the discriminant case' }), item('d2', 'dpp', 'confirmed', { how: 'independent', note: 'redid cleanly' }), item('d3', 'dpp', 'confirmed', { how: 'independent', note: 'checked against hints' })] } }, ev: [{ id: 'e1', gu: 'a11phy:Laws of Motion', skill: 'roots', depth: 'developed', how: 'independent' }] });
   const c = cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st2);
   assert.strictEqual(gu(c, 'physics', 'Laws of Motion').acq, 'obtained');
   const ktAllen = { courses: { a11phy: { subj: 'physics', cls: 11, name: 'x', chapters: [['Kinetic Theory of Gases', 6], ['Thermodynamics', 6]], done: [0, 4] } } };
-  const kt = gu(cultivation(Object.assign({ lecSource: 'ALLEN' }, base, { allen: ktAllen }), null, st({})), 'physics', 'Thermodynamics');
-  assert.strictEqual(kt.done, 4, 'ALLEN lecture progress counts for the ALLEN-keyed Gu');
+  const kt = gu(cultivation(Object.assign({ lecSource: 'ALLEN' }, base, { allen: ktAllen }), null, st({})), 'physics', 'Thermodynamics and KTG');
+  assert.strictEqual(kt.done, 4, 'ALLEN lecture progress credits the PW-keyed Gu in ALLEN mode');
   const ktPw = gu(cultivation(Object.assign({ lecSource: 'PW' }, base, { allen: ktAllen }), null, st({})), 'physics', 'Thermodynamics and KTG');
   assert.strictEqual(ktPw.done, 4, 'the same ALLEN lecture progress folds onto the PW key in PW mode');
   const f = gu(cultivation(Object.assign({ lecSource: 'ALLEN' }, base), null, st({})), 'physics', 'Friction');
-  assert.ok(f, 'an ALLEN chapter with no PW counterpart stays its own Gu');
+  assert.strictEqual(f.key, 'al-a11phy:Friction', 'an ALLEN chapter with no PW counterpart stays its own Gu');
   assert.deepStrictEqual(pw.courses.p11.done, [2, 0, 0], 'the shared view never writes the study record');
 });
