@@ -78,3 +78,47 @@ test('getSet stops after one busy result instead of hammering the backend', asyn
   assert.deepStrictEqual(r, { error: 'busy' });
   assert.strictEqual(writes, 1, 'a busy backend is not hit with eight instant retries');
 });
+
+test('a notes proof writes the whole paper in one request and checks it once (2 AI calls, not 6)', async () => {
+  const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
+  const sizes = []; let checks = 0;
+  const writeSet = async (chs, n) => { sizes.push(n); return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + i, a: i })) }; };
+  const verify = async qs => { checks++; qs.forEach(q => { q.chk = 'ok'; }); return qs; };
+  const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, writeSet, verify);
+  const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true, hard: true });
+  assert.deepStrictEqual(sizes, [10], 'all 10 problems are asked for in one request');
+  assert.strictEqual(checks, 1, 'the answer key is double-checked once');
+  assert.strictEqual(r.qs.length, 10);
+  assert.ok(r.qs.every(q => q.chk === 'ok'));
+});
+
+test('a timed-out write stops at once instead of retrying eight times', async () => {
+  const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
+  let writes = 0;
+  const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, async () => { writes++; return { error: 'timeout' }; }, async () => {});
+  const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true });
+  assert.deepStrictEqual(r, { error: 'timeout' });
+  assert.strictEqual(writes, 1, 'one timeout is not followed by seven more slow requests');
+});
+
+test('a timed-out answer check keeps the written paper as unverified instead of writing it again', async () => {
+  const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
+  let writes = 0;
+  const writeSet = async (chs, n) => { writes++; return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + i, a: i })) }; };
+  const verify = async qs => { qs.forEach(q => { q.chk = 'unknown'; }); return qs; };
+  const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, writeSet, verify);
+  const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true });
+  assert.strictEqual(writes, 1, 'the set is not written a second time just because the check failed');
+  assert.strictEqual(r.qs.length, 10);
+  assert.ok(r.qs.every(q => q.unv === true && q.chk === 'unknown'), 'the paper is kept and flagged unverified');
+});
+
+test('Try again cancels the old proof attempt and ignores its late result', () => {
+  assert.match(html, /if \(setSig && setSigKind === kind\) \{ try \{ setSig\.abort\(\); \} catch \(e\) \{\} \}/);
+  assert.match(html, /setSig = typeof AbortController !== 'undefined' \? new AbortController\(\) : null;/);
+  assert.match(html, /if \(!L\[kind\] \|\| L\[kind\]\.at !== at \|\| L\[kind\]\.state !== 'loading'\) return;/);
+  assert.match(html, /if \(signal\) \{ if \(signal\.aborted\) \{ clearTimeout\(to\); return \{ error: "aborted" \}; \} signal\.addEventListener\("abort", onAbort, \{ once: true \}\); \}/);
+  assert.match(html, /if \(signal && signal\.aborted\) return \{ error: "aborted" \};/);
+  assert.match(html, /p\.err === 'timeout' \? 'The AI backend took too long to write the paper\. Tap Try again\.'/);
+  assert.match(html, /long === "set" \? 90000 : long \? 55000/);
+});
