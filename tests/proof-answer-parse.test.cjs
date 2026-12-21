@@ -204,3 +204,15 @@ test('Basic Mathematics proof papers draw from the checked questions in maths.js
   assert.ok(qs.every(q => matched.some(x => x.id === q.id)), 'every picked question is one of the checked Basic Mathematics questions');
   assert.strictEqual(ids.size, 10);
 });
+
+test('the Chapter Proof grader eval set passes its shipping thresholds', () => {
+  const { execFileSync } = require('node:child_process');
+  const runner = path.join(__dirname, '..', 'evals', 'run-proof-grader-eval.cjs');
+  let out;
+  try { out = execFileSync(process.execPath, [runner, '--json'], { encoding: 'utf8' }); }
+  catch (e) { assert.fail('eval runner exited below threshold: ' + (e.stdout || e.message)); }
+  const report = JSON.parse(out);
+  assert.ok(report.overall.total >= 30, 'eval set holds at least 30 cases');
+  assert.ok(report.overall.passRate >= report.thresholds.minPass, `overall pass rate ${report.overall.passRate} is below ${report.thresholds.minPass}`);
+  assert.ok(report.splits.regression.passRate >= report.thresholds.minRegression, `regression pass rate ${report.splits.regression.passRate} is below ${report.thresholds.minRegression}`);
+});

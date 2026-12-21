@@ -8711,8 +8711,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
           if (q.opts) return;
           const x = String(q.x || '').trim();
           if (!x) return;
-          const isList = /\d\s*,\s*\d/.test(x) && !/\d,\d{3}\b/.test(x);
-          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/root|sqrt|√/i.test(x) && (x.match(/\d+(?:\.\d+)?/g) || []).length > 1 && /[a-z]/i.test(x);
+          const norm = x.replace(/(\d),(?=\d{3}\b)/g, '$1');
+          const isList = /\d\s*,\s*\d/.test(norm);
+          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/\broot\s*\(?\s*\d|sqrt|√/i.test(x) && (norm.match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).length > 1 && /[a-z]/i.test(x);
           if (isList || multiNum) bad.push('Q' + (i + 1));
         });
         if (bad.length) {
@@ -27448,5 +27449,14 @@ body.kg-sec-settings .kt-band-back{display:inline-flex}
 body.kg-sec-settings #kg-bar{position:relative!important;top:auto!important}
 body.kg-sec-settings :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill){display:none!important}
 body.kg-sec-settings :is(#iroha-widget,#ame-widget).ame-focused{display:block!important}
+/* 21 Dec 2026: closed details, the return pill and the companion widgets were overlapping panel text. */
+details:not([open]) > *:not(summary){display:none!important}
+html body.kt-on:not(.kt-p-home) #kg-bar{position:relative!important;top:auto!important}
+html body.kt-on:not(.kt-p-home):not(.kt-p-settings) #moon-lab > .kl-tabs{position:static!important;top:auto!important}
+@media (min-width:1100px) and (min-aspect-ratio:4/3){
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #kt-return{left:calc((100% - min(1000px, 54vw)) / 2)}
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #ame-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 16px)!important;bottom:70px!important}
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #iroha-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 146px)!important;bottom:70px!important}
+}
 </style>
 </body></html>
