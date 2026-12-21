@@ -127,3 +127,26 @@ test('Try again cancels the old proof attempt and ignores its late result', () =
   assert.match(html, /p\.err === 'timeout' \? 'The AI backend took too long to write the paper\. Tap Try again\.'/);
   assert.match(html, /long === "set" \? 90000 : long \? 55000/);
 });
+
+test('Basic Mathematics proof papers draw from the checked questions in maths.json', async () => {
+  const bankJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maths.json'), 'utf8'));
+  const a = html.indexOf('  M.bankPick = async'), b = html.indexOf('  const qbad', a);
+  assert.ok(a > 0 && b > a, 'bankPick present');
+  const L = { seenQ: {}, badBank: {} };
+  const banks = {};
+  const loadBank = async s => { banks[s] = bankJson.q; };
+  const chap = () => ({ subj: 'Maths' });
+  const toQ = x => x;
+  const save = () => {};
+  const today = () => '2026-12-21';
+  const M = {};
+  new Function('M', 'chap', 'loadBank', 'banks', 'L', 'toQ', 'save', 'today', html.slice(a, b) + '\nreturn M.bankPick;')(M, chap, loadBank, banks, L, toQ, save, today);
+  const matched = bankJson.q.filter(x => /modulus|logarithm|log_|inequalit|\|x|wavy/i.test((x.topic || '') + ' ' + (x.t || '')));
+  assert.strictEqual(matched.length, 51, 'maths.json holds the 51 checked Basic Mathematics questions');
+  assert.strictEqual(bankJson.q.filter(x => x.ch === 'm-basic-mathematics').length, 0, 'none carry the m-basic-mathematics chapter id');
+  const qs = await M.bankPick(['m-basic-mathematics'], 10, { hard: true });
+  assert.strictEqual(qs.length, 10, 'a Basic Mathematics paper gets a full pool instead of an empty one');
+  const ids = new Set(qs.map(q => q.id));
+  assert.ok(qs.every(q => matched.some(x => x.id === q.id)), 'every picked question is one of the checked Basic Mathematics questions');
+  assert.strictEqual(ids.size, 10);
+});

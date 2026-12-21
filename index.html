@@ -9898,7 +9898,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   M.bankPick = async (chs, n, o = {}) => {
     const subs = [...new Set(chs.map(id => chap(id)?.subj).filter(Boolean))];
     for (const s of subs) await loadBank(s);
-    const pool = subs.flatMap(s => banks[s]).filter(b => chs.includes(b.ch) && !L.badBank[b.id] && (o.mixed || !b.type || b.type === 'num'));
+    const bmMatch = b => chs.includes('m-basic-mathematics') && /modulus|logarithm|log_|inequalit|\|x|wavy/i.test((b.topic || '') + ' ' + (b.t || ''));
+    const pool = subs.flatMap(s => banks[s]).filter(b => (chs.includes(b.ch) || bmMatch(b)) && !L.badBank[b.id] && (o.mixed || !b.type || b.type === 'num'));
     const fams = new Set(), first = [], rest = [];
     for (const b of pool.filter(b => !L.seenQ[b.id]).sort(() => Math.random() - .5)) { const f = b.fam || b.id.replace(/-v\d+$/, ''); (fams.has(f) ? rest : first).push(b); fams.add(f); }
     let list = first.concat(rest);
