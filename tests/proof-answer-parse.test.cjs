@@ -53,3 +53,28 @@ test('a failed proof has a 24-hour cooldown before the next attempt', () => {
 test('Abandon closes the proof/sprint, not the lecture study set', () => {
   assert.match(html, /setclose: b => \{ if \(b && b\.dataset && b\.dataset\.set\) \{ L\[b\.dataset\.set\] = null; save\(\); M\.render\(\); return; \} setId = ''; setCards = \[\]; M\.render\(\); \},/);
 });
+
+test('a busy AI backend is waited out and retried instead of failing the proof paper', async () => {
+  const a = html.indexOf('  const sleep = ms => new Promise'), b = html.indexOf('  async function verify', a);
+  assert.ok(a > 0 && b > a, 'askWait and sleep present');
+  const make = ask => { const waits = []; const askWait = new Function('ask', 'setTimeout', html.slice(a, b) + '\nreturn askWait;')(ask, (fn, ms) => { waits.push(ms); fn(); }); return { askWait, waits }; };
+  let calls = 0;
+  const busyThenOk = make(async () => (++calls < 3 ? { error: 'busy' } : { reply: '{"q":[]}' }));
+  assert.deepStrictEqual(await busyThenOk.askWait('make a paper'), { reply: '{"q":[]}' });
+  assert.strictEqual(calls, 3, 'both busy errors were retried');
+  assert.deepStrictEqual(busyThenOk.waits, [20000, 20000], 'each retry waits long enough for the minute limit to reset');
+  let n = 0;
+  const limited = make(async () => (++n < 2 ? { reply: 'Rate limited, try again soon' } : { reply: 'ok' }));
+  assert.deepStrictEqual(await limited.askWait('x'), { reply: 'ok' });
+  assert.strictEqual(n, 2);
+});
+
+test('getSet stops after one busy result instead of hammering the backend', async () => {
+  const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
+  assert.ok(a > 0 && b > a, 'getSet present');
+  let writes = 0;
+  const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, async () => { writes++; return { error: 'busy' }; }, async () => {});
+  const r = await getSet([], 10, null, { fromNotes: true });
+  assert.deepStrictEqual(r, { error: 'busy' });
+  assert.strictEqual(writes, 1, 'a busy backend is not hit with eight instant retries');
+});

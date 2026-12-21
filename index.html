@@ -8311,11 +8311,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     } catch (e) { return null; }
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  // retries once when the free tier says it's busy
+  // retries when the free tier says it's busy (a "rate limited" reply or postChat's busy error)
   async function askWait(text) {
     for (let k = 0; ; k++) {
       const r = await ask('iroha', text, null, true);
-      if (r.reply && /rate limited/i.test(r.reply) && k < 3) { await sleep(12000); continue; }
+      const busy = r && (r.error === 'busy' || (r.reply && /rate limited/i.test(r.reply)));
+      if (busy && k < 3) { await sleep(20000); continue; }
       return r;
     }
   }
@@ -8343,7 +8344,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     while (good.length < n && tries < Math.ceil(n / 2) + 3) {
       tries++;
       const r = await writeSet(chs, Math.min(4, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
-      if (r.error) { lastErr = r.error; if (r.error === 'network') break; continue; }
+      if (r.error) { lastErr = r.error; if (r.error === 'network' || r.error === 'busy') break; continue; }
       await verify(r.qs);
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
       progress?.(good.length);
@@ -8491,7 +8492,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank.</p><form data-f="proof" class="kl-row"><select name="ch" aria-label="Chapter">${chapterOptions()}</select><button class="kl-primary">Start proof</button></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : 'Iroha is writing your proof paper…'}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
-    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else {
       const cdLeft = p.state === 'done' && !L.medals[p.ch] && p.doneAt ? Math.max(0, p.doneAt + 24 * 3600 * 1000 - Date.now()) : 0;
       const cdH = Math.ceil(cdLeft / 3600000);
