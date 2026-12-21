@@ -79,15 +79,15 @@ test('getSet stops after one busy result instead of hammering the backend', asyn
   assert.strictEqual(writes, 1, 'a busy backend is not hit with eight instant retries');
 });
 
-test('a notes proof writes the whole paper in one request and checks it once (2 AI calls, not 6)', async () => {
+test('a notes paper is written in at most two fast requests of five problems', async () => {
   const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
   const sizes = []; let checks = 0;
   const writeSet = async (chs, n) => { sizes.push(n); return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + i, a: i })) }; };
   const verify = async qs => { checks++; qs.forEach(q => { q.chk = 'ok'; }); return qs; };
   const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, writeSet, verify);
   const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true, hard: true });
-  assert.deepStrictEqual(sizes, [10], 'all 10 problems are asked for in one request');
-  assert.strictEqual(checks, 1, 'the answer key is double-checked once');
+  assert.deepStrictEqual(sizes, [5, 5], 'all 10 problems are asked for in two short requests');
+  assert.strictEqual(checks, 2, 'each five-problem answer key is double-checked once');
   assert.strictEqual(r.qs.length, 10);
   assert.ok(r.qs.every(q => q.chk === 'ok'));
 });
@@ -103,14 +103,19 @@ test('a timed-out write stops at once instead of retrying eight times', async ()
 
 test('a timed-out answer check keeps the written paper as unverified instead of writing it again', async () => {
   const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
-  let writes = 0;
-  const writeSet = async (chs, n) => { writes++; return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + i, a: i })) }; };
+  const writes = [];
+  const writeSet = async (chs, n) => { writes.push(n); return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + i, a: i })) }; };
   const verify = async qs => { qs.forEach(q => { q.chk = 'unknown'; }); return qs; };
   const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, writeSet, verify);
   const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true });
-  assert.strictEqual(writes, 1, 'the set is not written a second time just because the check failed');
+  assert.deepStrictEqual(writes, [5, 5], 'each batch is written once and not rewritten just because its check failed');
   assert.strictEqual(r.qs.length, 10);
   assert.ok(r.qs.every(q => q.unv === true && q.chk === 'unknown'), 'the paper is kept and flagged unverified');
+});
+
+test('the proof cancel handle reaches the backend as an AbortSignal, not the AbortController', () => {
+  assert.match(html, /const ask = \(who, text, image, long\) => window\.__kgAsk \? window\.__kgAsk\(who, text, image, long, setSig && setSig\.signal\) : Promise\.resolve\(\{ error: 'network' \}\);/);
+  assert.ok(!/window\.__kgAsk\(who, text, image, long, setSig\)/.test(html), 'postChat calls signal.addEventListener, which an AbortController does not have');
 });
 
 test('Try again cancels the old proof attempt and ignores its late result', () => {

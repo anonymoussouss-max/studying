@@ -194,6 +194,15 @@ test('the active lecture source sets the block length: ALLEN runtime in ALLEN mo
   assert.strictEqual(SP.nextLecture(syl, 'maths').chapter, 'Basic Mathematics', 'PW mode keeps the PW syllabus');
 });
 
+test('an 8-hour ALLEN day may plan all three subjects and puts the day\'s focus first', () => {
+  const D = '2026-12-07', ctx = { actual14: {}, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 };
+  const syl = SP.seedSyllabus(), allen = SP.seedAllenSyllabus();
+  const d = SP.templateDay({ syl, allen, lecSource: 'ALLEN', sched: { wake: { [D]: 630 }, hours: { [D]: 8 }, focus: { [D]: 'physics' } } }, D, 1, 630, ctx);
+  const watches = d.rows.filter(r => r.kind === 'study' && /^Watch /.test(r.title || ''));
+  assert.match(watches[0].title, /^Watch Units and Measurements · lecture 1/, 'the focus subject lecture comes first on an 8-hour ALLEN day');
+  assert.ok(watches.some(r => /^Watch Sets and Relations · lecture 1/.test(r.title)), 'Maths stays in the 8-hour ALLEN plan');
+});
+
 test('ALLEN nextLecture: a chapter whose lecture count is still unknown does not block later chapters; it is reported only when nothing is left', () => {
   const syl = { order: { physics: ['a11phy'] }, courses: { a11phy: { subj: 'physics', cls: 11, name: 'Class 11 Physics', teacher: 'ALLEN', chapters: [['Kinematics 1D', 3], ['Friction', null], ['Rotation', 5]], done: [3, 0, 0] } } };
   const next = SP.nextLecture(syl, 'physics');
