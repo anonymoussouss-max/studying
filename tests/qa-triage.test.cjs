@@ -42,7 +42,15 @@ test('harness no-op exclusions skip idempotent summon and Start reviews, keep co
   assert.ok(skip.test('a:kgsrgo Start reviews'));
   assert.ok(skip.test('a:stk 📊 First Mock'));
   assert.ok(skip.test('a:weekidea Ask Iroha for one idea'));
+  assert.ok(skip.test('a:qconf sure'));
+  assert.ok(skip.test('a:kgcdir Choose folder'));
   assert.ok(!skip.test('a:conf Okay'));
+});
+test('harness re-checks cover after scrolling and dismisses dialog popups inside the dialog', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /el\.scrollIntoView\(\{ block: 'center', inline: 'nearest' \}\); r = el\.getBoundingClientRect\(\)/);
+  assert.match(src, /o\.matches\('#kg-news,#kg-one,#fy-pop,\[role=dialog\],\[aria-modal=true\]'\)/);
+  assert.match(src, /order\.push\('overlay ' \+ \(res \|\| cover\)\)/);
 });
 test('harness fingerprint hashes storage contents and form-noop checks only the first submit', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');

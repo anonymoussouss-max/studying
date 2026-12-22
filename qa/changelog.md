@@ -49,3 +49,13 @@
   - `a:stk` (run 130): sticker banter suppressed while muted/on break; `a:lecset` (run 132): study set renders correctly on the notes tab (probe shows `.kg-studyset` and changed text); `a:weekidea` (run 134): offline AI request ends in a companion bubble only.
   - `form:learningprefs` (run 138): resubmission of unchanged prefs.
 - `tests/qa-triage.test.cjs` extended (5 tests, 1089 total passing).
+
+## Phase 2 triage — runs 140–151 (22 Dec 2026)
+
+- Triage: runs through 151, 0 crashed, 0 missing, 0 confirmed app bugs. All no-op/form-noop findings traced to harness click/overlay issues, not app behaviour.
+- `tools/review-runs.cjs` fixes (apply to the next batch process):
+  - `act` scrolls an off-screen target into view before the cover check (it previously checked first, then Playwright scrolled and the forced click landed on a fixed overlay such as `kdl-box`).
+  - Overlay closer now clicks the dismiss button inside real dialog popups (`#kg-news`, `#kg-one`, `#fy-pop`, `role=dialog`, `aria-modal`) — Escape does not close the bottom-right "What's new" panel (`#kg-news`, `index.html:26037-26043`) — and falls back to Escape for non-dialog panels like `kdl-box`.
+  - `NOOP_SKIP` adds `a:qconf` (re-picking the already-selected choice is idempotent, `index.html:9080`) and `a:kgcdir` (OS directory picker, `index.html:25068`, cannot be answered by the harness).
+- Triaged classes: `a:conf`, `a:studied`, `a:kgbook`, `a:kglecrev`, `a:kglecdel`, `a:cskstat` (run 141–145) were clicks landing on the leftover `kdl-box`/`kg-news` overlay; `a:cskstat` and `a:kglecdel` are also `confirm()`-gated; `a:verdict` is an AI verdict request handled like `a:weekidea`.
+- `tests/qa-triage.test.cjs`: 7 tests, full suite 1090 passing.
