@@ -34,6 +34,25 @@ test('a redraw that changes the desk again does not start another round', () => 
   B.view('habit', () => { B.changed('habit'); return true; }, el(() => true));
   B.now('day'); tick(); assert.strictEqual(n, 1);
 });
+test('navigation without a click (hashchange, popstate, programmatic MoonLab.show) redraws stale views', () => {
+  const L = {}, timers = [], W = {};
+  const doc = { hidden: false, addEventListener: (k, f) => (L[k] = L[k] || []).push(f) };
+  let showCalls = 0;
+  const ctx = { window: {}, document: doc, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}, dispatchEvent: () => {}, CustomEvent: function () {} };
+  ctx.window = ctx; ctx.MoonLab = { show: () => { showCalls++; } }; ctx.addEventListener = (k, f) => (W[k] = W[k] || []).push(f);
+  vm.createContext(ctx); vm.runInContext(m[1], ctx);
+  const tick = () => { while (timers.length) timers.shift()(); };
+  let a = 0, shown = false, typing = false;
+  ctx.KgDesk.view('lab', () => { if (typing) return false; a++; return true; }, () => ({ isConnected: true, getClientRects: () => (shown ? [1] : []) }));
+  const stale = () => JSON.stringify(ctx.KgDesk.stale());
+  ctx.KgDesk.now('day'); assert.strictEqual(stale(), '["lab"]');
+  shown = true;
+  ctx.MoonLab.show('study', 'practice'); tick();
+  assert.strictEqual(showCalls, 1); assert.strictEqual(a, 1); assert.strictEqual(stale(), '[]');
+  typing = true; ctx.KgDesk.now('day'); assert.strictEqual(stale(), '["lab"]');
+  typing = false; W.hashchange[0](); tick(); assert.strictEqual(a, 2); assert.strictEqual(stale(), '[]');
+  typing = true; ctx.KgDesk.now('day'); typing = false; W.popstate[0](); tick(); assert.strictEqual(a, 3); assert.strictEqual(stale(), '[]');
+});
 test('the 4 AM tick and the Moon Lab save go through the bus', () => {
   assert.match(html, /if \(tickDay && tickDay !== d\) \{ tickDay = d; if \(window\.KgDesk\) window\.KgDesk\.now\('day'\)/);
   assert.match(html, /localStorage\.setItem\(LK, JSON\.stringify\(L\)\); window\.KgDesk\?\.changed\('lab'\)/);

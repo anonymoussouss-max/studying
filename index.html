@@ -5463,6 +5463,11 @@ window.KgDesk = (function () {
   function retry() { if (busy || document.hidden) return; busy = true; try { for (const v of views.values()) if (v.stale) run(v); } finally { busy = false; } }
   const later = () => setTimeout(retry, 0);
   try { document.addEventListener('focusout', later); document.addEventListener('visibilitychange', later); document.addEventListener('click', () => setTimeout(retry, 60)); } catch (e) {}
+  try { if (window.addEventListener) { window.addEventListener('hashchange', later); window.addEventListener('popstate', later); } } catch (e) {}
+  try {
+    const wrapShow = () => { const M = window.MoonLab; if (M && typeof M.show === 'function' && !M.show.__kgRetry) { const s0 = M.show, w = function () { const r = s0.apply(this, arguments); later(); return r; }; w.__kgRetry = true; M.show = w; } };
+    wrapShow(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapShow);
+  } catch (e) {}
   return { changed, now, view, mark, fresh, retry, flush, stale: () => [...views].filter(([, v]) => v.stale).map(([n]) => n), names: () => [...views.keys()], get busy() { return busy; } };
 })();
 </script>

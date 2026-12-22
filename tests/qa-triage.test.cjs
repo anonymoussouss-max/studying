@@ -1,0 +1,49 @@
+'use strict';
+// Phase 2 QA triage helper (qa/phase2-triage.cjs) and harness no-op exclusions (tools/review-runs.cjs).
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
+const root = path.join(__dirname, '..');
+const triage = path.join(root, 'qa', 'phase2-triage.cjs');
+function runTriage(lines) {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kg-triage-')), 'runs.jsonl');
+  fs.writeFileSync(f, lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  const out = execFileSync(process.execPath, [triage, f], { encoding: 'utf8' });
+  const end = out.indexOf('\n}') + 2;
+  return { summary: JSON.parse(out.slice(0, end)), rest: out.slice(end) };
+}
+test('triage dedupes by run, prefers the non-crashed record, and flags novel kinds', () => {
+  const { summary, rest } = runTriage([
+    { n: 101, hv: 3, crashed: true, features: 1, failed: 0, findings: [{ sev: 'S1', kind: 'error', feature: 'x', msg: 'boom' }] },
+    { n: 101, hv: 3, features: 10, failed: 1, findings: [{ sev: 'S4', kind: 'tap', feature: 'y', msg: 'small' }] },
+    { n: 102, hv: 3, features: 20, failed: 0, findings: [{ sev: 'S3', kind: 'noop', feature: 'a:conf', msg: 'changed nothing' }] },
+  ]);
+  assert.strictEqual(summary.records, 2);
+  assert.strictEqual(summary.runs, '101..102');
+  assert.deepStrictEqual(summary.crashed, []);
+  assert.deepStrictEqual(summary.missing, []);
+  assert.strictEqual(summary.features, 30);
+  assert.strictEqual(summary.findings, 2);
+  assert.deepStrictEqual(summary.kinds, { tap: 1, noop: 1 });
+  assert.strictEqual(summary.novel, 1);
+  assert.match(rest, /NOVEL run 102 S3 noop a:conf/);
+});
+test('triage reports missing run numbers between the first and last run', () => {
+  const { summary } = runTriage([
+    { n: 101, hv: 3, features: 0, failed: 0, findings: [] },
+    { n: 103, hv: 3, features: 0, failed: 0, findings: [] },
+  ]);
+  assert.deepStrictEqual(summary.missing, [102]);
+});
+test('harness no-op exclusions skip idempotent summon and Start reviews, keep confidence clicks', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  const m = /const NOOP_SKIP = (\/[\s\S]*?\/i);/.exec(src);
+  assert.ok(m, 'NOOP_SKIP regex present');
+  const skip = new RegExp(m[1].slice(1, m[1].lastIndexOf('/')), 'i');
+  assert.ok(skip.test('a:summon ⚔ Fight'));
+  assert.ok(skip.test('a:kgsrgo Start reviews'));
+  assert.ok(!skip.test('a:conf Okay'));
+});
+test('harness only flags a no-op when the click actually landed', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /const acted = await act\(c, how\);\s*if \(!acted\)/);
+  assert.match(src, /if \(beforeFP && acted\)/);
+});

@@ -45,8 +45,8 @@ const stat = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICo
 function aiReply(body, mode, k, force) {
   if (mode === 'aierror') { const e = k % 4; if (e === 0) return { status: 429, body: '{"error":"rate limited"}' }; if (e === 1) return { status: 500, body: '{"error":"stub failure"}' }; if (e === 2) return { status: 200, body: '{"rep' }; return { status: 200, body: JSON.stringify({ nope: 1 }) }; }
   let txt = ''; try { txt = JSON.stringify(JSON.parse(body)); } catch (e) { txt = String(body || ''); }
-  const g = /\\"op\\":\\"grade\\",\\"block\\":\\"([^\\"]+)\\",\\"q\\":\\"([^\\"<]+)\\",\\"skill\\":\\"([^\\"<]+)\\"/.exec(txt);
-  const a = /\\"op\\":\\"ask\\",\\"block\\":\\"([^\\"]+)\\"/.exec(txt);
+  const g = /\\"op\\":\\"grade\\",\\"block\\":\\"((?:[^\\"]|\\\\.)+)\\",\\"q\\":\\"((?:[^\\"]|\\\\.)+)\\",\\"skill\\":\\"((?:[^\\"]|\\\\.)+)\\"/.exec(txt);
+  const a = /\\"op\\":\\"ask\\",\\"block\\":\\"((?:[^\\"]|\\\\.)+)\\"/.exec(txt);
   const sk = [...txt.matchAll(/\b(sk-[a-z0-9-]+)\b/g)].map(m => m[1]);
   let reply = pick(['Stub reply from the test harness.', 'Okay. Next one: what is the derivative of x^2?', 'Noted.']);
   if (g && (force || chance(0.7))) { const v = (force && force.v) || pick(['confident', 'hesitant', 'hinted', 'guess', 'wrong']); if (force) force.sent.push(v); reply = `Graded.\n<<act {"op":"grade","block":"${g[1]}","q":"${g[2]}","skill":"${g[3]}","v":"${v}","err":"none","why":"stub"}>>` + (force && force.ask && a && sk.length ? `\n<<act {"op":"ask","block":"${a[1]}","skill":"${pick(sk)}","q":"Another one: derive the relation from first principles."}>>` : ''); }
@@ -86,13 +86,13 @@ function seedState(state, ctx) { // runs in the page
 function pageCheck(o) { // runs in the page; returns problems seen now
   const out = [], vis = el => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0; };
   const text = document.body ? document.body.innerText : '';
-  for (const re of [/\bundefined\b/, /\bNaN\b/, /\[object Object\]/, /Invalid Date/, /(^|[\s:(])null(?! space)([\s,.)]|$)/m]) { const m = re.exec(text); if (m) out.push(['text', `shows "${m[0].trim()}": …${text.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, ' ')}…`]); }
+  for (const re of [/\bundefined\b/, /\bNaN\b/, /\[object Object\]/, /Invalid Date/, /(^|[\s:(])null(?! space| point| vector|cline)([\s,.)]|$)/m]) { const m = re.exec(text); if (m) out.push(['text', `shows "${m[0].trim()}": …${text.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, ' ')}…`]); }
   const de = document.documentElement; if (de.scrollWidth > innerWidth + 2) { let worst = null, wx = innerWidth; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.right > wx + 2 && r.width < 4000 && vis(el) && getComputedStyle(el).position !== 'fixed') { wx = r.right; worst = el; } }
     out.push(['layout', `page scrolls sideways (${de.scrollWidth}px > ${innerWidth}px)${worst ? ' widest: ' + (worst.id ? '#' + worst.id : worst.tagName.toLowerCase() + '.' + String(worst.className && worst.className.baseVal != null ? worst.className.baseVal : worst.className).split(' ').slice(0, 2).join('.')) : ''}`]); }
   if (o.phone) { let small = 0, ex = ''; for (const el of document.querySelectorAll('button,a[href],[role=button],input[type=checkbox],select')) { if (!vis(el)) continue; const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; if (r.width < 32 || r.height < 32) { small++; if (!ex) ex = (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 30) + ` ${Math.round(r.width)}×${Math.round(r.height)}`; } } if (small) out.push(['tap', `${small} tap targets under 32 px on screen, e.g. ${ex}`]); }
   { const lab = document.getElementById('moon-lab'); const lost = !lab ? [] : [...document.querySelectorAll('[data-a]')].filter(el => vis(el) && !lab.contains(el) && !el.closest('[data-rvignore]')); if (lost.length) out.push(['reach', `${lost.length} data-a button(s) outside #moon-lab, where no handler hears them: ${lost.slice(0, 3).map(el => el.dataset.a + ' "' + (el.textContent || '').trim().slice(0, 24) + '"').join(', ')}`]); }
   const bad = []; let errn = 0;
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ''; if (k === o.corrupt) continue; if (/^[[{]/.test(v)) { try { JSON.parse(v); } catch (e) { bad.push(k); } } if (k === 'kg-errlog') { try { errn = JSON.parse(v).length; } catch (e) {} } }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ''; if (k === o.corrupt) continue; const jk = window.__rvJsonKeys = window.__rvJsonKeys || new Set(); if (/^[[{]/.test(v)) { try { JSON.parse(v); jk.add(k); } catch (e) { if (jk.has(k)) bad.push(k); } } if (k === 'kg-errlog') { try { errn = JSON.parse(v).length; } catch (e) {} } }
   if (bad.length) out.push(['storage', 'unparseable localStorage: ' + bad.join(', ')]);
   const M = window.MoonLab; const sizes = {};
   if (M && M.L) { const L = M.L; for (const k of ['lectures', 'skills', 'attempts', 'cards', 'doubts', 'inbox', 'saved']) { const a = L[k]; if (!Array.isArray(a)) continue; const seen = new Set(); for (const x of a) { if (!x || !x.id) continue; if (seen.has(x.id)) { out.push(['dup', `two ${k} share id ${x.id}`]); break; } seen.add(x.id); } }
@@ -129,6 +129,7 @@ function planCheck() {
 function candidates(limitTo) {
   const vis = el => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none'; };
   const root = (limitTo && document.querySelector(limitTo)) || document.body, out = [];
+  for (const old of document.querySelectorAll('[data-rvid]')) old.removeAttribute('data-rvid');
   let k = 0; for (const el of root.querySelectorAll('button,[data-a],[data-tq],[data-tqf],[data-ws],summary,a[href^="#"],[role=button],input[type=checkbox],select')) {
     if (el.disabled || !vis(el) || el.closest('[hidden],[aria-hidden=true]')) continue; if (el.tagName === 'INPUT' && el.type === 'file') continue;
     const id = 'c' + (k++); el.setAttribute('data-rvid', id);
@@ -139,6 +140,7 @@ function candidates(limitTo) {
 }
 function fillForms(o) { // fills the visible forms and boxes with a value; returns how many forms it can submit
   const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }, forms = [];
+  for (const old of document.querySelectorAll('[data-rvform]')) old.removeAttribute('data-rvform');
   for (const f of document.querySelectorAll('#kg-main form, [role=dialog] form, body > form, claire-root form, main form')) { if (!vis(f) || f.closest('[hidden]') || f.closest('#kg-bar')) continue; let filled = 0;
     for (const el of f.querySelectorAll('input,textarea,select')) { if (el.disabled || el.readOnly) continue; const t = (el.type || '').toLowerCase();
       if (t === 'file' || t === 'hidden' || t === 'submit' || t === 'button') continue;
@@ -188,7 +190,7 @@ async function run(browser, S, PORT, room) {
   const pages = {}, dialogs = [];
   const watch = (p, who) => { p.on('pageerror', e => { consoleLog.push(`${who} pageerror ${e.message}`); bad('S1', 'error', `${who}: uncaught ${String(e.message).split('\n')[0]}`, String(e.stack || '').split('\n').slice(0, 4).join(' | ')); });
     p.on('console', m => { if (m.type() !== 'error' && m.type() !== 'warning') return; const t = m.text(); consoleLog.push(`${who} ${m.type()} ${t.slice(0, 300)}`); if (m.type() !== 'error') return;
-      const expected = /companion backend|Failed to load resource|net::ERR|ERR_INTERNET_DISCONNECTED|ERR_FAILED|status of 4\d\d|status of 50\d|CORS|EventSource|sync/i.test(t) && S.D !== 'normal' || /Failed to load resource: the server responded with a status of 404|net::ERR_FAILED|ERR_ABORTED/.test(t);
+      const expected = /companion backend|Failed to load resource|net::ERR|ERR_INTERNET_DISCONNECTED|ERR_FAILED|status of 4\d\d|status of 50\d|CORS|EventSource|sync/i.test(t) && S.D !== 'normal' || /Failed to load resource: the server responded with a status of 404|net::ERR_FAILED|ERR_ABORTED|net::ERR_CONNECTION_REFUSED|companion backend/.test(t);
       if (!expected && !/invalid form control/.test(t)) bad('S2', 'console', `${who}: console error ${t.slice(0, 200)}`); });
     p.on('dialog', async d => { const m = d.message(); dialogs.push(`${who} ${d.type()}: ${m.slice(0, 100)}`);
       if (d.type() === 'alert' && /^[1-4]$/.test(m.trim())) bad('S1', 'xss', `${who}: script from typed text ran (alert ${m})`);
@@ -218,7 +220,7 @@ async function run(browser, S, PORT, room) {
     try { if (k === 'rest') { M.L.dayTypes = Object.assign({}, M.L.dayTypes, { [d]: { t: 'rest', why: 'review harness' } }); localStorage.setItem('kg-lab-v1', JSON.stringify(M.L)); }
       if (k === 'gentle') { M.L.sched.gentle = { on: true, from: d, offAfter: M.add(d, 3) }; M.save(); }
       if (k === 'break' && M.FORMS.breakdate) M.FORMS.breakdate({ d }); } catch (e) { console.warn('special', e.message); } }, [S.special]).catch(() => {});
-  await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(800); await ctxA.clock.runFor(2000).catch(() => {});
+  await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(800); await ctxA.clock.runFor(3200).catch(() => {}); await p.waitForTimeout(150);
 
   const snapStore = page => page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; }).catch(() => ({}));
   let lastStore = await snapStore(p), lastErr = null, lastSizes = null, lastEv = 0;
@@ -244,12 +246,21 @@ async function run(browser, S, PORT, room) {
   const per = Math.max(4, Math.ceil(CLICKS / visits.length)), clicked = new Map();
   const gotoTab = async (sec, tab) => { await p.evaluate(([s, t]) => { if (location.pathname.endsWith('index.html') || location.pathname === '/') { location.hash = '#' + s; window.MoonLab.show(s, t); } }, [sec, tab]).catch(() => {}); await p.waitForTimeout(120); };
   const back = async (sec, tab) => { if (!/\/index\.html$|\/$/.test(new URL(p.url()).pathname)) { order.push('← back to the desk'); await p.goto(A + '/index.html', { waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(700); await ctxA.clock.runFor(1200).catch(() => {}); } await gotoTab(sec, tab); };
+  const fpAt = async (p, sel) => { const fp = await behaveFP(p); const skip = sel ? await p.evaluate(s => { const el = document.querySelector(s); return !!(el && (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true')); }, sel).catch(() => false) : false; return { fp, skip }; };
   const act = async (c, how) => { const sel = `[data-rvid="${c.id}"]`;
-    try { if (how === 'dbl') { await p.dblclick(sel, { timeout: 1500, force: true }); }
+    const covered = await p.evaluate(s => { const el = document.querySelector(s); if (!el) return false; const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const at = document.elementFromPoint(x, y); return !!(at && at !== el && !el.contains(at) && !at.contains(el)); }, sel).catch(() => false);
+    try { if (covered) { await p.evaluate(s => { const el = document.querySelector(s); if (el) el.click(); }, sel); }
+      else if (how === 'dbl') { await p.dblclick(sel, { timeout: 1500, force: true }); }
       else if (how === 'key') { await p.focus(sel, { timeout: 1500 }); await p.keyboard.press(c.tag === 'SELECT' ? 'ArrowDown' : c.tag === 'INPUT' ? 'Space' : 'Enter'); }
       else if (how === 'tap' && phone) await p.tap(sel, { timeout: 1500, force: true });
       else if (c.tag === 'SELECT') await p.evaluate(s => { const el = document.querySelector(s); if (el && el.options.length) { el.selectedIndex = Math.floor(Math.random() * el.options.length); el.dispatchEvent(new Event('change', { bubbles: true })); } }, sel);
       else await p.click(sel, { timeout: 1500, force: true }); return true; } catch (e) { return false; } };
+  // behaviour fingerprint: visible text, DOM classes/state, tab, open dialogs, storage sizes and L length — two equal prints mean a control had no observable effect
+  const behaveFP = p => p.evaluate(() => { try { const M = window.MoonLab; let h = 0; const mix = s => { for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; };
+    mix((document.body.innerText || '').replace(/\s+/g, ' ')); let ls = 0, lk = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ''; lk++; ls += k.length * 31 + v.length; }
+    const L = M && M.L ? JSON.stringify(M.L).length : -1, st = []; for (const el of document.querySelectorAll('[class],[open],[hidden],[aria-pressed],[aria-checked],[aria-expanded],[value],input,select')) st.push(el.tagName + ':' + (typeof el.className === 'string' ? el.className : '') + ':' + (el.open ? 1 : 0) + (el.hidden ? 1 : 0) + (el.getAttribute('aria-pressed') || '') + (el.getAttribute('aria-checked') || '') + (el.getAttribute('aria-expanded') || '') + (el.value != null ? String(el.value).length : '') + (el.checked ? 1 : 0) + (el.tagName === 'SELECT' ? el.selectedIndex : ''));
+    mix(st.join('|')); return [location.pathname, location.hash, M && M.section, M && M.tab, document.querySelectorAll('dialog[open],[aria-modal="true"]').length, lk, ls, L, h].join('|'); } catch (e) { return ''; } }).catch(() => '');
+  const NOOP_SKIP = /copy|download|print|share|speak|audio|play|listen|open in|link|qr|photo|image|zoom|fullscreen|export|backup|restore|next|prev|back|close|leave|cancel|done|skip|later|undo|redo|theme|dark|light|mute|volume|sound|music|voice|filter|sort|search|\ba:summon\b|\ba:kgsrgo\b/i; // summon on an active boss is idempotent; Start reviews on the srs tab only bubbles
   let steps = 0;
   for (const [sec, tab] of visits) {
     curFeature = `tab:${sec}/${tab}`; order.push(curFeature); hits[curFeature] = (hits[curFeature] || 0) + 1;
@@ -262,16 +273,25 @@ async function run(browser, S, PORT, room) {
       const c = fresh.length ? pick(fresh) : chance(0.3) ? pick(cs) : null; if (!c) break;
       clicked.set(c.key + '|' + c.v, 1); curFeature = c.key; hits[c.key] = (hits[c.key] || 0) + 1; order.push(`${sec}/${tab} ${c.key} "${c.text.slice(0, 30)}"`); steps++;
       const how = S.E === 'rushed' && chance(0.5) ? 'dbl' : S.E === 'keyboard' ? 'key' : phone && chance(0.6) ? 'tap' : 'click';
-      await act(c, how); await p.waitForTimeout(S.E === 'rushed' ? 30 : 160);
+      const noopEligible = c.key.startsWith('a:') && c.key !== 'a:tab' && !NOOP_SKIP.test(c.key + ' ' + c.text);
+      const pre = noopEligible ? await fpAt(p, `[data-rvid="${c.id}"]`) : { fp: '', skip: true };
+      const beforeFP = pre.skip ? '' : pre.fp;
+      const dPre = dialogs.length;
+      const acted = await act(c, how); if (!acted) order.push('click did not land: ' + c.key); await p.waitForTimeout(S.E === 'rushed' ? 30 : 160);
       if (S.E === 'rushed' && chance(0.3)) { const other = pick(visits); await gotoTab(other[0], other[1]); await gotoTab(sec, tab); }
       if (S.E === 'interrupted' && chance(0.12)) { order.push('reload'); await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(600); await ctxA.clock.runFor(1000).catch(() => {}); await back(sec, tab); }
       if (S.E === 'interrupted' && chance(0.05)) { order.push('back button'); await p.goBack().catch(() => {}); await p.waitForTimeout(300); await back(sec, tab); }
+      if (beforeFP && acted) { await p.waitForTimeout(150); let afterFP = await behaveFP(p); if (afterFP === beforeFP) { await p.waitForTimeout(800); afterFP = await behaveFP(p); } if (afterFP && afterFP === beforeFP && dialogs.length === dPre) { const f = bad('S3', 'noop', `action ${c.key} "${c.text}" changed nothing on ${sec}/${tab} (same text, DOM, tab, dialog state and storage)`); await evidence(p, f); } }
       await check(p, 'ayan', `${sec}/${tab} ${c.key}`);
       // forms on this page: fill and send one
       if (chance(0.5)) { const fs2 = await p.evaluate(fillForms, { hostile: S.E === 'hostile', text: S.E === 'hostile' ? HOSTILE : NORMAL, day, mark: MARK }).catch(() => []);
         if (fs2.length) { const unused = fs2.filter(x => !hits['form:' + x.name]); const f = unused.length ? pick(unused) : pick(fs2); curFeature = 'form:' + f.name; hits[curFeature] = (hits[curFeature] || 0) + 1; order.push(`${sec}/${tab} form ${f.name}`);
+          const invalid = await p.evaluate(id => { const el = document.querySelector(`[data-rvform="${id}"]`); return !el || !!(el.checkValidity && !el.checkValidity()); }, f.id).catch(() => true);
+          const fd0 = dialogs.length, fBefore = (/search|filter|find|query|sort/i.test(f.name) || invalid) ? '' : await behaveFP(p);
           await p.evaluate(([id, twice]) => { const el = document.querySelector(`[data-rvform="${id}"]`); if (!el) return; const go = () => { try { el.requestSubmit(); } catch (e) { el.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); } }; go(); if (twice) go(); }, [f.id, S.E === 'rushed']).catch(() => {});
-          await p.waitForTimeout(250); await check(p, 'ayan', `${sec}/${tab} form ${f.name}`); } }
+          await p.waitForTimeout(300);
+          if (fBefore) { let fAfter = await behaveFP(p); if (fAfter === fBefore) { await p.waitForTimeout(800); fAfter = await behaveFP(p); } if (fAfter && fAfter === fBefore && dialogs.length === fd0) { const fd = bad('S3', 'form-noop', `form ${f.name} submitted on ${sec}/${tab} changed nothing (no text, DOM, storage, tab or dialog change)`); await evidence(p, fd); } }
+          await check(p, 'ayan', `${sec}/${tab} form ${f.name}`); } }
       if (chance(0.15)) await planRules(p, `${sec}/${tab} ${c.key}`);
       if (new URL(p.url()).pathname !== '/index.html' && new URL(p.url()).pathname !== '/') { const where = new URL(p.url()).pathname; curFeature = 'page:' + where; hits[curFeature] = (hits[curFeature] || 0) + 1; await check(p, 'ayan', 'on ' + where); await back(sec, tab); }
     }
@@ -295,7 +315,7 @@ async function run(browser, S, PORT, room) {
     const ev = () => p.evaluate(() => { let st = {}; try { st = JSON.parse(localStorage.getItem('kg-cult-v1') || '{}'); } catch (e) {} const ws = window.MoonLab.L.ws; return { ev: (st.ev || []).filter(e => e.kind === 'review' || e.kind === 'guided').map(e => e.id), ws: ws ? { id: ws.id, qs: ws.qs.map(q => ({ id: q.id, v: q.v || '', sk: q.sk })) } : null }; }).catch(() => null);
     forceAI = { v: null, sent: [], ask: true };
     await p.evaluate(() => window.KgIroha && window.KgIroha.start('')).catch(e => bad('S2', 'iroha', 'start threw ' + e.message));
-    for (let k = 0; k < 40; k++) { await p.waitForTimeout(250); const x = await ev(); if (x && x.ws && x.ws.qs.length) break; }
+    for (let k = 0; k < 80; k++) { await p.waitForTimeout(250); const x = await ev(); if (x && x.ws && x.ws.qs.length) break; }
     let x0 = await ev();
     if (!x0 || !x0.ws) order.push('no review block opened (nothing due?)');
     else if (!x0.ws.qs.length) bad('S2', 'iroha', 'the review block opened but no question was asked after Iroha\'s reply');
@@ -305,7 +325,7 @@ async function run(browser, S, PORT, room) {
       const typeAnswer = () => p.evaluate(t => { if (window.__irohaOpen) try { window.__irohaOpen(); } catch (e) {} const el = document.getElementById('iroha-input'); if (!el) return false; el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); return true; }, 'My answer: energy is conserved because no external work is done, so the final speed is sqrt(2gh).').catch(() => false);
       if (!(await typeAnswer())) { bad('S4', 'iroha', 'harness: Iroha chat box not found'); break; }
       if (S.E === 'rushed') { await p.waitForTimeout(30); await typeAnswer(); }
-      for (let k = 0; k < 30; k++) { await p.waitForTimeout(250); const y = await ev(); if (y && y.ws && y.ws.qs.find(q => q.id === open.id && q.v)) break; }
+      for (let k = 0; k < 60; k++) { await p.waitForTimeout(250); const y = await ev(); if (y && y.ws && y.ws.qs.find(q => q.id === open.id && q.v)) break; }
       const after = await ev(); if (!after) break; const grew = after.ev.filter(id => !before.ev.includes(id));
       const q = after.ws && after.ws.qs.find(q => q.id === open.id); order.push(`graded ${v}: question ${q ? q.v || 'ungraded' : 'gone'}, evidence +${grew.length}`); if (process.env.RV_DUMP) order.push('chat: ' + await p.evaluate(() => { try { return JSON.stringify(JSON.parse(localStorage.getItem('iroha-chat') || '[]').slice(-2)).slice(0, 700); } catch (e) { return 'n/a'; } }) + ' ilog: ' + await p.evaluate(() => JSON.stringify((window.MoonLab.L.ilog || []).slice(-3)).slice(0, 600)));
       if (new Set(after.ev).size !== after.ev.length) bad('S1', 'evidence', 'the same evidence id appears twice after a grade');
@@ -321,16 +341,19 @@ async function run(browser, S, PORT, room) {
   // ---- end of run: reload keeps everything; export and import into a fresh profile give the same desk ----
   curFeature = 'reload'; order.push('reload at the end');
   const keyState = page => page.evaluate(() => { const L = window.MoonLab && window.MoonLab.L; if (!L) return null; const pickK = ['lectures', 'skills', 'attempts', 'cards', 'doubts', 'log', 'sched', 'syl', 'inbox', 'saved']; const o = {}; for (const k of pickK) o[k] = JSON.stringify(L[k] || null); o.cult = localStorage.getItem('kg-cult-v1') || ''; return o; }).catch(() => null);
-  const k1 = await keyState(p); await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(900); await ctxA.clock.runFor(2500).catch(() => {}); const k2 = await keyState(p);
+  await ctxA.clock.runFor(3200).catch(() => {}); await p.waitForTimeout(150); const k1 = await keyState(p); await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(900); await ctxA.clock.runFor(3200).catch(() => {}); await p.waitForTimeout(150); const k2 = await keyState(p);
   if (k1 && k2) for (const k of Object.keys(k1)) if (k1[k] !== k2[k] && k !== 'log') { const f = bad('S1', 'reload', `${k} changed across a reload (${k1[k].length} → ${k2[k].length} chars)`); await evidence(p, f); }
   if (S.A !== 'corrupt' || corrupt !== 'kg-lab-v1') { curFeature = 'backup.roundtrip'; hits[curFeature] = 1; order.push('export then import into a fresh profile');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }).catch(() => null), p.evaluate(() => window.MoonLab.fullBackup && window.MoonLab.fullBackup()).catch(e => bad('S2', 'backup', 'full backup threw ' + e.message))]);
     if (dl) { const txt = fs.readFileSync(await dl.path(), 'utf8'); const ctxF = await browser.newContext({ serviceWorkers: 'block', timezoneId: S.tz }); await ctxF.route('**/*', rt => route(rt, 'fresh')); await ctxF.clock.install({ time: await p.evaluate(() => Date.now()) });
       await ctxF.addInitScript(() => { try { localStorage.setItem('kd-who', 'ayan'); localStorage.setItem('kd-planner-ayan-off', '1'); } catch (e) {} });
       acceptAll = true; const pf = await ctxF.newPage(); watch(pf, 'fresh'); await pf.goto(A + '/index.html', { waitUntil: 'domcontentloaded' }); await pf.waitForTimeout(1200);
-      await pf.evaluate(t => window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })), txt).catch(e => bad('S2', 'backup', 'restore threw ' + e.message));
-      await pf.waitForTimeout(2000); await pf.waitForLoadState().catch(() => {}); await ctxF.clock.runFor(2000).catch(() => {});
-      const k3 = await keyState(pf); if (k2 && k3) for (const k of Object.keys(k2)) if (k2[k] !== k3[k] && k !== 'log' && !(k === 'cult' && corrupt === 'kg-cult-v1')) bad('S1', 'backup', `${k} differs after export and import into a fresh profile (${k2[k].length} → ${k3[k].length} chars)`);
+      const d0 = dialogs.length; await pf.evaluate(t => { window.__rvOldPage = 1; return window.MoonLab.fullRestore(new File([t], 'b.json', { type: 'application/json' })); }, txt).catch(e => bad('S2', 'backup', 'restore threw ' + e.message));
+      await pf.waitForFunction(() => !window.__rvOldPage, null, { timeout: 10000 }).catch(() => {});
+      await pf.waitForTimeout(1200); await pf.waitForLoadState().catch(() => {}); await ctxF.clock.runFor(3200).catch(() => {}); await pf.waitForTimeout(200);
+      const abortMsg = dialogs.slice(d0).find(x => /nothing was changed|couldn't be made|integrity check|recovery copy|storage may be full/i.test(x));
+      if (abortMsg && await pf.evaluate(() => !!window.__rvOldPage).catch(() => true)) bad('S2', 'backup', 'restore was refused on the fresh profile: ' + abortMsg.slice(0, 180));
+      else { const k3 = await keyState(pf); if (k2 && k3) for (const k of Object.keys(k2)) if (k2[k] !== k3[k] && k !== 'log' && !(k === 'cult' && corrupt === 'kg-cult-v1')) bad('S1', 'backup', `${k} differs after export and import into a fresh profile (${k2[k].length} → ${k3[k].length} chars)`); }
       await ctxF.close(); acceptAll = false; } else bad('S2', 'backup', 'the full backup produced no download'); }
 
   // ---- the second Ayan device: sync save on one, load on the other; both reviewed in between ----
@@ -388,6 +411,7 @@ if (require.main === module) (async () => {
     const room = { server, url, invite: role => PS.invite(server.room(), role, Date.now()) };
     let res; try { res = await run(browser, S, PORT, room); } catch (e) { res = { n, seed: S.seed, scenario: S, crashed: String(e.stack || e).slice(0, 600), findings: [] }; }
     server.closeAll();
+    res.hv = 3;
     fs.appendFileSync(path.join(OUT, 'runs.jsonl'), JSON.stringify(res) + '\n');
     console.log(`run ${n} ${S.A}/${S.B}/${S.C.join('x')}/${S.D}/${S.E}/${S.tz}: ${res.features || 0} features, ${res.failed || 0} failed, ${res.findings.length} findings, ${res.secs || '?'} s${res.crashed ? ' CRASHED ' + res.crashed.split('\n')[0] : ''}`);
   }

@@ -1,0 +1,38 @@
+# QA changelog
+
+## Phase 1 — runs 1–100 (code at `b0a256b`)
+
+- No code changes. All 1,082 findings triaged into 10 classes; none confirmed as an app bug (see `qa/phase-1-report.md` and `qa/bug-log.csv`).
+- Open minor: 487 touch targets under 32 px (S4 accessibility), unfixed.
+- Added QA records under `qa/`: `run-log.csv`, `feature-inventory.csv`, `button-inventory.csv`, `bug-log.csv`, `phase-1-report.md`, `RESUME.md`, `phase2-loop.sh`.
+
+## Phase 2 — runs 101–600
+
+- Job `qa-phase2` running `qa/phase2-loop.sh` (output `/tmp/kg-phase2/runs.jsonl`).
+- Triage helper added: `qa/phase2-triage.cjs`.
+- Runs 101–103: 19 findings, all known artifact classes (tap, stale redraw, reload timer); 0 novel.
+
+## Phase 2 re-audit + harness v3 (22 Dec 2026)
+
+- Re-audit of soft-dismissed classes with live repros:
+  - stale view ("view not redrawn"): confirmed narrow bug — navigation without a click (`location.hash`, back/forward, programmatic `MoonLab.show`) left a view stale while visible. Fixed in `index.html` (`KgDesk` retries on `hashchange`, `popstate` and wrapped `MoonLab.show`); pinned by `tests/desk-bus.test.cjs` test "navigation without a click (hashchange, popstate, programmatic MoonLab.show) redraws stale views" (fails on old code, passes on fix).
+  - backup restore one-off (run 13): not reproducible — 24 sequential fresh-profile export/restore roundtrips, 0 failures, all key lengths identical. `fullRestore` aborts safely with an alert if the recovery copy fails. Harness now waits for the reload, checks the fresh-profile state after it, and reports an explicit "restore was refused" finding when the alert aborts the restore.
+  - sideways scroll at 1280 (run 67): not reproduced on exact replay or systematic sweep of every section/tab at 1280×800. Left as observation only.
+- `tools/review-runs.cjs` v3 (records carry `hv: 3`, first appear at run 121+):
+  - waits 3.2 s for the `KgBack.check()` timer before snapshots so reload diffs are real;
+  - filters expected `net::ERR_CONNECTION_REFUSED` relay noise and only flags JSON storage keys that previously parsed;
+  - `"null point/vector/space/cline"` text no longer flagged;
+  - AI stub regexes tolerate escaped quotes; Iroha waits extended;
+  - covered controls are activated through a DOM click instead of a force-click onto the floating panel;
+  - new behaviour checks: `noop` (action with identical fingerprint: text, DOM state/classes/inputs, tab, dialogs, storage, L) and `form-noop` (valid form submit changes nothing); already-pressed controls, invalid forms and actions that opened a confirm dialog are excluded;
+  - `data-rvid` / `data-rvform` tags are cleared before each pass (they used to restart at `c0`/`f0` while old elements kept their tag, so a click could hit a stale element from an earlier tab — the cause of the first smoke run's 20 no-op findings).
+- `qa/phase2-triage.cjs`: reports `v3runs` and `kindsV3` separately.
+
+## Phase 2 triage — runs 119–126 (22 Dec 2026)
+
+- Triage via `node qa/phase2-triage.cjs`: 6 v3 runs (121–126), 0 crashed, 0 missing, 0 confirmed app bugs.
+- Three `noop` (S3) findings triaged, all harness/config-side, no app change:
+  - run 121 `a:conf "Okay"` on library/chapters: not reproduced on replay (harness now only flags a no-op when the click actually landed — `acted` check in `tools/review-runs.cjs`).
+  - run 124 `a:kgsrgo "Start reviews"`: `srStart` routes to the spaced-reviews tab or only shows a companion bubble when that tab is already open; no state change by design. Added `a:kgsrgo` to `NOOP_SKIP`.
+  - run 125 `a:summon "⚔ Fight"`: re-summoning an already-active boss only rewrites identical fields (`Object.assign`), so storage and DOM are identical by design. Added `a:summon` to `NOOP_SKIP`.
+- Known artifact classes still dominate (tap targets under 32 px, stale view count, reload timer, expected relay console noise).
