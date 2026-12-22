@@ -182,3 +182,10 @@
 - Triage: 286 valid records (101–386), 0 crashed, 0 missing.
 - Run 382 `form hb-friend` no-op on plan/countdown is a harness artifact: the "Download 25-minute co-study invite" submit button had just been clicked as an action, showing the "Invite downloaded…" toast; submitting the form again downloads `kaguya-co-study.ics` and re-shows the identical toast, so the fingerprint matches (live probe confirmed the `download` event fires on submit). `tools/review-runs.cjs` now counts page `download` events and skips the form-noop finding when a submit triggered one; `tests/qa-triage.test.cjs` pins it.
 - Sweep continues from run 387 (job re-started fresh with keepalive 12 h to reset its supervisor restart counter).
+
+## Phase 2 triage — runs 387–402 (22 Dec 2026)
+
+- Triage: 302 valid records (101–402), 0 crashed, 0 missing, no novel findings since run 382 (the 31 flagged novel items are the already-triaged runs 121–382).
+- Runs 387–388 had been recorded as crashed only because the job was stopped mid-batch in the previous cycle; re-run with `--from=387 --to=388 --seed=20261212 --out=/tmp/kg-phase2-rerun387` completed both (run 387: 220 features, 11 findings; run 388: 230 features, 15 findings) and the non-crashed records were merged into `runs.jsonl`.
+- Run 387's one S2 `count` finding (`a:grade` on study/reviewroom: "pinboard says 12 due, the due list has 11") is the known transient stale-redraw class: the grading click passed one card and the pinboard text still held the pre-click count inside the 120 ms redraw debounce (evidence `/tmp/kg-phase2-rerun387/evidence/run-387/f10.png`, "Saved your win" toast). Run 388's one S2 `count` finding (`btn:↩ Return to quarters` on settings/backup: "the sun view is on screen but was not redrawn after a desk change") is the same debounce class.
+- Sweep continues from run 403.
