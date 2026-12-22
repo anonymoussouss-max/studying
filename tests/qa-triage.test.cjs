@@ -77,4 +77,5 @@ test('harness only flags the first press of a control per tab visit and skips th
   assert.ok(skip, 'NOOP_SKIP regex present');
   assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:verdict Ask for their verdict'));
   assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:watch 👁 Screen watch: start or stop'));
+  assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:kgnotesclear Clear'));
 });
