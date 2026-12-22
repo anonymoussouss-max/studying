@@ -156,3 +156,9 @@
 - **Run 343 `a:kginb "Doubt"` no-op is a harness artifact**: the Doubt button was partly clipped at the viewport bottom; `covered` only scrolled fully-outside elements, then Playwright's auto-scroll moved the button under the fixed petal offer box, which swallowed the click. `tools/review-runs.cjs` now scrolls when any edge is outside the viewport; `tests/qa-triage.test.cjs` pins it. Exact-seed replay (`--from=343 --to=343`) produced no no-op.
 - Run 317 (844×390, 18883px) remains unreproduced (replay and probes found no overflow); not confirmed.
 - Sweep continues from run 348.
+
+## Phase 2 triage — runs 348–349 (22 Dec 2026)
+
+- Triage: 249 valid records (101–349), 0 crashed, 0 missing, no novel findings since run 347.
+- Run 349 (`huge` data, 768×1024, took 1659 s) had one `count` finding, `form:hb-cue` on plan/countdown ("habit view was not redrawn after a desk change"). Known transient stale-redraw class: `KgDesk.changed()` debounces the redraw by 120 ms (`index.html:5463`) and the check runs before the timer fires; screenshot shows the "Cue saved." toast with the card updated. No app bug.
+- Sweep continues from run 350.
