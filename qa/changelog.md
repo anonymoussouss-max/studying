@@ -195,3 +195,11 @@
 - Triage: 312 valid records (101–412), 0 crashed, 0 missing, no novel findings since run 382.
 - All non-tap findings in 403–412 are known classes: run 403 S1 `reload` timer diffs (same-length `lectures`/`skills`/`attempts` moving overdue dates after `KgBack.check()`); runs 404, 406, 411 S2 `count` on `tq:kgbackundo` (pinboard text still shows the pre-undo count — 5 vs 258, 3 vs 11, 5 vs 13 — inside the 120 ms redraw debounce after undo restored an earlier snapshot); run 412 S2 `count` sun-view stale redraw on "Return to quarters".
 - Job `qa-phase2` auto-restarted once at 19:36:19 UTC (restarts 1) and is on batch 413–422. Sweep continues from run 413.
+
+## Phase 2 triage — runs 413–424 (22 Dec 2026)
+
+- Triage: 324 valid records (101–424), 0 crashed, 0 missing. The only novel item since run 382 was run 414 (`corrupt` scenario, 1280×800) S3 `noop` on `a:syncpull "Load from cloud"` in settings/app.
+- Run 414 is a harness artifact: submitting the `synccode` form already runs `pull()` itself and prints "Nothing saved under this code yet." (visible in `evidence/run-414/f1.png`); the harness then clicked "Load from cloud", which ran the same fetch (second GET `/api/sync?key=…`) and re-showed the identical message, so the DOM fingerprint was unchanged. The `pressed` set only records explicit `a:` clicks, not the form handler's pull.
+- Harness fix: added `\ba:syncpull\b` to `NOOP_SKIP` in `tools/review-runs.cjs` (with comment) and pinned it in `tests/qa-triage.test.cjs`. `node --test tests/qa-triage.test.cjs` 12/12 pass; `node --test tests/*.test.cjs` 1096 tests, 1096 pass, 0 fail.
+- Other non-tap findings in 413–424 are known classes: S1 `reload` timer diffs (runs 417, 424), S2 `count` stale redraws after "Return to quarters" / "Return to your session" / `a:tab` / `tq:kgbackundo` (runs 417, 419, 421, 422, 424).
+- Job `qa-phase2` is running (restarts 1). Sweep continues from run 425.

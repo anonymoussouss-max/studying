@@ -80,6 +80,7 @@ test('harness only flags the first press of a control per run and skips the AI v
   assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:watch 👁 Screen watch: start or stop'));
   assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:kgnotesclear Clear'));
   assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:syncpush Save to cloud now'));
+  assert.ok(new RegExp(skip[1].slice(1, -2), 'i').test('a:syncpull Load from cloud'));
 });
 test('harness single-clicks inputs instead of double-clicking them in rushed mode', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
