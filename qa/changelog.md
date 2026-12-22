@@ -80,3 +80,8 @@
 - Triage: 80 valid records (101–180), 0 crashed, 0 missing, 0 confirmed app bugs.
 - Only one novel finding, harness-side: run 169 `a:watch "👁 Screen watch: start or stop"` on settings/companions (normal network). Live probe on the local app origin: headless Chromium rejects `navigator.mediaDevices.getDisplayMedia` with `NotSupportedError: Not supported` (no screen picker), and `startWatch()` (`index.html:7848`) deliberately swallows a cancelled/unsupported share, so nothing changes. Same class as `a:kgcdir` (OS directory picker); added to `NOOP_SKIP`.
 - `tests/qa-triage.test.cjs` asserts the `a:watch` exclusion; sweep continues from run 181.
+
+## Phase 2 triage — runs 181–193 (22 Dec 2026)
+
+- Triage: 93 valid records (101–193), 0 crashed, 0 missing, 0 confirmed app bugs.
+- No novel findings: every finding in runs 181–193 is in a known class (tap, count, reload, console, iroha). No harness or changelog code change this pass; sweep continues.
