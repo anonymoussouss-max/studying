@@ -250,7 +250,7 @@ async function run(browser, S, PORT, room) {
   const act = async (c, how) => { const sel = `[data-rvid="${c.id}"]`;
     const covered = await p.evaluate(s => { const el = document.querySelector(s); if (!el) return false; let r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) { el.scrollIntoView({ block: 'center', inline: 'nearest' }); r = el.getBoundingClientRect(); } const x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2)), y = Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2)); const at = document.elementFromPoint(x, y); return !!(at && at !== el && !el.contains(at) && !at.contains(el)); }, sel).catch(() => false);
     try { if (covered) { await p.evaluate(s => { const el = document.querySelector(s); if (el) el.click(); }, sel); }
-      else if (how === 'dbl') { await p.dblclick(sel, { timeout: 1500, force: true }); }
+      else if (how === 'dbl' && c.tag !== 'INPUT') { await p.dblclick(sel, { timeout: 1500, force: true }); } // double-clicking a checkbox toggles it twice (net no-op), so inputs get a single click
       else if (how === 'key') { await p.focus(sel, { timeout: 1500 }); await p.keyboard.press(c.tag === 'SELECT' ? 'ArrowDown' : c.tag === 'INPUT' ? 'Space' : 'Enter'); }
       else if (how === 'tap' && phone) await p.tap(sel, { timeout: 1500, force: true });
       else if (c.tag === 'SELECT') await p.evaluate(s => { const el = document.querySelector(s); if (el && el.options.length) { el.selectedIndex = Math.floor(Math.random() * el.options.length); el.dispatchEvent(new Event('change', { bubbles: true })); } }, sel);

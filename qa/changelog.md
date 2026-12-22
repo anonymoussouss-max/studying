@@ -138,3 +138,12 @@
 
 - Triage: 214 valid records (101–314), 0 crashed, 0 missing, 0 confirmed app bugs.
 - No novel findings: every finding in runs 303–314 is in a known class (tap, count, reload, console, iroha, or the already-triaged noop/form-noop exclusions). Sweep continues from run 315.
+
+## Phase 2 triage — runs 315–331 (22 Dec 2026)
+
+- Triage: 231 valid records (101–331), 0 crashed, 0 missing, 0 confirmed app bugs.
+- Three novel findings in runs 315–326, none in 327–331:
+  - Run 323 `a:automem "on"` (company/memories, rushed): the harness's rushed-mode double-click toggles a checkbox twice, a net no-op. `tools/review-runs.cjs` now single-clicks INPUT elements even when `how === 'dbl'`; `tests/qa-triage.test.cjs` pins it.
+  - Run 317 `tab:today/today` (844×390): sideways scroll 18883px > 844px, widest `div.kgd-day`; evidence `run-317/f20.png`. Did not reproduce on replay (`tools/review-runs.cjs --from=317 --to=317`) or targeted live probes at 844×390, 768×1024, 390×844 and 1280×800.
+  - Run 325 `btn:⤢` (company/letters, 768×1024): sideways scroll 830px > 768px, widest `button.kd-spot`; evidence `run-325/f2.png` (wide dock open). Did not reproduce on replay (`--from=325 --to=325`) or a live probe with the wide dock open at 768×1024.
+  - Both layout findings stay in the check (not excluded) as open watch items; no app code changed. Sweep continues from run 332.
