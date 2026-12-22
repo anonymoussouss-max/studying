@@ -236,3 +236,9 @@
 - Run 471 re-run completed into `/tmp/kg-phase2-rerun471` (imported/01:25/360×740/slow/keyboard: 242 features, 11 failed, 12 findings — all tap targets) and the record was merged into `runs.jsonl`. The crashed line from the stop is superseded; triage now reports 372 valid records (101–472), 0 crashed, 0 missing.
 - Run 472 has only the known stale-redraw `count` on "Return to quarters" plus tap findings. No novel findings.
 - Job `qa-phase2` restarted fresh at 22:11:29 UTC (restarts 0) and continues from run 473; run 472 finished at 22:13.
+
+## Phase 2 triage — runs 473–480 (22 Dec 2026)
+
+- Triage: 380 valid records (101–480), 0 crashed, 0 missing. The only novel item since run 445 was run 477 S3 `noop` on `a:cvol "0.2"` (settings/lecture, 844×390 offline/interrupted) — the same dead Volume slider as BUG-012; the "0.2" in the label is the slider's current `L.cset.vol` default. Updated BUG-012 in `qa/bug-log.csv` to runs `333 445 477`, occurrences 3.
+- Other non-tap findings are known classes: S2 `count` stale redraws on "Return to quarters" (473), "Moon banner" habit view (474), `tq:kgbackundo` (475), `id:kt-return` / "Return to your session" (479); S1 `reload` timer diffs (473).
+- Job `qa-phase2` auto-restarted once on this resume at 22:45:08 UTC (restarts 1) and is running batch 481–490. Sweep continues from run 481.
