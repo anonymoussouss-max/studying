@@ -2024,7 +2024,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const isAllen=!!(L&&L.lecSource==='ALLEN');
     if(!hrs&&!onlySubj&&!(budget&&budget<=270))hrs=8;
     const allenOrder=()=>{const rest=SUB3.filter(s=>s!==focus).sort((a,b)=>gap(b)-gap(a));return SUB3.includes(focus)?[focus,...rest]:['maths','physics','chem'];};
-    const set0=onlySubj?[onlySubj]:(hrs>=10||(isAllen&&hrs>=8))?allenOrder():hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    const set0=onlySubj?[onlySubj]:isAllen&&hrs>=8?allenOrder():hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     // a day of its own is what gets the stale subject's lecture back on the plan
     const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
     const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
@@ -8312,7 +8312,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   L.attempts = L.attempts || []; L.blocks = L.blocks || {}; L.lecture = L.lecture || {}; L.formulas = L.formulas || {}; L.insights = L.insights || {}; L.plans = L.plans || {}; L.rocket = L.rocket || {}; L.bossQ = L.bossQ || {};
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
   let setSig = null, setSigKind = '';
-  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig) : Promise.resolve({ error: 'network' });
+  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig && setSig.signal) : Promise.resolve({ error: 'network' });
   L.badQ = L.badQ || [];
   const CAUSES = ['knowledge gap', 'careless slip', 'misread', 'time pressure'];
   const causeOptions = () => `<option value="">Why did it break?</option>${CAUSES.map(c => `<option>${c}</option>`).join('')}`;
@@ -8405,9 +8405,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     // (21 Dec 2026) one request for remaining problems and one answer check (2 calls instead of 6), falling back to bank if AI fails
     while (good.length < n && tries < 2) {
       tries++;
-      const r = await writeSet(chs, Math.min(10, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
+      const r = await writeSet(chs, Math.min(5, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
       if (r.error) { lastErr = r.error; break; }
-      await verify(r.qs);
+      if (!o.skipVerify) await verify(r.qs);
+      else for (const q of r.qs) q.chk = 'ok';
       const checked = r.qs.some(q => q.chk !== 'unknown');
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
       progress?.(good.length);
@@ -8590,12 +8591,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const pwLecs = (L.lectures || []).filter(e => e && e.source !== 'ALLEN' && (e.ch === chId || matchName(e.topic, br.pw)));
     const alLecs = (L.lectures || []).filter(e => e && e.source === 'ALLEN' && (e.ch === chId || matchName(e.topic, br.allen)));
     const pwQs = ((L.syl && L.syl.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.pw || []).concat(c.name)));
-    const alQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
+    const allenQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
     const alCat = (br.allen && br.allen.length) ? br.allen : [c.name];
     const pwCat = (br.pw && br.pw.length) ? br.pw : [c.name];
     return {
       pwTopics: [...new Set(pwLecs.map(e => e.topic).concat(pwQs.map(q => q.work || q.label)).concat(pwCat).filter(Boolean))].slice(0, 8),
-      allenTopics: [...new Set(alLecs.map(e => e.topic).concat(alQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
+      allenTopics: [...new Set(alLecs.map(e => e.topic).concat(allenQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
       pwQs,
       allenQs
     };
@@ -9037,8 +9038,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
           if (q.opts) return;
           const x = String(q.x || '').trim();
           if (!x) return;
-          const isList = /\d\s*,\s*\d/.test(x) && !/\d,\d{3}\b/.test(x);
-          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/root|sqrt|√/i.test(x) && (x.match(/\d+(?:\.\d+)?/g) || []).length > 1 && /[a-z]/i.test(x);
+          const norm = x.replace(/(\d),(?=\d{3}\b)/g, '$1');
+          const isList = /\d\s*,\s*\d/.test(norm);
+          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/\broot\s*\(?\s*\d|sqrt|√/i.test(x) && (norm.match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).length > 1 && /[a-z]/i.test(x);
           if (isList || multiNum) bad.push('Q' + (i + 1));
         });
         if (bad.length) {
@@ -27808,5 +27810,17 @@ body.kg-sec-settings .kt-band-back{display:inline-flex}
 body.kg-sec-settings #kg-bar{position:relative!important;top:auto!important}
 body.kg-sec-settings :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill){display:none!important}
 body.kg-sec-settings :is(#iroha-widget,#ame-widget).ame-focused{display:block!important}
+/* 21 Dec 2026: closed details, the return pill and the companion widgets were overlapping panel text. */
+details:not([open]) > *:not(summary){display:none!important}
+html body.kt-on:not(.kt-p-home) #kg-bar{position:relative!important;top:auto!important}
+html body.kt-on:not(.kt-p-home):not(.kt-p-settings) #moon-lab > .kl-tabs{position:static!important;top:auto!important}
+@media (min-width:1100px) and (min-aspect-ratio:4/3){
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #kt-return{left:calc((100% - min(1000px, 54vw)) / 2)}
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #ame-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 16px)!important;bottom:70px!important}
+  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #iroha-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 146px)!important;bottom:70px!important}
+}
+@media (max-width:700px){
+  html body.kt-on:not(.kt-p-home) :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill,#mp-widget){display:none!important}
+}
 </style>
 </body></html>
