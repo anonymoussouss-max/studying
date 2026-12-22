@@ -147,3 +147,12 @@
   - Run 317 `tab:today/today` (844×390): sideways scroll 18883px > 844px, widest `div.kgd-day`; evidence `run-317/f20.png`. Did not reproduce on replay (`tools/review-runs.cjs --from=317 --to=317`) or targeted live probes at 844×390, 768×1024, 390×844 and 1280×800.
   - Run 325 `btn:⤢` (company/letters, 768×1024): sideways scroll 830px > 768px, widest `button.kd-spot`; evidence `run-325/f2.png` (wide dock open). Did not reproduce on replay (`--from=325 --to=325`) or a live probe with the wide dock open at 768×1024.
   - Both layout findings stay in the check (not excluded) as open watch items; no app code changed. Sweep continues from run 332.
+
+## Phase 2 triage — runs 332–347 (22 Dec 2026)
+
+- Triage: 247 valid records (101–347), 0 crashed, 0 missing. Two confirmed app bugs logged in `qa/bug-log.csv`; no app code changed during triage.
+- **BUG-011 (confirmed, P3 layout)** — runs 325 and 337: sideways scroll 830px > 768px at 768×1024 with the wide chat dock open. Live probe: `kg-text='l'` sets `html { zoom: 1.15 }`; the 721–1099px wide-dock rule `--dw:min(820px,94vw)` then renders 830px at 768 (dock left -62px, `documentElement.scrollWidth` 830); at 844×512 it is 912px > 844px. Screenshots `evidence/run-337/f2.png` and `f3.png` show the dock clipped on the left. Run 325 is re-classified from watch item to this bug.
+- **BUG-012 (confirmed, P3 dead control)** — run 333 `a:cvol` Volume slider in Settings › Companions: the only `[data-a]` delegate (`index.html:8190`) returns early for non-checkbox inputs and no input/change delegate calls `M.ACTIONS.cvol` (`index.html:9355`). Live probe: click, tap, keyboard ArrowRight and dispatched input/change all move `el.value` while `kg-lab-v1` `cset.vol` stays 0.2.
+- **Run 343 `a:kginb "Doubt"` no-op is a harness artifact**: the Doubt button was partly clipped at the viewport bottom; `covered` only scrolled fully-outside elements, then Playwright's auto-scroll moved the button under the fixed petal offer box, which swallowed the click. `tools/review-runs.cjs` now scrolls when any edge is outside the viewport; `tests/qa-triage.test.cjs` pins it. Exact-seed replay (`--from=343 --to=343`) produced no no-op.
+- Run 317 (844×390, 18883px) remains unreproduced (replay and probes found no overflow); not confirmed.
+- Sweep continues from run 348.

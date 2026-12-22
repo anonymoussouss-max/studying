@@ -85,3 +85,7 @@ test('harness single-clicks inputs instead of double-clicking them in rushed mod
   assert.match(src, /else if \(how === 'dbl' && c\.tag !== 'INPUT'\) \{ await p\.dblclick\(sel, \{ timeout: 1500, force: true \}\);/);
   assert.doesNotMatch(src, /else if \(how === 'dbl'\) \{ await p\.dblclick/);
 });
+test('covered check scrolls partially clipped elements before deciding the click point', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /if \(r\.bottom < 0 \|\| r\.top > innerHeight \|\| r\.right < 0 \|\| r\.left > innerWidth \|\| r\.bottom > innerHeight \|\| r\.right > innerWidth\) \{ el\.scrollIntoView/);
+});
