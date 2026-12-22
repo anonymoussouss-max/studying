@@ -102,3 +102,8 @@
 - Triage: 129 valid records (101–229), 0 crashed, 0 missing, 0 confirmed app bugs.
 - No novel findings: every finding in runs 218–229 is in a known class (tap, count, reload, console, iroha).
 - After run 229 the loop process ended without an error line (0 batches exited non-zero) and the job supervisor restarted it (`restarts: 1`); it resumed from `runs.jsonl` at batch 230–239. No crashed records written.
+
+## Phase 2 triage — runs 230–241 (22 Dec 2026)
+
+- Triage: 141 valid records (101–241), 0 crashed, 0 missing, 0 confirmed app bugs.
+- No novel findings: every finding in runs 230–241 is in a known class (tap, count, reload, console, iroha). Sweep continues from run 242.
