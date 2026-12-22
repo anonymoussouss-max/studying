@@ -96,3 +96,9 @@
 - Triage: 117 valid records (101–217), 0 crashed, 0 missing, 0 confirmed app bugs.
 - One novel finding, harness-side: run 208 `a:kgnotesclear "Clear"` on library/memory (older/00:05, aierror, rushed). Screenshot shows the Saved notes search box empty and subject "All subjects" (8 of 8 lectures); `M.ACTIONS.kgnotesclear` (`index.html:12345`) just resets `noteQuery`/`noteSubject` and re-renders, so with no active filter the press is an idempotent reset. Added `a:kgnotesclear` to `NOOP_SKIP`.
 - `tests/qa-triage.test.cjs` asserts the `a:kgnotesclear` exclusion; sweep continues from run 218.
+
+## Phase 2 triage — runs 218–229 (22 Dec 2026)
+
+- Triage: 129 valid records (101–229), 0 crashed, 0 missing, 0 confirmed app bugs.
+- No novel findings: every finding in runs 218–229 is in a known class (tap, count, reload, console, iroha).
+- After run 229 the loop process ended without an error line (0 batches exited non-zero) and the job supervisor restarted it (`restarts: 1`); it resumed from `runs.jsonl` at batch 230–239. No crashed records written.
