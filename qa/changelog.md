@@ -210,3 +210,9 @@
 - Run 427 hit the same `a:syncpull` repeat noop as run 414; with the new `NOOP_SKIP` entry it was correctly not flagged novel.
 - Other non-tap findings are known classes: S2 `count` stale redraws (`tq:kgbackundo`, "Return to quarters", "Return to your session" in runs 426, 429, 431, 436); S1 `reload` timer diffs (run 431); S2 `iroha` (run 435); run 431 S2 `console` on `tab:library/memory` from the `aierror` mock — HTTP 500 logged by `aiReact`, then `res.json()` on the already-read error body throws "body stream already read" (`index.html:3625-3626`) and the catch still shows the fallback line.
 - Job `qa-phase2` is running (restarts 1). Sweep continues from run 437.
+
+## Phase 2 triage — runs 437–448 (22 Dec 2026)
+
+- Triage: 348 valid records (101–448), 0 crashed, 0 missing. The only novel item since run 414 was run 445 S3 `noop` on `a:cvol` (Volume slider, settings/companions) — a duplicate of already-logged BUG-012 (run 333, open P3 dead control). Updated BUG-012 in `qa/bug-log.csv` to runs `333 445`, occurrences 2.
+- Other non-tap findings are known classes: S2 `count` stale redraws (`tq:kgbackundo`, "Return to quarters", "Return to your session", `id:kg-resume`, `a:go` in runs 438, 443, 447, 448), S1 `reload` timer diffs (runs 438, 440), S2 `iroha` (run 444), run 444 S3 `layout` on `a:rkask` (existing layout class, see BUG-011/known `layout` kinds).
+- Job `qa-phase2` is running (restarts 1). Sweep continues from run 449.
