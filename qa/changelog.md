@@ -74,3 +74,9 @@
   - Run 153 `a:verdict "Ask for their verdict"` on progress/rank (aierror scenario): same companion/AI feedback class as `a:weekidea`; added to `NOOP_SKIP`.
   - Run 156 `a:syncpull "Load from cloud"` on settings/sync (conflict scenario): re-pressing the button when the cloud copy is empty just re-renders the same "Nothing saved under this code yet." message (`index.html:9524`), so the repeat press legitimately changes nothing. A live probe confirmed the first press does set the message. The no-op check now only looks at the first press of each control within a tab visit (`pressed` set), so idempotent repeat presses are not flagged as no-ops.
 - `tests/qa-triage.test.cjs`: new test for the first-press rule and the verdict exclusion; sweep continues.
+
+## Phase 2 triage — runs 167–180 (22 Dec 2026)
+
+- Triage: 80 valid records (101–180), 0 crashed, 0 missing, 0 confirmed app bugs.
+- Only one novel finding, harness-side: run 169 `a:watch "👁 Screen watch: start or stop"` on settings/companions (normal network). Live probe on the local app origin: headless Chromium rejects `navigator.mediaDevices.getDisplayMedia` with `NotSupportedError: Not supported` (no screen picker), and `startWatch()` (`index.html:7848`) deliberately swallows a cancelled/unsupported share, so nothing changes. Same class as `a:kgcdir` (OS directory picker); added to `NOOP_SKIP`.
+- `tests/qa-triage.test.cjs` asserts the `a:watch` exclusion; sweep continues from run 181.
