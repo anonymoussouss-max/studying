@@ -8389,28 +8389,41 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   // Writes the whole set in one request, double-checks it once, and tops up until the set is full.
   async function getSet(chs, n, progress, o = {}) {
-    // the bank comes first: checked problems, free and instant (including for chapter proofs when M.bankPick is loaded so Iroha never times out)
-    const good = M.bankPick && !o.focus ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
+    if (o.fromNotes && !o.focus) o = Object.assign({}, o, { focus: scopeOf(chs) });
+    // for notes-only chapters with no logged notes/formulas/skills yet, only allow strict chapter-matched bank items (no unscoped AI or cross-chapter fallback)
+    if (o.fromNotes && !o.focus) {
+      const strict = M.bankPick ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true }) : [];
+      progress?.(strict.length);
+      return strict.length ? { qs: strict.slice(0, n) } : { error: 'no-notes' };
+    }
+    // the bank comes first: checked problems, free and instant (skipped when scoped to notes)
+    const good = M.bankPick && !o.focus && !o.fromNotes ? await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard }) : [], unsure = []; let lastErr = '', tries = 0;
     progress?.(good.length);
     // a mastery proof uses only the checked bank: no written problem fills the gaps
     if (o.bankOnly) {
       if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
       return good.length ? { qs: good.slice(0, n) } : { error: 'bank' };
     }
-    // (21 Dec 2026) one request for remaining problems and one answer check (2 calls instead of 6), falling back to bank if AI fails
+    // (21 Dec 2026) one request for remaining problems and one answer check (2 calls instead of 6), falling back to bank if AI fails (never on notes-only sets)
     while (good.length < n && tries < 2) {
       tries++;
       const r = await writeSet(chs, Math.min(10, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
       if (r.error) { lastErr = r.error; break; }
-      await verify(r.qs);
-      const checked = r.qs.some(q => q.chk !== 'unknown');
-      for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
-      progress?.(good.length);
-      if (!checked && r.qs.length >= n - good.length) break;
+      if (o.skipVerify) {
+        for (const q of r.qs) { q.chk = 'unknown'; unsure.push(q); }
+        progress?.(unsure.length);
+        if (unsure.length >= n - good.length) break;
+      } else {
+        await verify(r.qs);
+        const checked = r.qs.some(q => q.chk !== 'unknown');
+        for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
+        progress?.(good.length);
+        if (!checked && r.qs.length >= n - good.length) break;
+      }
     }
     for (const q of unsure) if (good.length < n) { q.unv = true; good.push(q); }
-    // the AI is down or busy: reuse checked bank problems rather than fail
-    if (good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
+    // the AI is down or busy: reuse checked bank problems for bank-backed chapters only (never pull unrelated chapters into notes-only proofs)
+    if (!o.fromNotes && good.length < n && M.bankPick) for (const q of await M.bankPick(chs, n, { mixed: o.mixed, hard: o.hard, again: true })) if (good.length < n && !good.some(g => g.bid === q.bid)) good.push(q);
     return good.length ? { qs: good.slice(0, n) } : { error: lastErr || 'json' };
   }
   /* (13 Dec 2026) "the questions being asked aren't part of my syllabus": a chapter name alone ("Basic Mathematics") let the model
@@ -8418,9 +8431,11 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const scopeOf = chs => {
     const parts = [];
     for (const id of chs) {
-      const lec = (L.lectures || []).filter(e => e && e.ch === id).map(e => (String(e.topic || '').trim() + (e.details ? ': ' + String(e.details).replace(/\s+/g, ' ').slice(0, 90) : '')).trim()).filter(Boolean);
+      const nm = String(chName(id) || '').toLowerCase().trim();
+      const lec = (L.lectures || []).filter(e => e && (e.ch === id || (nm && String(e.ch || '').toLowerCase().trim() === nm))).map(e => (String(e.topic || '').trim() + (e.details ? ': ' + String(e.details).replace(/\s+/g, ' ').slice(0, 90) : '')).trim()).filter(Boolean);
       let gu = []; try { const R = window.KgRevSync, k = R && R.guKeyOf ? R.guKeyOf(id) : '', sk = k && R.readSt().skills[k]; if (sk && sk.status === 'approved' && Array.isArray(sk.list)) gu = sk.list.map(x => x.name).filter(Boolean); } catch (e) {}
-      if (lec.length || gu.length) parts.push(`"${chName(id)}": ${gu.length ? 'skills I approved: ' + gu.join('; ') + '. ' : ''}${lec.length ? 'my lectures: ' + [...new Set(lec)].slice(-24).join(' | ') : ''}`);
+      const fm = String((L.formulas && L.formulas[id]) || '').trim().replace(/\s+/g, ' ').slice(0, 450);
+      if (lec.length || gu.length || fm) parts.push(`"${chName(id)}": ${gu.length ? 'skills I approved: ' + gu.join('; ') + '. ' : ''}${lec.length ? 'my lectures: ' + [...new Set(lec)].slice(-24).join(' | ') + '. ' : ''}${fm ? 'my formula sheet: ' + fm : ''}`);
     }
     return parts.length ? ('My syllabus is only what my course taught. Use ONLY ideas from this list; a problem that needs a method or topic not listed (for example from another chapter) is off syllabus, so do not write it. ' + parts.join(' ')).slice(0, 1800) : '';
   };
@@ -8560,7 +8575,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
 
   // Cross-chapter bridge (#1): maps any desk chapter across adjacent PW & ALLEN chapters so split topics are tested together
   const DOJO_BRIDGE = {
-    'm-basic-mathematics': { chs: ['m-basic-mathematics', 'm-sets-relations-functions'], re: /modulus|logarithm|log_|inequalit|\|x|wavy|interval|domain/i, pw: ['Basic Mathematics', 'Sets'], allen: ['Sets and Relations', 'Functions', 'Linear Inequalities'] },
+    'm-basic-mathematics': { chs: ['m-basic-mathematics'], pw: ['Basic Mathematics', 'Logarithm', 'Modulus', 'Wavy Curve', 'Linear Inequalities'], allen: ['Basic Mathematics', 'Logarithm', 'Modulus', 'Linear Inequalities'] },
     'm-sets-relations-functions': { chs: ['m-sets-relations-functions'], pw: ['Sets', 'Relations and Functions'], allen: ['Sets and Relations', 'Functions'] },
     'm-sequences-series': { chs: ['m-sequences-series'], pw: ['Sequence and Series'], allen: ['Sequences and Series'] },
     'm-permutations-combinations': { chs: ['m-permutations-combinations'], pw: ['Permutations'], allen: ['Permutations and Combinations'] },
@@ -8574,12 +8589,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   };
 
   function dojoNoteContext(chId) {
-    const c = chap(chId); if (!c) return { pwTopics: [], allenTopics: [], pwQs: [], allenQs: [] };
+    const c = chap(chId); if (!c) return { pwTopics: [], allenTopics: [], pwQs: [], allenQs: [], formulaText: '', scopeText: '' };
     const br = DOJO_BRIDGE[chId] || {}, nm = c.name.toLowerCase();
     const matchName = (s, targets) => {
-      const low = String(s || '').toLowerCase();
+      const low = String(s || '').toLowerCase().trim();
       if (!low) return false;
-      if (low.includes(nm) || nm.includes(low)) return true;
+      if (low.includes(nm) || (low.length >= 4 && nm.includes(low))) return true;
       return (targets || []).some(t => low.includes(t.toLowerCase()));
     };
     const pwLecs = (L.lectures || []).filter(e => e && e.source !== 'ALLEN' && (e.ch === chId || matchName(e.topic, br.pw)));
@@ -8588,11 +8603,28 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const alQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
     const alCat = (br.allen && br.allen.length) ? br.allen : [c.name];
     const pwCat = (br.pw && br.pw.length) ? br.pw : [c.name];
+    const baseScope = scopeOf([chId]);
+    const formulaText = String((L.formulas && L.formulas[chId]) || '').trim();
+    const extraLec = pwLecs.concat(alLecs)
+      .filter(e => e.ch !== chId && String(e.ch || '').toLowerCase().trim() !== nm)
+      .map(e => (String(e.topic || '').trim() + (e.details ? ': ' + String(e.details).replace(/\s+/g, ' ').slice(0, 90) : '')).trim())
+      .filter(Boolean);
+    const qLines = pwQs.concat(alQs).map(q => String(q.work || q.label || '').trim()).filter(Boolean);
+    const extraParts = [];
+    if (extraLec.length) extraParts.push('Matched lectures: ' + [...new Set(extraLec)].slice(-16).join(' | '));
+    if (qLines.length) extraParts.push('Logged class questions: ' + [...new Set(qLines)].slice(-16).join(' | '));
+    if (!baseScope && formulaText) extraParts.push('My formula sheet: ' + formulaText.replace(/\s+/g, ' ').slice(0, 700));
+    const scopeText = (baseScope
+      ? baseScope + (extraParts.length ? ' ' + extraParts.join(' ') : '')
+      : (extraParts.length ? `My syllabus is only what my course taught for "${c.name}". Use ONLY ideas from this list; a problem that needs a method or topic not listed (for example from another chapter) is off syllabus, so do not write it. ` + extraParts.join(' ') : '')
+    ).slice(0, 1800);
     return {
       pwTopics: [...new Set(pwLecs.map(e => e.topic).concat(pwQs.map(q => q.work || q.label)).concat(pwCat).filter(Boolean))].slice(0, 8),
       allenTopics: [...new Set(alLecs.map(e => e.topic).concat(alQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
       pwQs,
-      allenQs: alQs
+      allenQs: alQs,
+      formulaText,
+      scopeText
     };
   }
 
@@ -8603,30 +8635,56 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const shakyList = entries.filter(([, v]) => v.st === 'shaky');
     const waves = L.dojoWaves[chId] || 0;
     const hasMedal = !!(L.medals && L.medals[chId]);
-    const ready = hasMedal || (waves >= 2 && readyList.length >= 4 && shakyList.length === 0);
+    const notesOnlyReady = !bankOnlyChapter(chId) && entries.length === 1 && entries[0][0] === 'your notes' && readyList.length === 1;
+    const ready = hasMedal || (waves >= 2 && (readyList.length >= 4 || notesOnlyReady) && shakyList.length === 0);
     return { ready, hasMedal, waves, readyN: readyList.length, warmingN: warmingList.length, shakyN: shakyList.length, entries };
   }
   M.masteryReady = masteryStatus;
 
-  async function buildDojoWave(chId, modeHint) {
+  async function buildDojoWave(chId, modeHint, prevAvoidArg) {
     const c = chap(chId); if (!c) return { error: 'no-chapter' };
     const br = DOJO_BRIDGE[chId] || {};
-    const bankArr = (M.loadBank ? await M.loadBank(c.subj) : []) || [];
-    const pool = bankArr.filter(b => {
-      if (L.badBank && L.badBank[b.id]) return false;
-      if (b.ch === chId || (br.chs && br.chs.includes(b.ch))) {
-        if (chId === 'm-basic-mathematics' && b.ch !== 'm-basic-mathematics') return br.re.test((b.topic || '') + ' ' + (b.t || ''));
-        return true;
-      }
-      if (br.re && br.re.test((b.topic || '') + ' ' + (b.t || ''))) return true;
-      return false;
-    });
-    if (!pool.length) return { error: 'bank' };
-
     const sk = L.dojoSkills[chId] = L.dojoSkills[chId] || {};
     const notes = dojoNoteContext(chId);
     const waveNo = (L.dojoWaves[chId] || 0) + 1;
     const escalate = modeHint === 'escalate';
+    const notesOnly = !bankOnlyChapter(chId);
+
+    // Notes-only chapters (Basic Mathematics, Mole Concept): generate strictly from the user's own notes/lectures/formulas/approved skills
+    if (notesOnly && notes.scopeText) {
+      const prevAvoid = Array.isArray(prevAvoidArg) ? prevAvoidArg : ((L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.qs)) ? L.dojo.qs.map(q => String(q.t || '').slice(0, 60)).filter(Boolean) : []);
+      const r = await writeSet([chId], 5, prevAvoid, notes.scopeText);
+      if (r.error || !r.qs || !r.qs.length) return { error: (r && r.error) || 'json' };
+      await verify(r.qs);
+      const okQs = r.qs.filter(q => q.chk === 'ok');
+      const unQs = r.qs.filter(q => q.chk === 'unknown').map(q => Object.assign({}, q, { unv: true }));
+      const chosen = okQs.concat(unQs).slice(0, 5);
+      if (!chosen.length) return { error: 'json' };
+      const stamp = Date.now().toString(36);
+      const qs = chosen.map((q, idx) => Object.assign({}, q, {
+        ch: chId,
+        src: 'notes',
+        skill: 'your notes',
+        flavor: 'From Your Notes',
+        bid: 'note-' + stamp + '-' + idx,
+        lv: escalate ? 1 : 0,
+        sol: q.sol || ''
+      }));
+      return {
+        qs,
+        waveNo,
+        mode: escalate ? 'escalate' : waveNo === 1 ? 'diagnostic' : 'build',
+        notesSummary: `Your Notes (${notes.pwTopics.slice(0, 2).join(', ') || c.name}${notes.formulaText ? ' + formula sheet' : ''})`
+      };
+    }
+
+    const bankArr = (M.loadBank ? await M.loadBank(c.subj) : []) || [];
+    const allowedChs = new Set([chId].concat(br.chs || []));
+    const pool = bankArr.filter(b => {
+      if (L.badBank && L.badBank[b.id]) return false;
+      return allowedChs.has(b.ch);
+    });
+    if (!pool.length) return { error: notesOnly ? 'no-notes' : 'bank' };
     const shakySkills = Object.entries(sk).filter(([, v]) => v.st === 'shaky' || v.slow).sort((a, b) => (b[1].misses || 0) - (a[1].misses || 0)).map(([k]) => k);
     const warmingSkills = Object.entries(sk).filter(([, v]) => v.st === 'warming').map(([k]) => k);
     const solidSkills = Object.entries(sk).filter(([, v]) => v.st === 'ready').sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).map(([k]) => k);
@@ -8697,11 +8755,14 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   async function startDojoWave(chId, modeHint) {
     if (!chId || !chap(chId)) return I('Pick a chapter first so I can run the Mastery Dojo.', { face: 'stern' });
     const prevSeen = (L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.seenIds)) ? L.dojo.seenIds : [];
-    L.dojo = { ch: chId, chs: [chId], state: 'loading', at: Date.now(), limit: 25 * 60000, seenIds: prevSeen };
+    const prevAvoid = (L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.qs)) ? L.dojo.qs.map(q => String(q.t || '').slice(0, 60)).filter(Boolean) : [];
+    const at = Date.now();
+    L.dojo = { ch: chId, chs: [chId], state: 'loading', at, limit: 25 * 60000, seenIds: prevSeen };
     save(); M.render();
     let w;
-    try { w = await buildDojoWave(chId, modeHint); }
+    try { w = await buildDojoWave(chId, modeHint, prevAvoid); }
     catch (err) { w = { error: (err && err.message) || 'error' }; }
+    if (!L.dojo || L.dojo.at !== at || L.dojo.state !== 'loading') return;
     if (w.error || !w.qs || !w.qs.length) {
       L.dojo = { ch: chId, chs: [chId], state: 'error', err: w.error || 'bank', seenIds: prevSeen };
       save(); return M.render();
@@ -8777,7 +8838,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     if (d.score === d.qs.length && !slowWins.length) lines.push(`5/5 clean and fast. Every tested sub-skill moved up — next wave escalates to proof-tier edge cases.`);
     else if (d.score === d.qs.length && slowWins.length) lines.push(`5/5 accurate, but Slow Win flagged (>4 min) on ${slowWins.join(', ')}. Read the Two-Path PW vs ALLEN shortcut below; I'm queuing a speed twin next.`);
     else lines.push(`${d.score}/${d.qs.length}. Weak sub-skills flagged: ${[...new Set(missedSkills)].join(', ')}.${slowWins.length ? ' Slow Wins (>4 min): ' + slowWins.join(', ') + '.' : ''} Next wave drills 3 repair twins on these exact gaps + 2 spaced checks.`);
-    lines.push(st.ready ? `✅ Readiness unlocked (${st.readyN} sub-skills Ready, 0 shaky). You are cleared to take the 60-minute Chapter Proof!` : `🔒 Proof readiness: ${st.readyN}/4 Ready · ${st.warmingN} warming · ${st.shakyN} shaky (need ≥4 Ready & 0 shaky across ≥2 waves).`);
+    lines.push(st.ready ? `✅ Readiness unlocked (${st.readyN} Ready, 0 shaky). You are cleared to take the 60-minute Chapter Proof!` : `🔒 Proof readiness: ${st.readyN}/${!bankOnlyChapter(d.ch) && st.entries.length === 1 && st.entries[0][0] === 'your notes' ? 1 : 4} Ready · ${st.warmingN} warming · ${st.shakyN} shaky (need ${!bankOnlyChapter(d.ch) && st.entries.length === 1 && st.entries[0][0] === 'your notes' ? '1' : '≥4'} Ready & 0 shaky across ≥2 waves).`);
     d.diagnosis = lines.join('\n');
     save(); M.render(); M.checkStickers();
     I(lines[0], { face: d.score === d.qs.length ? 'approve' : 'study' });
@@ -8810,7 +8871,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>Iroha is selecting 5 sub-skills across your PW and ALLEN notes…</p><button class="kl-ghost" data-a="setclose" data-set="dojo">Cancel</button></section>`;
     }
     if (d.state === 'error') {
-      const errMsg = d.err === 'reload' ? 'The previous wave was interrupted by a page reload. Tap Try again to deal a fresh 5-question wave.' : d.err === 'bank' ? `No bank questions matched ${esc(chName(d.ch))} (check that ${esc((chap(d.ch)?.subj || 'maths').toLowerCase())}.json is reachable).` : `Couldn't start this wave (${esc(d.err || 'unknown error')}).`;
+      const errMsg = d.err === 'reload' ? 'The previous wave was interrupted by a page reload. Tap Try again to deal a fresh 5-question wave.' : d.err === 'no-notes' ? `No logged lectures, formula sheet, or approved skills found for ${esc(chName(d.ch))} yet (and no bank questions strictly tagged to this chapter). Log lectures in Study › Notes, save a formula sheet, or approve skills first — I won't pull questions from unrelated chapters.` : d.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : d.err === 'bank' ? `No bank questions strictly matched ${esc(chName(d.ch))} (check that ${esc((chap(d.ch)?.subj || 'maths').toLowerCase())}.json is reachable).` : `Couldn't start this wave (${esc(d.err || 'unknown error')}).`;
       return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>${errMsg}</p><div class="kl-row"><button data-a="dojonext" data-ch="${esc(d.ch)}">Try again</button><button class="kl-ghost" data-a="setclose" data-set="dojo">Close</button></div></section>`;
     }
     const done = d.state === 'done';
@@ -8832,7 +8893,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     let html = `<section class="kl-card kl-proof"><p class="kl-eyebrow">🏅 CHAPTER PROOF · THE ONLY WAY TO A MEDAL</p>`;
     if (!p) html += `<h3>Ten problems. Sixty minutes. No hints.</h3><p class="kl-small">Pass with 8/10 to earn the chapter medal, 5 dots and a banked freeze. Questions come from the hard tier of her bank. <b>Readiness gate:</b> Iroha must mark the chapter’s sub-skills Ready in the Mastery Dojo below (≥4 Ready, 0 shaky across 2+ waves) before the 60m exam unlocks.</p><form data-f="proof" class="kl-row" style="flex-wrap:wrap"><select name="ch" aria-label="Chapter">${chapterOptions(focusCh)}</select><button class="kl-primary">Start proof</button><span class="kl-small">${gate.ready ? `✅ ${esc(chName(focusCh))} is Ready` : `🔒 ${esc(chName(focusCh))}: ${gate.readyN}/4 Ready (${gate.shakyN} shaky) — clear in Dojo first`}</span></form>`;
     else if (p.state === 'loading') html += `<h3>${esc(c.name)}</h3><p>${p.at && Date.now() - p.at > 120000 ? 'The proof paper took too long. Try again.' : `Iroha is writing your proof paper…${p.got ? ` (${p.got}/${p.want || 10} ready)` : ''}`}</p><div class="kl-row"><button data-a="proofnew">Try again</button><button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
-    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : p.err === 'timeout' ? 'The AI backend took too long to write the paper. Tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
+    else if (p.state === 'error') html += `<h3>${esc(c.name)}</h3><p>${p.err === 'no-notes' ? 'No logged lectures, formula sheet, or approved skills found for this chapter yet. Add your notes/lectures or approve skills first — questions will not be pulled from unrelated chapters.' : p.err === 'bank' ? 'Her question bank has no unseen problems left for this chapter. Pick another chapter, or take this proof after some are answered.' : p.err === 'busy' ? 'The AI backend is busy right now. Wait about a minute, then tap Try again.' : p.err === 'timeout' ? 'The AI backend took too long to write the paper. Tap Try again.' : `Couldn't get a valid paper from the AI backend (${esc(p.err)}).`}</p><div class="kl-row"><button data-a="proofnew">Try again</button>${L.proofPrev ? '<button class="kl-ghost" data-a="proofrestore">Restore the last proof</button>' : ''}<button class="kl-ghost" data-a="setclose" data-set="proof">Close</button></div>`;
     else {
       const cdLeft = p.state === 'done' && !L.medals[p.ch] && p.doneAt ? Math.max(0, p.doneAt + 24 * 3600 * 1000 - Date.now()) : 0;
       const cdH = Math.ceil(cdLeft / 3600000);
@@ -10281,9 +10342,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   // Unseen first, one version of each formula before a second; `again` reaches for older ones when nothing new is left.
   M.bankPick = async (chs, n, o = {}) => {
     const subs = [...new Set(chs.map(id => chap(id)?.subj).filter(Boolean))];
-    for (const s of subs) await loadBank(s);
-    const bmMatch = b => chs.includes('m-basic-mathematics') && /modulus|logarithm|log_|inequalit|\|x|wavy/i.test((b.topic || '') + ' ' + (b.t || ''));
-    const pool = subs.flatMap(s => banks[s]).filter(b => (chs.includes(b.ch) || bmMatch(b)) && !L.badBank[b.id] && (o.mixed || !b.type || b.type === 'num'));
+    const loaded = {};
+    for (const s of subs) loaded[s] = (await loadBank(s)) || [];
+    const pool = subs.flatMap(s => loaded[s]).filter(b => chs.includes(b.ch) && !L.badBank[b.id] && (o.mixed || !b.type || b.type === 'num'));
     const fams = new Set(), first = [], rest = [];
     for (const b of pool.filter(b => !L.seenQ[b.id]).sort(() => Math.random() - .5)) { const f = b.fam || b.id.replace(/-v\d+$/, ''); (fams.has(f) ? rest : first).push(b); fams.add(f); }
     let list = first.concat(rest);
