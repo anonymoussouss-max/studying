@@ -260,10 +260,11 @@ async function run(browser, S, PORT, room) {
     mix((document.body.innerText || '').replace(/\s+/g, ' ')); let ls = 0, lk = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ''; lk++; ls += k.length * 31 + v.length; mix(k + '=' + v); }
     const L = M && M.L ? JSON.stringify(M.L).length : -1, st = []; for (const el of document.querySelectorAll('[class],[open],[hidden],[aria-pressed],[aria-checked],[aria-expanded],[value],input,select')) st.push(el.tagName + ':' + (typeof el.className === 'string' ? el.className : '') + ':' + (el.open ? 1 : 0) + (el.hidden ? 1 : 0) + (el.getAttribute('aria-pressed') || '') + (el.getAttribute('aria-checked') || '') + (el.getAttribute('aria-expanded') || '') + (el.value != null ? String(el.value).length : '') + (el.checked ? 1 : 0) + (el.tagName === 'SELECT' ? el.selectedIndex : ''));
     mix(st.join('|')); return [location.pathname, location.hash, M && M.section, M && M.tab, document.querySelectorAll('dialog[open],[aria-modal="true"]').length, lk, ls, L, h].join('|'); } catch (e) { return ''; } }).catch(() => '');
-  const NOOP_SKIP = /copy|download|print|share|speak|audio|play|listen|open in|link|qr|photo|image|zoom|fullscreen|export|backup|restore|next|prev|back|close|leave|cancel|done|skip|later|undo|redo|theme|dark|light|mute|volume|sound|music|voice|filter|sort|search|\ba:summon\b|\ba:kgsrgo\b|\ba:stk\b|\ba:weekidea\b|\ba:qconf\b|\ba:kgcdir\b/i; // summon on an active boss and re-picking the same qconf choice are idempotent; Start reviews / stickers / week idea only give companion-bubble feedback (silent when muted or offline); Choose folder needs the OS directory picker
+  const NOOP_SKIP = /copy|download|print|share|speak|audio|play|listen|open in|link|qr|photo|image|zoom|fullscreen|export|backup|restore|next|prev|back|close|leave|cancel|done|skip|later|undo|redo|theme|dark|light|mute|volume|sound|music|voice|filter|sort|search|\ba:summon\b|\ba:kgsrgo\b|\ba:stk\b|\ba:weekidea\b|\ba:qconf\b|\ba:kgcdir\b|\ba:verdict\b/i; // summon on an active boss and re-picking the same qconf choice are idempotent; Start reviews / stickers / week idea / verdict only give companion-bubble or AI feedback (silent when muted or offline); Choose folder needs the OS directory picker
   let steps = 0;
   for (const [sec, tab] of visits) {
     curFeature = `tab:${sec}/${tab}`; order.push(curFeature); hits[curFeature] = (hits[curFeature] || 0) + 1;
+    const pressed = new Set();
     await back(sec, tab); await p.waitForTimeout(80); await check(p, 'ayan', curFeature);
     for (let i = 0; i < per && steps < CLICKS; i++) {
       const cover = await p.evaluate(() => { const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2), main = document.getElementById('kg-main'); if (!el || !main || main.contains(el)) return ''; let o = el; while (o.parentElement && o.parentElement !== document.body) o = o.parentElement; return o.id || o.className || o.tagName; }).catch(() => '');
@@ -280,7 +281,8 @@ async function run(browser, S, PORT, room) {
       const c = fresh.length ? pick(fresh) : chance(0.3) ? pick(cs) : null; if (!c) break;
       clicked.set(c.key + '|' + c.v, 1); curFeature = c.key; hits[c.key] = (hits[c.key] || 0) + 1; order.push(`${sec}/${tab} ${c.key} "${c.text.slice(0, 30)}"`); steps++;
       const how = S.E === 'rushed' && chance(0.5) ? 'dbl' : S.E === 'keyboard' ? 'key' : phone && chance(0.6) ? 'tap' : 'click';
-      const noopEligible = c.key.startsWith('a:') && c.key !== 'a:tab' && !NOOP_SKIP.test(c.key + ' ' + c.text);
+      const repeat = pressed.has(c.key); pressed.add(c.key);
+      const noopEligible = c.key.startsWith('a:') && c.key !== 'a:tab' && !repeat && !NOOP_SKIP.test(c.key + ' ' + c.text);
       const pre = noopEligible ? await fpAt(p, `[data-rvid="${c.id}"]`) : { fp: '', skip: true };
       const beforeFP = pre.skip ? '' : pre.fp;
       const dPre = dialogs.length;

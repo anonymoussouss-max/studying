@@ -66,3 +66,11 @@
 - The batch process died after run 152 (`page.waitForTimeout: Target page, context or browser has been closed`) and every later run failed at `newContext` because a single Chromium process was shared across the batch. `tools/review-runs.cjs` now relaunches the browser between runs when `browser.isConnected()` is false.
 - Run 152 `a:syncpush "Save to cloud now"` (settings/sync, slow network): `push()` (`index.html:9508`) does a GET then a POST to the sync endpoint; the harness route delays each by 0.8–3.3 s, so the sync message rendered after the 0.95 s fingerprint window. In the `slow` network profile the no-op check now keeps polling up to ~9.6 s before flagging any control, since any async response can land late.
 - `tests/qa-triage.test.cjs`: new test for the browser relaunch and slow-network polling; full suite 1091 passing. Sweep resumed from run 153.
+
+## Phase 2 triage — runs 153–166 (22 Dec 2026)
+
+- Triage: 66 valid records (101–166), 0 crashed, 0 missing, 0 confirmed app bugs.
+- Only two novel findings, both harness-side:
+  - Run 153 `a:verdict "Ask for their verdict"` on progress/rank (aierror scenario): same companion/AI feedback class as `a:weekidea`; added to `NOOP_SKIP`.
+  - Run 156 `a:syncpull "Load from cloud"` on settings/sync (conflict scenario): re-pressing the button when the cloud copy is empty just re-renders the same "Nothing saved under this code yet." message (`index.html:9524`), so the repeat press legitimately changes nothing. A live probe confirmed the first press does set the message. The no-op check now only looks at the first press of each control within a tab visit (`pressed` set), so idempotent repeat presses are not flagged as no-ops.
+- `tests/qa-triage.test.cjs`: new test for the first-press rule and the verdict exclusion; sweep continues.
