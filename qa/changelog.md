@@ -189,3 +189,9 @@
 - Runs 387–388 had been recorded as crashed only because the job was stopped mid-batch in the previous cycle; re-run with `--from=387 --to=388 --seed=20261212 --out=/tmp/kg-phase2-rerun387` completed both (run 387: 220 features, 11 findings; run 388: 230 features, 15 findings) and the non-crashed records were merged into `runs.jsonl`.
 - Run 387's one S2 `count` finding (`a:grade` on study/reviewroom: "pinboard says 12 due, the due list has 11") is the known transient stale-redraw class: the grading click passed one card and the pinboard text still held the pre-click count inside the 120 ms redraw debounce (evidence `/tmp/kg-phase2-rerun387/evidence/run-387/f10.png`, "Saved your win" toast). Run 388's one S2 `count` finding (`btn:↩ Return to quarters` on settings/backup: "the sun view is on screen but was not redrawn after a desk change") is the same debounce class.
 - Sweep continues from run 403.
+
+## Phase 2 triage — runs 403–412 (22 Dec 2026)
+
+- Triage: 312 valid records (101–412), 0 crashed, 0 missing, no novel findings since run 382.
+- All non-tap findings in 403–412 are known classes: run 403 S1 `reload` timer diffs (same-length `lectures`/`skills`/`attempts` moving overdue dates after `KgBack.check()`); runs 404, 406, 411 S2 `count` on `tq:kgbackundo` (pinboard text still shows the pre-undo count — 5 vs 258, 3 vs 11, 5 vs 13 — inside the 120 ms redraw debounce after undo restored an earlier snapshot); run 412 S2 `count` sun-view stale redraw on "Return to quarters".
+- Job `qa-phase2` auto-restarted once at 19:36:19 UTC (restarts 1) and is on batch 413–422. Sweep continues from run 413.
