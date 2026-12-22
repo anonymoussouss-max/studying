@@ -176,3 +176,9 @@
 - Run 370 (`corrupt`/`hostile`, 360×740) `a:forgetchat` on library/savednotes reported "page scrolls sideways (30631px > 1440px)". The click cleared `iroha-chat`/`ame-chat` and called `location.reload()`, so the check sampled while the reload was in flight (the mobile layout width expands to 1440 = 4×360 when a non-fixed element overflows); 30631px matches a 3000-char unbroken hostile string at ~10px/char. Exact-seed replay (`--from=370 --to=370`) gave 11 findings with none layout, so not confirmed; kept as a watch item and not excluded from the check.
 - Harness: `check()` now waits for `domcontentloaded` before evaluating `pageCheck`, so a page mid-reload is never sampled; `tests/qa-triage.test.cjs` pins it.
 - Sweep continues from run 377.
+
+## Phase 2 triage — runs 377–386 (22 Dec 2026)
+
+- Triage: 286 valid records (101–386), 0 crashed, 0 missing.
+- Run 382 `form hb-friend` no-op on plan/countdown is a harness artifact: the "Download 25-minute co-study invite" submit button had just been clicked as an action, showing the "Invite downloaded…" toast; submitting the form again downloads `kaguya-co-study.ics` and re-shows the identical toast, so the fingerprint matches (live probe confirmed the `download` event fires on submit). `tools/review-runs.cjs` now counts page `download` events and skips the form-noop finding when a submit triggered one; `tests/qa-triage.test.cjs` pins it.
+- Sweep continues from run 387 (job re-started fresh with keepalive 12 h to reset its supervisor restart counter).

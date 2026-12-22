@@ -90,6 +90,12 @@ test('check waits for domcontentloaded before sampling the page', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
   assert.match(src, /const check = async \(page, who, label\) => \{\s*await page\.waitForLoadState\('domcontentloaded'\)\.catch\(\(\) => \{\}\);\s*let r; try \{ r = await page\.evaluate\(pageCheck/);
 });
+test('form-noop is skipped when the submit triggered a file download', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /p\.on\('download', dl => \{ downloads\+\+; dl\.path\(\)/);
+  assert.match(src, /const fd0 = dialogs\.length, dl0 = downloads, fBefore =/);
+  assert.match(src, /if \(fAfter && fAfter === fBefore && dialogs\.length === fd0 && downloads === dl0\) \{ const fd = bad\('S3', 'form-noop'/);
+});
 test('covered check scrolls partially clipped elements before deciding the click point', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
   assert.match(src, /if \(r\.bottom < 0 \|\| r\.top > innerHeight \|\| r\.right < 0 \|\| r\.left > innerWidth \|\| r\.bottom > innerHeight \|\| r\.right > innerWidth\) \{ el\.scrollIntoView/);

@@ -187,7 +187,7 @@ async function run(browser, S, PORT, room) {
   const ctxA = await browser.newContext(ctxOpts), ctxA2 = await browser.newContext(Object.assign({}, ctxOpts, { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false, deviceScaleFactor: 1 })), ctxC = await browser.newContext(Object.assign({}, ctxOpts, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }));
   for (const [c, who] of [[ctxA, 'ayan'], [ctxA2, 'ayan2'], [ctxC, 'claire']]) { await c.route('**/*', rt => route(rt, who)); await c.clock.install({ time: T0 });
     await c.addInitScript(([who]) => { try { localStorage.setItem('kd-who', who === 'claire' ? 'claire' : 'ayan'); localStorage.setItem('kd-planner-ayan-off', '1'); localStorage.setItem('kd-planner-claire-off', '1'); } catch (e) {} }, [who]); }
-  const pages = {}, dialogs = [];
+  const pages = {}, dialogs = []; let downloads = 0;
   const watch = (p, who) => { p.on('pageerror', e => { consoleLog.push(`${who} pageerror ${e.message}`); bad('S1', 'error', `${who}: uncaught ${String(e.message).split('\n')[0]}`, String(e.stack || '').split('\n').slice(0, 4).join(' | ')); });
     p.on('console', m => { if (m.type() !== 'error' && m.type() !== 'warning') return; const t = m.text(); consoleLog.push(`${who} ${m.type()} ${t.slice(0, 300)}`); if (m.type() !== 'error') return;
       const expected = /companion backend|Failed to load resource|net::ERR|ERR_INTERNET_DISCONNECTED|ERR_FAILED|status of 4\d\d|status of 50\d|CORS|EventSource|sync/i.test(t) && S.D !== 'normal' || /Failed to load resource: the server responded with a status of 404|net::ERR_FAILED|ERR_ABORTED|net::ERR_CONNECTION_REFUSED|companion backend/.test(t);
@@ -195,7 +195,7 @@ async function run(browser, S, PORT, room) {
     p.on('dialog', async d => { const m = d.message(); dialogs.push(`${who} ${d.type()}: ${m.slice(0, 100)}`);
       if (d.type() === 'alert' && /^[1-4]$/.test(m.trim())) bad('S1', 'xss', `${who}: script from typed text ran (alert ${m})`);
       try { if (acceptAll && d.type() !== 'prompt') { await d.accept(); return; } if (d.type() === 'prompt') await d.accept(S.E === 'hostile' ? pick(HOSTILE) : 'test answer'); else if (d.type() === 'confirm') { if (/erase|delete (all|every)|wipe|reset (all|every|the desk)|start over|replace (all|every)/i.test(m)) await d.dismiss(); else if (chance(S.E === 'careful' ? 0.7 : 0.5)) await d.accept(); else await d.dismiss(); } else await d.accept(); } catch (e) {} });
-    p.on('download', dl => dl.path().catch(() => {})); p.on('filechooser', fc => fc.setFiles([]).catch(() => {})); };
+    p.on('download', dl => { downloads++; dl.path().catch(() => {}); }); p.on('filechooser', fc => fc.setFiles([]).catch(() => {})); };
   const open = async (ctx, who, url) => { const p = await ctx.newPage(); watch(p, who); pages[who] = p; await p.goto(url, { waitUntil: 'domcontentloaded' }).catch(e => bad('S1', 'load', `${who}: page did not load: ${e.message}`)); await p.waitForTimeout(900); await ctx.clock.runFor(1500).catch(() => {}); return p; };
   const A = `http://localhost:${PORT}`, A2 = `http://127.0.0.1:${PORT}`;
   // room memberships for this run's fresh room server
@@ -296,10 +296,10 @@ async function run(browser, S, PORT, room) {
       if (chance(0.5)) { const fs2 = await p.evaluate(fillForms, { hostile: S.E === 'hostile', text: S.E === 'hostile' ? HOSTILE : NORMAL, day, mark: MARK }).catch(() => []);
         if (fs2.length) { const unused = fs2.filter(x => !hits['form:' + x.name]); const f = unused.length ? pick(unused) : pick(fs2); curFeature = 'form:' + f.name; hits[curFeature] = (hits[curFeature] || 0) + 1; order.push(`${sec}/${tab} form ${f.name}`);
           const invalid = await p.evaluate(id => { const el = document.querySelector(`[data-rvform="${id}"]`); return !el || !!(el.checkValidity && !el.checkValidity()); }, f.id).catch(() => true);
-          const fd0 = dialogs.length, fBefore = (/search|filter|find|query|sort/i.test(f.name) || invalid) ? '' : await behaveFP(p);
+          const fd0 = dialogs.length, dl0 = downloads, fBefore = (/search|filter|find|query|sort/i.test(f.name) || invalid) ? '' : await behaveFP(p);
           await p.evaluate(([id, twice]) => { const el = document.querySelector(`[data-rvform="${id}"]`); if (!el) return; const go = () => { try { el.requestSubmit(); } catch (e) { el.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); } }; go(); if (twice) go(); }, [f.id, S.E === 'rushed']).catch(() => {});
           await p.waitForTimeout(300);
-          if (fBefore && hits[curFeature] === 1) { let fAfter = await behaveFP(p); if (fAfter === fBefore) { await p.waitForTimeout(800); fAfter = await behaveFP(p); } if (fAfter && fAfter === fBefore && dialogs.length === fd0) { const fd = bad('S3', 'form-noop', `form ${f.name} submitted on ${sec}/${tab} changed nothing (no text, DOM, storage, tab or dialog change)`); await evidence(p, fd); } }
+          if (fBefore && hits[curFeature] === 1) { let fAfter = await behaveFP(p); if (fAfter === fBefore) { await p.waitForTimeout(800); fAfter = await behaveFP(p); } if (fAfter && fAfter === fBefore && dialogs.length === fd0 && downloads === dl0) { const fd = bad('S3', 'form-noop', `form ${f.name} submitted on ${sec}/${tab} changed nothing (no text, DOM, storage, tab or dialog change)`); await evidence(p, fd); } }
           await check(p, 'ayan', `${sec}/${tab} form ${f.name}`); } }
       if (chance(0.15)) await planRules(p, `${sec}/${tab} ${c.key}`);
       if (new URL(p.url()).pathname !== '/index.html' && new URL(p.url()).pathname !== '/') { const where = new URL(p.url()).pathname; curFeature = 'page:' + where; hits[curFeature] = (hits[curFeature] || 0) + 1; await check(p, 'ayan', 'on ' + where); await back(sec, tab); }
