@@ -2024,7 +2024,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     const isAllen=!!(L&&L.lecSource==='ALLEN');
     if(!hrs&&!onlySubj&&!(budget&&budget<=270))hrs=8;
     const allenOrder=()=>{const rest=SUB3.filter(s=>s!==focus).sort((a,b)=>gap(b)-gap(a));return SUB3.includes(focus)?[focus,...rest]:['maths','physics','chem'];};
-    const set0=onlySubj?[onlySubj]:isAllen&&hrs>=8?allenOrder():hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
+    const set0=onlySubj?[onlySubj]:(hrs>=10||(isAllen&&hrs>=8))?allenOrder():hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
     // a day of its own is what gets the stale subject's lecture back on the plan
     const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
     const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
@@ -2283,7 +2283,9 @@ body.habit-shh #hb-session-card {text-align:center;}
       const rdy=!!(L&&L.medals&&L.medals[chId])||(skVals.filter(x=>x&&x.st==='ready').length>=4&&!skVals.some(x=>x&&x.st==='shaky')&&((L&&L.dojoWaves&&L.dojoWaves[chId])||0)>=2);
       const isFixedLife=r=>(r.kind==='life'&&!/^(brk-|Pause)/.test(r.id||'')&&!r.brk)||r.kind==='sleep';
       const anchorsOnly=rows.filter(r=>isFixedLife(r)).map(r=>Object.assign({},r)).sort((a,b)=>a.s-b.s);
-      const startM=Math.max(W+45,(S.studyStart||{})[dayIso]||0),endM=STUDY_END;
+      const mSh=(S.shift||{})[dayIso],mShAt=mSh&&typeof mSh==='object'?+mSh.at:mSh!=null?+mSh:NaN;
+      const baseStartM=Math.max(W+45,(S.studyStart||{})[dayIso]||0),endM=STUDY_END;
+      const startM=isFinite(mShAt)&&mShAt>baseStartM?Math.min(endM,Math.ceil(mShAt/5)*5):baseStartM;
       const busy=anchorsOnly.map(a=>[a.s,a.e]);
       const freeWins=(from,to)=>{const b=busy.slice().sort((x,y)=>x[0]-y[0]),out=[];let t=from;for(const [s,e] of b){if(e<=t)continue;if(s>=to)break;if(s>t)out.push([t,s]);t=Math.max(t,e);}if(t<to)out.push([t,to]);return out.filter(w=>w[1]-w[0]>=15);};
       const mBlocks=[],addMB=(s,e,title,how,kind='study',id='')=>{if(e>s)mBlocks.push(kind==='study'?{s,e,kind:'study',subj:cSubj,role:'M',title,task:{type:'mastery',subj:cSubj,ch:chId,how}}:{s,e,kind,id:id||('brk-m'+s),title});};
@@ -2319,7 +2321,7 @@ body.habit-shh #hb-session-card {text-align:center;}
       }
       const nowC=nowClock==null?-1:nowClock;
       const outRows=finalRows.map(r=>nowC>=0&&r.kind==='study'&&r.e<=nowC?Object.assign({},r,{title:'Earlier study block',past:true,subj:null}):r);
-      return {rows:outRows,special:'Mastery Prep Day · '+cTitle,masteryDay:{ch:chId,name:cTitle,ready:rdy},deferred:[],shift:null,moved:[],noRoom:[],packages:null,cutMinutes:0,plan,chosen,wake:W,focus:cSubj,hours:hrs||8,gentle:null,replan:null,replanUndo:[],extend:false,examPrep:'',examDays:examDays.length,switched:sw.length};
+      return {rows:outRows,special:'Mastery Prep Day · '+cTitle,masteryDay:{ch:chId,name:cTitle,ready:rdy},deferred:[],shift:isFinite(mShAt)&&mShAt>=W?{at:mShAt,limit:endM,carried:0,left:[]}:null,moved:[],noRoom:[],packages:null,cutMinutes:0,plan,chosen,wake:W,focus:cSubj,hours:hrs||8,gentle:null,replan:null,replanUndo:[],extend:false,examPrep:'',examDays:examDays.length,switched:sw.length};
     }
     const sx=SPECIAL_DAYS[dayIso],spOn=!!sx&&!['stop','gentle','reduced'].includes(plan)&&!GR;
     return {rows:spOn?specialRows(sx,rows):rows,special:spOn?sx.name:'',deferred,shift:shifted,moved:spOn?[]:pkInfo.moved,noRoom:pkInfo.noRoom,packages:pkgs&&opt(plan).pkgs?pkgs.map(p=>p.subj):null,cutMinutes:cut,plan,chosen,wake:W,focus,hours:hrs||0,gentle:GR,replan,replanUndo:((S.replanUndo||{})[dayIso])||[],extend:!!opt(plan).extend&&!opt(plan).pkgs,examPrep:prep?prep.name||'Diploma exams':'',examDays:examDays.length,switched:sw.length};
@@ -8310,7 +8312,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   L.attempts = L.attempts || []; L.blocks = L.blocks || {}; L.lecture = L.lecture || {}; L.formulas = L.formulas || {}; L.insights = L.insights || {}; L.plans = L.plans || {}; L.rocket = L.rocket || {}; L.bossQ = L.bossQ || {};
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
   let setSig = null, setSigKind = '';
-  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig && setSig.signal) : Promise.resolve({ error: 'network' });
+  const ask = (who, text, image, long) => window.__kgAsk ? window.__kgAsk(who, text, image, long, setSig) : Promise.resolve({ error: 'network' });
   L.badQ = L.badQ || [];
   const CAUSES = ['knowledge gap', 'careless slip', 'misread', 'time pressure'];
   const causeOptions = () => `<option value="">Why did it break?</option>${CAUSES.map(c => `<option>${c}</option>`).join('')}`;
@@ -8403,10 +8405,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     // (21 Dec 2026) one request for remaining problems and one answer check (2 calls instead of 6), falling back to bank if AI fails
     while (good.length < n && tries < 2) {
       tries++;
-      const r = await writeSet(chs, Math.min(5, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
+      const r = await writeSet(chs, Math.min(10, n - good.length), good.map(q => q.t.slice(0, 60)), o.focus);
       if (r.error) { lastErr = r.error; break; }
-      if (!o.skipVerify) await verify(r.qs);
-      else for (const q of r.qs) q.chk = 'ok';
+      await verify(r.qs);
       const checked = r.qs.some(q => q.chk !== 'unknown');
       for (const q of r.qs) (q.chk === 'ok' ? good : q.chk === 'unknown' ? unsure : []).push(q);
       progress?.(good.length);
@@ -8589,12 +8590,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const pwLecs = (L.lectures || []).filter(e => e && e.source !== 'ALLEN' && (e.ch === chId || matchName(e.topic, br.pw)));
     const alLecs = (L.lectures || []).filter(e => e && e.source === 'ALLEN' && (e.ch === chId || matchName(e.topic, br.allen)));
     const pwQs = ((L.syl && L.syl.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.pw || []).concat(c.name)));
-    const allenQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
+    const alQs = ((L.allen && L.allen.qs) || []).filter(q => !q.dupOf && matchName(q.lec, (br.allen || []).concat(c.name)));
     const alCat = (br.allen && br.allen.length) ? br.allen : [c.name];
     const pwCat = (br.pw && br.pw.length) ? br.pw : [c.name];
     return {
       pwTopics: [...new Set(pwLecs.map(e => e.topic).concat(pwQs.map(q => q.work || q.label)).concat(pwCat).filter(Boolean))].slice(0, 8),
-      allenTopics: [...new Set(alLecs.map(e => e.topic).concat(allenQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
+      allenTopics: [...new Set(alLecs.map(e => e.topic).concat(alQs.map(q => q.work || q.label)).concat(alCat).filter(Boolean))].slice(0, 8),
       pwQs,
       allenQs
     };
@@ -8614,9 +8615,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
 
   async function buildDojoWave(chId, modeHint) {
     const c = chap(chId); if (!c) return { error: 'no-chapter' };
-    await M.loadBank(c.subj);
     const br = DOJO_BRIDGE[chId] || {};
-    const bankArr = (await M.loadBank(c.subj)) || [];
+    const bankArr = (M.loadBank ? await M.loadBank(c.subj) : []) || [];
     const pool = bankArr.filter(b => {
       if (L.badBank && L.badBank[b.id]) return false;
       if (b.ch === chId || (br.chs && br.chs.includes(b.ch))) {
@@ -8672,13 +8672,16 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       }
     }
 
-    // Dual-Flavor Wave Mixing (#2):
+    // Dual-Flavor Wave Mixing (#2): escape regex metacharacters so topics like "|x-2|" or "(optional)" never throw
+    const escRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pwTerms = notes.pwTopics.map(t => String(t || '').trim().split(/\s+/)[0]).filter(w => w && w.length > 3).map(escRe);
+    const alTerms = notes.allenTopics.map(t => String(t || '').trim().split(/\s+/)[0]).filter(w => w && w.length > 3).map(escRe);
     // Slot A: PW Rigor / multi-step derivation flavor
-    const pwRe = new RegExp((notes.pwTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'equation|root|sum|prove|value', 'i');
+    const pwRe = new RegExp(pwTerms.length ? pwTerms.join('|') : 'equation|root|sum|prove|value', 'i');
     if (picked.length < 5) takeFrom(pool.filter(b => pwRe.test((b.topic || '') + ' ' + (b.t || ''))), 'PW Notes · Multi-Step Rigor', escalate);
 
     // Slot B: ALLEN Kota heuristic / boundary / graphical / count flavor
-    const alRe = new RegExp((notes.allenTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'how many|minimum|maximum|graph|case|configuration|range', 'i');
+    const alRe = new RegExp(alTerms.length ? alTerms.join('|') : 'how many|minimum|maximum|graph|case|configuration|range', 'i');
     if (picked.length < 5) takeFrom(pool.filter(b => alRe.test((b.topic || '') + ' ' + (b.t || ''))), 'ALLEN Notes · Boundary & Speed', escalate);
 
     // Fill remaining up to 5 with distinct skill families (escalating to hard/proof-tier on 5/5 or wave >= 2)
@@ -8701,7 +8704,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const prevSeen = (L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.seenIds)) ? L.dojo.seenIds : [];
     L.dojo = { ch: chId, chs: [chId], state: 'loading', at: Date.now(), limit: 25 * 60000, seenIds: prevSeen };
     save(); M.render();
-    const w = await buildDojoWave(chId, modeHint);
+    let w;
+    try { w = await buildDojoWave(chId, modeHint); }
+    catch (err) { w = { error: (err && err.message) || 'error' }; }
     if (w.error || !w.qs || !w.qs.length) {
       L.dojo = { ch: chId, chs: [chId], state: 'error', err: w.error || 'bank', seenIds: prevSeen };
       save(); return M.render();
@@ -8810,12 +8815,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>Iroha is selecting 5 sub-skills across your PW and ALLEN notes…</p><button class="kl-ghost" data-a="setclose" data-set="dojo">Cancel</button></section>`;
     }
     if (d.state === 'error') {
-      return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>Couldn't load bank questions for this chapter.</p><div class="kl-row"><button data-a="dojonext" data-ch="${esc(d.ch)}">Try again</button><button class="kl-ghost" data-a="setclose" data-set="dojo">Close</button></div></section>`;
+      const errMsg = d.err === 'reload' ? 'The previous wave was interrupted by a page reload. Tap Try again to deal a fresh 5-question wave.' : d.err === 'bank' ? `No bank questions matched ${esc(chName(d.ch))} (check that ${esc((chap(d.ch)?.subj || 'maths').toLowerCase())}.json is reachable).` : `Couldn't start this wave (${esc(d.err || 'unknown error')}).`;
+      return `<section class="kl-card kl-dojo"><p class="kl-eyebrow">🥋 IROHA'S MASTERY DOJO · ${esc(chName(d.ch))}</p><p>${errMsg}</p><div class="kl-row"><button data-a="dojonext" data-ch="${esc(d.ch)}">Try again</button><button class="kl-ghost" data-a="setclose" data-set="dojo">Close</button></div></section>`;
     }
     const done = d.state === 'done';
     const qHtml = d.qs.map((q, i) => {
       const base = qCard('dojo', d, i);
-      const badge = `<div class="kl-small" style="opacity:.85;margin-bottom:4px"><div>🏷️ <b>${esc(q.flavor || 'Core')}</b>${q.lv ? ' · 🔥 Proof-tier' : ''}${done && q.slowWin ? ' · ⚡ <b>Slow Win (&gt;4m)</b>' : ''}</div><div>sub-skill: <i>${esc(q.skill || q.topic || 'core')}</i></div></div>`;
+      const badge = `<div class="kl-small" style="opacity:.85;margin-bottom:4px">🏷️ <b>${esc(q.flavor || 'Core')}</b> · sub-skill: <i>${esc(q.skill || q.topic || 'core')}</i>${q.lv ? ' · 🔥 Proof-tier' : ''}${done && q.slowWin ? ' · ⚡ <b>Slow Win (&gt;4m)</b>' : ''}</div>`;
       const extra = done && (!q.ok || q.slowWin)
         ? `<div class="kl-small" style="margin-top:6px;padding:8px 10px;border-left:3px solid ${q.ok ? '#f5d27a' : '#ff6fae'};background:rgba(255,255,255,.04)">${q.sol ? `<p style="margin:0 0 4px"><b>Worked solution:</b> ${esc(q.sol)}</p>` : ''}<p style="margin:0"><b>Two-Path Check (PW vs ALLEN):</b> ${esc(q.twoPath || twoPathHint(q))}</p></div>`
         : '';
@@ -9031,9 +9037,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
           if (q.opts) return;
           const x = String(q.x || '').trim();
           if (!x) return;
-          const norm = x.replace(/(\d),(?=\d{3}\b)/g, '$1');
-          const isList = /\d\s*,\s*\d/.test(norm);
-          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/\broot\s*\(?\s*\d|sqrt|√/i.test(x) && (norm.match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).length > 1 && /[a-z]/i.test(x);
+          const isList = /\d\s*,\s*\d/.test(x) && !/\d,\d{3}\b/.test(x);
+          const multiNum = !/^\s*case\s*#?\s*\d+/i.test(x) && !/\//.test(x) && !/root|sqrt|√/i.test(x) && (x.match(/\d+(?:\.\d+)?/g) || []).length > 1 && /[a-z]/i.test(x);
           if (isList || multiNum) bad.push('Q' + (i + 1));
         });
         if (bad.length) {
@@ -10269,12 +10274,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   L.seenQ = L.seenQ || {}; L.badBank = L.badBank || {};
   const banks = {};
   async function loadBank(subj) {
-    if (banks[subj]) return banks[subj];
+    if (banks[subj] && banks[subj].length) return banks[subj];
     const f = subj.toLowerCase() + '.json';
-    for (const url of [f]) { // the banks ship at the site root; there is no data/ folder
-      try { const r = await fetch(url); if (r.ok) { const j = await r.json(); return banks[subj] = j.q || []; } } catch (e) {}
+    for (const url of [f, './' + f]) { // the banks ship at the site root; retry ./ if needed, never cache empty on failure
+      try { const r = await fetch(url); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.q) && j.q.length) return banks[subj] = j.q; } } catch (e) {}
     }
-    return banks[subj] = [];
+    return [];
   }
   M.loadBank = loadBank;
   const toQ = b => ({ t: b.t, a: b.a, u: b.u || '', tol: b.tol || .01, ch: b.ch, type: b.type || 'num', opts: b.opts, sol: b.sol, topic: b.topic || '', skill: b.skill || b.topic || 'core', fam: b.fam || (b.id ? b.id.replace(/-v\d+$/, '') : ''), tier: b.tier || '', bid: b.id, src: 'bank', lv: b.lv || 0 });
@@ -27803,17 +27808,5 @@ body.kg-sec-settings .kt-band-back{display:inline-flex}
 body.kg-sec-settings #kg-bar{position:relative!important;top:auto!important}
 body.kg-sec-settings :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill){display:none!important}
 body.kg-sec-settings :is(#iroha-widget,#ame-widget).ame-focused{display:block!important}
-/* 21 Dec 2026: closed details, the return pill and the companion widgets were overlapping panel text. */
-details:not([open]) > *:not(summary){display:none!important}
-html body.kt-on:not(.kt-p-home) #kg-bar{position:relative!important;top:auto!important}
-html body.kt-on:not(.kt-p-home):not(.kt-p-settings) #moon-lab > .kl-tabs{position:static!important;top:auto!important}
-@media (min-width:1100px) and (min-aspect-ratio:4/3){
-  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #kt-return{left:calc((100% - min(1000px, 54vw)) / 2)}
-  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #ame-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 16px)!important;bottom:70px!important}
-  html body.kt-on:not(.kt-p-home):not(.kg-dock-open) #iroha-widget{left:auto!important;top:auto!important;right:calc(min(1000px, 54vw) + 146px)!important;bottom:70px!important}
-}
-@media (max-width:700px){
-  html body.kt-on:not(.kt-p-home) :is(#kt-return,#iroha-widget,#ame-widget,#fy-pop,#kg-park,#kg-intr,#kg-intr-menu,#kg-top,#kg-dock-launch,#kl-pill,#kdl-pill,#mp-widget){display:none!important}
-}
 </style>
 </body></html>
