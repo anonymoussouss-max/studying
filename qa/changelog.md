@@ -230,3 +230,9 @@
 - No novel findings in 461–470. Non-tap findings are known classes: S2 `count` stale redraws after `tq:kgbackundo` (runs 464, 465, 468), `id:kt-return` (467), S1 `reload` timer diffs (run 466), S2 `iroha` (runs 462, 468).
 - Job `qa-phase2` had auto-restarted twice on resumes (restarts 2), so it was stopped and restarted fresh at ~22:13 UTC with keepalive 12 h to reset the counter; it resumes from run 472. Run 471 is being re-run separately.
 - Sweep continues from run 472.
+
+## Phase 2 triage — runs 471–472 (22 Dec 2026)
+
+- Run 471 re-run completed into `/tmp/kg-phase2-rerun471` (imported/01:25/360×740/slow/keyboard: 242 features, 11 failed, 12 findings — all tap targets) and the record was merged into `runs.jsonl`. The crashed line from the stop is superseded; triage now reports 372 valid records (101–472), 0 crashed, 0 missing.
+- Run 472 has only the known stale-redraw `count` on "Return to quarters" plus tap findings. No novel findings.
+- Job `qa-phase2` restarted fresh at ~22:13 UTC (restarts 0) and continues from run 473.
