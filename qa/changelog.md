@@ -216,3 +216,10 @@
 - Triage: 348 valid records (101–448), 0 crashed, 0 missing. The only novel item since run 414 was run 445 S3 `noop` on `a:cvol` (Volume slider, settings/companions) — a duplicate of already-logged BUG-012 (run 333, open P3 dead control). Updated BUG-012 in `qa/bug-log.csv` to runs `333 445`, occurrences 2.
 - Other non-tap findings are known classes: S2 `count` stale redraws (`tq:kgbackundo`, "Return to quarters", "Return to your session", `id:kg-resume`, `a:go` in runs 438, 443, 447, 448), S1 `reload` timer diffs (runs 438, 440), S2 `iroha` (run 444), run 444 S3 `layout` on `a:rkask` (existing layout class, see BUG-011/known `layout` kinds).
 - Job `qa-phase2` is running (restarts 1). Sweep continues from run 449.
+
+## Phase 2 triage — runs 449–460 (22 Dec 2026)
+
+- Triage: 360 valid records (101–460), 0 crashed, 0 missing, no novel findings since run 445 (the already-logged BUG-012 duplicate).
+- Run 459 S2 `count` on `sync.merge` ("after sync load: pinboard says 6 due, the due list has 5") is the known reload-timer class, identical to run 382: `pull()` ends in `location.reload()`, and the first `KgBack.check()` 2.5 s after load re-dates one overdue review (count drops 6→5) before the next redraw. No app bug.
+- Other non-tap findings are known classes: S2 `count` stale redraws after `tq:kgbackundo` (runs 449, 457, 458: pinboard 5 vs due list 13), "Return to your session" / `id:kt-return` / "Return to quarters" (runs 455, 460), S2 `iroha` (run 456).
+- Job `qa-phase2` is running (restarts 1). Sweep continues from run 461.
