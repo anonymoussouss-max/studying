@@ -162,3 +162,10 @@
 - Triage: 249 valid records (101–349), 0 crashed, 0 missing, no novel findings since run 347.
 - Run 349 (`huge` data, 768×1024, took 1659 s) had one `count` finding, `form:hb-cue` on plan/countdown ("habit view was not redrawn after a desk change"). Known transient stale-redraw class: `KgDesk.changed()` debounces the redraw by 120 ms (`index.html:5463`) and the check runs before the timer fires; screenshot shows the "Cue saved." toast with the card updated. No app bug.
 - Sweep continues from run 350.
+
+## Phase 2 triage — runs 350–362 (22 Dec 2026)
+
+- Triage: 262 valid records (101–362), 0 crashed, 0 missing.
+- Run 354 (`normal`, 05:00, 768×1024, midnight) confirmed BUG-011 three more times — `btn:⤢` on study/reviewroom, study/session and progress/mocks all report 830px > 768px with `button.kd-spot` / `#mp-widget` widest (evidence `run-354/f3–f5.png`, modal open over the wide-dock page). Bug log updated (runs 325 337 354).
+- Run 362 (`offline`) `a:syncpush "Save to cloud now"` no-op is a harness artifact: `a:syncnew "Create a sync code"` had already run a push that failed offline and rendered "Sync failed: Failed to fetch"; pushing again fails with the identical message and no storage change. `a:syncpush` added to `NOOP_SKIP` in `tools/review-runs.cjs`; `tests/qa-triage.test.cjs` pins it.
+- Sweep continues from run 363.
