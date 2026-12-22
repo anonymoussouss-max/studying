@@ -85,3 +85,8 @@
 
 - Triage: 93 valid records (101–193), 0 crashed, 0 missing, 0 confirmed app bugs.
 - No novel findings: every finding in runs 181–193 is in a known class (tap, count, reload, console, iroha). No harness or changelog code change this pass; sweep continues.
+
+## Phase 2 triage — runs 194–205 (22 Dec 2026)
+
+- Triage: 105 valid records (101–205), 0 crashed, 0 missing, 0 confirmed app bugs.
+- No novel findings: every finding in runs 194–205 is in a known class (tap, count, reload, console, iroha). Sweep continues from run 206.
