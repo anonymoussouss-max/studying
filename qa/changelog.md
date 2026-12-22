@@ -169,3 +169,10 @@
 - Run 354 (`normal`, 05:00, 768×1024, midnight) confirmed BUG-011 three more times — `btn:⤢` on study/reviewroom, study/session and progress/mocks all report 830px > 768px with `button.kd-spot` / `#mp-widget` widest (evidence `run-354/f3–f5.png`, modal open over the wide-dock page). Bug log updated (runs 325 337 354).
 - Run 362 (`offline`) `a:syncpush "Save to cloud now"` no-op is a harness artifact: `a:syncnew "Create a sync code"` had already run a push that failed offline and rendered "Sync failed: Failed to fetch"; pushing again fails with the identical message and no storage change. `a:syncpush` added to `NOOP_SKIP` in `tools/review-runs.cjs`; `tests/qa-triage.test.cjs` pins it.
 - Sweep continues from run 363.
+
+## Phase 2 triage — runs 363–376 (22 Dec 2026)
+
+- Triage: 276 valid records (101–376), 0 crashed, 0 missing.
+- Run 370 (`corrupt`/`hostile`, 360×740) `a:forgetchat` on library/savednotes reported "page scrolls sideways (30631px > 1440px)". The click cleared `iroha-chat`/`ame-chat` and called `location.reload()`, so the check sampled while the reload was in flight (the mobile layout width expands to 1440 = 4×360 when a non-fixed element overflows); 30631px matches a 3000-char unbroken hostile string at ~10px/char. Exact-seed replay (`--from=370 --to=370`) gave 11 findings with none layout, so not confirmed; kept as a watch item and not excluded from the check.
+- Harness: `check()` now waits for `domcontentloaded` before evaluating `pageCheck`, so a page mid-reload is never sampled; `tests/qa-triage.test.cjs` pins it.
+- Sweep continues from run 377.

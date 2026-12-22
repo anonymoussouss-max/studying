@@ -229,6 +229,7 @@ async function run(browser, S, PORT, room) {
     fs.writeFileSync(path.join(ev, id + '.json'), JSON.stringify({ finding: f, console: consoleLog.slice(-30), network: netLog.slice(-30), storageDiff: diff, order: order.slice(-15) }, null, 1)); f.evidence = path.relative(OUT, path.join(ev, id)); };
   const seenMsg = new Set();
   const check = async (page, who, label) => {
+    await page.waitForLoadState('domcontentloaded').catch(() => {});
     let r; try { r = await page.evaluate(pageCheck, { phone, corrupt, }); } catch (e) { return; }
     for (const [kind, msg] of r.out) { const key = kind + msg.replace(/\d+/g, '#').slice(0, 90); if (seenMsg.has(key)) continue; seenMsg.add(key);
       const f = bad(kind === 'text' || kind === 'reach' || kind === 'count' || kind === 'dup' || kind === 'storage' ? 'S2' : kind === 'layout' ? 'S3' : 'S4', kind, `${who} ${label}: ${msg}`); if (kind !== 'tap') await evidence(page, f); }
