@@ -40,7 +40,14 @@ test('harness no-op exclusions skip idempotent summon and Start reviews, keep co
   const skip = new RegExp(m[1].slice(1, m[1].lastIndexOf('/')), 'i');
   assert.ok(skip.test('a:summon ⚔ Fight'));
   assert.ok(skip.test('a:kgsrgo Start reviews'));
+  assert.ok(skip.test('a:stk 📊 First Mock'));
+  assert.ok(skip.test('a:weekidea Ask Iroha for one idea'));
   assert.ok(!skip.test('a:conf Okay'));
+});
+test('harness fingerprint hashes storage contents and form-noop checks only the first submit', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /mix\(k \+ '=' \+ v\)/);
+  assert.match(src, /if \(fBefore && hits\[curFeature\] === 1\)/);
 });
 test('harness only flags a no-op when the click actually landed', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');

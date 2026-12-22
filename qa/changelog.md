@@ -36,3 +36,16 @@
   - run 124 `a:kgsrgo "Start reviews"`: `srStart` routes to the spaced-reviews tab or only shows a companion bubble when that tab is already open; no state change by design. Added `a:kgsrgo` to `NOOP_SKIP`.
   - run 125 `a:summon "⚔ Fight"`: re-summoning an already-active boss only rewrites identical fields (`Object.assign`), so storage and DOM are identical by design. Added `a:summon` to `NOOP_SKIP`.
 - Known artifact classes still dominate (tap targets under 32 px, stale view count, reload timer, expected relay console noise).
+
+## Phase 2 triage — runs 121–139 (22 Dec 2026)
+
+- Triage via `node qa/phase2-triage.cjs`: runs through 139, 0 crashed, 0 missing, 0 confirmed app bugs.
+- Harness hardening in `tools/review-runs.cjs` (applies from the next batch process, runs 141+):
+  - `behaveFP` now hashes the full contents of `localStorage`, not just value lengths, so state changes that keep the same byte length (e.g. confidence digit 3→4) are seen.
+  - `form-noop` checks only the first submit of each form per run: resubmitting unchanged preferences repeats the same "Saved…" status and identical storage by design (verified live on `learningprefs`: first submit changes text and storage).
+  - `NOOP_SKIP` adds `a:stk` (sticker banter) and `a:weekidea` (AI idea request): both only give companion-bubble feedback, which is silent when the companion is muted or offline.
+- New no-op findings triaged from runs 130–138, all harness artifacts, no app change:
+  - `a:conf` (runs 121, 136): confidence dots change only `on` classes and same-length storage — live probe confirmed the state changes. Covered by the storage-content hash.
+  - `a:stk` (run 130): sticker banter suppressed while muted/on break; `a:lecset` (run 132): study set renders correctly on the notes tab (probe shows `.kg-studyset` and changed text); `a:weekidea` (run 134): offline AI request ends in a companion bubble only.
+  - `form:learningprefs` (run 138): resubmission of unchanged prefs.
+- `tests/qa-triage.test.cjs` extended (5 tests, 1089 total passing).
