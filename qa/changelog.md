@@ -223,3 +223,10 @@
 - Run 459 S2 `count` on `sync.merge` ("after sync load: pinboard says 6 due, the due list has 5") is the known reload-timer class, identical to run 382: `pull()` ends in `location.reload()`, and the first `KgBack.check()` 2.5 s after load re-dates one overdue review (count drops 6→5) before the next redraw. No app bug.
 - Other non-tap findings are known classes: S2 `count` stale redraws after `tq:kgbackundo` (runs 449, 457, 458: pinboard 5 vs due list 13), "Return to your session" / `id:kt-return` / "Return to quarters" (runs 455, 460), S2 `iroha` (run 456).
 - Job `qa-phase2` is running (restarts 1). Sweep continues from run 461.
+
+## Phase 2 triage — runs 461–470 (22 Dec 2026)
+
+- Triage: 370 valid records excluding crashed run 471; runs 101–470 complete with 0 missing (run 471 crashed when the job was stopped to reset its restart counter and is being re-run into `/tmp/kg-phase2-rerun471`).
+- No novel findings in 461–470. Non-tap findings are known classes: S2 `count` stale redraws after `tq:kgbackundo` (runs 464, 465, 468), `id:kt-return` (467), S1 `reload` timer diffs (run 466), S2 `iroha` (runs 462, 468).
+- Job `qa-phase2` had auto-restarted twice on resumes (restarts 2), so it was stopped and restarted fresh at ~22:13 UTC with keepalive 12 h to reset the counter; it resumes from run 472. Run 471 is being re-run separately.
+- Sweep continues from run 472.
