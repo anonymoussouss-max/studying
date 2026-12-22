@@ -59,3 +59,10 @@
   - `NOOP_SKIP` adds `a:qconf` (re-picking the already-selected choice is idempotent, `index.html:9080`) and `a:kgcdir` (OS directory picker, `index.html:25068`, cannot be answered by the harness).
 - Triaged classes: `a:conf`, `a:studied`, `a:kgbook`, `a:kglecrev`, `a:kglecdel`, `a:cskstat` (run 141–145) were clicks landing on the leftover `kdl-box`/`kg-news` overlay; `a:cskstat` and `a:kglecdel` are also `confirm()`-gated; `a:verdict` is an AI verdict request handled like `a:weekidea`.
 - `tests/qa-triage.test.cjs`: 7 tests, full suite 1090 passing.
+
+## Phase 2 triage — runs 152–160 (22 Dec 2026)
+
+- Triage: 52 valid records (101–152), runs 153–160 crashed and were dropped from `runs.jsonl` (backup `runs.jsonl.bak-crashed`) so the loop re-runs them; 0 confirmed app bugs.
+- The batch process died after run 152 (`page.waitForTimeout: Target page, context or browser has been closed`) and every later run failed at `newContext` because a single Chromium process was shared across the batch. `tools/review-runs.cjs` now relaunches the browser between runs when `browser.isConnected()` is false.
+- Run 152 `a:syncpush "Save to cloud now"` (settings/sync, slow network): `push()` (`index.html:9508`) does a GET then a POST to the sync endpoint; the harness route delays each by 0.8–3.3 s, so the sync message rendered after the 0.95 s fingerprint window. In the `slow` network profile the no-op check now keeps polling up to ~9.6 s before flagging any control, since any async response can land late.
+- `tests/qa-triage.test.cjs`: new test for the browser relaunch and slow-network polling; full suite 1091 passing. Sweep resumed from run 153.

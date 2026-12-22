@@ -288,7 +288,7 @@ async function run(browser, S, PORT, room) {
       if (S.E === 'rushed' && chance(0.3)) { const other = pick(visits); await gotoTab(other[0], other[1]); await gotoTab(sec, tab); }
       if (S.E === 'interrupted' && chance(0.12)) { order.push('reload'); await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(600); await ctxA.clock.runFor(1000).catch(() => {}); await back(sec, tab); }
       if (S.E === 'interrupted' && chance(0.05)) { order.push('back button'); await p.goBack().catch(() => {}); await p.waitForTimeout(300); await back(sec, tab); }
-      if (beforeFP && acted) { await p.waitForTimeout(150); let afterFP = await behaveFP(p); if (afterFP === beforeFP) { await p.waitForTimeout(800); afterFP = await behaveFP(p); } if (afterFP && afterFP === beforeFP && dialogs.length === dPre) { const f = bad('S3', 'noop', `action ${c.key} "${c.text}" changed nothing on ${sec}/${tab} (same text, DOM, tab, dialog state and storage)`); await evidence(p, f); } }
+      if (beforeFP && acted) { await p.waitForTimeout(150); let afterFP = await behaveFP(p); if (afterFP === beforeFP) { await p.waitForTimeout(800); afterFP = await behaveFP(p); } if (S.D === 'slow' && afterFP === beforeFP) { for (let k = 0; k < 24 && afterFP === beforeFP; k++) { await p.waitForTimeout(400); afterFP = await behaveFP(p); } } if (afterFP && afterFP === beforeFP && dialogs.length === dPre) { const f = bad('S3', 'noop', `action ${c.key} "${c.text}" changed nothing on ${sec}/${tab} (same text, DOM, tab, dialog state and storage)`); await evidence(p, f); } }
       await check(p, 'ayan', `${sec}/${tab} ${c.key}`);
       // forms on this page: fill and send one
       if (chance(0.5)) { const fs2 = await p.evaluate(fillForms, { hostile: S.E === 'hostile', text: S.E === 'hostile' ? HOSTILE : NORMAL, day, mark: MARK }).catch(() => []);
@@ -410,8 +410,10 @@ if (require.main === module) (async () => {
   process.env.OLU_ORIGINS = `http://localhost:${PORT},http://127.0.0.1:${PORT}`; process.env.OLU_DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'olu-rv-')), 'room.json');
   process.env.OLU_PAGE = `http://localhost:${PORT}/universe.html`;
   const PS = require(path.join(ROOT, 'tools', 'pavilion-server.cjs')), O = require(path.join(ROOT, 'universe', 'core.js'));
-  const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost,127.0.0.1' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+  const launchOpts = { proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost,127.0.0.1' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] };
+  let browser = await chromium.launch(launchOpts);
   for (let n = FROM; n <= TO; n++) {
+    if (!browser.isConnected()) { try { await browser.close(); } catch (e) {} browser = await chromium.launch(launchOpts); }
     const S = scenario(n);
     const data = { room: O.blank(), auth: { tokens: {}, invites: {} } }, server = PS.makeServer({ data, persist: false, tickMs: 2000 });
     await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const url = `http://127.0.0.1:${server.address().port}`;

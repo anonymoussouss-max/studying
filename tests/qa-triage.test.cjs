@@ -62,3 +62,9 @@ test('harness only flags a no-op when the click actually landed', () => {
   assert.match(src, /const acted = await act\(c, how\);\s*if \(!acted\)/);
   assert.match(src, /if \(beforeFP && acted\)/);
 });
+test('harness relaunches a dead browser between runs and waits out slow-network responses for any action', () => {
+  const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
+  assert.match(src, /if \(!browser\.isConnected\(\)\)[^\n]*browser = await chromium\.launch\(launchOpts\)/);
+  assert.match(src, /if \(S\.D === 'slow' && afterFP === beforeFP\) \{ for \(let k = 0; k < 24/);
+  assert.doesNotMatch(src, /c\.key === 'a:syncpush'/);
+});
