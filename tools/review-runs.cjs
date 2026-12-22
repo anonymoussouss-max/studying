@@ -243,7 +243,7 @@ async function run(browser, S, PORT, room) {
   // ---- the crawl: every page, every tab, every control, in a shuffled order ----
   const SECS = await p.evaluate(() => Object.fromEntries(Object.entries(window.MoonLab.SECTIONS).map(([k, v]) => [k, v.map(t => t[0])]))).catch(() => ({}));
   const visits = shuffle(Object.entries(SECS).flatMap(([s, tabs]) => tabs.map(t => [s, t]))).concat([['today', 'today']]);
-  const per = Math.max(4, Math.ceil(CLICKS / visits.length)), clicked = new Map();
+  const per = Math.max(4, Math.ceil(CLICKS / visits.length)), clicked = new Map(), pressed = new Set();
   const gotoTab = async (sec, tab) => { await p.evaluate(([s, t]) => { if (location.pathname.endsWith('index.html') || location.pathname === '/') { location.hash = '#' + s; window.MoonLab.show(s, t); } }, [sec, tab]).catch(() => {}); await p.waitForTimeout(120); };
   const back = async (sec, tab) => { if (!/\/index\.html$|\/$/.test(new URL(p.url()).pathname)) { order.push('← back to the desk'); await p.goto(A + '/index.html', { waitUntil: 'domcontentloaded' }).catch(() => {}); await p.waitForTimeout(700); await ctxA.clock.runFor(1200).catch(() => {}); } await gotoTab(sec, tab); };
   const fpAt = async (p, sel) => { const fp = await behaveFP(p); const skip = sel ? await p.evaluate(s => { const el = document.querySelector(s); return !!(el && (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true')); }, sel).catch(() => false) : false; return { fp, skip }; };
@@ -264,7 +264,6 @@ async function run(browser, S, PORT, room) {
   let steps = 0;
   for (const [sec, tab] of visits) {
     curFeature = `tab:${sec}/${tab}`; order.push(curFeature); hits[curFeature] = (hits[curFeature] || 0) + 1;
-    const pressed = new Set();
     await back(sec, tab); await p.waitForTimeout(80); await check(p, 'ayan', curFeature);
     for (let i = 0; i < per && steps < CLICKS; i++) {
       const cover = await p.evaluate(() => { const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2), main = document.getElementById('kg-main'); if (!el || !main || main.contains(el)) return ''; let o = el; while (o.parentElement && o.parentElement !== document.body) o = o.parentElement; return o.id || o.className || o.tagName; }).catch(() => '');

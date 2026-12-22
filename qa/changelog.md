@@ -117,3 +117,9 @@
 
 - Triage: 165 valid records (101–265), 0 crashed, 0 missing, 0 confirmed app bugs.
 - No novel findings: every finding in runs 254–265 is in a known class (tap, count, reload, console, iroha). Sweep continues from run 266.
+
+## Phase 2 triage — runs 266–277 (22 Dec 2026)
+
+- Triage: 177 valid records (101–277), 0 crashed, 0 missing, 0 confirmed app bugs.
+- One novel finding, harness-side: run 276 `a:kgdockfont "Small"` reported on settings/lecture (empty/21:55/1280×800/conflict/hostile). Screenshot shows the settings sidebar with Companions active — a random click on the sidebar had switched the page from Lecture source to Companions mid-visit, and the Companions-only "Small" dock-font button was already set from an earlier visitors pass in the same run, so pressing it again is an idempotent no-op. The first-press tracker (`pressed`) was per tab visit, so it missed this; it now spans the whole run.
+- `tests/qa-triage.test.cjs` updated to assert the per-run tracker; sweep continues from run 278.

@@ -68,9 +68,10 @@ test('harness relaunches a dead browser between runs and waits out slow-network 
   assert.match(src, /if \(S\.D === 'slow' && afterFP === beforeFP\) \{ for \(let k = 0; k < 24/);
   assert.doesNotMatch(src, /c\.key === 'a:syncpush'/);
 });
-test('harness only flags the first press of a control per tab visit and skips the AI verdict action', () => {
+test('harness only flags the first press of a control per run and skips the AI verdict action', () => {
   const src = fs.readFileSync(path.join(root, 'tools', 'review-runs.cjs'), 'utf8');
-  assert.match(src, /const pressed = new Set\(\);/);
+  assert.match(src, /clicked = new Map\(\), pressed = new Set\(\);/);
+  assert.ok(src.indexOf('pressed = new Set()') < src.indexOf('for (const [sec, tab] of visits)'), 'pressed tracker spans the whole run, not one visit');
   assert.match(src, /const repeat = pressed\.has\(c\.key\); pressed\.add\(c\.key\);/);
   assert.match(src, /c\.key !== 'a:tab' && !repeat && !NOOP_SKIP\.test/);
   const skip = src.match(/const NOOP_SKIP = (\/[^\n]+\/i);/);
