@@ -8610,9 +8610,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
 
   async function buildDojoWave(chId, modeHint) {
     const c = chap(chId); if (!c) return { error: 'no-chapter' };
-    await M.loadBank(c.subj);
     const br = DOJO_BRIDGE[chId] || {};
-    const bankArr = (await M.loadBank(c.subj)) || [];
+    const bankArr = (M.loadBank ? await M.loadBank(c.subj) : []) || [];
     const pool = bankArr.filter(b => {
       if (L.badBank && L.badBank[b.id]) return false;
       if (b.ch === chId || (br.chs && br.chs.includes(b.ch))) {
@@ -8668,13 +8667,16 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       }
     }
 
-    // Dual-Flavor Wave Mixing (#2):
+    // Dual-Flavor Wave Mixing (#2): escape regex metacharacters so topics like "|x-2|" or "(optional)" never throw
+    const escRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pwTerms = notes.pwTopics.map(t => String(t || '').trim().split(/\s+/)[0]).filter(w => w && w.length > 3).map(escRe);
+    const alTerms = notes.allenTopics.map(t => String(t || '').trim().split(/\s+/)[0]).filter(w => w && w.length > 3).map(escRe);
     // Slot A: PW Rigor / multi-step derivation flavor
-    const pwRe = new RegExp((notes.pwTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'equation|root|sum|prove|value', 'i');
+    const pwRe = new RegExp(pwTerms.length ? pwTerms.join('|') : 'equation|root|sum|prove|value', 'i');
     if (picked.length < 5) takeFrom(pool.filter(b => pwRe.test((b.topic || '') + ' ' + (b.t || ''))), 'PW Notes · Multi-Step Rigor', escalate);
 
     // Slot B: ALLEN Kota heuristic / boundary / graphical / count flavor
-    const alRe = new RegExp((notes.allenTopics.map(t => t.split(/\s+/)[0]).filter(w => w && w.length > 3).join('|')) || 'how many|minimum|maximum|graph|case|configuration|range', 'i');
+    const alRe = new RegExp(alTerms.length ? alTerms.join('|') : 'how many|minimum|maximum|graph|case|configuration|range', 'i');
     if (picked.length < 5) takeFrom(pool.filter(b => alRe.test((b.topic || '') + ' ' + (b.t || ''))), 'ALLEN Notes · Boundary & Speed', escalate);
 
     // Fill remaining up to 5 with distinct skill families (escalating to hard/proof-tier on 5/5 or wave >= 2)
@@ -8697,7 +8699,9 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const prevSeen = (L.dojo && L.dojo.ch === chId && Array.isArray(L.dojo.seenIds)) ? L.dojo.seenIds : [];
     L.dojo = { ch: chId, chs: [chId], state: 'loading', at: Date.now(), limit: 25 * 60000, seenIds: prevSeen };
     save(); M.render();
-    const w = await buildDojoWave(chId, modeHint);
+    let w;
+    try { w = await buildDojoWave(chId, modeHint); }
+    catch (err) { w = { error: (err && err.message) || 'error' }; }
     if (w.error || !w.qs || !w.qs.length) {
       L.dojo = { ch: chId, chs: [chId], state: 'error', err: w.error || 'bank', seenIds: prevSeen };
       save(); return M.render();
