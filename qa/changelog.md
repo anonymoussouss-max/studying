@@ -203,3 +203,10 @@
 - Harness fix: added `\ba:syncpull\b` to `NOOP_SKIP` in `tools/review-runs.cjs` (with comment) and pinned it in `tests/qa-triage.test.cjs`. `node --test tests/qa-triage.test.cjs` 12/12 pass; `node --test tests/*.test.cjs` 1096 tests, 1096 pass, 0 fail.
 - Other non-tap findings in 413–424 are known classes: S1 `reload` timer diffs (runs 417, 424), S2 `count` stale redraws after "Return to quarters" / "Return to your session" / `a:tab` / `tq:kgbackundo` (runs 417, 419, 421, 422, 424).
 - Job `qa-phase2` is running (restarts 1). Sweep continues from run 425.
+
+## Phase 2 triage — runs 425–436 (22 Dec 2026)
+
+- Triage: 336 valid records (101–436), 0 crashed, 0 missing, no novel findings since run 414.
+- Run 427 hit the same `a:syncpull` repeat noop as run 414; with the new `NOOP_SKIP` entry it was correctly not flagged novel.
+- Other non-tap findings are known classes: S2 `count` stale redraws (`tq:kgbackundo`, "Return to quarters", "Return to your session" in runs 426, 429, 431, 436); S1 `reload` timer diffs (run 431); S2 `iroha` (run 435); run 431 S2 `console` on `tab:library/memory` from the `aierror` mock — HTTP 500 logged by `aiReact`, then `res.json()` on the already-read error body throws "body stream already read" (`index.html:3625-3626`) and the catch still shows the fallback line.
+- Job `qa-phase2` is running (restarts 1). Sweep continues from run 437.
