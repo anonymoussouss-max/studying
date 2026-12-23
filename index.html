@@ -7757,6 +7757,7 @@ window.KG_RECALL = {
         save();
         window.MoonLab.go('study', window.MoonLab.PANELS?.srs ? 'srs' : 'reviewroom');
         render();
+        requestAnimationFrame(() => { const el = document.querySelector('[data-kg="srsession-q"]'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
       } else if (lec.length || skills.length) {
         window.MoonLab.go('study', 'srs');
         render();
@@ -13126,7 +13127,10 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   };
   M.ACTIONS.kgcustomsubj = b => { customSel.subj = b.dataset.v; customSel.ids = []; M.render(); };
   M.ACTIONS.kgcustomstart = () => { if (customSel.ids.length) window.__kgStartCustom?.(customSel.subj, customSel.ids.slice()); };
-  document.addEventListener('change', e => { const c = e.target.closest?.('[data-kgcustomlec]'); if (!c) return; const id = c.value; if (c.checked) { if (!customSel.ids.includes(id)) customSel.ids.push(id); } else customSel.ids = customSel.ids.filter(x => x !== id); M.render(); });
+  document.addEventListener('change', e => { const c = e.target.closest?.('[data-kgcustomlec]'); if (!c) return; const id = c.value; if (c.checked) { if (!customSel.ids.includes(id)) customSel.ids.push(id); } else customSel.ids = customSel.ids.filter(x => x !== id);
+    const box = c.closest('[data-kg="custom-classroom"]') || document;
+    const sb = box.querySelector('[data-a="kgcustomstart"]'); if (sb) sb.disabled = !customSel.ids.length;
+    const cnt = box.querySelector('[data-kgcustomcount]'); if (cnt) { const k = customSel.ids.length; cnt.textContent = `${k} lecture${k === 1 ? '' : 's'} · ${k * 6} questions`; } });
   M.PANELS.srs = () => {
     if (window.__kgOnBreak) return '<section class="kl-card"><p class="kl-eyebrow">🔁 SPACED REVIEWS</p><h3>Paused for your break</h3><p class="kl-small">Nothing is due while you rest. The schedule moves with the break.</p></section>';
     const due = window.__kgDueAll ? window.__kgDueAll() : null, d = today(), miss = due ? due.misses : (L.attempts || []).filter(x => !x.ok && x.due && x.due <= d), cards = due ? due.cards : (L.cards || []).filter(c => c.due && c.due <= d), lec = due ? due.lectures : lecDue(), mix = window.__kgLecDue?.() || [], n = miss.length + cards.length;
@@ -13137,8 +13141,14 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     const back = (() => { try { return window.KgBack?.line?.() || ''; } catch (e) { return ''; } })();
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const ss = L.srSession && L.srSession.d === d ? L.srSession : null, aq = L.ask && L.ask.q;
+    const srLive = ss && aq ? `<div class="kl-banner live" data-kg="srsession">🔁 Review session · ${ss.n || 0} answered · ${srDueN()} still due <button class="kl-ghost" data-a="srend">End session</button></div>
+      <article class="kl-card kl-q" data-kg="srsession-q"><p class="kl-eyebrow">${aq.kind === 'card' ? 'FROM YOUR DECK' : 'IROHA ASKS'}${aq.ch ? ' · ' + esc(chName(aq.ch)) : ''}</p><h3>${esc(aq.text)}</h3>
+        <textarea id="kl-ans" rows="4" placeholder="Answer from memory. No book."></textarea>
+        ${aq.kind === 'card' || aq.kind === 'miss' ? (L.ask.rev ? `<div class="kl-back"><b>Your saved answer:</b> ${esc(aq.back || '(none saved)')}</div>` : '<button data-a="reveal">Reveal the saved answer</button>') : ''}
+        <div class="kl-row"><button class="kl-primary" data-a="grade" data-g="got">✔ Got it</button><button data-a="grade" data-g="shaky">〜 Shaky</button><button data-a="grade" data-g="miss">✘ Missed</button><button class="kl-ghost" data-a="askai">Check with Dr Iroha</button></div></article>` : '';
     return `<section class="kl-card" data-kg="srs"><p class="kl-eyebrow">🔁 SPACED REVIEWS · ${all} DUE TODAY</p>${back}<h3>${all ? 'Oldest first, about ten minutes each' : 'Nothing is due today'}</h3><p class="kl-small">One rule for everything since 12 Dec 2026: the next date comes from how the last answer went and how long it had been (wrong: tomorrow; needed help: 1 to 3 days; recalled it yourself: 3 to 7; sure, checked by Iroha: 1 to 2 weeks, then up to 2 months). Whatever you don't reach today is still due tomorrow.</p></section>
-      <section class="kl-card"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
+      <section class="kl-card" data-kg="srs-questions"><h3>Questions and cards <small>${miss.length} missed · ${cards.length} from your deck</small></h3>${srLive}${n ? `<p class="kl-small">One at a time, from memory. Mark each Got it, Shaky or Missed and the next one follows, until none are due.</p><button class="kl-primary" data-a="kgsrgo">Start a review session (${n})</button>` : '<p class="kl-small">None due.</p>'}</section>
       ${customClassroomHTML()}
       <section class="kl-card"><h3>Lecture checks <small>${lec.length} due</small></h3>${lec.map(e => `<div class="kl-li"><span>${esc(label(e))}<small>due ${esc(e.due)} · check ${Math.min(GAPS.length, (e.stage || 0) + 1)} of ${GAPS.length}</small></span><button data-a="kglecrev" data-v="${esc(e.id)}">Revise with Iroha</button><button data-a="kglecok" data-v="${esc(e.id)}" title="Record this check as passed">Recalled it</button><button data-a="kglecshaky" data-v="${esc(e.id)}" title="Record this check as needing another review">Needed help</button></div>`).join('') || '<p class="kl-small">None due. Lectures saved in the lecture log get their checks scheduled.</p>'}</section>
       ${skDue.length ? `<section class="kl-card"><h3>Skills due <small>${skDue.length}</small></h3>${skDue.map(s => `<div class="kl-li"><span>${esc(s.subj)} · ${esc(s.name)}<small>next ${esc(s.next)}</small></span><button data-a="skrec" data-k="ok" data-v="${esc(s.id)}" title="Record this skill as recalled without help">Recalled it</button><button data-a="skrec" data-k="hint" data-v="${esc(s.id)}" title="Record this skill as needing another review">Needed help</button><button class="kl-ghost" data-a="skskip" data-v="${esc(s.id)}" title="Move it to tomorrow without a result">Not today</button></div>`).join('')}<p class="kl-small">One press records the result and sets the next date. Or start a review block to be tested on them.</p></section>` : ''}
@@ -18132,6 +18142,24 @@ You may not delete notes or history, change cultivation progress, or touch accou
       if (!(L().skills || []).some(s => (s.lectures || []).includes(e.id))) (L().skills = L().skills || []).push({ id: 'sk-' + e.id, name: String(e.topic || api.label(e)).slice(0, 120), subj: e.subj, ch: e.ch || '', lectures: [e.id], made: e.made || d, strength: 'new' });
       items.push({ lec: e.id, title: api.label(e), subj: e.subj || '', skills: L().skills.filter(s => (s.lectures || []).includes(e.id)).map(s => s.id) });
     }
+    const guDue = (() => { try { return window.KgDue?.guItems?.(d) || []; } catch (x) { return []; } })();
+    for (const g of guDue) {
+      if (only && !((g.lec && only.lecs.includes(g.lec)) || (g.sk && only.sks.includes(g.sk)))) continue;
+      const essId = String(g.id || '').split('|')[1] || '';
+      let s = g.sk ? sk(g.sk) : null;
+      if (!s && essId) s = (L().skills || []).find(x => (x.ess || []).includes(essId));
+      if (!s && g.lec) s = (L().skills || []).find(x => (x.lectures || []).includes(g.lec));
+      if (!s) {
+        const sid = 'sk-gu-' + String(g.id || uid()).replace(/[^a-z0-9]+/gi, '-').slice(0, 80);
+        s = sk(sid);
+        if (!s) { s = { id: sid, name: String(g.short || g.title || 'Gu check').slice(0, 120), subj: g.subj || '', ch: '', lectures: g.lec ? [g.lec] : [], ess: essId ? [essId] : [], made: d, strength: 'new', next: g.due }; (L().skills = L().skills || []).push(s); }
+      }
+      if (g.lec && !(s.lectures || []).includes(g.lec)) s.lectures = (s.lectures || []).concat(g.lec);
+      const linkedLec = g.lec && (L().lectures || []).some(e => e.id === g.lec) ? g.lec : '';
+      const lecItem = linkedLec ? items.find(i => i.lec === linkedLec) : null;
+      if (lecItem) { if (!lecItem.skills.includes(s.id)) lecItem.skills.push(s.id); }
+      else items.push({ lec: linkedLec, title: g.title || 'Gu check', subj: g.subj || '', skills: [s.id] });
+    }
     const taken = new Set(items.flatMap(i => i.skills)), loose = (L().skills || []).filter(s => !taken.has(s.id) && (only ? only.sks.includes(s.id) : s.next && s.next <= d));
     if (loose.length) items.push({ lec: '', title: 'Skills due for review', subj: '', skills: loose.map(s => s.id) });
     const pick = subj ? items.filter(i => !i.subj || i.subj.toLowerCase().startsWith(subj.toLowerCase().slice(0, 4))) : items;
@@ -18367,7 +18395,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const ws = norm(L().ws), last = (L().wsHist || []).slice(-1)[0]; let n = 0; try { n = +window.__kgSrDue?.() || 0; } catch (e) {}
     let live = ''; if (ws) try { live = card(ws); } catch (e) { console.error('[review block card]', e); live = `<section class="kws"><p class="kws-k">ACTIVE SESSION · SPACED REVIEW</p><h3>${esc(ws.title)}</h3><div class="kws-row"><button type="button" class="kws-p" data-ws="open">Open chatbox</button><button type="button" data-ws="finish">Finish and see the report</button></div></section>`; }
     const head = ws ? live : `<section class="kws" data-kg="srs-classroom" aria-label="Spaced Repetition Classroom"><p class="kws-k">🏫 SPACED REPETITION CLASSROOM</p><h3>${n ? 'Ready when you are' : 'Nothing due right now'}</h3>
-      <p class="kws-s">${n ? n + ' due today. ' : ''}Dr. Iroha runs the class: two questions for each review that's due, from your lecture PDFs, weakest skills first, and she diagnoses each mistake. Kaguya sits in now and then. The desk records the evidence and sets the next dates; everything Iroha changes is logged, with Undo.${n && !((window.__kgDueAll?.().lectures.length || 0) + (window.__kgDueAll?.().skills.length || 0)) ? ' Only missed questions or deck cards are due, so Start session opens the review session for them.' : ''}</p>
+      <p class="kws-s">${n ? n + ' due today. ' : ''}Dr. Iroha runs the class: two questions for each review that's due, from your lecture PDFs, weakest skills first, and she diagnoses each mistake. Kaguya sits in now and then. The desk records the evidence and sets the next dates; everything Iroha changes is logged, with Undo.${n && !((window.__kgDueAll?.().lectures.length || 0) + (window.__kgDueAll?.().skills.length || 0) + (window.KgDue?.guItems?.(today()).length || 0)) ? ' Only missed questions or deck cards are due, so Start session opens the review session for them.' : ''}</p>
       <div class="kws-row"><button type="button" class="kws-p" data-ws="start"${n ? '' : ' disabled'}>Start session</button><button type="button" data-ws="open">Open chatbox</button></div></section>`;
 
     return head + (last && last.d === today() && !ws ? reportHTML(last) : '') + baseSrs() + notesHTML() + activityHTML();
@@ -18393,7 +18421,8 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const b = e.target.closest && e.target.closest('[data-ws]'); if (!b) return; e.preventDefault(); const k = b.dataset.ws;
     if (k === 'start') {
       const due = window.__kgDueAll?.();
-      if (due && !due.lectures.length && !due.skills.length && (due.misses.length || due.cards.length)) M.srStart?.();
+      const guN = (() => { try { return (window.KgDue?.guItems?.(today()) || []).length; } catch (x) { return 0; } })();
+      if (due && !due.lectures.length && !due.skills.length && !guN && (due.misses.length || due.cards.length)) M.srStart?.();
       else start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);
     }
     else if (k === 'open') openChat();

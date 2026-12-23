@@ -16,3 +16,11 @@ test('startCustom enforces one subject, six questions per lecture, and hardest f
   assert.ok(html.includes('window.__kgStartCustom = startCustom'), 'the function is exposed');
   assert.ok(html.includes('M.ACTIONS.kgcustomstart'), 'the start action is wired');
 });
+
+test('ticking a revision lecture updates the button and count in place without a full render or scroll jump', () => {
+  const handler = /document\.addEventListener\('change', e => \{ const c = e\.target\.closest\?\.\('\[data-kgcustomlec\]'\);\s*if \(!c\) return;([\s\S]*?)\n  M\.PANELS\.srs/.exec(html);
+  assert.ok(handler, 'the lecture change handler is on the page');
+  assert.ok(!/M\.render\(\)|render\(\)/.test(handler[1]), 'no full render on tick');
+  assert.ok(handler[1].includes('sb.disabled = !customSel.ids.length'));
+  assert.ok(handler[1].includes("cnt.textContent = `${k} lecture${k === 1 ? '' : 's'} · ${k * 6} questions`"));
+});

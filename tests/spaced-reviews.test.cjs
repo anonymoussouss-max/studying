@@ -85,3 +85,26 @@ test('a lecture check moves its own overdue skills to the new check date', () =>
   assert.match(html, /if \(!\(s\.lectures \|\| \[\]\)\.includes\(id\) \|\| s\.lastTested === d0 \|\| !\(s\.next && s\.next <= d0\)\) continue;/);
   assert.match(html, /s\.next = e\.due \|\| add\(d0, GAPS\[GAPS\.length - 1\]\);/);
 });
+
+test('an active review session renders inline at the top of Questions and cards on Spaced reviews', () => {
+  assert.match(html, /const ss = L\.srSession && L\.srSession\.d === d \? L\.srSession : null, aq = L\.ask && L\.ask\.q;/);
+  assert.match(html, /data-kg="srsession">🔁 Review session · \$\{ss\.n \|\| 0\} answered · \$\{srDueN\(\)\} still due <button class="kl-ghost" data-a="srend">End session<\/button>/);
+  assert.match(html, /<article class="kl-card kl-q" data-kg="srsession-q">[\s\S]*?<textarea id="kl-ans"/);
+  assert.match(html, /<button data-a="reveal">Reveal the saved answer<\/button>/);
+  assert.match(html, /<button class="kl-primary" data-a="grade" data-g="got">✔ Got it<\/button><button data-a="grade" data-g="shaky">〜 Shaky<\/button><button data-a="grade" data-g="miss">✘ Missed<\/button><button class="kl-ghost" data-a="askai">Check with Dr Iroha<\/button>/);
+  assert.match(html, /<section class="kl-card" data-kg="srs-questions"><h3>Questions and cards <small>[\s\S]*?<\/small><\/h3>\$\{srLive\}/);
+  assert.match(html, /const el = document\.querySelector\('\[data-kg="srsession-q"\]'\);\s*if \(el && el\.scrollIntoView\) el\.scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\);/);
+});
+
+test('due Gu checks count as classroom review items alongside lectures and skills', () => {
+  assert.match(html, /window\.KgDue\?\.guItems\?\.\(today\(\)\)\.length/);
+  assert.match(html, /const guN = \(\(\) => \{ try \{ return \(window\.KgDue\?\.guItems\?\.\(today\(\)\) \|\| \[\]\)\.length; \} catch \(x\) \{ return 0; \} \}\)\(\);/);
+  assert.match(html, /if \(due && !due\.lectures\.length && !due\.skills\.length && !guN && \(due\.misses\.length \|\| due\.cards\.length\)\) M\.srStart\?\.\(\);/);
+  const fn = /async function start\(subj, only\) \{([\s\S]*?)\n  \}\n  \/\/ Revise any lectures from one subject/.exec(html);
+  assert.ok(fn, 'start is on the page');
+  assert.match(fn[1], /const guDue = \(\(\) => \{ try \{ return window\.KgDue\?\.guItems\?\.\(d\) \|\| \[\]; \} catch \(x\) \{ return \[\]; \} \}\)\(\);/);
+  assert.match(fn[1], /let s = g\.sk \? sk\(g\.sk\) : null;/);
+  assert.match(fn[1], /s = \(L\(\)\.skills \|\| \[\]\)\.find\(x => \(x\.ess \|\| \[\]\)\.includes\(essId\)\);/);
+  assert.match(fn[1], /s = sk\(sid\);\s*\n\s*if \(!s\) \{ s = \{ id: sid, name: String\(g\.short \|\| g\.title \|\| 'Gu check'\)/);
+  assert.match(fn[1], /else items\.push\(\{ lec: linkedLec, title: g\.title \|\| 'Gu check', subj: g\.subj \|\| '', skills: \[s\.id\] \}\);/);
+});
