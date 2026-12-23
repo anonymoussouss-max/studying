@@ -264,3 +264,9 @@
 - Run 510 S3 `layout` on `btn:⤢` (settings/gentle, 768×1024, `exam3/00:05/normal/careful`): page scrolls sideways (830px > 768px), widest `#mp-widget` — the existing BUG-011 wide-dock class. Updated BUG-011 in `qa/bug-log.csv` to runs `325 337 354 444 510`, occurrences 5.
 - Other non-tap findings are known classes: S2 `count` stale redraws ("Moon banner", 508; "Return to quarters" / "Return to your session", 513), S1 `reload` timer diff (508).
 - Job `qa-phase2` is running (restarts 2), batch 515–524 in progress. Sweep continues from run 519.
+
+## Phase 2 triage — runs 519–531 (23 Dec 2026)
+
+- Triage: 431 valid records (101–531), 0 crashed, 0 missing, no novel or `text` findings since run 497.
+- Non-tap findings are known stale-redraw `count` classes: `tq:kgbackundo` (runs 519, 523), `id:kt-return` (520), `a:tab` (525), "Return to quarters" (527).
+- Job `qa-phase2` is running (restarts 2), batch 525–534 in progress. Sweep continues from run 532.
