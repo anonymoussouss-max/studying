@@ -257,3 +257,10 @@
 - Cause: the review block opened at order 101 (`a:kglecrev "Revise with Iroha"`) kept `ws.sk = [sk-lecseed0-0, sk-lecseed0-1]`; later `a:kglecoff` (order 134) removed that lecture's skills from `L.skills` (`index.html:12756`), leaving `ws.sk` dangling. On the next answer, `OPS.grade` rejected its act with "unknown skill" (`need(s, 'unknown skill')`, `index.html:17788`), but `checkAsk` accepted the stale id (it validates against `ws.sk` only, `index.html:17510`) and `OPS.ask` read `sk(c.skill).id` without a guard (`index.html:17761-17765`). The grading prompt's "Skills, weakest first" section was empty, confirming `c.skills = ws.sk.map(sk).filter(Boolean)` resolved nothing.
 - Other non-tap findings: S2 `count` stale redraws on "Return to your session" (501), "Return to quarters" (501, 503), `id:kg-resume` (506); run 495's 37 findings were all tap targets.
 - Job `qa-phase2` auto-restarted once on this resume at 23:52:01 UTC (restarts 2). Sweep continues from run 508.
+
+## Phase 2 triage — runs 508–518 (23 Dec 2026)
+
+- Triage: 418 valid records (101–518), 0 crashed, 0 missing, no novel findings and no `text` findings since run 497.
+- Run 510 S3 `layout` on `btn:⤢` (settings/gentle, 768×1024, `exam3/00:05/normal/careful`): page scrolls sideways (830px > 768px), widest `#mp-widget` — the existing BUG-011 wide-dock class. Updated BUG-011 in `qa/bug-log.csv` to runs `325 337 354 444 510`, occurrences 5.
+- Other non-tap findings are known classes: S2 `count` stale redraws ("Moon banner", 508; "Return to quarters" / "Return to your session", 513), S1 `reload` timer diff (508).
+- Job `qa-phase2` is running (restarts 2), batch 515–524 in progress. Sweep continues from run 519.
