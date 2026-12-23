@@ -1,6 +1,6 @@
-// Subject Focus Practice + Extra ALLEN Bank Loader (23 Dec 2026):
-// 1) Automatically merges allen_tests_{maths,physics,chemistry}.json (JEE Advanced test papers, Phase 2)
-//    and allen_do_yourself_maths.json (in-theory Do Yourself drills, Phase 1) in-place into MoonLab's
+// Subject Focus Practice + Extra ALLEN Bank Loader (24 Dec 2026):
+// 1) Automatically merges allen_tests_{maths,physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2)
+//    and allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
 // 2) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
@@ -16,9 +16,9 @@
   const ICON = { Maths: '📐', Physics: '⚡', Chemistry: '⚗️' };
   const L4 = 'ABCD';
   const EXTRA_FILES = {
-    maths: ['allen_tests_maths.json', 'allen_do_yourself_maths.json'],
-    physics: ['allen_tests_physics.json'],
-    chemistry: ['allen_tests_chemistry.json']
+    maths: ['allen_tests_maths.json', 'allen_do_yourself_maths.json', 'allen_do_yourself_maths_2.json'],
+    physics: ['allen_tests_physics.json', 'allen_tests_physics_2.json', 'allen_tests_physics_3.json'],
+    chemistry: ['allen_tests_chemistry.json', 'allen_tests_chemistry_2.json']
   };
 
   // Canonical chapter order matching index.html CH
