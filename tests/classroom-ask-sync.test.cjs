@@ -1,6 +1,6 @@
-// Spaced Repetition Classroom sync, Gu evidence & skill-rotation guard (universe/planner.js):
+// Spaced Repetition Classroom sync, Gu evidence, skill-rotation & typed-answer guard (universe/planner.js):
 // Verifies skill-name resolution, Q1./Q2. capture, verbatim repair preservation, Gu evidence recording,
-// objective rotation / premature-finish protection, and accurate classroom vs missed-questions counts.
+// objective rotation / premature-finish protection, accurate classroom counts, and no-working/photo prompts.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 const plannerSrc = fs.readFileSync(path.join(root, 'universe/planner.js'), 'utf8');
@@ -29,6 +29,7 @@ function loadPatchedEnv(opts = {}) {
     KgDue: opts.kgDue || { guItems: () => [] },
     KgRevSync: opts.kgRevSync || null,
     __kgDueAll: opts.dueAll || null,
+    __kgTutorNote: opts.tutorNote || (() => '[not typed by me: TUTOR MODE is on. 5) After a correct answer, say Correct and ask ONE short reasoning check, unless my working already explains it clearly: then say so and move on.]'),
     __kgRepairing: false,
     __kgAsk: async (who, text) => { askCalls.push({ who, text }); return { reply: 'NONE' }; },
     __kgDeskActions: async (who, reply, messages) => { deskActionCalls.push({ who, reply, messages }); return reply; }
@@ -93,7 +94,7 @@ test('hidden repair pass preserves the verbatim chat question instead of accepti
   assert.match(askCalls[0].text, /copy the EXACT question text verbatim/);
 });
 
-test('tail rotates to untested objective, injects due Gu ess id, and strips premature finish', async () => {
+test('tail rotates to untested objective, injects due Gu ess id, strips premature finish, and disables working/photo requests', async () => {
   const skills = [
     { id: 'sk-m13', name: 'Maths · Lecture 13', pct: 10, ess: ['e-log', 'e-mod'] },
     { id: 'sk-p08', name: 'MISL Lec 8', pct: 78, ess: ['e-kin'] }
@@ -122,6 +123,11 @@ test('tail rotates to untested objective, injects due Gu ess id, and strips prem
   assert.match(t, /"skill":"sk-p08"/, 'tail pre-fills the untested skill id');
   assert.match(t, /"ess":"e-log"/, 'tail injects the due Gu skill id into the grade template');
   assert.doesNotMatch(t, /"op":"finish"/, 'tail omits finish template while an objective is untested');
+  assert.match(t, /Do NOT ask for photos or full written working/, 'tail tells Iroha to accept typed final answers');
+
+  const n = C.note({ ws, skills, timer: 'running', block: 'none', notes: '', lastSaid: '', started: '9:00 PM', minIn: 2 });
+  assert.doesNotMatch(n, /A right answer without sound reasoning is a guess/);
+  assert.match(n, /Do NOT ask me to send my working, full steps, or a photo of my notebook/);
 
   const out = await win.__kgDeskActions(
     'iroha',
@@ -132,6 +138,13 @@ test('tail rotates to untested objective, injects due Gu ess id, and strips prem
   assert.match(deskActionCalls[0].reply, /"op":"grade"/, 'grade action still executes');
   assert.doesNotMatch(deskActionCalls[0].reply, /"op":"finish"/, 'premature finish action is stripped');
   assert.match(out, /kept the block open because 1 objective is still untested \(MISL Lec 8\)/);
+});
+
+test('tutor note outside review blocks tells Iroha not to ask for photos or full written working', () => {
+  const { win } = loadPatchedEnv({ ws: null });
+  const note = win.__kgTutorNote();
+  assert.match(note, /Do NOT ask me to send working, full steps, or photos of my notebook/);
+  assert.doesNotMatch(note, /ask ONE short reasoning check/);
 });
 
 test('KgRevSync.fromGrade resolves missing ess id on due Gu checks and writes approved evidence', () => {
