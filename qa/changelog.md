@@ -270,3 +270,12 @@
 - Triage: 431 valid records (101–531), 0 crashed, 0 missing, no novel or `text` findings since run 497.
 - Non-tap findings are known stale-redraw `count` classes: `tq:kgbackundo` (runs 519, 523), `id:kt-return` (520), `a:tab` (525), "Return to quarters" (527).
 - Job `qa-phase2` is running (restarts 2), batch 525–534 in progress. Sweep continues from run 532.
+
+## Phase 2 triage — runs 532–544 (23 Dec 2026)
+
+- Triage: 444 valid records (101–544), 0 crashed, 0 missing; 101,789 feature checks, 2,515 failed checks, 3,079 findings (S4 2,584 / S2 301 / S1 144 / S3 50). No novel findings since run 477 and no `text` findings in 532–544.
+- Run 538 (844×390, hostile) hit BUG-011 three times with the same 912px > 844px wide-dock signature (`button.kd-spot`, `span.`, `button.kl-ghost`); BUG-011 now 6 occurrences, runs `325 337 354 444 510 538`.
+- New BUG-015 (P3, layout, open): run 533 (1280×800, conflict, hostile) on today/today "Start timer" reports the page scrolls sideways 22575px > 1280px with no `widest:` element (the harness ignores elements ≥4000px wide). Third long-wide case after runs 317 (18883px) and 370 (30631px), all in hostile scenarios. The storage diff at run 533 shows the 3000-char unbroken `x` hostile string stored in `ame-habit-v1` (3783 chars) and chat metadata (`kg-chat-meta` 3059), but the widening element is not confirmed: a quick seed probe at 1280×800 (active habit task and chat message of 3000 `x`s) stayed at 1280px on the landing view because first-run gates blocked tab navigation. Logged for investigation; no fix.
+- Runs 539 and 541 S2 `iroha` `iroha.review` ("the review block opened but no question was asked after Iroha's reply") are the known stub class.
+- Other findings in 532–544 are known classes: S2 `count` stale redraws ("Moon banner" 532, `id:kt-return` 532, `tq:kgbackundo` 535/538, "Lacquer chest" 537/544, "Return to quarters" 539/544), S1 `reload` timer day-spread diffs (536, 543) and S4 tap targets.
+- Job `qa-phase2` hit its restart limit at 01:31 UTC; it was stopped and started fresh at 01:32 UTC (batch 544–553). The stop marked run 543 crashed; run 543 was re-run separately (216 features, 9 failed, 13 findings: 10 tap, 3 known `reload`) and merged into the sweep log. Run 544 completed (220 features, 2 findings, both known `count`). Sweep continues from 545.
