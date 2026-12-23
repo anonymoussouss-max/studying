@@ -4,7 +4,8 @@
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
 // 2) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
-//    for the chosen subject without modifying daily Schedule Focus or Planner settings.
+//    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
+//    controls, without modifying daily Schedule Focus or Planner settings.
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -15,6 +16,11 @@
   const PREFIX = { Maths: 'm-', Physics: 'p-', Chemistry: 'c-' };
   const ICON = { Maths: '📐', Physics: '⚡', Chemistry: '⚗️' };
   const L4 = 'ABCD';
+  const DIFF_META = {
+    easy: { icon: '🟢', label: 'Easy' },
+    medium: { icon: '🟡', label: 'Medium' },
+    hard: { icon: '🔴', label: 'Hard' }
+  };
   const EXTRA_FILES = {
     maths: ['allen_tests_maths.json', 'allen_do_yourself_maths.json', 'allen_do_yourself_maths_2.json'],
     physics: ['allen_tests_physics.json', 'allen_tests_physics_2.json', 'allen_tests_physics_3.json'],
@@ -290,7 +296,8 @@
   }
 
   // ---- Subject Focus Practice UI & Session Logic ----
-  const ui = { subj: 'Maths', bankMode: 'allen', exFilter: 'all', customChs: null, showPicker: false, loading: false, err: '' };
+  // diff: 'ramp' (Easy -> Hard default), 'easy', 'medium', 'hard', 'all'
+  const ui = { subj: 'Maths', bankMode: 'allen', diff: 'ramp', exFilter: 'all', customChs: null, showPicker: false, loading: false, err: '' };
 
   function subjMatches(raw, subj) {
     const a = norm(raw), b = norm(subj);
@@ -381,6 +388,33 @@
     return !!(b && (b.ex === 'DY' || b.src === 'allen-dy' || String(b.id || '').startsWith('al-dy-')));
   }
 
+  function questionDifficulty(b) {
+    if (!b) return 'medium';
+    const ex = String(b.ex || '').trim();
+    const lv = b.lv != null && b.lv !== '' ? Number(b.lv) : null;
+    if (isDoYourselfItem(b)) return 'easy';
+    if (isAllenTestItem(b)) return 'hard';
+    if (/^(O-?2|O-?II|S-?2|S-?II|JA|JEE[-\s]*Adv)/i.test(ex)) return 'hard';
+    if (/^(JM|JEE[-\s]*Main|S-?1|S-?I)/i.test(ex)) return (lv != null && lv >= 2) ? 'hard' : 'medium';
+    if (/^(O-?1|O-?I)/i.test(ex)) return (lv != null && lv >= 1) ? 'medium' : 'easy';
+    if (Number(b.allenPhase) === 2) return 'hard';
+    if (lv != null && Number.isFinite(lv)) {
+      if (lv <= 0) return 'easy';
+      if (lv === 1) return 'medium';
+      return 'hard';
+    }
+    if (b.type === 'multi') return 'hard';
+    return 'medium';
+  }
+
+  function rampStage(sf) {
+    const right = (sf && sf.right) || 0;
+    const streak = (sf && sf.streak) || 0;
+    if (right >= 5 && streak >= 2) return { tier: 'hard', label: 'JEE Adv Push (Hard)', order: ['hard', 'medium', 'easy'] };
+    if (right >= 2) return { tier: 'medium', label: 'Building (Medium)', order: ['medium', 'easy', 'hard'] };
+    return { tier: 'easy', label: 'Warm-up (Easy)', order: ['easy', 'medium', 'hard'] };
+  }
+
   function matchesExFilter(b, exFilter) {
     if (!exFilter || exFilter === 'all') return true;
     const ex = String((b && b.ex) || '').trim();
@@ -393,7 +427,7 @@
     return true;
   }
 
-  function filterPool(bank, chs, bankMode, exFilter) {
+  function filterPool(bank, chs, bankMode, exFilter, diff) {
     const bad = (L().badBank) || {};
     const chSet = new Set(chs || []);
     let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id]);
@@ -406,11 +440,14 @@
       const allenOnly = pool.filter(isAllenItem);
       if (allenOnly.length) pool = allenOnly;
     } else if (bankMode === 'hard') {
-      const hardOnly = pool.filter(b => isAllenTestItem(b) || Number(b.allenPhase) === 2 || Number(b.lv) >= 1 || /^(O-2|O-II|S-1|S-I|S-2|S-II|JA)$/i.test(String(b.ex || '')));
+      const hardOnly = pool.filter(b => questionDifficulty(b) === 'hard');
       if (hardOnly.length) pool = hardOnly;
     }
     if (exFilter && exFilter !== 'all') {
       pool = pool.filter(b => matchesExFilter(b, exFilter));
+    }
+    if (diff === 'easy' || diff === 'medium' || diff === 'hard') {
+      pool = pool.filter(b => questionDifficulty(b) === diff);
     }
     return pool;
   }
@@ -449,6 +486,7 @@
       topic: b.topic || b.skill || '',
       fam: b.fam || String(b.id || '').replace(/-v\d+$/, '').replace(/#.*$/, ''),
       lv: Number(b.lv) || 0,
+      diff: questionDifficulty(b),
       allen: isAllenItem(b),
       x: '',
       ok: null,
@@ -459,7 +497,8 @@
   }
 
   function pickNextQuestion(sf, bank) {
-    const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter);
+    const diffMode = sf.diff || 'ramp';
+    const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter, diffMode);
     if (!pool.length) return null;
     const used = new Set(sf.usedIds || []);
     const seenQ = (L().seenQ) || {};
@@ -470,6 +509,17 @@
     }
     const unseen = cands.filter(b => !seenQ[b.id]);
     if (unseen.length) cands = unseen;
+
+    if (diffMode === 'ramp') {
+      const stage = rampStage(sf);
+      for (const want of stage.order) {
+        const tierCands = cands.filter(b => questionDifficulty(b) === want);
+        if (tierCands.length) {
+          cands = tierCands;
+          break;
+        }
+      }
+    }
 
     const chCounts = sf.chCounts || {};
     const minCh = Math.min(...cands.map(b => chCounts[b.ch] || 0));
@@ -544,12 +594,22 @@
       ['allen', 'ALLEN Full (Modules + Tests + Drills)'],
       ['tests', 'ALLEN Test Papers (JEE Adv)'],
       ...(subj === 'Maths' ? [['dy', 'Do Yourself (Theory Drills)']] : []),
-      ['hard', 'Hard / Phase 2'],
       ['all', 'All Banks']
     ];
     if (subj !== 'Maths' && ui.bankMode === 'dy') ui.bankMode = 'allen';
     const bankBtns = bankOpts.map(([k, lbl]) =>
       `<button type="button" class="kl-ghost" data-a="sfbank" data-v="${k}" aria-pressed="${ui.bankMode === k}">${ui.bankMode === k ? '✓ ' : ''}${lbl}</button>`
+    ).join('');
+
+    const diffOpts = [
+      ['ramp', 'Easy → Hard (Warm-up first)'],
+      ['easy', '🟢 Easy'],
+      ['medium', '🟡 Medium'],
+      ['hard', '🔴 Hard (JEE Adv)'],
+      ['all', 'Mixed (All)']
+    ];
+    const diffBtns = diffOpts.map(([k, lbl]) =>
+      `<button type="button" class="kl-ghost" data-a="sfdiff" data-v="${k}" aria-pressed="${ui.diff === k}">${ui.diff === k ? '✓ ' : ''}${lbl}</button>`
     ).join('');
 
     const exBtns = [
@@ -576,9 +636,10 @@
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Practice">
       <p class="kl-eyebrow">🎯 SUBJECT FOCUS PRACTICE · SEPARATE FROM SCHEDULE FOCUS</p>
       <h3>${ICON[subj]} ${esc(subj)} Focus</h3>
-      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered, pulling from your ALLEN module bank, JEE Advanced test papers, and Do Yourself drills. Never changes your daily schedule or Planner focus.</p>
+      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered. Defaults to <b>Easy → Hard</b> (warms up on Easy/Medium before stepping up to JEE Advanced), or pick any fixed difficulty below. Never changes your daily schedule or Planner focus.</p>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px">${subjBtns}</div>
       <div><p class="kl-small" style="margin-bottom:4px"><b>Covered ${esc(subj)} chapters (${selected.length}):</b></p>${pills}</div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Difficulty:</span>${diffBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Source:</span>${bankBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Exercise:</span>${exBtns}</div>
       ${ui.err ? `<p class="kl-small" style="color:#ff9a9a">${esc(ui.err)}</p>` : ''}
@@ -620,7 +681,9 @@
 
     const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
     const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
-    const badgeParts = [chTitle(q.ch)];
+    const qDiff = q.diff || questionDifficulty(q);
+    const dm = DIFF_META[qDiff] || DIFF_META.medium;
+    const badgeParts = [`${dm.icon} ${dm.label}`, chTitle(q.ch)];
     if (q.ex === 'JA-TEST') badgeParts.push('ALLEN JEE Adv Test');
     else if (q.ex === 'DY') badgeParts.push('ALLEN Do Yourself');
     else if (q.ex) badgeParts.push('ALLEN ' + q.ex);
@@ -630,6 +693,18 @@
     else if (q.type === 'mcq') badgeParts.push('Single MCQ');
     else if (q.type === 'expr') badgeParts.push('Subjective / Expr');
     else badgeParts.push('Numerical');
+
+    const curDiffMode = sf.diff || 'ramp';
+    const stageTxt = curDiffMode === 'ramp' ? ` · ${rampStage(sf).label}` : '';
+    const liveDiffBtns = [
+      ['ramp', 'Easy→Hard'],
+      ['easy', 'Easy'],
+      ['medium', 'Med'],
+      ['hard', 'Hard'],
+      ['all', 'All']
+    ].map(([k, lbl]) =>
+      `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sflivediff" data-v="${k}" aria-pressed="${curDiffMode === k}">${curDiffMode === k ? '✓ ' : ''}${lbl}</button>`
+    ).join('');
 
     let inputHtml = '';
     if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
@@ -673,11 +748,12 @@
     }
 
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Session">
-      <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION · Q${qNo}</p>
+      <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION · Q${qNo}${esc(stageTxt)}</p>
       <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
         <span class="kl-small"><b>${sf.right || 0}/${sf.answered || 0}</b> right · streak <b>${sf.streak || 0}</b> · pool: ${sf.poolSize || 0} Qs across ${sf.chs.length} chapter${sf.chs.length === 1 ? '' : 's'}</span>
         <button type="button" class="kl-ghost" data-a="sfend">End focus session</button>
       </div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:4px;align-items:center"><span class="kl-small" style="opacity:.8">Difficulty:</span>${liveDiffBtns}</div>
       <div class="kl-small" style="opacity:.85">🏷️ ${esc(badgeParts.join(' · '))}</div>
       <p style="font-size:1.02rem;line-height:1.55;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${esc(q.t)}</p>
       ${inputHtml}
@@ -726,10 +802,10 @@
     M.render?.();
     try {
       const bank = await ensureBank(subj);
-      const pool = filterPool(bank, chs, ui.bankMode, ui.exFilter);
+      const pool = filterPool(bank, chs, ui.bankMode, ui.exFilter, ui.diff);
       if (!pool.length) {
         ui.loading = false;
-        ui.err = `No questions found in ${subj} bank for the selected chapter(s) and filter. Try switching Source to "ALLEN Full" or Exercise to "All exercises".`;
+        ui.err = `No ${ui.diff !== 'ramp' && ui.diff !== 'all' ? ui.diff + ' ' : ''}questions found in ${subj} bank for the selected chapter(s) and filters. Try switching Difficulty to "Easy → Hard" or Source to "ALLEN Full".`;
         M.render?.();
         return;
       }
@@ -737,6 +813,7 @@
         subj,
         chs,
         bankMode: ui.bankMode,
+        diff: ui.diff,
         exFilter: ui.exFilter,
         state: 'open',
         start: Date.now(),
@@ -775,6 +852,8 @@
     if (!sf || sf.state !== 'open') return;
     if (asSkip) sf.skipped = (sf.skipped || 0) + 1;
     const bank = await ensureBank(sf.subj);
+    const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter, sf.diff || 'ramp');
+    sf.poolSize = pool.length;
     const q = pickNextQuestion(sf, bank);
     if (!q) {
       sf.state = 'done';
@@ -804,7 +883,46 @@
       ui.err = '';
       M.render?.();
     },
-    sfbank: b => { ui.bankMode = b.dataset.v || 'allen'; ui.err = ''; M.render?.(); },
+    sfbank: b => {
+      const v = b.dataset.v || 'allen';
+      ui.bankMode = v;
+      if (v === 'tests' && (ui.diff === 'easy' || ui.diff === 'medium')) ui.diff = 'hard';
+      if (v === 'dy' && (ui.diff === 'medium' || ui.diff === 'hard')) ui.diff = 'easy';
+      ui.err = '';
+      M.render?.();
+    },
+    sfdiff: b => {
+      const d = b.dataset.v || 'ramp';
+      ui.diff = d;
+      if ((d === 'easy' || d === 'medium') && ui.bankMode === 'tests') ui.bankMode = 'allen';
+      if ((d === 'medium' || d === 'hard') && ui.bankMode === 'dy') ui.bankMode = 'allen';
+      ui.err = '';
+      M.render?.();
+    },
+    sflivediff: async b => {
+      const sf = L().subjFocus;
+      if (!sf || sf.state !== 'open') return;
+      const d = b.dataset.v || 'ramp';
+      sf.diff = d;
+      ui.diff = d;
+      if ((d === 'easy' || d === 'medium') && sf.bankMode === 'tests') sf.bankMode = 'allen';
+      if ((d === 'medium' || d === 'hard') && sf.bankMode === 'dy') sf.bankMode = 'allen';
+      const bank = await ensureBank(sf.subj);
+      const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter, d);
+      if (pool.length) {
+        sf.poolSize = pool.length;
+        if (!sf.cur || !sf.cur.checked) {
+          const q = pickNextQuestion(sf, bank);
+          if (q) {
+            sf.cur = q;
+            sf.usedIds = (sf.usedIds || []).concat(q.bid).slice(-200);
+            sf.lastFam = q.fam || q.bid;
+          }
+        }
+      }
+      M.save?.();
+      M.render?.();
+    },
     sfex: b => { ui.exFilter = b.dataset.v || 'all'; ui.err = ''; M.render?.(); },
     sfpicker: () => { ui.showPicker = !ui.showPicker; M.render?.(); },
     sfreset: () => { ui.customChs = null; ui.err = ''; M.render?.(); },
@@ -915,6 +1033,8 @@
     CH_LIST,
     EXTRA_FILES,
     coveredChapters,
+    questionDifficulty,
+    rampStage,
     filterPool,
     pickNextQuestion,
     checkAnswer,
