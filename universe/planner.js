@@ -66,7 +66,7 @@ Good orders: anything due soonest first, especially overdue work; then work that
 // 6) Show exact classroom vs missed-questions counts on the Spaced Repetition Classroom card with 1-click access.
 // 7) Do not ask for notebook photos or full written working; accept typed final answers directly as confident.
 // 8) Keep active classroom /api/chat payloads slim with recent chat turns intact and the open question right
-//    above the student's reply, preventing context-loss amnesia on fallback models (e.g. Groq).
+//    above the student's reply (and embed open.text in C.tail), preventing context-loss amnesia on all models.
 (function () {
   if (typeof window === 'undefined' || !window.KgReviewCore || window.KgReviewCore.__srsAskPatched) return;
   const C = window.KgReviewCore;
@@ -181,6 +181,13 @@ Good orders: anything due soonest first, especially overdue work; then work that
       const nextId = nextTargetSkill(ws, !!open);
       if (nextId) out = out.replace(/"skill":"<skill id>"/g, `"skill":"${nextId}"`);
       if (open) {
+        const qSnippet = String(open.text || '').replace(/\s+/g, ' ').trim().slice(0, 350);
+        if (qSnippet && !out.includes(qSnippet.slice(0, 40))) {
+          out = out.replace(
+            `Q${open.n} (id ${open.id}, skill ${open.sk}) is still open.`,
+            `Q${open.n} (id ${open.id}, skill ${open.sk}) is still open: "${qSnippet}".`
+          );
+        }
         const g = dueGuMatch(ws, open.sk, ws.d);
         const essId = g ? String(g.id || '').split('|')[1] || '' : '';
         if (essId && !out.includes('"ess":')) {
