@@ -279,3 +279,9 @@
 - Runs 539 and 541 S2 `iroha` `iroha.review` ("the review block opened but no question was asked after Iroha's reply") are the known stub class.
 - Other findings in 532–544 are known classes: S2 `count` stale redraws ("Moon banner" 532, `id:kt-return` 532, `tq:kgbackundo` 535/538, "Lacquer chest" 537/544, "Return to quarters" 539/544), S1 `reload` timer day-spread diffs (536, 543) and S4 tap targets.
 - Job `qa-phase2` hit its restart limit at 01:31 UTC; it was stopped and started fresh at 01:32 UTC (batch 544–553). The stop marked run 543 crashed; run 543 was re-run separately (216 features, 9 failed, 13 findings: 10 tap, 3 known `reload`) and merged into the sweep log. Run 544 completed (220 features, 2 findings, both known `count`). Sweep continues from 545.
+
+## Phase 2 triage — runs 545–555 (23 Dec 2026)
+
+- Triage: 455 valid records (101–555), 0 crashed, 0 missing; 104,368 feature checks, 2,604 failed checks, 3,187 findings (S4 2,681 / S2 308 / S1 148 / S3 50). No novel findings since run 477 and no `text` or `layout` findings in 545–555 (both `text` findings remain run 497, BUG-014).
+- Non-tap findings in 545–555 are known classes: S2 `count` stale redraws (`tq:kgbackundo` 545/548/553, "Return to quarters" 549, "Return to your session" 549, `id:kt-return` 551, `a:tab` 551), S1 `reload` timer day-spread diffs (550) and S4 tap targets.
+- Job `qa-phase2` is running (restarted 01:32 UTC), batch 554–563 in progress: runs 554 and 555 finished. Sweep continues from run 556.
