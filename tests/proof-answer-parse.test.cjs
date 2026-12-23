@@ -114,7 +114,7 @@ test('a timed-out answer check keeps the written paper as unverified instead of 
 });
 
 test('the proof cancel handle reaches the backend as an AbortSignal, not the AbortController', () => {
-  assert.match(html, /const ask = \(who, text, image, long\) => window\.__kgAsk \? window\.__kgAsk\(who, text, image, long, setSig && setSig\.signal\) : Promise\.resolve\(\{ error: 'network' \}\);/);
+  assert.match(html, /const ask = \(who, text, image, long\) => window\.__kgAsk \? window\.__kgAsk\(who, text, image, long, setSig \? setSig\.signal : null\) : Promise\.resolve\(\{ error: 'network' \}\);/);
   assert.ok(!/window\.__kgAsk\(who, text, image, long, setSig\)/.test(html), 'postChat calls signal.addEventListener, which an AbortController does not have');
 });
 
@@ -215,4 +215,30 @@ test('the Chapter Proof grader eval set passes its shipping thresholds', () => {
   assert.ok(report.overall.total >= 30, 'eval set holds at least 30 cases');
   assert.ok(report.overall.passRate >= report.thresholds.minPass, `overall pass rate ${report.overall.passRate} is below ${report.thresholds.minPass}`);
   assert.ok(report.splits.regression.passRate >= report.thresholds.minRegression, `regression pass rate ${report.splits.regression.passRate} is below ${report.thresholds.minRegression}`);
+});
+
+test('a notes-only proof asks two five-question batches with distinct prompts and is flagged unverified', async () => {
+  const a = html.indexOf('  async function getSet'), b = html.indexOf('  async function writeSet', a);
+  const sizes = [], avoids = []; let checks = 0;
+  const writeSet = async (chs, n, avoid) => {
+    sizes.push(n); avoids.push(avoid);
+    return { qs: Array.from({ length: n }, (_, i) => ({ t: 'q' + sizes.length + '-' + i, a: i })) };
+  };
+  const verify = async qs => { checks++; qs.forEach(q => { q.chk = 'ok'; }); return qs; };
+  const getSet = new Function('M', 'writeSet', 'verify', html.slice(a, b) + '\nreturn getSet;')({}, writeSet, verify);
+  const r = await getSet(['m-basic-mathematics'], 10, null, { fromNotes: true, hard: true, skipVerify: true });
+  assert.deepStrictEqual(sizes, [5, 5], 'ten problems are requested in two fast five-problem batches');
+  assert.strictEqual(checks, 0, 'a proof answer key is not double-checked');
+  assert.strictEqual(r.qs.length, 10);
+  assert.ok(r.qs.every(q => q.unv === true && q.chk === 'unknown'));
+  assert.strictEqual(avoids[1].length, 5, 'the second batch avoids the first five questions');
+});
+
+test('postChat accepts an AbortController and startSet always releases the active proof signal', () => {
+  assert.match(html, /async function postChat\(messages, context, who, ms = 15000, image, long, signal\) \{\s*signal = signal && signal\.signal \? signal\.signal : signal;/);
+  assert.match(html, /const mySig = setSig;[\s\S]{0,1500}r = await getSet\(/);
+  assert.match(html, /\} catch \(err\) \{\s*r = \{ error: \(err && err\.message\) \|\| 'network' \};/);
+  assert.match(html, /\} finally \{\s*if \(setSig === mySig\) \{ setSig = null; setSigKind = ''; \}/);
+  assert.match(html, /setclose: b => \{ if \(setSig && setSigKind === b\.dataset\.set\) \{ try \{ setSig\.abort\(\); \} catch \(e\) \{\} setSig = null; setSigKind = ''; \}/);
+  assert.match(html, /\.kl-card\.kl-proof\{font-weight:400;cursor:default\}/);
 });
