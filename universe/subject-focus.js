@@ -1,0 +1,787 @@
+// Subject Focus Practice (23 Dec 2026): pick a subject (Maths / Physics / Chemistry) inside Study > Practice
+// and drill questions exclusively from chapters you have already covered/started, pulling from your ALLEN banks
+// (and optional merged banks) without altering your daily Schedule Focus or Planner settings.
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
+  if (window.KgSubjectFocus) return;
+
+  const M = window.MoonLab;
+  const SUBJS = ['Maths', 'Physics', 'Chemistry'];
+  const PREFIX = { Maths: 'm-', Physics: 'p-', Chemistry: 'c-' };
+  const ICON = { Maths: '📐', Physics: '⚡', Chemistry: '⚗️' };
+  const L4 = 'ABCD';
+
+  // Canonical chapter order matching index.html CH
+  const CH_LIST = {
+    Maths: [
+      ['m-basic-mathematics', 'Basic Mathematics'],
+      ['m-sets-relations-functions', 'Sets, Relations & Functions'],
+      ['m-quadratic-equations', 'Quadratic Equations'],
+      ['m-complex-numbers', 'Complex Numbers'],
+      ['m-sequences-series', 'Sequences & Series'],
+      ['m-permutations-combinations', 'Permutations & Combinations'],
+      ['m-binomial-theorem', 'Binomial Theorem'],
+      ['m-matrices', 'Matrices'],
+      ['m-determinants', 'Determinants'],
+      ['m-trigonometric-ratios-identities', 'Trigonometric Ratios & Identities'],
+      ['m-trigonometric-equations', 'Trigonometric Equations'],
+      ['m-inverse-trigonometric-functions', 'Inverse Trigonometric Functions'],
+      ['m-properties-of-triangles', 'Properties of Triangles'],
+      ['m-straight-lines', 'Straight Lines'],
+      ['m-circles', 'Circles'],
+      ['m-parabola', 'Parabola'],
+      ['m-ellipse', 'Ellipse'],
+      ['m-hyperbola', 'Hyperbola'],
+      ['m-limits', 'Limits'],
+      ['m-continuity-differentiability', 'Continuity & Differentiability'],
+      ['m-methods-of-differentiation', 'Methods of Differentiation'],
+      ['m-application-of-derivatives', 'Application of Derivatives'],
+      ['m-indefinite-integration', 'Indefinite Integration'],
+      ['m-definite-integration', 'Definite Integration'],
+      ['m-area-under-curves', 'Area Under Curves'],
+      ['m-differential-equations', 'Differential Equations'],
+      ['m-vector-algebra', 'Vector Algebra'],
+      ['m-3d-geometry', '3D Geometry'],
+      ['m-probability', 'Probability'],
+      ['m-statistics', 'Statistics']
+    ],
+    Physics: [
+      ['p-units-dimensions', 'Units & Dimensions'],
+      ['p-errors-measurement', 'Errors & Measurement'],
+      ['p-vectors', 'Vectors'],
+      ['p-kinematics-1d', 'Kinematics 1D'],
+      ['p-kinematics-2d-projectiles', 'Kinematics 2D & Projectiles'],
+      ['p-relative-motion', 'Relative Motion'],
+      ['p-newton-s-laws-of-motion', "Newton's Laws of Motion"],
+      ['p-friction', 'Friction'],
+      ['p-circular-motion', 'Circular Motion'],
+      ['p-work-energy-power', 'Work, Energy & Power'],
+      ['p-centre-of-mass-collisions', 'Centre of Mass & Collisions'],
+      ['p-rotational-motion', 'Rotational Motion'],
+      ['p-gravitation', 'Gravitation'],
+      ['p-elasticity', 'Elasticity'],
+      ['p-fluid-mechanics', 'Fluid Mechanics'],
+      ['p-surface-tension-viscosity', 'Surface Tension & Viscosity'],
+      ['p-thermal-expansion-calorimetry', 'Thermal Expansion & Calorimetry'],
+      ['p-heat-transfer', 'Heat Transfer'],
+      ['p-kinetic-theory-of-gases', 'Kinetic Theory of Gases'],
+      ['p-thermodynamics', 'Thermodynamics'],
+      ['p-simple-harmonic-motion', 'Simple Harmonic Motion'],
+      ['p-waves-on-a-string', 'Waves on a String'],
+      ['p-sound-waves', 'Sound Waves'],
+      ['p-electrostatics', 'Electrostatics'],
+      ['p-gauss-s-law-potential', "Gauss's Law & Potential"],
+      ['p-capacitors', 'Capacitors'],
+      ['p-current-electricity', 'Current Electricity'],
+      ['p-moving-charges-magnetism', 'Moving Charges & Magnetism'],
+      ['p-magnetism-matter', 'Magnetism & Matter'],
+      ['p-electromagnetic-induction', 'Electromagnetic Induction'],
+      ['p-alternating-current', 'Alternating Current'],
+      ['p-em-waves', 'EM Waves'],
+      ['p-ray-optics', 'Ray Optics'],
+      ['p-wave-optics', 'Wave Optics'],
+      ['p-dual-nature-of-matter', 'Dual Nature of Matter'],
+      ['p-atoms', 'Atoms'],
+      ['p-nuclei', 'Nuclei'],
+      ['p-semiconductors', 'Semiconductors'],
+      ['p-experimental-physics', 'Experimental Physics']
+    ],
+    Chemistry: [
+      ['c-mole-concept', 'Mole Concept'],
+      ['c-atomic-structure', 'Atomic Structure'],
+      ['c-gaseous-state', 'Gaseous State'],
+      ['c-thermodynamics-thermochemistry', 'Thermodynamics & Thermochemistry'],
+      ['c-chemical-equilibrium', 'Chemical Equilibrium'],
+      ['c-ionic-equilibrium', 'Ionic Equilibrium'],
+      ['c-redox-reactions', 'Redox Reactions'],
+      ['c-electrochemistry', 'Electrochemistry'],
+      ['c-chemical-kinetics', 'Chemical Kinetics'],
+      ['c-solutions', 'Solutions'],
+      ['c-solid-state', 'Solid State'],
+      ['c-surface-chemistry', 'Surface Chemistry'],
+      ['c-periodic-table-periodicity', 'Periodic Table & Periodicity'],
+      ['c-chemical-bonding', 'Chemical Bonding'],
+      ['c-hydrogen', 'Hydrogen'],
+      ['c-s-block', 's-Block'],
+      ['c-p-block-groups-13-14', 'p-Block (Groups 13–14)'],
+      ['c-p-block-groups-15-18', 'p-Block (Groups 15–18)'],
+      ['c-d-f-block', 'd & f Block'],
+      ['c-coordination-compounds', 'Coordination Compounds'],
+      ['c-metallurgy', 'Metallurgy'],
+      ['c-salt-analysis', 'Salt Analysis'],
+      ['c-environmental-chemistry', 'Environmental Chemistry'],
+      ['c-iupac-nomenclature', 'IUPAC Nomenclature'],
+      ['c-isomerism', 'Isomerism'],
+      ['c-general-organic-chemistry', 'General Organic Chemistry'],
+      ['c-hydrocarbons', 'Hydrocarbons'],
+      ['c-haloalkanes-haloarenes', 'Haloalkanes & Haloarenes'],
+      ['c-alcohols-phenols-ethers', 'Alcohols, Phenols & Ethers'],
+      ['c-aldehydes-ketones', 'Aldehydes & Ketones'],
+      ['c-carboxylic-acids-derivatives', 'Carboxylic Acids & Derivatives'],
+      ['c-amines', 'Amines'],
+      ['c-biomolecules', 'Biomolecules'],
+      ['c-polymers', 'Polymers'],
+      ['c-practical-organic-chemistry', 'Practical Organic Chemistry']
+    ]
+  };
+
+  const ALIASES = {
+    'basic maths': 'm-basic-mathematics',
+    'logarithm': 'm-basic-mathematics',
+    'modulus': 'm-basic-mathematics',
+    'motion in a straight line': 'p-kinematics-1d',
+    'misl': 'p-kinematics-1d',
+    'kinematics': 'p-kinematics-1d',
+    'motion in a plane': 'p-kinematics-2d-projectiles',
+    'laws of motion': 'p-newton-s-laws-of-motion',
+    'nlm': 'p-newton-s-laws-of-motion',
+    'basic concepts': 'c-mole-concept',
+    'some basic concepts of chemistry': 'c-mole-concept',
+    'structure of atom': 'c-atomic-structure',
+    'states of matter': 'c-gaseous-state',
+    'classification of elements': 'c-periodic-table-periodicity',
+    'sequence and series': 'm-sequences-series',
+    'trigonometric functions': 'm-trigonometric-ratios-identities',
+    'compound angles': 'm-trigonometric-ratios-identities',
+    'solution of triangles': 'm-properties-of-triangles',
+    'units and dimensions': 'p-units-dimensions',
+    'unit and dimension': 'p-units-dimensions'
+  };
+
+  const esc = s => (M.esc ? M.esc(s) : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  const L = () => M.L || {};
+  const today = () => (typeof M.today === 'function' ? M.today() : new Date().toISOString().slice(0, 10));
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const chTitle = id => {
+    if (typeof M.chName === 'function') { const n = M.chName(id); if (n && n !== id) return n; }
+    for (const s of SUBJS) { const hit = CH_LIST[s].find(x => x[0] === id); if (hit) return hit[1]; }
+    return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  };
+
+  const bankCache = {};
+  const ui = { subj: 'Maths', bankMode: 'allen', exFilter: 'all', customChs: null, showPicker: false, loading: false, err: '' };
+
+  function subjMatches(raw, subj) {
+    const a = norm(raw), b = norm(subj);
+    if (!a) return false;
+    return a === b || a.startsWith(b.slice(0, 4)) || (b === 'chemistry' && a === 'chem');
+  }
+
+  function matchChapterIds(text, subj) {
+    const low = norm(text);
+    if (!low) return [];
+    const pref = PREFIX[subj];
+    const hits = new Set();
+    const links = (window.KgCult && window.KgCult.LINKS) || {};
+    for (const [k, ids] of Object.entries(links)) {
+      const nk = norm(k);
+      if (nk.length >= 4 && (low === nk || low.includes(nk) || nk.includes(low))) {
+        for (const id of (ids || [])) if (String(id).startsWith(pref)) hits.add(id);
+      }
+    }
+    for (const [alias, id] of Object.entries(ALIASES)) {
+      if (id.startsWith(pref) && (low === alias || low.includes(alias))) hits.add(id);
+    }
+    for (const [id, name] of (CH_LIST[subj] || [])) {
+      const nn = norm(name);
+      if (nn.length >= 4 && (low === nn || low.includes(nn) || (low.length >= 5 && nn.includes(low)))) hits.add(id);
+    }
+    return [...hits];
+  }
+
+  function coveredChapters(subj) {
+    const lab = L();
+    const pref = PREFIX[subj] || 'm-';
+    const found = new Set();
+    const add = id => { if (id && String(id).startsWith(pref)) found.add(String(id)); };
+
+    // 1. Logged lectures (explicit chapter id or topic/name match)
+    for (const e of (lab.lectures || [])) {
+      if (!e || e.astro) continue;
+      if (e.ch && String(e.ch).startsWith(pref)) add(e.ch);
+      else if (subjMatches(e.subj, subj)) {
+        for (const id of matchChapterIds((e.topic || '') + ' ' + (e.details || ''), subj)) add(id);
+      }
+    }
+
+    // 2. Chapter progress map (L.ch)
+    for (const [id, rec] of Object.entries(lab.ch || {})) {
+      if (String(id).startsWith(pref) && rec && (rec.done || (rec.c || 0) > 0 || rec.last)) add(id);
+    }
+
+    // 3. Medals, Mastery Dojo waves & skills
+    for (const id of Object.keys(lab.medals || {})) add(id);
+    for (const [id, n] of Object.entries(lab.dojoWaves || {})) if (n > 0) add(id);
+    for (const [id, skm] of Object.entries(lab.dojoSkills || {})) if (skm && Object.keys(skm).length) add(id);
+
+    // 4. Skills with chapter links
+    for (const s of (lab.skills || [])) {
+      if (s && s.ch && String(s.ch).startsWith(pref)) add(s.ch);
+    }
+
+    // 5. Syllabus / ALLEN course chapters with at least 1 watched lecture
+    const sylSources = [lab.syl, lab.allen];
+    try { if (window.KgAllen && typeof window.KgAllen.sylOf === 'function') sylSources.push(window.KgAllen.sylOf(lab)); } catch (e) {}
+    for (const syl of sylSources) {
+      if (!syl || !syl.courses) continue;
+      for (const c of Object.values(syl.courses)) {
+        if (!c || !subjMatches(c.subj, subj)) continue;
+        for (const ch of (c.chapters || [])) {
+          const name = Array.isArray(ch) ? ch[0] : (ch && ch.name);
+          const done = Array.isArray(ch) ? Number(ch[2] || 0) : Number((ch && ch.done) || 0);
+          if (name && done > 0) {
+            for (const id of matchChapterIds(name, subj)) add(id);
+          }
+        }
+      }
+    }
+
+    // Order canonically, appending any extra custom ids at the end
+    const order = (CH_LIST[subj] || []).map(x => x[0]);
+    return [...found].sort((a, b) => {
+      const ia = order.indexOf(a), ib = order.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b);
+    });
+  }
+
+  function isAllenItem(b) {
+    return !!(b && (b.allenPhase != null || b.ex || String(b.id || '').startsWith('al')));
+  }
+
+  function matchesExFilter(b, exFilter) {
+    if (!exFilter || exFilter === 'all') return true;
+    const ex = String((b && b.ex) || '').trim();
+    if (exFilter === 'o1') return /^O-?[1I]$/i.test(ex) || (!ex && (b.type === 'mcq'));
+    if (exFilter === 'o2') return /^O-?[2I]{2}$/i.test(ex) || /^O-?2$/i.test(ex) || (!ex && (b.type === 'multi'));
+    if (exFilter === 'subj') return /^S-?[12I]+$/i.test(ex);
+    if (exFilter === 'pyq') return /^(JM|JA|JEE)/i.test(ex);
+    return true;
+  }
+
+  function filterPool(bank, chs, bankMode, exFilter) {
+    const bad = (L().badBank) || {};
+    const chSet = new Set(chs || []);
+    let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id]);
+    if (!pool.length) return [];
+    if (bankMode === 'allen') {
+      const allenOnly = pool.filter(isAllenItem);
+      if (allenOnly.length) pool = allenOnly;
+    } else if (bankMode === 'hard') {
+      const hardOnly = pool.filter(b => Number(b.allenPhase) === 2 || Number(b.lv) >= 1 || /^(O-2|O-II|S-1|S-I|S-2|S-II|JA)$/i.test(String(b.ex || '')));
+      if (hardOnly.length) pool = hardOnly;
+    }
+    if (exFilter && exFilter !== 'all') {
+      const exOnly = pool.filter(b => matchesExFilter(b, exFilter));
+      if (exOnly.length) pool = exOnly;
+    }
+    return pool;
+  }
+
+  function normQuestion(b) {
+    const type = b.type || 'num';
+    let a = b.a;
+    if (type === 'mcq') {
+      const n = Number(b.a);
+      a = Number.isFinite(n) ? n : (b.aText ? String(b.aText).trim().toUpperCase().charCodeAt(0) - 65 : 0);
+    } else if (type === 'multi') {
+      let arr = b.a;
+      if (typeof arr === 'string') {
+        try { arr = JSON.parse(arr); } catch (e) { arr = arr.replace(/[\[\]\s]/g, '').split(',').filter(Boolean); }
+      }
+      if (!Array.isArray(arr) && b.aText) arr = String(b.aText).split(',').map(s => s.trim().toUpperCase().charCodeAt(0) - 65);
+      a = (Array.isArray(arr) ? arr : []).map(Number).filter(Number.isFinite).sort((x, y) => x - y);
+    } else if (type === 'expr') {
+      a = String(b.aText != null ? b.aText : (b.a || ''));
+    } else {
+      const n = Number(b.a);
+      a = Number.isFinite(n) ? n : Number(String(b.aText || '').replace(/[–−]/g, '-'));
+    }
+    return {
+      bid: b.id || ('sf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+      ch: b.ch,
+      t: String(b.t || ''),
+      type,
+      opts: Array.isArray(b.opts) ? b.opts.slice() : undefined,
+      a,
+      aText: b.aText != null ? String(b.aText) : (type === 'mcq' ? L4[Number(a)] : undefined),
+      u: b.u || '',
+      tol: b.tol || 0.01,
+      sol: b.sol || '',
+      ex: b.ex || '',
+      topic: b.topic || b.skill || '',
+      fam: b.fam || String(b.id || '').replace(/-v\d+$/, '').replace(/#.*$/, ''),
+      lv: Number(b.lv) || 0,
+      allen: isAllenItem(b),
+      x: '',
+      ok: null,
+      checked: false,
+      loggedMiss: false,
+      at: Date.now()
+    };
+  }
+
+  function pickNextQuestion(sf, bank) {
+    const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter);
+    if (!pool.length) return null;
+    const used = new Set(sf.usedIds || []);
+    const seenQ = (L().seenQ) || {};
+    let cands = pool.filter(b => !used.has(b.id));
+    if (!cands.length) {
+      sf.usedIds = [];
+      cands = pool.slice();
+    }
+    const unseen = cands.filter(b => !seenQ[b.id]);
+    if (unseen.length) cands = unseen;
+
+    // Balance chapters: prefer chapters asked fewest times so far in this session
+    const chCounts = sf.chCounts || {};
+    const minCh = Math.min(...cands.map(b => chCounts[b.ch] || 0));
+    const balanced = cands.filter(b => (chCounts[b.ch] || 0) === minCh);
+    let pickFrom = balanced.length ? balanced : cands;
+    if (sf.lastFam) {
+      const diff = pickFrom.filter(b => (b.fam || b.id) !== sf.lastFam);
+      if (diff.length) pickFrom = diff;
+    }
+    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    return chosen ? normQuestion(chosen) : null;
+  }
+
+  async function ensureBank(subj) {
+    if (bankCache[subj] && bankCache[subj].length) return bankCache[subj];
+    if (typeof M.loadBank === 'function') {
+      const arr = await M.loadBank(subj);
+      if (Array.isArray(arr) && arr.length) return bankCache[subj] = arr;
+    }
+    return [];
+  }
+
+  function checkAnswer(q, rawAns) {
+    if (typeof M.right === 'function') return !!M.right(q, rawAns);
+    if (q.type === 'mcq') return String(rawAns ?? '') === String(q.a);
+    if (q.type === 'multi') {
+      const want = (Array.isArray(q.a) ? q.a : String(q.a || '').split(',')).map(String).filter(Boolean).sort().join(',');
+      const got = String(rawAns || '').split(',').map(s => s.trim()).filter(Boolean).sort().join(',');
+      return !!want && got === want;
+    }
+    if (q.type === 'expr') {
+      const clean = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+      return !!clean(rawAns) && clean(rawAns) === clean(q.aText || q.a);
+    }
+    const v = Number(String(rawAns || '').trim());
+    return Number.isFinite(v) && Math.abs(v - Number(q.a)) <= Math.max(Math.abs(Number(q.a)) * (q.tol || 0.01), 1e-9);
+  }
+
+  function formatKey(q) {
+    if (typeof M.keyText === 'function') return M.keyText(q);
+    if (q.type === 'mcq') return L4[Number(q.a)] || String(q.a);
+    if (q.type === 'multi') return (Array.isArray(q.a) ? q.a : []).map(i => L4[Number(i)]).join(', ');
+    if (q.type === 'expr') return String(q.aText || q.a || '');
+    return String(q.a) + (q.u ? ' ' + q.u : '');
+  }
+
+  function formatYour(q) {
+    if (typeof M.yourText === 'function') return M.yourText(q);
+    const x = String(q.x || '');
+    if (!x) return '—';
+    if (q.type === 'mcq' || q.type === 'multi') return x.split(',').filter(Boolean).map(i => L4[Number(i)]).join(', ');
+    return x;
+  }
+
+  function activeChaptersForSetup(subj) {
+    if (Array.isArray(ui.customChs)) return ui.customChs.filter(id => String(id).startsWith(PREFIX[subj]));
+    return coveredChapters(subj);
+  }
+
+  function renderSetupCard() {
+    const subj = ui.subj;
+    const autoChs = coveredChapters(subj);
+    const selected = activeChaptersForSetup(subj);
+    const selSet = new Set(selected);
+    const allChs = CH_LIST[subj] || [];
+
+    const subjBtns = SUBJS.map(s => {
+      const cnt = coveredChapters(s).length;
+      return `<button type="button" class="${s === subj ? 'kl-primary' : 'kl-ghost'}" data-a="sfsubj" data-v="${s}" aria-pressed="${s === subj}">${ICON[s]} ${s} <small>(${cnt} done)</small></button>`;
+    }).join('');
+
+    const bankBtns = [
+      ['allen', 'ALLEN Bank'],
+      ['all', 'All Banks (ALLEN + Base)'],
+      ['hard', 'Hard / Phase 2']
+    ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfbank" data-v="${k}" aria-pressed="${ui.bankMode === k}">${ui.bankMode === k ? '✓ ' : ''}${lbl}</button>`).join('');
+
+    const exBtns = [
+      ['all', 'All exercises'],
+      ['o1', 'O-1 (Single MCQ)'],
+      ['o2', 'O-2 (Multi)'],
+      ['subj', 'S-1 / S-2'],
+      ['pyq', 'JM / JA']
+    ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfex" data-v="${k}" aria-pressed="${ui.exFilter === k}">${ui.exFilter === k ? '✓ ' : ''}${lbl}</button>`).join('');
+
+    const pills = selected.length
+      ? `<div class="kl-row" style="flex-wrap:wrap;gap:6px;margin:6px 0">${selected.map(id => `<span class="kl-small" style="padding:3px 9px;border-radius:999px;border:1px solid rgba(143,227,176,.45);background:rgba(143,227,176,.12)">✓ ${esc(chTitle(id))}</span>`).join('')}</div>`
+      : `<p class="kl-small">No ${esc(subj)} chapters logged as done yet — click <b>Adjust chapters</b> below to pick chapters manually.</p>`;
+
+    const picker = ui.showPicker
+      ? `<div class="kl-stack" style="margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03)">
+          <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap"><span class="kl-small"><b>Select ${esc(subj)} chapters</b> (${selected.length} chosen)</span><button type="button" class="kl-ghost" data-a="sfreset">Reset to my done chapters (${autoChs.length})</button></div>
+          <div class="kl-row" style="flex-wrap:wrap;gap:6px">${allChs.map(([id, name]) => `<button type="button" class="kl-ghost" data-a="sfch" data-v="${esc(id)}" aria-pressed="${selSet.has(id)}">${selSet.has(id) ? '✓ ' : ''}${esc(name)}</button>`).join('')}</div>
+        </div>`
+      : '';
+
+    return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Practice">
+      <p class="kl-eyebrow">🎯 SUBJECT FOCUS PRACTICE · SEPARATE FROM SCHEDULE FOCUS</p>
+      <h3>${ICON[subj]} ${esc(subj)} Focus</h3>
+      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered, pulling from your ALLEN question bank. Never changes your daily schedule or Planner focus.</p>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px">${subjBtns}</div>
+      <div><p class="kl-small" style="margin-bottom:4px"><b>Covered ${esc(subj)} chapters (${selected.length}):</b></p>${pills}</div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Source:</span>${bankBtns}</div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Exercise:</span>${exBtns}</div>
+      ${ui.err ? `<p class="kl-small" style="color:#ff9a9a">${esc(ui.err)}</p>` : ''}
+      <div class="kl-row" style="flex-wrap:wrap;gap:8px">
+        <button type="button" class="kl-primary" data-a="sfstart" ${!selected.length || ui.loading ? 'disabled' : ''}>${ui.loading ? `Loading ${esc(subj)} bank…` : `Start ${esc(subj)} Focus`}</button>
+        <button type="button" class="kl-ghost" data-a="sfpicker">${ui.showPicker ? 'Hide chapter picker' : 'Adjust chapters'}</button>
+      </div>
+      ${picker}
+    </section>`;
+  }
+
+  function renderSummaryCard(sf) {
+    const acc = sf.answered ? Math.round((sf.right * 100) / sf.answered) : 0;
+    const rows = Object.entries(sf.byCh || {}).map(([id, s]) =>
+      `<li><b>${esc(chTitle(id))}</b>: ${s.right}/${s.n} right (${s.n ? Math.round((s.right * 100) / s.n) : 0}%)</li>`
+    ).join('');
+    return `<section class="kl-card kl-stack" data-kg="subject-focus">
+      <p class="kl-eyebrow">🎯 SUBJECT FOCUS COMPLETED · ${esc(sf.subj.toUpperCase())}</p>
+      <h3>${ICON[sf.subj] || '🎯'} ${esc(sf.subj)} Focus · ${sf.right}/${sf.answered} right (${acc}%)</h3>
+      <p class="kl-small">Best streak: ${sf.bestStreak || 0} · Skipped: ${sf.skipped || 0} · Chapters drilled: ${Object.keys(sf.byCh || {}).length}</p>
+      ${rows ? `<ul class="kl-small">${rows}</ul>` : ''}
+      <div class="kl-row" style="flex-wrap:wrap;gap:8px">
+        <button type="button" class="kl-primary" data-a="sfnew">Start another ${esc(sf.subj)} Focus</button>
+        <button type="button" class="kl-ghost" data-a="sfclose">Switch subject</button>
+      </div>
+    </section>`;
+  }
+
+  function renderActiveCard(sf) {
+    if (sf.state === 'done') return renderSummaryCard(sf);
+    const q = sf.cur;
+    if (!q) {
+      return `<section class="kl-card kl-stack" data-kg="subject-focus">
+        <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION</p>
+        <p class="kl-small">Loading next question…</p>
+        <div class="kl-row"><button type="button" class="kl-primary" data-a="sfnext">Deal question</button><button type="button" class="kl-ghost" data-a="sfend">End session</button></div>
+      </section>`;
+    }
+
+    const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
+    const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
+    const badgeParts = [chTitle(q.ch)];
+    if (q.ex) badgeParts.push('ALLEN ' + q.ex);
+    else if (q.allen) badgeParts.push('ALLEN');
+    if (q.topic) badgeParts.push(q.topic);
+    if (q.type === 'multi') badgeParts.push('Multi-Correct');
+    else if (q.type === 'mcq') badgeParts.push('Single MCQ');
+    else if (q.type === 'expr') badgeParts.push('Subjective / Expr');
+    else badgeParts.push('Numerical');
+
+    let inputHtml = '';
+    if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
+      const optBtns = q.opts.map((txt, idx) => {
+        const picked = chosenSet.has(String(idx));
+        const corrArr = q.type === 'multi' ? (Array.isArray(q.a) ? q.a.map(String) : []) : [String(q.a)];
+        const isCorr = q.checked && corrArr.includes(String(idx));
+        const isWrongPick = q.checked && picked && !isCorr;
+        const stStyle = isCorr
+          ? 'border-color:#4fa87c;background:rgba(79,168,124,.22)'
+          : isWrongPick
+          ? 'border-color:#d96b6b;background:rgba(217,107,107,.22)'
+          : picked
+          ? 'border-color:#9fd8ff;background:rgba(159,216,255,.18)'
+          : '';
+        return `<button type="button" class="kl-ghost" style="text-align:left;justify-content:flex-start;width:100%;${stStyle}" data-a="sfopt" data-v="${idx}" ${q.checked ? 'disabled' : ''} aria-pressed="${picked}"><b>${L4[idx] || (idx + 1)})</b>&nbsp;${esc(txt)}</button>`;
+      }).join('');
+      inputHtml = `<div class="kl-stack" style="gap:6px">${optBtns}</div>
+        ${!q.checked ? `<div class="kl-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button type="button" class="kl-primary" data-a="sfcheck" ${!q.x ? 'disabled' : ''}>Check answer</button><button type="button" class="kl-ghost" data-a="sfskip">Skip</button></div>` : ''}`;
+    } else if (!q.checked) {
+      const ph = q.type === 'expr' ? 'Type your final expression / answer' : `Number (e.g. 3 or 9/2)${q.u ? ' in ' + q.u : ''}`;
+      inputHtml = `<form data-f="sfans" class="kl-row" style="flex-wrap:wrap;gap:8px">
+        <input name="x" value="${esc(q.x || '')}" placeholder="${esc(ph)}" ${q.type === 'num' ? 'inputmode="decimal"' : ''} aria-label="Your answer" required style="flex:1 1 220px">
+        <button class="kl-primary">Check answer</button>
+        <button type="button" class="kl-ghost" data-a="sfskip">Skip</button>
+      </form>`;
+    }
+
+    let resultHtml = '';
+    if (q.checked) {
+      resultHtml = `<div class="kl-stack" style="padding:10px 12px;border-radius:10px;border:1px solid ${q.ok ? 'rgba(79,168,124,.5)' : 'rgba(217,107,107,.5)'};background:${q.ok ? 'rgba(79,168,124,.12)' : 'rgba(217,107,107,.12)'}">
+        <p style="margin:0"><b>${q.ok ? '✔ Correct!' : '✘ Not this time'}</b> · You: ${esc(formatYour(q))} · Key: <b>${esc(formatKey(q))}</b></p>
+        ${q.sol ? `<p class="kl-small" style="margin:4px 0 0"><b>ALLEN solution:</b> ${esc(q.sol)}</p>` : ''}
+        <div class="kl-row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
+          <button type="button" class="kl-primary" data-a="sfnext">Next question →</button>
+          ${!q.ok && q.type === 'expr' ? '<button type="button" class="kl-ghost" data-a="sfselfok">Mark as right (self-verify)</button>' : ''}
+          ${!q.ok && !q.loggedMiss ? '<button type="button" class="kl-ghost" data-a="sfmiss">Add to Spaced Reviews</button>' : (q.loggedMiss ? '<span class="kl-small">✓ Added to Spaced Reviews</span>' : '')}
+          <button type="button" class="kl-ghost" data-a="sfiroha">Ask Iroha</button>
+        </div>
+      </div>`;
+    }
+
+    return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Session">
+      <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION · Q${qNo}</p>
+      <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
+        <span class="kl-small"><b>${sf.right || 0}/${sf.answered || 0}</b> right · streak <b>${sf.streak || 0}</b> · pool: ${sf.poolSize || 0} Qs across ${sf.chs.length} chapter${sf.chs.length === 1 ? '' : 's'}</span>
+        <button type="button" class="kl-ghost" data-a="sfend">End focus session</button>
+      </div>
+      <div class="kl-small" style="opacity:.85">🏷️ ${esc(badgeParts.join(' · '))}</div>
+      <p style="font-size:1.02rem;line-height:1.55;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${esc(q.t)}</p>
+      ${inputHtml}
+      ${resultHtml}
+      ${!q.checked ? `<div class="kl-row" style="margin-top:4px"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button></div>` : ''}
+    </section>`;
+  }
+
+  function cardHTML() {
+    const sf = L().subjFocus;
+    if (sf && (sf.state === 'open' || sf.state === 'done')) return renderActiveCard(sf);
+    return renderSetupCard();
+  }
+
+  function recordGrade(sf, q, isRight) {
+    q.ok = !!isRight;
+    q.checked = true;
+    sf.answered = (sf.answered || 0) + 1;
+    if (q.ok) {
+      sf.right = (sf.right || 0) + 1;
+      sf.streak = (sf.streak || 0) + 1;
+      sf.bestStreak = Math.max(sf.bestStreak || 0, sf.streak);
+    } else {
+      sf.streak = 0;
+    }
+    sf.byCh = sf.byCh || {};
+    const c = sf.byCh[q.ch] = sf.byCh[q.ch] || { n: 0, right: 0 };
+    c.n++;
+    if (q.ok) c.right++;
+    L().seenQ = L().seenQ || {};
+    if (q.bid) L().seenQ[q.bid] = today();
+    M.save?.();
+    M.render?.();
+  }
+
+  async function startSession(subjOver, chsOver) {
+    const subj = subjOver || ui.subj;
+    const chs = Array.isArray(chsOver) && chsOver.length ? chsOver.slice() : activeChaptersForSetup(subj);
+    if (!chs.length) {
+      ui.err = `Pick at least one ${subj} chapter first.`;
+      M.render?.();
+      return;
+    }
+    ui.loading = true;
+    ui.err = '';
+    M.render?.();
+    try {
+      const bank = await ensureBank(subj);
+      const pool = filterPool(bank, chs, ui.bankMode, ui.exFilter);
+      if (!pool.length) {
+        ui.loading = false;
+        ui.err = `No questions found in ${subj} bank for the selected chapter(s) and filter. Try switching Source to "All Banks" or Exercise to "All exercises".`;
+        M.render?.();
+        return;
+      }
+      const sf = {
+        subj,
+        chs,
+        bankMode: ui.bankMode,
+        exFilter: ui.exFilter,
+        state: 'open',
+        start: Date.now(),
+        answered: 0,
+        right: 0,
+        skipped: 0,
+        streak: 0,
+        bestStreak: 0,
+        poolSize: pool.length,
+        usedIds: [],
+        chCounts: {},
+        byCh: {},
+        lastFam: '',
+        cur: null
+      };
+      const q = pickNextQuestion(sf, bank);
+      if (q) {
+        sf.cur = q;
+        sf.usedIds.push(q.bid);
+        sf.chCounts[q.ch] = (sf.chCounts[q.ch] || 0) + 1;
+        sf.lastFam = q.fam || q.bid;
+      }
+      L().subjFocus = sf;
+      ui.loading = false;
+      M.save?.();
+      M.render?.();
+    } catch (e) {
+      ui.loading = false;
+      ui.err = 'Could not load question bank: ' + String((e && e.message) || e);
+      M.render?.();
+    }
+  }
+
+  async function dealNext(asSkip) {
+    const sf = L().subjFocus;
+    if (!sf || sf.state !== 'open') return;
+    if (asSkip) sf.skipped = (sf.skipped || 0) + 1;
+    const bank = await ensureBank(sf.subj);
+    const q = pickNextQuestion(sf, bank);
+    if (!q) {
+      sf.state = 'done';
+      sf.cur = null;
+    } else {
+      sf.cur = q;
+      sf.usedIds = (sf.usedIds || []).concat(q.bid).slice(-200);
+      sf.chCounts = sf.chCounts || {};
+      sf.chCounts[q.ch] = (sf.chCounts[q.ch] || 0) + 1;
+      sf.lastFam = q.fam || q.bid;
+    }
+    M.save?.();
+    M.render?.();
+  }
+
+  M.ACTIONS = M.ACTIONS || {};
+  M.FORMS = M.FORMS || {};
+
+  Object.assign(M.ACTIONS, {
+    sfsubj: b => {
+      const s = b.dataset.v;
+      if (!SUBJS.includes(s)) return;
+      ui.subj = s;
+      ui.customChs = null;
+      ui.err = '';
+      M.render?.();
+    },
+    sfbank: b => { ui.bankMode = b.dataset.v || 'allen'; ui.err = ''; M.render?.(); },
+    sfex: b => { ui.exFilter = b.dataset.v || 'all'; ui.err = ''; M.render?.(); },
+    sfpicker: () => { ui.showPicker = !ui.showPicker; M.render?.(); },
+    sfreset: () => { ui.customChs = null; ui.err = ''; M.render?.(); },
+    sfch: b => {
+      const id = b.dataset.v;
+      if (!id) return;
+      const cur = activeChaptersForSetup(ui.subj).slice();
+      const idx = cur.indexOf(id);
+      if (idx >= 0) cur.splice(idx, 1); else cur.push(id);
+      ui.customChs = cur;
+      ui.err = '';
+      M.render?.();
+    },
+    sfstart: () => startSession(),
+    sfopt: b => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q || q.checked) return;
+      const idx = String(b.dataset.v);
+      if (q.type === 'multi') {
+        const arr = String(q.x || '').split(',').filter(Boolean);
+        const pos = arr.indexOf(idx);
+        if (pos >= 0) arr.splice(pos, 1); else arr.push(idx);
+        q.x = arr.sort((x, y) => Number(x) - Number(y)).join(',');
+      } else {
+        q.x = idx;
+      }
+      M.save?.();
+      M.render?.();
+    },
+    sfcheck: () => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q || q.checked || !String(q.x || '').trim()) return;
+      recordGrade(sf, q, checkAnswer(q, q.x));
+    },
+    sfselfok: () => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q || !q.checked || q.ok) return;
+      q.ok = true;
+      sf.right = (sf.right || 0) + 1;
+      sf.streak = (sf.streak || 0) + 1;
+      sf.bestStreak = Math.max(sf.bestStreak || 0, sf.streak);
+      if (sf.byCh && sf.byCh[q.ch]) sf.byCh[q.ch].right++;
+      M.save?.();
+      M.render?.();
+    },
+    sfmiss: () => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q || q.loggedMiss) return;
+      q.loggedMiss = true;
+      if (typeof M.attemptLog === 'function') {
+        M.attemptLog({ src: 'subject-focus', ch: q.ch, ok: false, q: q.t.slice(0, 240), a: q.a });
+      }
+      M.save?.();
+      M.render?.();
+    },
+    sfiroha: () => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q) return;
+      const optsTxt = Array.isArray(q.opts) && q.opts.length ? '\nOptions: ' + q.opts.map((o, i) => L4[i] + ') ' + o).join(' | ') : '';
+      const msg = `Help me with this ${sf.subj} (${chTitle(q.ch)}${q.ex ? ', ALLEN ' + q.ex : ''}) question:\n${q.t}${optsTxt}${q.x ? '\nMy attempt: ' + formatYour(q) : ''}`;
+      window.__irohaAsk?.(msg);
+    },
+    sfnext: () => dealNext(false),
+    sfskip: () => dealNext(true),
+    sfend: () => {
+      const sf = L().subjFocus;
+      if (!sf) return;
+      if (!sf.answered) { L().subjFocus = null; }
+      else { sf.state = 'done'; sf.cur = null; sf.doneAt = Date.now(); }
+      M.save?.();
+      M.render?.();
+    },
+    sfnew: () => {
+      const prev = L().subjFocus;
+      const subj = (prev && prev.subj) || ui.subj;
+      const chs = (prev && Array.isArray(prev.chs) && prev.chs.length) ? prev.chs : null;
+      L().subjFocus = null;
+      ui.subj = subj;
+      startSession(subj, chs);
+    },
+    sfclose: () => {
+      L().subjFocus = null;
+      M.save?.();
+      M.render?.();
+    }
+  });
+
+  M.FORMS.sfans = v => {
+    const sf = L().subjFocus, q = sf && sf.cur;
+    if (!q || q.checked) return;
+    q.x = String((v && v.x) || '').trim();
+    if (!q.x) return;
+    recordGrade(sf, q, checkAnswer(q, q.x));
+  };
+
+  // Mount cleanly at the top of Study > Practice
+  const origPractice = M.PANELS.practice;
+  if (typeof origPractice === 'function') {
+    M.PANELS.practice = () => {
+      let head = '';
+      try { head = cardHTML(); } catch (e) { console.error('[subject-focus]', e); }
+      return head + origPractice();
+    };
+  }
+
+  window.KgSubjectFocus = {
+    SUBJS,
+    CH_LIST,
+    coveredChapters,
+    filterPool,
+    pickNextQuestion,
+    checkAnswer,
+    startSession,
+    cardHTML,
+    ui
+  };
+
+  // Re-render once if the user is already viewing the Practice tab when this script finishes loading
+  try {
+    if (typeof document !== 'undefined' && document.querySelector('#moon-lab .kl-tabs button[data-v="practice"][aria-current="page"]')) {
+      M.render?.();
+    }
+  } catch (e) {}
+})();
