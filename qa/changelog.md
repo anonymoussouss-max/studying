@@ -309,3 +309,10 @@
 - BUG-011 extended: run 594 (768×1024, company/hangout `btn:⤢`) reported the known 830px > 768px wide-dock signature (`widest: #mp-widget`). BUG-011 now 7 occurrences, runs `325 337 354 444 510 538 594`.
 - Remaining non-tap findings in 585–596 are known classes: run 585 same-length `reload` timer day-spread diffs (lectures, skills, attempts, cards), S2 `count` stale redraws (`tq:kgbackundo` 585/594, `id:kt-return` 587, "Return to quarters" 592, `a:tab` 592) and S4 tap targets.
 - Job `qa-phase2` is running (0 restarts, batch 594–600): runs 585–596 done. Sweep continues from run 597.
+
+## Phase 2 triage — runs 597–600, sweep complete (23 Dec 2026)
+
+- Triage: 500 valid records (101–600), 0 crashed, 0 missing; 115,070 feature checks, 2,835 failed checks, 3,470 findings (S4 2,920 / S2 331 / S1 166 / S3 53). No novel findings since run 477 and no `text` findings since run 497 (BUG-014); 18 `layout` findings total, all mapped to BUG-011, BUG-013, BUG-015, BUG-017 or BUG-018 or the earlier logged layout rows.
+- Runs 597–600: 597 and 598 clean (0 findings each); 599 S1 `reload` same-length timer day-spread diffs (lectures, skills, attempts, cards) plus a known `count` stale redraw (`id:kt-return`); 600 known S2 `count` and S4 tap targets.
+- Job `qa-phase2` finished with exit 0 and log line "done through run 600": the loop's END cap (`qa/phase2-loop.sh:8`) is 600, so Phase 2 has no further runs and the triage wakeup was not re-scheduled.
+- Open bugs from Phase 2 triage: BUG-011 (P3 wide dock, 7 runs), BUG-013 (P3 844×390 timer top bar), BUG-014 (P2 `a:kgrevsubj` undefined error, run 497), BUG-015 (P3 hostile-string page width, 3 runs), BUG-016 (P2 lecture skill re-created on reload, 5 runs), BUG-017 (P3 1440 docked chat layout, 1 run, not reproduced), BUG-018 (P3 room-open layout, 1 run, not reproduced). None fixed during triage.
