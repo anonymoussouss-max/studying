@@ -51,9 +51,13 @@ test('Mastery Prep Day schedules the 6 Dojo stages and a 6:30 PM proof slot that
   bySkills.dojoWaves = { 'm-basic-mathematics': 1 };
   assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, false, 'one wave is not enough');
   bySkills.dojoWaves = { 'm-basic-mathematics': 2 };
-  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, true, '2 waves + 4 ready + 0 shaky');
+  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, false, '2 waves unlock Phase 2, but Proof still needs 2 clean Phase-2 waves');
+  bySkills.dojoP2Waves = { 'm-basic-mathematics': 1 };
+  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, false, 'one clean Phase-2 wave is not enough for Proof');
+  bySkills.dojoP2Waves = { 'm-basic-mathematics': 2 };
+  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, true, 'Phase 2 unlocked + 2 clean Phase-2 waves');
   bySkills.dojoSkills['m-basic-mathematics'].e.st = 'shaky';
-  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, false, 'a shaky skill locks readiness');
+  assert.strictEqual(studyPlan(JSON.parse(JSON.stringify(bySkills))).templateDay(bySkills, MON, 1, 420, CTX).masteryDay.ready, false, 'a shaky skill locks Phase 2 and proof');
 });
 
 function waveApi(L) {
@@ -122,8 +126,22 @@ test('Dojo grading warms skills, flags misses and >4 min Slow Wins, and unlocks 
   L.dojo = { ch: 'm-basic-mathematics', state: 'open', start: 0, waveNo: 2, mode: 'escalate', qs: [1, 2, 3, 4, 5].map(i => qn(i)) };
   await gradeApi(L)();
   assert.strictEqual(L.dojoWaves['m-basic-mathematics'], 2);
-  assert.match(L.dojo.diagnosis, /✅ Readiness unlocked/);
+  assert.match(L.dojo.diagnosis, /✅ Phase 2 unlocked! 0\/2 clean Phase-2 waves/);
   assert.ok(Object.values(L.dojoSkills['m-basic-mathematics']).every(v => v.st === 'ready'));
+
+  L.dojoP2Waves = {};
+  L.dojo = { ch: 'm-basic-mathematics', state: 'open', start: 0, waveNo: 3, mode: 'escalate', phase: 2, qs: [1, 2, 3, 4, 5].map(i => qn(i)) };
+  await gradeApi(L)();
+  assert.strictEqual(L.dojoP2Waves['m-basic-mathematics'], 1);
+  assert.match(L.dojo.diagnosis, /Phase 2 unlocked! 1\/2 clean Phase-2 waves/, 'one clean Phase-2 wave does not unlock the Proof');
+  L.dojo = { ch: 'm-basic-mathematics', state: 'open', start: 0, waveNo: 4, mode: 'escalate', phase: 2, qs: [1, 2, 3, 4, 5].map(i => qn(i)) };
+  await gradeApi(L)();
+  assert.strictEqual(L.dojoP2Waves['m-basic-mathematics'], 2);
+  assert.match(L.dojo.diagnosis, /✅ Phase 2\/2 complete .* cleared to take the 60-minute Chapter Proof/, 'two clean Phase-2 waves unlock the Proof');
+
+  const Lp2 = { dojo: { ch: 'm-basic-mathematics', state: 'open', start: 0, waveNo: 3, mode: 'escalate', phase: 2, qs: [qn(1, { x: '9' }), qn(2), qn(3), qn(4), qn(5)] }, dojoSkills: { 'm-basic-mathematics': { sk1: { st: 'ready' }, sk2: { st: 'ready' }, sk3: { st: 'ready' } } }, dojoWaves: { 'm-basic-mathematics': 2 }, dojoP2Waves: {}, medals: {} };
+  await gradeApi(Lp2)();
+  assert.strictEqual(Lp2.dojoP2Waves['m-basic-mathematics'] || 0, 0, 'a 4/5 Phase-2 wave with a shaky sub-skill is not clean');
 
   const L2 = { dojo: { ch: 'm-basic-mathematics', state: 'open', start: 0, waveNo: 1, mode: 'diagnostic', qs: [qn(1, { x: '9' }), qn(2, { s: 300 }), qn(3), qn(4), qn(5)] }, dojoSkills: {}, dojoWaves: {}, medals: {} };
   await gradeApi(L2)();
@@ -149,5 +167,7 @@ test('Dojo card, prep-day toggle and readiness gate are wired into Exams, Practi
   assert.match(html, /delete sc\.masteryDay\[d\];/);
   assert.match(html, /if \(L\.dojo && L\.dojo\.state === 'loading'\) \{ L\.dojo\.state = 'error'; L\.dojo\.err = 'reload'; \}/);
   assert.match(html, /for\(const k of \['wake','plan','extend','piano','food','switches','edits','focus','weekSize','shift','hoursPattern','studyStart','templates','onlySubj','noNewLec','masteryDay'\]\)/);
-  assert.match(html, /skVals\.filter\(x=>x&&x\.st==='ready'\)\.length>=4&&!skVals\.some\(x=>x&&x\.st==='shaky'\)&&\(\(L&&L\.dojoWaves&&L\.dojoWaves\[chId\]\)\|\|0\)>=2/);
+  assert.match(html, /skSolid=skVals\.filter\(x=>x&&\(x\.st==='ready'\|\|\(x\.streak\|\|0\)>=2\)\)\.length,skShaky=skVals\.some\(x=>x&&x\.st==='shaky'\)/);
+  assert.match(html, /p2Unlocked=skVals\.length>0&&\(\(L&&L\.dojoWaves&&L\.dojoWaves\[chId\]\)\|\|0\)>=2&&skSolid>=Math\.min\(3,skVals\.length\)&&!skShaky/);
+  assert.match(html, /rdy=!!\(L&&L\.medals&&L\.medals\[chId\]\)\|\|\(p2Unlocked&&\(\(L&&L\.dojoP2Waves&&L\.dojoP2Waves\[chId\]\)\|\|0\)>=2\)/);
 });
