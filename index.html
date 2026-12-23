@@ -8179,7 +8179,10 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     let body;
     if (isNight() && section !== 'settings' && !NIGHT_OK.includes(tab)) body = nightCard();
     else if (section === 'progress' && inStudy() && Date.now() > peekUntil) body = quietCard();
-    else body = PANELS[tab] ? PANELS[tab]() : '';
+    else if (PANELS[tab]) {
+      try { body = PANELS[tab](); }
+      catch (err) { console.error('[panel:' + tab + ']', err); body = `<section class="kl-card kl-error"><h3>This page could not be drawn</h3><p class="kl-small">${esc(String(err && err.message || err))}</p></section>`; }
+    } else body = '';
     root.innerHTML = (tabs.length > 1 ? `<nav class="kl-tabs" aria-label="${esc(section)} pages">${tabs.map(([id, label]) => `<button data-a="tab" data-v="${id}" ${id === tab ? 'aria-current="page"' : ''}>${label}${id === 'recall' && L.ask.q ? ' <span class="kl-dot"></span>' : ''}</button>`).join('')}</nav>` : '') + `<div class="kl-body">${body}</div>`;
     pill();
     window.dispatchEvent(new CustomEvent('moonlab:render', { detail: { section, tab } }));
@@ -13142,7 +13145,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     const ss = L.srSession && L.srSession.d === d ? L.srSession : null, aq = L.ask && L.ask.q;
-    const srLive = ss && aq ? `<div class="kl-banner live" data-kg="srsession">🔁 Review session · ${ss.n || 0} answered · ${srDueN()} still due <button class="kl-ghost" data-a="srend">End session</button></div>
+    const srLive = ss && aq ? `<div class="kl-banner live" data-kg="srsession">🔁 Review session · ${ss.n || 0} answered · ${M.srDueN ? M.srDueN() : n} still due <button class="kl-ghost" data-a="srend">End session</button></div>
       <article class="kl-card kl-q" data-kg="srsession-q"><p class="kl-eyebrow">${aq.kind === 'card' ? 'FROM YOUR DECK' : 'IROHA ASKS'}${aq.ch ? ' · ' + esc(chName(aq.ch)) : ''}</p><h3>${esc(aq.text)}</h3>
         <textarea id="kl-ans" rows="4" placeholder="Answer from memory. No book."></textarea>
         ${aq.kind === 'card' || aq.kind === 'miss' ? (L.ask.rev ? `<div class="kl-back"><b>Your saved answer:</b> ${esc(aq.back || '(none saved)')}</div>` : '<button data-a="reveal">Reveal the saved answer</button>') : ''}

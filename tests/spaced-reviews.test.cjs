@@ -88,7 +88,7 @@ test('a lecture check moves its own overdue skills to the new check date', () =>
 
 test('an active review session renders inline at the top of Questions and cards on Spaced reviews', () => {
   assert.match(html, /const ss = L\.srSession && L\.srSession\.d === d \? L\.srSession : null, aq = L\.ask && L\.ask\.q;/);
-  assert.match(html, /data-kg="srsession">🔁 Review session · \$\{ss\.n \|\| 0\} answered · \$\{srDueN\(\)\} still due <button class="kl-ghost" data-a="srend">End session<\/button>/);
+  assert.match(html, /data-kg="srsession">🔁 Review session · \$\{ss\.n \|\| 0\} answered · \$\{M\.srDueN \? M\.srDueN\(\) : n\} still due <button class="kl-ghost" data-a="srend">End session<\/button>/);
   assert.match(html, /<article class="kl-card kl-q" data-kg="srsession-q">[\s\S]*?<textarea id="kl-ans"/);
   assert.match(html, /<button data-a="reveal">Reveal the saved answer<\/button>/);
   assert.match(html, /<button class="kl-primary" data-a="grade" data-g="got">✔ Got it<\/button><button data-a="grade" data-g="shaky">〜 Shaky<\/button><button data-a="grade" data-g="miss">✘ Missed<\/button><button class="kl-ghost" data-a="askai">Check with Dr Iroha<\/button>/);
@@ -107,4 +107,18 @@ test('due Gu checks count as classroom review items alongside lectures and skill
   assert.match(fn[1], /s = \(L\(\)\.skills \|\| \[\]\)\.find\(x => \(x\.ess \|\| \[\]\)\.includes\(essId\)\);/);
   assert.match(fn[1], /s = sk\(sid\);\s*\n\s*if \(!s\) \{ s = \{ id: sid, name: String\(g\.short \|\| g\.title \|\| 'Gu check'\)/);
   assert.match(fn[1], /else items\.push\(\{ lec: linkedLec, title: g\.title \|\| 'Gu check', subj: g\.subj \|\| '', skills: \[s\.id\] \}\);/);
+});
+
+test('Spaced reviews renders an active srSession without a bare srDueN ReferenceError', () => {
+  const a = html.indexOf('const srLive = ss && aq ?');
+  const b = html.indexOf('    return `<section class="kl-card" data-kg="srs">', a);
+  assert.ok(a > -1 && b > a, 'the srLive block is on the page');
+  const renderLive = new Function('ss', 'aq', 'M', 'L', 'n', 'esc', 'chName', html.slice(a, b) + '\nreturn srLive;');
+  const ss = { d: '2026-12-13', n: 2 }, aq = { kind: 'miss', text: 'Integrate x', back: 'x^2/2', ch: '' }, L = { ask: { rev: false } };
+  const withDue = renderLive(ss, aq, { srDueN: () => 4 }, L, 3, s => String(s), id => id);
+  assert.match(withDue, /2 answered · 4 still due/);
+  const fallback = renderLive(ss, aq, {}, L, 3, s => String(s), id => id);
+  assert.match(fallback, /2 answered · 3 still due/);
+  assert.match(fallback, /<textarea id="kl-ans"/);
+  assert.match(html, /else if \(PANELS\[tab\]\) \{\n      try \{ body = PANELS\[tab\]\(\); \}\n      catch \(err\) \{ console\.error\('\[panel:' \+ tab \+ '\]', err\); body = `<section class="kl-card kl-error">/);
 });
