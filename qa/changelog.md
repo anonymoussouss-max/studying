@@ -301,3 +301,11 @@
 - New BUG-018 (P3, layout, open, not reproduced): run 580 at 1440×900 reports "settings/backup a:fullbackup: page scrolls sideways (1465px > 1440px) widest: g." The screenshot (`evidence/run-580/f1.png`) shows the "sit with me" room (`#kg-room`) still open (the earlier Escape steps do not close it; its Leave button does) over the moon-lab scene, with the "Your corner is saved." toast; the 25px overflow is an SVG `g` behind the room. Replay of run 580 (`/tmp/replay580`, 218 features, 1 finding) did not reproduce it. Watch for repeats while the room is open at 1440×900.
 - Remaining non-tap findings in 571–584 are known classes: S2 `count` stale redraws (`tq:kgbackundo`, "Return to quarters", "Return to your session", `id:kt-return`, `a:tab`), S1 `reload` timer day-spread diffs (same length) and S4 tap targets.
 - Job `qa-phase2` is running (0 restarts, batch 584–593): runs 571–584 done. Sweep continues from run 585.
+
+## Phase 2 triage — runs 585–596 (23 Dec 2026)
+
+- Triage: 496 valid records (101–596), 0 crashed, 0 missing; 114,047 feature checks, 2,826 failed checks, 3,455 findings (S4 2,910 / S2 330 / S1 162 / S3 53). No novel findings since run 477 and no `text` findings since run 497 (BUG-014).
+- BUG-016 extended: runs 591 (`skills changed across a reload (2889 → 3062 chars)`, +173) and 592 (`3031 → 3211 chars`, +180) show the same skills-growth-across-reload signature as 564, 565 and 572. BUG-016 now 5 occurrences, runs `564 565 572 591 592`; still open, no fix.
+- BUG-011 extended: run 594 (768×1024, company/hangout `btn:⤢`) reported the known 830px > 768px wide-dock signature (`widest: #mp-widget`). BUG-011 now 7 occurrences, runs `325 337 354 444 510 538 594`.
+- Remaining non-tap findings in 585–596 are known classes: run 585 same-length `reload` timer day-spread diffs (lectures, skills, attempts, cards), S2 `count` stale redraws (`tq:kgbackundo` 585/594, `id:kt-return` 587, "Return to quarters" 592, `a:tab` 592) and S4 tap targets.
+- Job `qa-phase2` is running (0 restarts, batch 594–600): runs 585–596 done. Sweep continues from run 597.
