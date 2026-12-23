@@ -1,6 +1,6 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, in-place merging of ALLEN JEE Advanced test papers
-// and Maths Do Yourself drills into M.loadBank / M.bankPick (Mastery Exam, Mastery Practice, Sprints, Subject Focus),
+// and Maths Do Yourself drills (including numbered part files) into M.loadBank / M.bankPick,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
@@ -68,7 +68,7 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
-test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-place for Mastery Exam, Mastery Practice, and Subject Focus', async () => {
+test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-place across part files', async () => {
   const baseMaths = [
     { id: 'al-m-bm-1', ch: 'm-basic-mathematics', t: 'Solve |x - 2| = 5', type: 'mcq', opts: ['7', '3', '7 or -3', '5'], a: 2, ex: 'O-1', allenPhase: 1, topic: 'Modulus' }
   ];
@@ -77,7 +77,8 @@ test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-plac
     banks: { Maths: baseMaths },
     extraFiles: {
       'allen_tests_maths.json': { v: 1, q: [{ id: 'al-tst-bm-1', ch: 'm-basic-mathematics', t: 'JEE Adv Test Q', type: 'multi', opts: ['A', 'B', 'C', 'D'], a: [0, 2], ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }] },
-      'allen_do_yourself_maths.json': { v: 1, q: [{ id: 'al-dy-bm-1', ch: 'm-basic-mathematics', t: 'Solve |x+3|=2(5-x)', type: 'num', a: 2.333333, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] }
+      'allen_do_yourself_maths.json': { v: 1, q: [{ id: 'al-dy-bm-1', ch: 'm-basic-mathematics', t: 'Solve |x+3|=2(5-x)', type: 'num', a: 2.333333, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] },
+      'allen_do_yourself_maths_2.json': { v: 1, q: [{ id: 'al-dy-bm-2', ch: 'm-basic-mathematics', t: 'Solve |x-1|=4', type: 'num', a: 5, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] }
     }
   });
 
@@ -85,7 +86,7 @@ test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-plac
   const p2 = await M.bankPick(['m-basic-mathematics'], 10, { phase: 2 });
   assert.equal(p2.length, 1);
   assert.equal(p2[0].id, 'al-tst-bm-1', 'Mastery Exam Phase 2 sees ALLEN Test Paper questions');
-  assert.equal(internalBanks.Maths.length, 3, 'in-place merge adds test paper + DY without duplicates');
+  assert.equal(internalBanks.Maths.length, 4, 'in-place merge adds test paper + all DY parts without duplicates');
   assert.equal(M.__hasAllenChapter('m-basic-mathematics'), true);
 
   // Subject Focus "tests" mode isolates ALLEN Test Papers; "dy" mode isolates Do Yourself drills
@@ -98,24 +99,39 @@ test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-plac
   L.subjFocus = null;
   M.ACTIONS.sfbank({ dataset: { v: 'dy' } });
   await SF.startSession('Maths');
-  assert.equal(L.subjFocus.poolSize, 1);
-  assert.equal(L.subjFocus.cur.bid, 'al-dy-bm-1');
+  assert.equal(L.subjFocus.poolSize, 2, 'DY mode combines part 1 + part 2');
 });
 
-test('shipped JSON banks parse cleanly and sw.js caches all ALLEN module, test-paper, and Do Yourself banks', () => {
-  for (const fn of ['allen_tests_maths.json', 'allen_tests_physics.json', 'allen_tests_chemistry.json', 'allen_do_yourself_maths.json']) {
+test('all 8 shipped JSON banks parse cleanly and sw.js caches all ALLEN module, test-paper, and Do Yourself part files', () => {
+  const bankFiles = [
+    'allen_tests_maths.json',
+    'allen_tests_physics.json',
+    'allen_tests_physics_2.json',
+    'allen_tests_physics_3.json',
+    'allen_tests_chemistry.json',
+    'allen_tests_chemistry_2.json',
+    'allen_do_yourself_maths.json',
+    'allen_do_yourself_maths_2.json'
+  ];
+  let total = 0;
+  const seenIds = new Set();
+  for (const fn of bankFiles) {
     const j = JSON.parse(fs.readFileSync(path.join(root, fn), 'utf8'));
     assert.ok(Array.isArray(j.q) && j.q.length >= 25, `${fn} has >= 25 questions`);
     for (const q of j.q) {
       assert.ok(q.id && q.ch && q.t && q.type && q.ex, `${fn} item has required fields`);
+      assert.ok(!seenIds.has(q.id), `unique question id ${q.id}`);
+      seenIds.add(q.id);
       if (q.type === 'mcq' || q.type === 'multi') {
         assert.equal(Array.isArray(q.opts) && q.opts.length, 4, `${fn}:${q.id} has 4 options`);
       }
+      total++;
     }
   }
-  const rx = /\/allen_(?:(?:tests_|do_yourself_)?(?:maths|physics|chemistry))\.json$/;
-  assert.match(swSrc, /allen_\(\?:(?:\(\?:tests_\|do_yourself_\)\?)?\(\?:maths\|physics\|chemistry\)\)\\\.json/);
-  for (const p of ['/allen_maths.json', '/allen_tests_maths.json', '/allen_tests_physics.json', '/allen_tests_chemistry.json', '/allen_do_yourself_maths.json']) {
+  assert.ok(total >= 480, `expected >= 480 total curated questions, got ${total}`);
+  const rx = /\/allen_(?:(?:tests_|do_yourself_)?(?:maths|physics|chemistry))(?:_\d+)?\.json$/;
+  assert.ok(swSrc.includes('allen_(?:(?:tests_|do_yourself_)?(?:maths|physics|chemistry))(?:_\\d+)?\\.json'), 'sw.js includes part-file route');
+  for (const p of ['/allen_maths.json', ...bankFiles.map(f => '/' + f)]) {
     assert.ok(rx.test(p), `sw.js route matches ${p}`);
   }
 });
