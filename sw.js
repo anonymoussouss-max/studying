@@ -1,5 +1,5 @@
 // Keeps the desk opening without internet. The page checks for a new version first; the art rarely changes.
-const CACHE = 'kaguya-desk-q144';
+const CACHE = 'kaguya-desk-q146';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'universe-icon-192.png', 'universe-icon-512.png'].concat(["duo-pet.webp","iroha-desk.webp","iroha-idle.webp","iroha-stern.webp","iroha-stern2.webp","iroha-study.webp","kaguya-annoyed.webp","kaguya-idle.webp","kaguya-late.webp","kaguya-look.webp","kaguya-p-idle.webp","kaguya-p-look.webp","kaguya-p-talk.webp","quarters/room-plate.webp","quarters/destinations.webp","quarters/front-iroha-table.webp","quarters/front-rail.webp","quarters/iroha-desk.webp","quarters/kaguya-still.webp","quarters/serpent-obtained.webp","quarters/serpent-proven.webp"]);
 
 self.addEventListener('install', e => {
@@ -22,8 +22,8 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(bustUrl, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); } return r; }).catch(() => caches.match(key)));
     return;
   }
-  // the ALLEN banks are large: fetch fresh when online, keep the last copy for offline, and never let a failure break the desk
-  if (/\/allen_(maths|physics|chemistry)\.json$/.test(url.pathname)) {
+  // the ALLEN module, test-paper and Do Yourself banks: fetch fresh when online, keep the last copy for offline, and never let a failure break the desk
+  if (/\/allen_(?:(?:tests_|do_yourself_)?(?:maths|physics|chemistry))\.json$/.test(url.pathname)) {
     e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request).then(hit => hit || new Response('{"q":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } }))));
     return;
   }

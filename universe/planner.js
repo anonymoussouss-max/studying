@@ -499,3 +499,12 @@ Good orders: anything due soonest first, especially overdue work; then work that
 
   C.__srsAskPatched = true;
 })();
+
+// Load Subject Focus Practice module on Ayan's desk (separate from Schedule Focus)
+(function () {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || !window.MoonLab || window.KgSubjectFocus) return;
+  if (document.querySelector('script[src*="universe/subject-focus.js"]')) return;
+  const s = document.createElement('script');
+  s.src = 'universe/subject-focus.js';
+  (document.head || document.body || document.documentElement).appendChild(s);
+})();
