@@ -1,6 +1,6 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration (universe/subject-focus.js):
-// Verifies auto-detection of covered chapters, in-place merging of ALLEN JEE Advanced test papers
-// and Maths Do Yourself drills (including numbered part files) into M.loadBank / M.bankPick,
+// Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
+// in-place merging of ALLEN JEE Advanced test papers & Maths Do Yourself drills across part files,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
@@ -68,6 +68,49 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
+test('Subject Focus defaults to Easy -> Hard ramp and supports explicit Easy / Medium / Hard difficulty controls', async () => {
+  const bank = [
+    { id: 'al-dy-1', ch: 'm-basic-mathematics', t: 'Easy DY Q', type: 'num', a: 1, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' },
+    { id: 'al-jm-1', ch: 'm-basic-mathematics', t: 'Medium JM Q', type: 'num', a: 2, ex: 'JM', allenPhase: 1, lv: 1 },
+    { id: 'al-tst-1', ch: 'm-basic-mathematics', t: 'Hard Test Q', type: 'num', a: 3, ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }
+  ];
+  const { SF, M, L } = loadEnv({
+    L: { lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'Basic Mathematics' }] },
+    banks: { Maths: bank }
+  });
+
+  assert.equal(SF.ui.diff, 'ramp', 'defaults to Easy -> Hard ramp');
+  assert.equal(SF.questionDifficulty(bank[0]), 'easy');
+  assert.equal(SF.questionDifficulty(bank[1]), 'medium');
+  assert.equal(SF.questionDifficulty(bank[2]), 'hard');
+
+  // Ramp starts on Easy (warm-up)
+  await SF.startSession('Maths');
+  assert.equal(L.subjFocus.cur.bid, 'al-dy-1', 'Q1 in ramp mode picks Easy first');
+  assert.equal(L.subjFocus.cur.diff, 'easy');
+
+  // After 2 right answers, ramp moves to Medium
+  L.subjFocus.right = 2; L.subjFocus.streak = 2;
+  const qMed = SF.pickNextQuestion(L.subjFocus, bank);
+  assert.equal(qMed.bid, 'al-jm-1', 'ramp picks Medium at right=2');
+
+  // After 5 right answers and streak >= 2, ramp pushes to Hard
+  L.subjFocus.right = 5; L.subjFocus.streak = 2;
+  const qHard = SF.pickNextQuestion(L.subjFocus, bank);
+  assert.equal(qHard.bid, 'al-tst-1', 'ramp picks Hard at right=5, streak=2');
+
+  // Explicit mid-session switch to Medium deals a Medium question
+  L.subjFocus.cur.checked = false;
+  await M.ACTIONS.sflivediff({ dataset: { v: 'medium' } });
+  assert.equal(L.subjFocus.diff, 'medium');
+  assert.equal(L.subjFocus.cur.bid, 'al-jm-1');
+  assert.equal(L.subjFocus.poolSize, 1);
+
+  // Explicit setup filter for Hard only includes Hard
+  assert.equal(SF.filterPool(bank, ['m-basic-mathematics'], 'allen', 'all', 'hard').length, 1);
+  assert.equal(SF.filterPool(bank, ['m-basic-mathematics'], 'allen', 'all', 'easy').length, 1);
+});
+
 test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-place across part files', async () => {
   const baseMaths = [
     { id: 'al-m-bm-1', ch: 'm-basic-mathematics', t: 'Solve |x - 2| = 5', type: 'mcq', opts: ['7', '3', '7 or -3', '5'], a: 2, ex: 'O-1', allenPhase: 1, topic: 'Modulus' }
@@ -82,14 +125,12 @@ test('ALLEN test papers (Phase 2) and Do Yourself drills (Phase 1) merge in-plac
     }
   });
 
-  // Calling M.bankPick (Mastery Exam Phase 2 path) preloads and mutates internalBanks.Maths in-place
   const p2 = await M.bankPick(['m-basic-mathematics'], 10, { phase: 2 });
   assert.equal(p2.length, 1);
   assert.equal(p2[0].id, 'al-tst-bm-1', 'Mastery Exam Phase 2 sees ALLEN Test Paper questions');
   assert.equal(internalBanks.Maths.length, 4, 'in-place merge adds test paper + all DY parts without duplicates');
   assert.equal(M.__hasAllenChapter('m-basic-mathematics'), true);
 
-  // Subject Focus "tests" mode isolates ALLEN Test Papers; "dy" mode isolates Do Yourself drills
   M.ACTIONS.sfbank({ dataset: { v: 'tests' } });
   await SF.startSession('Maths');
   assert.equal(L.sched.focus['2026-12-23'], 'physics', 'Schedule Focus is untouched');
