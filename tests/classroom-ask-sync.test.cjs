@@ -1,6 +1,7 @@
-// Spaced Repetition Classroom sync, Gu evidence, skill-rotation & typed-answer guard (universe/planner.js):
+// Spaced Repetition Classroom sync, Gu evidence, skill-rotation, typed-answer & slim-context guard (universe/planner.js):
 // Verifies skill-name resolution, Q1./Q2. capture, verbatim repair preservation, Gu evidence recording,
-// objective rotation / premature-finish protection, accurate classroom counts, and no-working/photo prompts.
+// objective rotation / premature-finish protection, accurate classroom counts, no-working/photo prompts,
+// and slim /api/chat context framing that keeps recent turns & open questions intact for fallback models.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 const plannerSrc = fs.readFileSync(path.join(root, 'universe/planner.js'), 'utf8');
@@ -19,8 +20,10 @@ function loadPatchedEnv(opts = {}) {
   };
   const askCalls = [];
   const deskActionCalls = [];
+  const fetchCalls = [];
   const win = {
     localStorage,
+    fetch: async (url, init) => { fetchCalls.push({ url, init }); return { ok: true, json: async () => ({ reply: 'ok' }) }; },
     MoonLab: {
       L: { skills: opts.skills || [], ws: opts.ws || null },
       today: () => opts.today || '2026-12-23',
@@ -40,7 +43,7 @@ function loadPatchedEnv(opts = {}) {
     Date, AbortController, setTimeout, clearTimeout, JSON, Math, String, Array, Set, Object, RegExp, Number
   };
   vm.runInNewContext(coreSrc + '\n' + plannerSrc, ctx);
-  return { C: win.KgReviewCore, win, askCalls, deskActionCalls, store };
+  return { C: win.KgReviewCore, win, askCalls, deskActionCalls, fetchCalls, store };
 }
 
 test('checkAsk resolves readable skill names and lecture titles instead of refusing with skill not in block', () => {
@@ -74,24 +77,75 @@ test('proseQuestion captures period-terminated Q1./Q2. math problems from chat r
   assert.match(q, /Solve for x: log₂\(x\) \+ log₂\(x − 2\) = 3\./);
 });
 
-test('hidden repair pass preserves the verbatim chat question instead of accepting a hallucinated substitute', async () => {
+test('hidden repair pass preserves verbatim chat question and grades directly if a fallback model forgot to judge', async () => {
   const skills = [{ id: 'sk-m13', name: 'Maths · Lecture 13', pct: 0 }];
-  const { C, win, askCalls } = loadPatchedEnv({ skills });
   const ws = {
-    id: 'w1',
+    id: 'w1', d: '2026-12-23',
     sk: ['sk-m13'],
-    items: [{ lec: 'l13', title: 'Basic Mathematics 13', skills: ['sk-m13'] }],
-    qs: [],
+    items: [{ lec: 'l13', title: 'Gu check · Logarithmic equations and inequalities', skills: ['sk-m13'] }],
+    qs: [{ id: 'q1', n: 1, sk: 'sk-m13', text: 'Solve for x: log2(x) + log2(x - 2) = 3.', turn: 0, v: '' }],
     lastSaid: 'First one, straight in.\n\nQ1. Solve for x: log₂(x) + log₂(x − 2) = 3.'
   };
+  const { C, win, askCalls } = loadPatchedEnv({
+    skills, ws,
+    kgDue: { guItems: () => [{ id: 'c1:Basic Mathematics|e-log', gu: 'c1:Basic Mathematics', title: 'Gu check · Logarithmic equations and inequalities', sk: 'sk-m13' }] }
+  });
   win.__kgRepairing = true;
   const r = C.checkAsk(ws, { block: 'w1', skill: 'sk-m13', q: 'Q1. Find all real x satisfying √(x + 3) > x − 3.' }, 1);
   assert.equal(r.err, undefined);
   assert.match(r.q, /log₂\(x\) \+ log₂\(x − 2\) = 3/);
 
-  await win.__kgAsk('iroha', '[desk check, not shown in my chat. If her reply asked a new question for the block, output ONLY this line: <<act ...>>]');
+  await win.__kgAsk('iroha', '[desk check, not shown in my chat. If that message answered the open question, output ONLY the grade line, with the verdict and error you judged: <<act {"op":"grade","block":"w1","q":"q1","skill":"sk-m13","v":"confident|hesitant|hinted|guess|wrong"}>>. If her reply asked a new question for the block, output ONLY this line: <<act ...>>]');
   assert.equal(askCalls.length, 1);
   assert.match(askCalls[0].text, /copy the EXACT question text verbatim/);
+  assert.match(askCalls[0].text, /judge the student's answer yourself against the open question/);
+  assert.match(askCalls[0].text, /"ess":"e-log"/);
+});
+
+test('active classroom /api/chat fetch strips 13KB desk clutter, restores recent turns, and frames open question clearly', async () => {
+  const skills = [
+    { id: 'sk-m14', name: 'Maths · Lecture 14', pct: 0 },
+    { id: 'sk-p08', name: 'MISL Lec 8', pct: 78 }
+  ];
+  const ws = {
+    id: 'w9', d: '2026-12-23', plan: 4, turn: 1,
+    sk: ['sk-m14', 'sk-p08'],
+    items: [
+      { lec: 'l14', title: 'Gu check · Logarithmic equations and inequalities', skills: ['sk-m14'] },
+      { lec: 'l08', title: 'Gu check · Equations of motion', skills: ['sk-p08'] }
+    ],
+    qs: [{ id: 'q1-abc', n: 1, sk: 'sk-m14', text: 'Solve for x: log1/2(x^2 - 4x + 3) >= -1', turn: 0, v: '' }]
+  };
+  const chatHistory = [
+    { role: 'assistant', content: 'Solve for x: log1/2(x^2 - 4x + 3) >= -1' },
+    { role: 'user', content: '[2-root3, 2+root3]' },
+    { role: 'assistant', content: 'Check your interval against the domain x^2 - 4x + 3 > 0.' },
+    { role: 'user', content: 'x belongs to [2-root3,2+root3]' }
+  ];
+  const { win, fetchCalls } = loadPatchedEnv({
+    skills, ws,
+    store: { 'iroha-chat': JSON.stringify(chatHistory) },
+    kgDue: { guItems: () => [{ id: 'c1:Basic Mathematics|e-log', gu: 'c1:Basic Mathematics', title: 'Gu check · Logarithmic equations and inequalities', sk: 'sk-m14' }] }
+  });
+  const bloatedBody = {
+    character: 'iroha',
+    messages: [
+      { role: 'user', content: '[Document A: Huge PDF chunk]' + 'x'.repeat(4000) },
+      { role: 'user', content: 'x belongs to [2-root3,2+root3]\n\n[background from the website, not typed by me. don\'t steer the conversation toward study unless I did.]\n\n[desk page status, not typed by me: ' + 'y'.repeat(8000) + ']' }
+    ]
+  };
+  await win.fetch('https://ame-bkend321.vercel.app/api/chat', { method: 'POST', body: JSON.stringify(bloatedBody) });
+  assert.equal(fetchCalls.length, 1);
+  const sent = JSON.parse(fetchCalls[0].init.body);
+  assert.ok(sent.messages.length >= 4, 'recent chat turns from iroha-chat are restored');
+  const last = sent.messages[sent.messages.length - 1].content;
+  assert.match(last, /CURRENT OPEN QUESTION \(id: q1-abc, Q1, skill: sk-m14 = Maths · Lecture 14\)/);
+  assert.match(last, /STUDENT'S REPLY RIGHT NOW:\nx belongs to \[2-root3,2\+root3\]/);
+  assert.match(last, /attempt #2 on Q1\. You MUST settle and grade q1-abc NOW/);
+  assert.match(last, /"ess":"e-log"/);
+  assert.doesNotMatch(last, /don't steer the conversation toward study/);
+  assert.doesNotMatch(last, /desk page status/);
+  assert.ok(last.length < 3500, 'payload stays slim instead of 13KB bloat');
 });
 
 test('tail rotates to untested objective, injects due Gu ess id, strips premature finish, and disables working/photo requests', async () => {

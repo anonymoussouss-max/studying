@@ -55,15 +55,18 @@ Good orders: anything due soonest first, especially overdue work; then work that
   window.KDPlanner = { ask, allowed, note, on, setOn, parse, reason, prompt, MANUAL, MAX_AUTO };
 })();
 
-// (23 Dec 2026) Spaced Repetition Classroom sync, Gu evidence, skill-rotation & typed-answer guard:
+// (23 Dec 2026) Spaced Repetition Classroom sync, Gu evidence, skill-rotation, typed-answer & slim-context guard:
 // 1) Resolve readable skill names & lecture titles in KgReviewCore.checkAsk (and fall back to the
 //    least-tested block skill instead of refusing with "the skill is not in this block").
 // 2) Recognize Q1./Q2. problem lines ending in a period in KgReviewCore.proseQuestion.
-// 3) Prevent hidden background repair calls from substituting a different question than chat.
+// 3) Prevent hidden background repair calls from substituting a different question than chat, and
+//    let repair grade directly when a fallback model forgets to judge the open question.
 // 4) Record Gu evidence reliably on confident/hesitant Gu-check grades (even when multi-linked or synthetic).
 // 5) Rotate untested objectives in note()/tail() and block premature auto-finish while objectives are untested.
 // 6) Show exact classroom vs missed-questions counts on the Spaced Repetition Classroom card with 1-click access.
 // 7) Do not ask for notebook photos or full written working; accept typed final answers directly as confident.
+// 8) Keep active classroom /api/chat payloads slim with recent chat turns intact and the open question right
+//    above the student's reply, preventing context-loss amnesia on fallback models (e.g. Groq).
 (function () {
   if (typeof window === 'undefined' || !window.KgReviewCore || window.KgReviewCore.__srsAskPatched) return;
   const C = window.KgReviewCore;
@@ -326,11 +329,132 @@ Good orders: anything due soonest first, especially overdue work; then work that
           /If\s+\w+\s+reply asked a new question for the block,\s*output ONLY this line/,
           'If that reply asked a new question for the block, copy the EXACT question text verbatim from that reply (NEVER invent or substitute a different question) and output ONLY this line'
         );
+        text = text.replace(
+          'If that message answered the open question, output ONLY the grade line, with the verdict and error you judged:',
+          'If that message answered the open question (even if the chat reply forgot to judge it or lost context), judge the student\'s answer yourself against the open question right now and output ONLY the grade line, with the verdict and error you judged:'
+        );
+        const ws = window.MoonLab && window.MoonLab.L && window.MoonLab.L.ws;
+        const open = ws && (ws.qs || []).find(q => q && !q.v && !q.skipped);
+        if (open) {
+          const g = dueGuMatch(ws, open.sk, ws.d);
+          const essId = g ? String(g.id || '').split('|')[1] || '' : '';
+          if (essId && !text.includes('"ess":')) {
+            text = text.replace('"v":"confident|hesitant|hinted|guess|wrong"', `"v":"confident|hesitant|hinted|guess|wrong","ess":"${essId}"`);
+          }
+        }
       }
       return rawAsk.call(this, who, text, image, long, sig);
     };
     wrappedAsk.__srsRepairGuarded = true;
     window.__kgAsk = wrappedAsk;
+  }
+
+  // Keep active classroom /api/chat payloads slim and focused so fallback models (e.g. Groq)
+  // never lose the open question or recent turns under 13 KB of unrelated desk clutter.
+  function readRecentIrohaTurns(userText) {
+    try {
+      const raw = window.localStorage && window.localStorage.getItem('iroha-chat');
+      const arr = JSON.parse(raw || '[]');
+      if (!Array.isArray(arr)) return [];
+      const clean = arr.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim() && !/rate limit|temporarily busy|too many requests/i.test(m.content));
+      const slice = clean.slice(-7);
+      if (slice.length && slice[slice.length - 1].role === 'user' && slice[slice.length - 1].content.trim() === userText.trim()) {
+        slice.pop();
+      }
+      return slice.slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 750) }));
+    } catch (e) { return []; }
+  }
+
+  function buildClassroomMessages(ws, origMsgs) {
+    const last = origMsgs[origMsgs.length - 1];
+    if (!last || last.role !== 'user' || typeof last.content !== 'string') return null;
+    const raw = last.content;
+    if (/^\[(desk check|exam |screen check|photo check|answer check|score an explanation|proof-)/i.test(raw.trim())) return null;
+    if (!raw.includes('[desk page status') && !raw.includes('[background from the website') && !raw.includes('[Reminder, not typed by me: review block')) return null;
+
+    const cutIdx = [
+      raw.indexOf('\n\n[background from the website'),
+      raw.indexOf('\n\n[desk page status'),
+      raw.indexOf('\n\n[Use the PDF parts'),
+      raw.indexOf('\n\n[Reminder, not typed by me'),
+      raw.indexOf('\n\n[not typed by me')
+    ].filter(i => i >= 0).sort((a, b) => a - b)[0];
+    const userText = (cutIdx != null ? raw.slice(0, cutIdx) : raw).trim();
+    if (!userText) return null;
+
+    const qs = Array.isArray(ws.qs) ? ws.qs : [];
+    const graded = qs.filter(q => q && q.v).length;
+    const open = qs.find(q => q && !q.v && !q.skipped);
+    const nextId = nextTargetSkill(ws, !!open);
+    const skList = Array.isArray(ws.sk) ? ws.sk : [];
+    const objLines = skList.map(id => {
+      const cnt = qs.filter(q => q && q.v && q.sk === id).length;
+      return `${id} (${skName(id)}, ${cnt} graded)`;
+    }).join('; ');
+
+    const history = readRecentIrohaTurns(userText);
+    const outMsgs = [];
+    // Include at most 1 compact PDF reference chunk ONLY when asking a new question (no open question waiting).
+    if (!open) {
+      const pdfMsg = origMsgs.slice(0, -1).find(m => m && typeof m.content === 'string' && /^\[Document [A-Z]:/i.test(m.content.trim()));
+      if (pdfMsg) outMsgs.push({ role: 'user', content: pdfMsg.content.slice(0, 2200) });
+    }
+    for (const h of history) outMsgs.push(h);
+
+    const isCmd = !!(C.CMD_RE && C.CMD_RE.test(userText));
+    const attemptNum = open ? Math.max(1, ((+ws.turn || 0) + 1) - (+open.turn || 0)) : 0;
+    const tailStr = typeof C.tail === 'function' ? C.tail(ws, userText) : '';
+    const g = open ? dueGuMatch(ws, open.sk, ws.d) : null;
+    const essPart = g && String(g.id || '').split('|')[1] ? `,"ess":"${String(g.id).split('|')[1]}"` : '';
+
+    const parts = [
+      `[SPACED REPETITION CLASSROOM · ACTIVE REVIEW BLOCK ${ws.id} (${graded} of ${ws.plan || 4} graded)]`,
+      `You are Dr. Iroha running this review block in a direct, warm, readable tone (plain Unicode maths like x², √, ≤, ≥, ∪ — no LaTeX).`,
+      `Objectives in this block: ${objLines || '(none)'}.`
+    ];
+    if (open) {
+      parts.push(`CURRENT OPEN QUESTION (id: ${open.id}, Q${open.n}, skill: ${open.sk} = ${skName(open.sk)}):\n"${String(open.text || '').slice(0, 400)}"`);
+      parts.push(`STUDENT'S REPLY RIGHT NOW:\n${userText}`);
+      if (isCmd) {
+        parts.push(`The student asked to move on. Do NOT grade ${open.id}. Immediately ask the next question on skill "${nextId}" (${skName(nextId)}) with <<act {"op":"ask","block":"${ws.id}","skill":"${nextId}","q":"<question>"}>>.`);
+      } else if (attemptNum >= 2) {
+        parts.push(`This is attempt #${attemptNum} on Q${open.n}. You MUST settle and grade ${open.id} NOW with <<act {"op":"grade","block":"${ws.id}","q":"${open.id}","skill":"${open.sk}","v":"confident|hesitant|hinted|guess|wrong"${essPart},"err":"formula|algebra|interpretation|approach|concept|none","why":"<one line>"}>> — do NOT ask another follow-up. If wrong, state the correct final answer in 1–2 concise lines and immediately ask the next question on skill "${nextId}" (${skName(nextId)}) in this same reply.`);
+      } else {
+        parts.push(`Judge the student's reply directly against Q${open.n}. If correct, grade it as confident right away (do NOT ask for working or notebook photos) and immediately ask the next question on skill "${nextId}" (${skName(nextId)}) in this same reply. If wrong on a small slip, give ONE brief hint OR grade it wrong with a 1-line fix and move to the next question. Always emit the exact <<act ...>> JSON line(s).`);
+      }
+    } else {
+      parts.push(`STUDENT'S MESSAGE:\n${userText}`);
+      parts.push(`No question is open. Ask the next question on skill "${nextId}" (${skName(nextId)}) and include <<act {"op":"ask","block":"${ws.id}","skill":"${nextId}","q":"<question>"}>> in this reply. Do not ask for photos or full written working.`);
+    }
+    if (tailStr) parts.push(tailStr.trim());
+
+    outMsgs.push({ role: 'user', content: parts.join('\n\n') });
+    return outMsgs;
+  }
+
+  if (typeof window.fetch === 'function' && !window.fetch.__srsContextPatched) {
+    const origFetch = window.fetch;
+    const wrappedFetch = function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (/\/api\/chat(?:\?|$)/.test(url) && init && typeof init.body === 'string' && !window.__kgRepairing) {
+          const ws = window.MoonLab && window.MoonLab.L && window.MoonLab.L.ws;
+          if (ws && ws.id) {
+            const body = JSON.parse(init.body);
+            if (body && body.character === 'iroha' && !body.purpose && !body.image && !body.images && Array.isArray(body.messages) && body.messages.length) {
+              const slim = buildClassroomMessages(ws, body.messages);
+              if (slim && slim.length) {
+                body.messages = slim;
+                init = Object.assign({}, init, { body: JSON.stringify(body) });
+              }
+            }
+          }
+        }
+      } catch (e) {}
+      return origFetch.call(this, input, init);
+    };
+    wrappedFetch.__srsContextPatched = true;
+    window.fetch = wrappedFetch;
   }
 
   if (window.MoonLab && window.MoonLab.PANELS && typeof window.MoonLab.PANELS.srs === 'function' && !window.MoonLab.PANELS.srs.__srsCountPatched) {
