@@ -55,7 +55,7 @@ Good orders: anything due soonest first, especially overdue work; then work that
   window.KDPlanner = { ask, allowed, note, on, setOn, parse, reason, prompt, MANUAL, MAX_AUTO };
 })();
 
-// (23 Dec 2026) Spaced Repetition Classroom sync, Gu evidence & skill-rotation guard:
+// (23 Dec 2026) Spaced Repetition Classroom sync, Gu evidence, skill-rotation & typed-answer guard:
 // 1) Resolve readable skill names & lecture titles in KgReviewCore.checkAsk (and fall back to the
 //    least-tested block skill instead of refusing with "the skill is not in this block").
 // 2) Recognize Q1./Q2. problem lines ending in a period in KgReviewCore.proseQuestion.
@@ -63,6 +63,7 @@ Good orders: anything due soonest first, especially overdue work; then work that
 // 4) Record Gu evidence reliably on confident/hesitant Gu-check grades (even when multi-linked or synthetic).
 // 5) Rotate untested objectives in note()/tail() and block premature auto-finish while objectives are untested.
 // 6) Show exact classroom vs missed-questions counts on the Spaced Repetition Classroom card with 1-click access.
+// 7) Do not ask for notebook photos or full written working; accept typed final answers directly as confident.
 (function () {
   if (typeof window === 'undefined' || !window.KgReviewCore || window.KgReviewCore.__srsAskPatched) return;
   const C = window.KgReviewCore;
@@ -166,6 +167,8 @@ Good orders: anything due soonest first, especially overdue work; then work that
     return origCheckAsk(ws, nextO, turn);
   };
 
+  const NO_WORK_TAIL = ' Do NOT ask for photos or full written working—accept a typed final answer directly and grade a correct typed answer as confident right away.';
+
   if (typeof C.tail === 'function') {
     const origTail = C.tail;
     C.tail = function (ws, text) {
@@ -182,11 +185,12 @@ Good orders: anything due soonest first, especially overdue work; then work that
         }
       }
       const untested = ws.sk.filter(id => !(ws.qs || []).some(q => q && q.v && q.sk === id));
+      let extra = NO_WORK_TAIL;
       if (ws.sk.length > 1 && untested.length > 0 && !ws.custom) {
         out = out.replace(/\s*<<act\s+\{(?:(?!>>).)*?"op"\s*:\s*"finish"(?:(?!>>).)*?\}\s*>>/gi, '');
-        const cue = ` Next question MUST test skill "${nextId}" (${skName(nextId)}). Do NOT finish while ${untested.length} objective${untested.length === 1 ? ' is' : 's are'} untested (${untested.map(id => id + ' = ' + skName(id)).join('; ')}).`;
-        out = out.endsWith(']') ? out.slice(0, -1) + cue + ']' : out + cue;
+        extra = ` Next question MUST test skill "${nextId}" (${skName(nextId)}). Do NOT finish while ${untested.length} objective${untested.length === 1 ? ' is' : 's are'} untested (${untested.map(id => id + ' = ' + skName(id)).join('; ')}).` + NO_WORK_TAIL;
       }
+      out = out.endsWith(']') ? out.slice(0, -1) + extra + ']' : out + extra;
       return out;
     };
   }
@@ -200,6 +204,14 @@ Good orders: anything due soonest first, especially overdue work; then work that
       const open = (ws.qs || []).find(q => q && !q.v && !q.skipped);
       const nextId = nextTargetSkill(ws, !!open);
       if (nextId) out = out.replace(/"skill":"<skill id>"/g, `"skill":"${nextId}"`);
+      out = out.replace(
+        /When I send complete working \(typed or a photo\)[\s\S]*?A right answer without sound reasoning is a guess\./,
+        'Do NOT ask me to send my working, full steps, or a photo of my notebook. Accept a typed final answer (or a brief 1-line typed answer) directly and grade it straight away as confident when it is correct; ask a brief typed follow-up only if the answer is wrong or genuinely unclear. Only use "guess" if I say I guessed or clearly picked at random.'
+      );
+      out = out.replace(
+        'confident (right on my own, sound reasoning)',
+        'confident (right on my own; a correct typed final answer counts without photos or full written working)'
+      );
       const untested = ws.sk.filter(id => !(ws.qs || []).some(q => q && q.v && q.sk === id));
       if (ws.sk.length > 1 && untested.length > 0 && !ws.custom) {
         const cue = `\nRotate across all objectives: next question MUST test "${nextId}" (${skName(nextId)}). Do NOT call finish while any objective has 0 graded questions.`;
@@ -207,6 +219,28 @@ Good orders: anything due soonest first, especially overdue work; then work that
       }
       return out;
     };
+  }
+
+  if (typeof window.__kgTutorNote === 'function' && !window.__kgTutorNote.__srsNoWorkingPatched) {
+    const origTutorNote = window.__kgTutorNote;
+    const wrappedTutorNote = function () {
+      let out = origTutorNote();
+      if (typeof out !== 'string' || !out) return out;
+      const hasWs = !!(window.MoonLab && window.MoonLab.L && window.MoonLab.L.ws);
+      if (!hasWs) {
+        out = out.replace(
+          'After a correct answer, say Correct and ask ONE short reasoning check, unless my working already explains it clearly: then say so and move on.',
+          'After a correct answer, say Correct and move on; do NOT ask for photos or full written working unless I ask you to check my working.'
+        );
+        if (!out.includes('Do NOT ask me to send working')) {
+          const addendum = ' Do NOT ask me to send working, full steps, or photos of my notebook—accept a typed final answer directly unless I offer my working.';
+          out = out.endsWith(']') ? out.slice(0, -1) + addendum + ']' : out + addendum;
+        }
+      }
+      return out;
+    };
+    wrappedTutorNote.__srsNoWorkingPatched = true;
+    window.__kgTutorNote = wrappedTutorNote;
   }
 
   if (typeof window.__kgDeskActions === 'function' && !window.__kgDeskActions.__srsFinishGuarded) {
