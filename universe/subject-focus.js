@@ -1,6 +1,10 @@
-// Subject Focus Practice (23 Dec 2026): pick a subject (Maths / Physics / Chemistry) inside Study > Practice
-// and drill questions exclusively from chapters you have already covered/started, pulling from your ALLEN banks
-// (and optional merged banks) without altering your daily Schedule Focus or Planner settings.
+// Subject Focus Practice + Extra ALLEN Bank Loader (23 Dec 2026):
+// 1) Automatically merges allen_tests_{maths,physics,chemistry}.json (JEE Advanced test papers, Phase 2)
+//    and allen_do_yourself_maths.json (in-theory Do Yourself drills, Phase 1) in-place into MoonLab's
+//    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
+//    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
+// 2) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
+//    for the chosen subject without modifying daily Schedule Focus or Planner settings.
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -11,6 +15,11 @@
   const PREFIX = { Maths: 'm-', Physics: 'p-', Chemistry: 'c-' };
   const ICON = { Maths: '📐', Physics: '⚡', Chemistry: '⚗️' };
   const L4 = 'ABCD';
+  const EXTRA_FILES = {
+    maths: ['allen_tests_maths.json', 'allen_do_yourself_maths.json'],
+    physics: ['allen_tests_physics.json'],
+    chemistry: ['allen_tests_chemistry.json']
+  };
 
   // Canonical chapter order matching index.html CH
   const CH_LIST = {
@@ -159,7 +168,128 @@
     return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   };
 
-  const bankCache = {};
+  // ---- Site-wide extra bank integration (ALLEN JEE Advanced Test Papers + Maths Do Yourself drills) ----
+  const extraChapters = new Set();
+  const extraFetched = {};
+  const extraMergedSubj = {};
+
+  function subjKey(s) {
+    const low = String(s || '').toLowerCase();
+    if (low.startsWith('math')) return 'maths';
+    if (low.startsWith('phys')) return 'physics';
+    if (low.startsWith('chem')) return 'chemistry';
+    return low;
+  }
+
+  function subjFromCh(chId) {
+    const s = String(chId || '');
+    if (s.startsWith('m-')) return 'Maths';
+    if (s.startsWith('p-')) return 'Physics';
+    if (s.startsWith('c-')) return 'Chemistry';
+    return '';
+  }
+
+  async function fetchExtraFile(file) {
+    if (typeof window.fetch !== 'function') return [];
+    for (const url of [file, './' + file]) {
+      try {
+        const r = await window.fetch(url);
+        if (r && r.ok) {
+          const j = await r.json();
+          if (j && Array.isArray(j.q)) return j.q;
+        }
+      } catch (e) {}
+    }
+    return [];
+  }
+
+  async function loadExtraFor(subj) {
+    const key = subjKey(subj);
+    const files = EXTRA_FILES[key] || [];
+    if (!files.length) return [];
+    if (extraFetched[key]) return extraFetched[key];
+    extraFetched[key] = (async () => {
+      const lists = await Promise.all(files.map(fetchExtraFile));
+      const all = [];
+      for (const arr of lists) {
+        for (const q of arr) {
+          if (!q || !q.t || !q.ch) continue;
+          extraChapters.add(String(q.ch));
+          all.push(q);
+        }
+      }
+      return all;
+    })();
+    return extraFetched[key];
+  }
+
+  function mergeInPlace(target, extras) {
+    if (!Array.isArray(target) || !Array.isArray(extras) || !extras.length) return target;
+    const haveIds = new Set(target.map(q => q && q.id).filter(Boolean));
+    for (const q of extras) {
+      if (!q || !q.t) continue;
+      const id = String(q.id || '');
+      if (id && haveIds.has(id)) continue;
+      if (id) haveIds.add(id);
+      const isTest = q.ex === 'JA-TEST' || q.src === 'allen-test';
+      target.push(Object.assign({}, q, {
+        lv: q.lv != null ? Number(q.lv) : (isTest ? 1 : 0),
+        allenPhase: q.allenPhase != null ? Number(q.allenPhase) : (isTest ? 2 : 1)
+      }));
+    }
+    return target;
+  }
+
+  if (typeof M.__hasAllenChapter === 'function' && !M.__hasAllenChapter.__extraAllenPatched) {
+    const origHas = M.__hasAllenChapter;
+    const wrappedHas = id => !!origHas(id) || extraChapters.has(String(id));
+    wrappedHas.__extraAllenPatched = true;
+    M.__hasAllenChapter = wrappedHas;
+  }
+  if (typeof M.allenChapters === 'function' && !M.allenChapters.__extraAllenPatched) {
+    const origChs = M.allenChapters;
+    const wrappedChs = () => [...new Set((origChs() || []).concat([...extraChapters]))];
+    wrappedChs.__extraAllenPatched = true;
+    M.allenChapters = wrappedChs;
+  }
+
+  if (typeof M.loadBank === 'function' && !M.loadBank.__allenExtraMerged) {
+    const origLoadBank = M.loadBank;
+    const wrappedLoadBank = async function (subj) {
+      const key = subjKey(subj);
+      const [baseArr, extras] = await Promise.all([
+        Promise.resolve(origLoadBank.call(M, subj)).catch(() => []),
+        loadExtraFor(subj)
+      ]);
+      if (Array.isArray(baseArr) && baseArr.length) {
+        if (!extraMergedSubj[key] && extras.length) {
+          // Mutate the cached banks[subj] array in-place so M.bankPick, Mastery Exam, Mastery Practice (Dojo),
+          // Sprints, Raids, Bosses and Subject Focus all see the new ALLEN test papers & Do Yourself drills.
+          mergeInPlace(baseArr, extras);
+          extraMergedSubj[key] = true;
+        }
+        return baseArr;
+      }
+      return extras.slice();
+    };
+    wrappedLoadBank.__allenExtraMerged = true;
+    M.loadBank = wrappedLoadBank;
+  }
+
+  if (typeof M.bankPick === 'function' && !M.bankPick.__allenExtraPreload) {
+    const origBankPick = M.bankPick;
+    const wrappedBankPick = async function (chs, n, o) {
+      const subs = [...new Set((chs || []).map(subjFromCh).filter(Boolean))];
+      if (subs.length && typeof M.loadBank === 'function') {
+        await Promise.all(subs.map(s => M.loadBank(s).catch(() => [])));
+      }
+      return origBankPick.call(M, chs, n, o);
+    };
+    wrappedBankPick.__allenExtraPreload = true;
+    M.bankPick = wrappedBankPick;
+  }
+
+  // ---- Subject Focus Practice UI & Session Logic ----
   const ui = { subj: 'Maths', bankMode: 'allen', exFilter: 'all', customChs: null, showPicker: false, loading: false, err: '' };
 
   function subjMatches(raw, subj) {
@@ -196,7 +326,6 @@
     const found = new Set();
     const add = id => { if (id && String(id).startsWith(pref)) found.add(String(id)); };
 
-    // 1. Logged lectures (explicit chapter id or topic/name match)
     for (const e of (lab.lectures || [])) {
       if (!e || e.astro) continue;
       if (e.ch && String(e.ch).startsWith(pref)) add(e.ch);
@@ -204,23 +333,16 @@
         for (const id of matchChapterIds((e.topic || '') + ' ' + (e.details || ''), subj)) add(id);
       }
     }
-
-    // 2. Chapter progress map (L.ch)
     for (const [id, rec] of Object.entries(lab.ch || {})) {
       if (String(id).startsWith(pref) && rec && (rec.done || (rec.c || 0) > 0 || rec.last)) add(id);
     }
-
-    // 3. Medals, Mastery Dojo waves & skills
     for (const id of Object.keys(lab.medals || {})) add(id);
     for (const [id, n] of Object.entries(lab.dojoWaves || {})) if (n > 0) add(id);
     for (const [id, skm] of Object.entries(lab.dojoSkills || {})) if (skm && Object.keys(skm).length) add(id);
-
-    // 4. Skills with chapter links
     for (const s of (lab.skills || [])) {
       if (s && s.ch && String(s.ch).startsWith(pref)) add(s.ch);
     }
 
-    // 5. Syllabus / ALLEN course chapters with at least 1 watched lecture
     const sylSources = [lab.syl, lab.allen];
     try { if (window.KgAllen && typeof window.KgAllen.sylOf === 'function') sylSources.push(window.KgAllen.sylOf(lab)); } catch (e) {}
     for (const syl of sylSources) {
@@ -237,7 +359,6 @@
       }
     }
 
-    // Order canonically, appending any extra custom ids at the end
     const order = (CH_LIST[subj] || []).map(x => x[0]);
     return [...found].sort((a, b) => {
       const ia = order.indexOf(a), ib = order.indexOf(b);
@@ -252,13 +373,23 @@
     return !!(b && (b.allenPhase != null || b.ex || String(b.id || '').startsWith('al')));
   }
 
+  function isAllenTestItem(b) {
+    return !!(b && (b.ex === 'JA-TEST' || b.src === 'allen-test' || String(b.id || '').startsWith('al-tst-') || String(b.id || '').startsWith('al-ct-')));
+  }
+
+  function isDoYourselfItem(b) {
+    return !!(b && (b.ex === 'DY' || b.src === 'allen-dy' || String(b.id || '').startsWith('al-dy-')));
+  }
+
   function matchesExFilter(b, exFilter) {
     if (!exFilter || exFilter === 'all') return true;
     const ex = String((b && b.ex) || '').trim();
     if (exFilter === 'o1') return /^O-?[1I]$/i.test(ex) || (!ex && (b.type === 'mcq'));
     if (exFilter === 'o2') return /^O-?[2I]{2}$/i.test(ex) || /^O-?2$/i.test(ex) || (!ex && (b.type === 'multi'));
     if (exFilter === 'subj') return /^S-?[12I]+$/i.test(ex);
-    if (exFilter === 'pyq') return /^(JM|JA|JEE)/i.test(ex);
+    if (exFilter === 'pyq') return /^(JM|JA|JEE)/i.test(ex) && !isAllenTestItem(b);
+    if (exFilter === 'test') return isAllenTestItem(b);
+    if (exFilter === 'dy') return isDoYourselfItem(b);
     return true;
   }
 
@@ -267,16 +398,19 @@
     const chSet = new Set(chs || []);
     let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id]);
     if (!pool.length) return [];
-    if (bankMode === 'allen') {
+    if (bankMode === 'tests') {
+      pool = pool.filter(isAllenTestItem);
+    } else if (bankMode === 'dy') {
+      pool = pool.filter(isDoYourselfItem);
+    } else if (bankMode === 'allen') {
       const allenOnly = pool.filter(isAllenItem);
       if (allenOnly.length) pool = allenOnly;
     } else if (bankMode === 'hard') {
-      const hardOnly = pool.filter(b => Number(b.allenPhase) === 2 || Number(b.lv) >= 1 || /^(O-2|O-II|S-1|S-I|S-2|S-II|JA)$/i.test(String(b.ex || '')));
+      const hardOnly = pool.filter(b => isAllenTestItem(b) || Number(b.allenPhase) === 2 || Number(b.lv) >= 1 || /^(O-2|O-II|S-1|S-I|S-2|S-II|JA)$/i.test(String(b.ex || '')));
       if (hardOnly.length) pool = hardOnly;
     }
     if (exFilter && exFilter !== 'all') {
-      const exOnly = pool.filter(b => matchesExFilter(b, exFilter));
-      if (exOnly.length) pool = exOnly;
+      pool = pool.filter(b => matchesExFilter(b, exFilter));
     }
     return pool;
   }
@@ -337,7 +471,6 @@
     const unseen = cands.filter(b => !seenQ[b.id]);
     if (unseen.length) cands = unseen;
 
-    // Balance chapters: prefer chapters asked fewest times so far in this session
     const chCounts = sf.chCounts || {};
     const minCh = Math.min(...cands.map(b => chCounts[b.ch] || 0));
     const balanced = cands.filter(b => (chCounts[b.ch] || 0) === minCh);
@@ -351,12 +484,11 @@
   }
 
   async function ensureBank(subj) {
-    if (bankCache[subj] && bankCache[subj].length) return bankCache[subj];
     if (typeof M.loadBank === 'function') {
       const arr = await M.loadBank(subj);
-      if (Array.isArray(arr) && arr.length) return bankCache[subj] = arr;
+      if (Array.isArray(arr) && arr.length) return arr;
     }
-    return [];
+    return loadExtraFor(subj);
   }
 
   function checkAnswer(q, rawAns) {
@@ -408,18 +540,26 @@
       return `<button type="button" class="${s === subj ? 'kl-primary' : 'kl-ghost'}" data-a="sfsubj" data-v="${s}" aria-pressed="${s === subj}">${ICON[s]} ${s} <small>(${cnt} done)</small></button>`;
     }).join('');
 
-    const bankBtns = [
-      ['allen', 'ALLEN Bank'],
-      ['all', 'All Banks (ALLEN + Base)'],
-      ['hard', 'Hard / Phase 2']
-    ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfbank" data-v="${k}" aria-pressed="${ui.bankMode === k}">${ui.bankMode === k ? '✓ ' : ''}${lbl}</button>`).join('');
+    const bankOpts = [
+      ['allen', 'ALLEN Full (Modules + Tests + Drills)'],
+      ['tests', 'ALLEN Test Papers (JEE Adv)'],
+      ...(subj === 'Maths' ? [['dy', 'Do Yourself (Theory Drills)']] : []),
+      ['hard', 'Hard / Phase 2'],
+      ['all', 'All Banks']
+    ];
+    if (subj !== 'Maths' && ui.bankMode === 'dy') ui.bankMode = 'allen';
+    const bankBtns = bankOpts.map(([k, lbl]) =>
+      `<button type="button" class="kl-ghost" data-a="sfbank" data-v="${k}" aria-pressed="${ui.bankMode === k}">${ui.bankMode === k ? '✓ ' : ''}${lbl}</button>`
+    ).join('');
 
     const exBtns = [
       ['all', 'All exercises'],
       ['o1', 'O-1 (Single MCQ)'],
       ['o2', 'O-2 (Multi)'],
       ['subj', 'S-1 / S-2'],
-      ['pyq', 'JM / JA']
+      ['pyq', 'JM / JA'],
+      ['test', 'JA Test Papers'],
+      ...(subj === 'Maths' ? [['dy', 'Do Yourself']] : [])
     ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfex" data-v="${k}" aria-pressed="${ui.exFilter === k}">${ui.exFilter === k ? '✓ ' : ''}${lbl}</button>`).join('');
 
     const pills = selected.length
@@ -436,7 +576,7 @@
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Practice">
       <p class="kl-eyebrow">🎯 SUBJECT FOCUS PRACTICE · SEPARATE FROM SCHEDULE FOCUS</p>
       <h3>${ICON[subj]} ${esc(subj)} Focus</h3>
-      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered, pulling from your ALLEN question bank. Never changes your daily schedule or Planner focus.</p>
+      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered, pulling from your ALLEN module bank, JEE Advanced test papers, and Do Yourself drills. Never changes your daily schedule or Planner focus.</p>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px">${subjBtns}</div>
       <div><p class="kl-small" style="margin-bottom:4px"><b>Covered ${esc(subj)} chapters (${selected.length}):</b></p>${pills}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Source:</span>${bankBtns}</div>
@@ -481,7 +621,9 @@
     const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
     const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
     const badgeParts = [chTitle(q.ch)];
-    if (q.ex) badgeParts.push('ALLEN ' + q.ex);
+    if (q.ex === 'JA-TEST') badgeParts.push('ALLEN JEE Adv Test');
+    else if (q.ex === 'DY') badgeParts.push('ALLEN Do Yourself');
+    else if (q.ex) badgeParts.push('ALLEN ' + q.ex);
     else if (q.allen) badgeParts.push('ALLEN');
     if (q.topic) badgeParts.push(q.topic);
     if (q.type === 'multi') badgeParts.push('Multi-Correct');
@@ -587,7 +729,7 @@
       const pool = filterPool(bank, chs, ui.bankMode, ui.exFilter);
       if (!pool.length) {
         ui.loading = false;
-        ui.err = `No questions found in ${subj} bank for the selected chapter(s) and filter. Try switching Source to "All Banks" or Exercise to "All exercises".`;
+        ui.err = `No questions found in ${subj} bank for the selected chapter(s) and filter. Try switching Source to "ALLEN Full" or Exercise to "All exercises".`;
         M.render?.();
         return;
       }
@@ -656,6 +798,8 @@
       const s = b.dataset.v;
       if (!SUBJS.includes(s)) return;
       ui.subj = s;
+      if (s !== 'Maths' && ui.bankMode === 'dy') ui.bankMode = 'allen';
+      if (s !== 'Maths' && ui.exFilter === 'dy') ui.exFilter = 'all';
       ui.customChs = null;
       ui.err = '';
       M.render?.();
@@ -769,16 +913,18 @@
   window.KgSubjectFocus = {
     SUBJS,
     CH_LIST,
+    EXTRA_FILES,
     coveredChapters,
     filterPool,
     pickNextQuestion,
     checkAnswer,
     startSession,
+    loadExtraFor,
+    mergeInPlace,
     cardHTML,
     ui
   };
 
-  // Re-render once if the user is already viewing the Practice tab when this script finishes loading
   try {
     if (typeof document !== 'undefined' && document.querySelector('#moon-lab .kl-tabs button[data-v="practice"][aria-current="page"]')) {
       M.render?.();
