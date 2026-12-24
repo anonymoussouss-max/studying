@@ -1,6 +1,7 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
-// in-place bank sanitization (missing-diagram & mojibake filtering), auto-gradable preference, one-click Bad Q hiding,
+// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps & mojibake filtering),
+// auto-gradable preference, one-click Bad Q hiding,
 // in-place merging of ALLEN JEE Advanced test papers, Maths Do Yourself drills, and ALLEN Races & Sheets across part files,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
@@ -70,7 +71,7 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
-test('bank sanitizer strips missing-diagram & vertical label-dump questions, cleans Symbol-font mojibake, prefers auto-gradable items, and supports Bad Q hiding', async () => {
+test('bank sanitizer strips missing-diagram, garbled PDF math/fraction dumps & label dumps, cleans mojibake, prefers auto-gradable items, and supports Bad Q hiding', async () => {
   const brokenDiagram = {
     id: 'al-bad-diag',
     ch: 'm-basic-mathematics',
@@ -79,6 +80,25 @@ test('bank sanitizer strips missing-diagram & vertical label-dump questions, cle
     aText: '100pi',
     ex: 'ILL',
     topic: 'ALLEN ILL',
+    lv: 0
+  };
+  const brokenFractionDump = {
+    id: 'al-bad-frac',
+    ch: 'm-basic-mathematics',
+    t: '()()() ()\n()\n- -- - ≤\n+\n2 32 x2 1xx3 x4 0\nx1\n7.\n++\n<\n--\n2\n2\nx 4x 4 0\n2x x 1\n8.\n()()\n()()\n--\n>\n-+',
+    type: 'expr',
+    aText: '(-1, 4)',
+    ex: 'S-1',
+    lv: 1
+  };
+  const brokenSingleLineSoup = {
+    id: 'al-bad-soup',
+    ch: 'm-basic-mathematics',
+    t: 'If 11 11 pqqr -=-, then log(p r) equals',
+    type: 'mcq',
+    opts: ['1', '1/2', '1/4', '4'],
+    a: 1,
+    ex: 'RACE',
     lv: 0
   };
   const validIll = {
@@ -102,28 +122,30 @@ test('bank sanitizer strips missing-diagram & vertical label-dump questions, cle
   };
   const { SF, M, L } = loadEnv({
     L: { lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'Basic Mathematics' }] },
-    banks: { Maths: [brokenDiagram, validIll, validDy] }
+    banks: { Maths: [brokenDiagram, brokenFractionDump, brokenSingleLineSoup, validIll, validDy] }
   });
 
   assert.equal(SF.isBrokenQuestion(brokenDiagram), true, 'detects missing-diagram + vertical label dump');
-  assert.equal(SF.isBrokenQuestion({ id: 'sig', ch: 'p-units-dimensions', t: 'Find the number of significant figures in 0.00450.', type: 'num', a: 3 }), false, 'does not false-positive on significant figures');
+  assert.equal(SF.isBrokenQuestion(brokenFractionDump), true, 'detects vertical empty-paren/operator-only fraction dump');
+  assert.equal(SF.isBrokenQuestion(brokenSingleLineSoup), true, 'detects single-line PDF operator soup');
+  assert.equal(SF.isBrokenQuestion({ id: 'sig', ch: 'p-units-dimensions', t: 'Find the number of significant figures in 0.00450.', type: 'num', a: 3 }), false);
+  assert.equal(SF.isBrokenQuestion({ id: 'ion', ch: 'c-atomic-structure', t: 'Which of the following ions (Ca++, Mg++, Fe+++, Na+) has the smallest ionic radius?', type: 'mcq', opts: ['Ca++', 'Mg++', 'Fe+++', 'Na+'], a: 2 }), false, 'keeps Chemistry ion notation intact');
   assert.equal(SF.cleanMathText('ÐAPC = 60° and x ³ 0, x³ = 8, DABC'), '∠APC = 60° and x ≥ 0, x³ = 8, △ABC');
 
   const loaded = await M.loadBank('Maths');
   assert.equal(loaded.some(q => q.id === 'al-bad-diag'), false, 'broken diagram item removed in-place on loadBank');
+  assert.equal(loaded.some(q => q.id === 'al-bad-frac'), false, 'garbled fraction dump removed in-place on loadBank');
+  assert.equal(loaded.some(q => q.id === 'al-bad-soup'), false, 'single-line operator soup removed in-place on loadBank');
   const cleanedIll = loaded.find(q => q.id === 'al-ok-ill');
   assert.equal(cleanedIll.t, 'In △ABC, ∠ABC = 60° and x ≥ 0, x ∈ R.');
 
-  // Ramp Easy prefers auto-gradable DY over raw Subjective/Expr ILL
   await SF.startSession('Maths');
   assert.equal(L.subjFocus.cur.bid, 'al-ok-dy', 'prefers auto-gradable DY over subjective ILL');
 
-  // Clicking Bad Q hides the question permanently and deals the next one
   await M.ACTIONS.sfbad();
   assert.equal(L.badBank['al-ok-dy'], '2026-12-23');
   assert.equal(L.subjFocus.cur.bid, 'al-ok-ill');
 
-  // Badge deduplicates ALLEN ILL · ALLEN ILL -> ALLEN Illustration
   const html = SF.cardHTML();
   assert.ok(html.includes('ALLEN Illustration'));
   assert.ok(!html.includes('ALLEN ILL · ALLEN ILL'));
