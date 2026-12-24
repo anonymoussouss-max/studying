@@ -332,6 +332,218 @@
     return null;
   }
 
-  const API = { mechanicOf, hasPoints, targetPoints, yourPart, byId, pickSeeded, start, act, keepOf };
-  if (typeof module === 'object' && module.exports) module.exports = API; else g.OLU_WHEEL_ENGINE = API;
+  // ---------- Built-in WebRTC TURN Relay & Auto-Relay Failover for Our Little Universe Calls ----------
+  const DEFAULT_STUN = [
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.l.google.com:19302' }
+  ];
+  const DEFAULT_TURN = [
+    {
+      urls: [
+        'turn:standard.relay.metered.ca:80',
+        'turn:standard.relay.metered.ca:80?transport=tcp',
+        'turn:standard.relay.metered.ca:443',
+        'turns:standard.relay.metered.ca:443?transport=tcp'
+      ],
+      username: '49d34b1b5a4a56074b5030e7',
+      credential: '5fancvJCXEWZwlvK'
+    },
+    {
+      urls: [
+        'turn:global.relay.metered.ca:80',
+        'turn:global.relay.metered.ca:80?transport=tcp',
+        'turn:global.relay.metered.ca:443',
+        'turns:global.relay.metered.ca:443?transport=tcp'
+      ],
+      username: '49d34b1b5a4a56074b5030e7',
+      credential: '5fancvJCXEWZwlvK'
+    }
+  ];
+
+  function mergeIceServers(existing, extras) {
+    const out = [];
+    const seenUrls = new Set();
+    for (const s of [].concat(existing || [], extras || [])) {
+      if (!s || !s.urls) continue;
+      const list = [].concat(s.urls).map(u => String(u || '').trim()).filter(u => u && !/:53(\?|$)/.test(u));
+      const fresh = list.filter(u => {
+        const key = u + '|' + (s.username || '');
+        if (seenUrls.has(key)) return false;
+        seenUrls.add(key);
+        return true;
+      });
+      if (!fresh.length) continue;
+      const entry = { urls: Array.isArray(s.urls) ? fresh : fresh[0] };
+      if (s.username != null) entry.username = String(s.username);
+      if (s.credential != null) entry.credential = String(s.credential);
+      out.push(entry);
+    }
+    return out;
+  }
+
+  function mergeIceConfig(cfg, forceRelay) {
+    const base = (cfg && typeof cfg === 'object') ? Object.assign({}, cfg) : {};
+    base.iceServers = mergeIceServers(
+      (Array.isArray(base.iceServers) && base.iceServers.length) ? base.iceServers : DEFAULT_STUN,
+      DEFAULT_TURN
+    );
+    if (base.iceCandidatePoolSize == null) base.iceCandidatePoolSize = 1;
+    if (forceRelay) base.iceTransportPolicy = 'relay';
+    return base;
+  }
+
+  function installBrowserTurnRelay(win) {
+    if (!win || win.__oluTurnRelayInstalled) return;
+    win.__oluTurnRelayInstalled = true;
+
+    const RELAY_KEY = 'olu-force-relay';
+    let autoRelayUntil = 0;
+    const isForceRelayPref = () => {
+      try { return !!(win.localStorage && win.localStorage.getItem(RELAY_KEY) === '1'); } catch (e) { return false; }
+    };
+    const setForceRelayPref = on => {
+      try { if (win.localStorage) win.localStorage.setItem(RELAY_KEY, on ? '1' : '0'); } catch (e) {}
+    };
+    const shouldForceRelayNow = () => isForceRelayPref() || Date.now() < autoRelayUntil;
+
+    // 1) Ensure /api/turn always returns working TURN servers even if Worker secrets aren't set or Worker is older
+    if (typeof win.fetch === 'function') {
+      const origFetch = win.fetch.bind(win);
+      const makeJsonResp = obj => {
+        const body = JSON.stringify(obj);
+        if (typeof Response === 'function') {
+          return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        return { ok: true, status: 200, json: async () => obj, clone() { return this; } };
+      };
+      win.fetch = async function (input, init) {
+        const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+        if (!/\/api\/turn(?:\?|$)/.test(urlStr)) {
+          return origFetch(input, init);
+        }
+        try {
+          const r = await origFetch(input, init);
+          if (r && r.ok) {
+            const j = await (typeof r.clone === 'function' ? r.clone() : r).json().catch(() => null);
+            const merged = mergeIceServers(j && Array.isArray(j.iceServers) ? j.iceServers : [], DEFAULT_TURN);
+            return makeJsonResp({ iceServers: merged });
+          }
+        } catch (e) {}
+        return makeJsonResp({ iceServers: DEFAULT_TURN });
+      };
+    }
+
+    // 2) Wrap RTCPeerConnection so every call gets TURN servers + automatic relay-only failover when direct UDP stalls
+    const NativePC = win.RTCPeerConnection || win.webkitRTCPeerConnection;
+    if (typeof NativePC === 'function') {
+      const WrappedPC = function (config, constraints) {
+        const finalCfg = mergeIceConfig(config, shouldForceRelayNow());
+        const pc = constraints !== undefined ? new NativePC(finalCfg, constraints) : new NativePC(finalCfg);
+
+        let stallTimer = null;
+        const clearStall = () => { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } };
+
+        const promoteToRelay = () => {
+          autoRelayUntil = Date.now() + 3 * 60e3;
+          if (finalCfg.iceTransportPolicy !== 'relay' && typeof pc.setConfiguration === 'function') {
+            try {
+              finalCfg.iceTransportPolicy = 'relay';
+              pc.setConfiguration(finalCfg);
+            } catch (e) {}
+          }
+        };
+
+        if (typeof pc.restartIce === 'function') {
+          const origRestart = pc.restartIce.bind(pc);
+          pc.restartIce = function () {
+            promoteToRelay();
+            return origRestart();
+          };
+        }
+
+        if (typeof pc.addEventListener === 'function') {
+          pc.addEventListener('connectionstatechange', () => {
+            const st = pc.connectionState;
+            if (st === 'connected') {
+              clearStall();
+            } else if (st === 'failed') {
+              clearStall();
+              promoteToRelay();
+            } else if (st === 'connecting') {
+              clearStall();
+              stallTimer = setTimeout(() => {
+                if (pc.connectionState === 'connecting') promoteToRelay();
+              }, 9000);
+            }
+          });
+        }
+
+        return pc;
+      };
+      WrappedPC.prototype = NativePC.prototype;
+      try { Object.setPrototypeOf(WrappedPC, NativePC); } catch (e) {}
+      if (typeof NativePC.generateCertificate === 'function') {
+        WrappedPC.generateCertificate = NativePC.generateCertificate.bind(NativePC);
+      }
+      win.RTCPeerConnection = WrappedPC;
+    }
+
+    // 3) Inject a one-tap Relay status & Force-Relay toggle inside the Hang out sheet
+    const doc = win.document;
+    if (doc && typeof win.MutationObserver === 'function') {
+      const paintRelayControl = () => {
+        const sheet = doc.getElementById('sheet');
+        const sheetIn = doc.getElementById('sheetin');
+        if (!sheet || !sheetIn || sheet.dataset.kind !== 'hang') return;
+        const forced = isForceRelayPref();
+        const autoActive = !forced && Date.now() < autoRelayUntil;
+        const stateKey = (forced ? '1' : '0') + ':' + (autoActive ? '1' : '0');
+        let bar = sheetIn.querySelector('[data-olu-relay-box]');
+        if (bar && bar.dataset.state === stateKey) return;
+        if (!bar) {
+          const h3 = [...sheetIn.querySelectorAll('h3')].find(x => /talk/i.test(x.textContent || ''));
+          if (!h3) return;
+          bar = doc.createElement('p');
+          bar.className = 'small';
+          bar.setAttribute('data-olu-relay-box', '1');
+          bar.style.cssText = 'display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 .55rem';
+          const next = h3.nextElementSibling;
+          if (next) next.after(bar);
+          else h3.after(bar);
+        }
+        bar.dataset.state = stateKey;
+        const label = forced
+          ? '🔒 Relay-only: ON (ports 80/443)'
+          : (autoActive ? '🔒 Auto-switched to Relay' : '🟢 Voice relay active');
+        bar.innerHTML = `<span>${label}</span><button type="button" data-olu-relay-toggle="1" aria-pressed="${forced}" style="min-height:30px;padding:.15rem .65rem;font-size:.8rem;border-radius:999px">${forced ? 'Switch to Auto' : 'Force Relay (strict Wi-Fi)'}</button>`;
+      };
+
+      doc.addEventListener('click', ev => {
+        const btn = ev.target && ev.target.closest && ev.target.closest('[data-olu-relay-toggle]');
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const next = !isForceRelayPref();
+        setForceRelayPref(next);
+        if (!next) autoRelayUntil = 0;
+        paintRelayControl();
+      }, true);
+
+      const startObserver = () => {
+        const target = doc.getElementById('sheetin') || doc.body;
+        if (!target) return;
+        new win.MutationObserver(paintRelayControl).observe(target, { childList: true, subtree: true });
+      };
+      if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', startObserver);
+      else startObserver();
+    }
+  }
+
+  const API = { mechanicOf, hasPoints, targetPoints, yourPart, byId, pickSeeded, start, act, keepOf, DEFAULT_TURN, mergeIceServers, mergeIceConfig, installBrowserTurnRelay };
+  if (typeof module === 'object' && module.exports) {
+    module.exports = API;
+  } else {
+    g.OLU_WHEEL_ENGINE = API;
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') installBrowserTurnRelay(window);
+  }
 })(typeof self !== 'undefined' ? self : this);
