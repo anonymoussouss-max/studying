@@ -1,5 +1,5 @@
 // Subject Focus Practice + Extra ALLEN Bank Loader (24 Dec 2026):
-// 1) Automatically merges allen_tests_{maths,physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
+// 1) Automatically merges allen_tests_{maths{,_2},physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
 //    allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1), and
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
@@ -25,6 +25,7 @@
   const EXTRA_FILES = {
     maths: [
       'allen_tests_maths.json',
+      'allen_tests_maths_2.json',
       'allen_do_yourself_maths.json',
       'allen_do_yourself_maths_2.json',
       'allen_races_maths_p1.json',
