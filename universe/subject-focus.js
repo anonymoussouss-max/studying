@@ -4,9 +4,11 @@
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
-// 2) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
+// 2) Sanitizes all loaded banks in-place: removes unsolvable missing-diagram / figure-label-dump /
+//    dangling-reference items and cleans PDF Symbol-font mojibake (Ð -> ∠, DABC -> △ABC, etc.).
+// 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
 //    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
-//    controls, without modifying daily Schedule Focus or Planner settings.
+//    controls and one-click Bad Q dismissal, without modifying daily Schedule Focus or Planner settings.
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -186,6 +188,70 @@
     'unit and dimension': 'p-units-dimensions'
   };
 
+  // ---- Bank Sanitizer: strips unsolvable missing-diagram / garbled items & fixes PDF Symbol-font mojibake ----
+  const DIAGRAM_RX = /\b(?:(?:in|from|see|refer(?:ring)?\s+to|as\s+shown\s+in|shown\s+in|given\s+in|according\s+to)\s+(?:the\s+)?(?:given\s+|adjoining\s+|above\s+|below\s+|following\s+|accompanying\s+)?(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|network|arrangement|setup|set-up|table|chart|plot)|(?:adjoining|accompanying|following|given)\s+(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|table)|(?:the\s+)?diagram\s+(?:shows|below|above|given|represents)|(?:in|from)\s+(?:the\s+)?(?:above|below|adjoining)\s+(?:fig\.?|figure|diagram|graph|circuit)|as\s+shown\s+(?:in\s+(?:the\s+)?)?(?:fig\.?|figure|diagram|graph|below|above)|shown\s+(?:below|above|here|alongside)|fig\.?\s*[\(\[]?\s*\d|figure\s*[\(\[]?\s*\d|shaded\s+(?:region|area|portion|part))\b/i;
+  const LABEL_DUMP_RX = /(?:^|\n)\s*[A-Za-z0-9'°θφ]{1,2}\s*(?:\n\s*[A-Za-z0-9'°θφ]{1,2}\s*){3,}(?:\n|$)/;
+  const DANGLING_RX = /\b(?:in\s+the\s+(?:above|previous|preceding)\s+(?:question|problem|example|illustration)|based\s+on\s+(?:the\s+)?(?:above|following)\s+(?:paragraph|passage|comprehension)|paragraph\s+for\s+question\s+nos?\.?)\b/i;
+
+  function cleanMathText(s) {
+    if (s == null || s === '') return s;
+    let t = String(s);
+    t = t.replace(/Ð(?=[A-Z])/g, '∠').replace(/(\s)Ð(?=\s)/g, '$1∠');
+    t = t.replace(/Þ/g, '⇒').replace(/Û/g, '⇔');
+    t = t.replace(/([\s(\-])¥(?=[\s),\]])/g, '$1∞');
+    t = t.replace(/(\s)Î(?=\s)/g, '$1∈').replace(/(\s)Ï(?=\s)/g, '$1∉');
+    t = t.replace(/(\s)È(?=\s)/g, '$1∪').replace(/(\s)Ç(?=\s)/g, '$1∩');
+    t = t.replace(/(\s)£(?=\s)/g, '$1≤');
+    t = t.replace(/(\s)³(?=\s*[-+0-9a-zA-Z(])/g, '$1≥');
+    t = t.replace(/(\s)¹(?=\s*[-+0-9a-zA-Z(])/g, '$1≠');
+    t = t.replace(/(\s)®(?=\s)/g, '$1→');
+    t = t.replace(/(\s)´(?=\s)/g, '$1×').replace(/(\s)¸(?=\s)/g, '$1÷');
+    t = t.replace(/\bD([A-Z]{3})\b/g, '△$1');
+    return t;
+  }
+
+  function isBrokenQuestion(b) {
+    if (!b || !b.t) return true;
+    const t = String(b.t);
+    if (t.trim().length < 10) return true;
+    if (DIAGRAM_RX.test(t)) return true;
+    if (LABEL_DUMP_RX.test(t)) return true;
+    if (DANGLING_RX.test(t)) return true;
+    const opts = Array.isArray(b.opts) ? b.opts : (Array.isArray(b.o) ? b.o : null);
+    const ty = b.type || b.y || (opts ? 'mcq' : 'num');
+    if (ty === 'mcq' || ty === 'multi') {
+      if (!opts || opts.length < 2 || opts.some(o => !String(o ?? '').trim())) return true;
+    }
+    if (ty === 'expr') {
+      const hasAns = !!(String(b.aText ?? '').trim() || String(b.a ?? '').trim() || String(b.sol ?? '').trim());
+      if (!hasAns) return true;
+    }
+    return false;
+  }
+
+  function sanitizeQuestionInPlace(q) {
+    if (!q || typeof q !== 'object') return q;
+    if (typeof q.t === 'string') q.t = cleanMathText(q.t);
+    if (typeof q.sol === 'string') q.sol = cleanMathText(q.sol);
+    if (typeof q.aText === 'string') q.aText = cleanMathText(q.aText);
+    if (Array.isArray(q.opts)) q.opts = q.opts.map(o => typeof o === 'string' ? cleanMathText(o) : o);
+    if (Array.isArray(q.o)) q.o = q.o.map(o => typeof o === 'string' ? cleanMathText(o) : o);
+    return q;
+  }
+
+  function sanitizeBankInPlace(arr) {
+    if (!Array.isArray(arr) || !arr.length) return arr;
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const q = arr[i];
+      if (isBrokenQuestion(q)) continue;
+      sanitizeQuestionInPlace(q);
+      arr[w++] = q;
+    }
+    arr.length = w;
+    return arr;
+  }
+
   const esc = s => (M.esc ? M.esc(s) : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const L = () => M.L || {};
   const today = () => (typeof M.today === 'function' ? M.today() : new Date().toISOString().slice(0, 10));
@@ -242,7 +308,7 @@
     if (opts) out.opts = opts;
     if (isRace && !out.src) out.src = 'allen-race';
     if (type === 'num' && out.tol == null) out.tol = 0.02;
-    return out;
+    return sanitizeQuestionInPlace(out);
   }
 
   async function fetchExtraFile(file) {
@@ -252,7 +318,7 @@
         const r = await window.fetch(url);
         if (r && r.ok) {
           const j = await r.json();
-          if (j && Array.isArray(j.q)) return j.q.map(q => hydrateExtraItem(q, file));
+          if (j && Array.isArray(j.q)) return j.q.map(q => hydrateExtraItem(q, file)).filter(q => !isBrokenQuestion(q));
         }
       } catch (e) {}
     }
@@ -269,7 +335,7 @@
       const all = [];
       for (const arr of lists) {
         for (const q of arr) {
-          if (!q || !q.t || !q.ch) continue;
+          if (!q || !q.t || !q.ch || isBrokenQuestion(q)) continue;
           extraChapters.add(String(q.ch));
           all.push(q);
         }
@@ -280,10 +346,12 @@
   }
 
   function mergeInPlace(target, extras) {
-    if (!Array.isArray(target) || !Array.isArray(extras) || !extras.length) return target;
+    if (!Array.isArray(target)) return target;
+    sanitizeBankInPlace(target);
+    if (!Array.isArray(extras) || !extras.length) return target;
     const haveIds = new Set(target.map(q => q && q.id).filter(Boolean));
     for (const raw of extras) {
-      if (!raw || !raw.t) continue;
+      if (!raw || !raw.t || isBrokenQuestion(raw)) continue;
       const q = hydrateExtraItem(raw);
       const id = String(q.id || '');
       if (id && haveIds.has(id)) continue;
@@ -315,9 +383,9 @@
         loadExtraFor(subj)
       ]);
       if (Array.isArray(baseArr) && baseArr.length) {
-        if (!extraMergedSubj[key] && extras.length) {
-          // Mutate the cached banks[subj] array in-place so M.bankPick, Mastery Exam, Mastery Practice (Dojo),
-          // Sprints, Raids, Bosses and Subject Focus all see the ALLEN test papers, Do Yourself drills & Races/Sheets.
+        if (!extraMergedSubj[key]) {
+          // Sanitize base bank & merge extra ALLEN banks in-place so Subject Focus, Mastery Dojo,
+          // Mastery Exam, Sprints, Raids and Bosses never see missing-diagram or mojibake questions.
           mergeInPlace(baseArr, extras);
           extraMergedSubj[key] = true;
         }
@@ -482,7 +550,7 @@
   function filterPool(bank, chs, bankMode, exFilter, diff) {
     const bad = (L().badBank) || {};
     const chSet = new Set(chs || []);
-    let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id]);
+    let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id] && !isBrokenQuestion(b));
     if (!pool.length) return [];
     if (bankMode === 'tests') {
       pool = pool.filter(isAllenTestItem);
@@ -520,7 +588,7 @@
       if (!Array.isArray(arr) && b.aText) arr = String(b.aText).split(',').map(s => s.trim().toUpperCase().charCodeAt(0) - 65);
       a = (Array.isArray(arr) ? arr : []).map(Number).filter(Number.isFinite).sort((x, y) => x - y);
     } else if (type === 'expr') {
-      a = String(b.aText != null ? b.aText : (b.a || ''));
+      a = cleanMathText(String(b.aText != null ? b.aText : (b.a || '')));
     } else {
       const n = Number(b.a);
       a = Number.isFinite(n) ? n : Number(String(b.aText || '').replace(/[–−]/g, '-'));
@@ -528,14 +596,14 @@
     return {
       bid: b.id || ('sf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
       ch: b.ch,
-      t: String(b.t || ''),
+      t: cleanMathText(String(b.t || '')),
       type,
-      opts: Array.isArray(b.opts) ? b.opts.slice() : undefined,
+      opts: Array.isArray(b.opts) ? b.opts.map(o => cleanMathText(String(o))) : undefined,
       a,
-      aText: b.aText != null ? String(b.aText) : (type === 'mcq' ? L4[Number(a)] : undefined),
+      aText: b.aText != null ? cleanMathText(String(b.aText)) : (type === 'mcq' ? L4[Number(a)] : undefined),
       u: b.u || '',
       tol: b.tol || 0.01,
-      sol: b.sol || '',
+      sol: cleanMathText(b.sol || ''),
       ex: b.ex || '',
       topic: b.topic || b.skill || '',
       fam: b.fam || String(b.id || '').replace(/-v\d+$/, '').replace(/#.*$/, ''),
@@ -573,6 +641,12 @@
           break;
         }
       }
+    }
+
+    // Prefer auto-gradable items (mcq/multi/num) over raw Subjective/Expr textbook illustrations unless Subjective is explicitly selected
+    if (sf.exFilter !== 'subj') {
+      const autoGradable = cands.filter(b => (b.type || 'num') !== 'expr' && String(b.ex || '').toUpperCase() !== 'ILL');
+      if (autoGradable.length) cands = autoGradable;
     }
 
     const chCounts = sf.chCounts || {};
@@ -740,12 +814,18 @@
     const qDiff = q.diff || questionDifficulty(q);
     const dm = DIFF_META[qDiff] || DIFF_META.medium;
     const badgeParts = [`${dm.icon} ${dm.label}`, chTitle(q.ch)];
-    if (q.ex === 'JA-TEST') badgeParts.push('ALLEN JEE Adv Test');
-    else if (q.ex === 'DY') badgeParts.push('ALLEN Do Yourself');
-    else if (q.ex === 'RACE') badgeParts.push('ALLEN Race / Sheet');
-    else if (q.ex) badgeParts.push('ALLEN ' + q.ex);
-    else if (q.allen) badgeParts.push('ALLEN');
-    if (q.topic) badgeParts.push(q.topic);
+    let exBadge = '';
+    if (q.ex === 'JA-TEST') exBadge = 'ALLEN JEE Adv Test';
+    else if (q.ex === 'DY') exBadge = 'ALLEN Do Yourself';
+    else if (q.ex === 'RACE') exBadge = 'ALLEN Race / Sheet';
+    else if (q.ex === 'ILL') exBadge = 'ALLEN Illustration';
+    else if (q.ex) exBadge = 'ALLEN ' + q.ex;
+    else if (q.allen) exBadge = 'ALLEN';
+    if (exBadge) badgeParts.push(exBadge);
+    const rawTopic = String(q.topic || '').trim();
+    if (rawTopic && !badgeParts.some(p => p.toLowerCase() === rawTopic.toLowerCase()) && rawTopic.toLowerCase() !== ('allen ' + String(q.ex || '')).toLowerCase()) {
+      badgeParts.push(rawTopic);
+    }
     if (q.type === 'multi') badgeParts.push('Multi-Correct');
     else if (q.type === 'mcq') badgeParts.push('Single MCQ');
     else if (q.type === 'expr') badgeParts.push('Subjective / Expr');
@@ -800,6 +880,7 @@
           ${!q.ok && q.type === 'expr' ? '<button type="button" class="kl-ghost" data-a="sfselfok">Mark as right (self-verify)</button>' : ''}
           ${!q.ok && !q.loggedMiss ? '<button type="button" class="kl-ghost" data-a="sfmiss">Add to Spaced Reviews</button>' : (q.loggedMiss ? '<span class="kl-small">✓ Added to Spaced Reviews</span>' : '')}
           <button type="button" class="kl-ghost" data-a="sfiroha">Ask Iroha</button>
+          <button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q</button>
         </div>
       </div>`;
     }
@@ -815,7 +896,7 @@
       <p style="font-size:1.02rem;line-height:1.55;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${esc(q.t)}</p>
       ${inputHtml}
       ${resultHtml}
-      ${!q.checked ? `<div class="kl-row" style="margin-top:4px"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button></div>` : ''}
+      ${!q.checked ? `<div class="kl-row" style="margin-top:4px;gap:8px;flex-wrap:wrap"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button><button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q (hide)</button></div>` : ''}
     </section>`;
   }
 
@@ -1035,6 +1116,15 @@
       M.save?.();
       M.render?.();
     },
+    sfbad: async () => {
+      const sf = L().subjFocus, q = sf && sf.cur;
+      if (!q) return;
+      L().badBank = L().badBank || {};
+      if (q.bid) L().badBank[q.bid] = today();
+      M.save?.();
+      M.notify?.('Question hidden permanently from all banks.');
+      await dealNext(false);
+    },
     sfiroha: () => {
       const sf = L().subjFocus, q = sf && sf.cur;
       if (!q) return;
@@ -1090,6 +1180,9 @@
     CH_LIST,
     EXTRA_FILES,
     coveredChapters,
+    cleanMathText,
+    isBrokenQuestion,
+    sanitizeBankInPlace,
     hydrateExtraItem,
     isAllenRaceItem,
     questionDifficulty,
