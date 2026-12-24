@@ -8,9 +8,11 @@
 //    arrows (rendered via crisp CSS over-arrows .kg-vec / .kg-hat so Windows Segoe UI never draws tofu boxes),
 //    and algebraic squares; filters missing-diagram / curve-option / garbled-PDF-math items from text-only pools
 //    while vaulting diagram/curve questions per chapter so they automatically unlock when a chapter PDF is attached.
-// 3) Live PDF Question & Diagram Auto-Cropper: matches Subject Focus questions against uploaded chapter Module/Race PDFs
-//    (L.modules / IndexedDB M.notesFile), detects 1-column vs 2-column ALLEN layouts, and renders a 2x HiDPI cropped
-//    question + diagram/graph image right above the options (with +More below, Full page, Text toggle, and 1-click Attach PDF).
+// 3) Live PDF Question & Diagram Auto-Cropper (q158): matches Subject Focus questions against uploaded chapter Module/Race
+//    and Lecture PDFs (L.modules + L.lectures / IndexedDB M.notesFile), uses a same-origin Blob worker + disableWorker
+//    fallback so pdf.js never fails cross-origin on github.io, merges kerned CorelDRAW/PageMaker glyph fragments, matches
+//    via dual word + space-stripped joinedAlpha tokens across chapter aliases & multi-chapter module PDFs, and never renders
+//    orphan Option (A)-(D) buttons without a live cropped image (auto-skipping unsolvable diagram misses cleanly).
 // 4) Render Stability Guard: updates Subject Focus in-place without wiping #moon-lab, skips no-op
 //    background softRender/render wipes on Study > Practice, preserves #kt-bench & scrollTop synchronously
 //    across real redraws, and defers hidden HabitDesk.refresh() scroll-yanks while on Study > Practice.
@@ -173,12 +175,20 @@
 
   const ALIASES = {
     'basic maths': 'm-basic-mathematics',
+    'fundamental of mathematics': 'm-basic-mathematics',
+    'fundamentals of mathematics': 'm-basic-mathematics',
+    'fom': 'm-basic-mathematics',
     'logarithm': 'm-basic-mathematics',
     'modulus': 'm-basic-mathematics',
     'motion in a straight line': 'p-kinematics-1d',
+    'rectilinear motion': 'p-kinematics-1d',
+    'motion in one dimension': 'p-kinematics-1d',
+    '1d motion': 'p-kinematics-1d',
     'misl': 'p-kinematics-1d',
     'kinematics': 'p-kinematics-1d',
     'motion in a plane': 'p-kinematics-2d-projectiles',
+    'projectile motion': 'p-kinematics-2d-projectiles',
+    '2d motion': 'p-kinematics-2d-projectiles',
     'laws of motion': 'p-newton-s-laws-of-motion',
     'nlm': 'p-newton-s-laws-of-motion',
     'basic concepts': 'c-mole-concept',
@@ -192,6 +202,28 @@
     'solution of triangles': 'm-properties-of-triangles',
     'units and dimensions': 'p-units-dimensions',
     'unit and dimension': 'p-units-dimensions'
+  };
+
+  const CHAPTER_PDF_ALIASES = {
+    'm-basic-mathematics': ['basic maths', 'basic mathematics', 'fundamental of mathematics', 'fundamentals of mathematics', 'fom', 'logarithm', 'modulus', 'inequalities'],
+    'm-sets-relations-functions': ['sets', 'relations', 'functions', 'sets and relations'],
+    'm-sequences-series': ['sequence and series', 'sequences and series', 'progression'],
+    'm-trigonometric-ratios-identities': ['trigonometry', 'compound angles', 'trigonometric functions', 'trigonometric ratios'],
+    'm-properties-of-triangles': ['solution of triangles', 'properties of triangles', 'sot'],
+    'p-units-dimensions': ['units and dimensions', 'unit and dimension', 'units dimensions'],
+    'p-errors-measurement': ['errors', 'measurement', 'vernier', 'screw gauge', 'significant figures'],
+    'p-vectors': ['vectors', 'vector', 'mathematical tools'],
+    'p-kinematics-1d': ['kinematics 1d', 'kinematics', 'motion in a straight line', 'rectilinear motion', 'misl', '1d motion', 'motion in one dimension'],
+    'p-kinematics-2d-projectiles': ['kinematics 2d', 'projectiles', 'projectile', 'motion in a plane', '2d motion', 'curvilinear'],
+    'p-relative-motion': ['relative motion', 'relative velocity', 'rain man', 'river boat'],
+    'p-newton-s-laws-of-motion': ['newtons laws', 'laws of motion', 'nlm'],
+    'p-centre-of-mass-collisions': ['centre of mass', 'center of mass', 'collisions', 'momentum', 'com'],
+    'p-rotational-motion': ['rotational motion', 'rigid body', 'rbd', 'rotation'],
+    'c-mole-concept': ['mole concept', 'some basic concepts of chemistry', 'basic concepts', 'stoichiometry', 'equivalent concept'],
+    'c-atomic-structure': ['atomic structure', 'structure of atom'],
+    'c-gaseous-state': ['gaseous state', 'states of matter'],
+    'c-periodic-table-periodicity': ['periodic table', 'classification of elements', 'periodicity'],
+    'c-general-organic-chemistry': ['general organic chemistry', 'goc']
   };
 
   // ---- Bank Sanitizer: cleans Symbol-font / MT-Extra vector mojibake & separates diagram/curve items from garbled PDF dumps ----
@@ -336,6 +368,8 @@
   // automatically unlocked in Subject Focus when the user attaches a chapter Module/Race PDF!
   const diagramVault = new Map();
   const diagramVaultIds = new Set();
+  // Runtime set of diagram/curve questions skipped because they were not found in the attached PDF(s)
+  const cropMissSkippedIds = new Set();
 
   function stashDiagramQuestion(q) {
     if (!q || !q.ch || isHardBrokenQuestion(q) || !needsDiagramCrop(q)) return;
@@ -388,13 +422,14 @@
   const L = () => M.L || {};
   const today = () => (typeof M.today === 'function' ? M.today() : new Date().toISOString().slice(0, 10));
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const alphaOnly = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u20d0-\u20ff]/g, '').replace(/[^a-z0-9]+/g, '');
   const chTitle = id => {
     if (typeof M.chName === 'function') { const n = M.chName(id); if (n && n !== id) return n; }
     for (const s of SUBJS) { const hit = CH_LIST[s].find(x => x[0] === id); if (hit) return hit[1]; }
     return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   };
 
-  // ---- Live PDF Question & Diagram Auto-Cropper (pdf.js + L.modules / IndexedDB M.notesFile) ----
+  // ---- Live PDF Question & Diagram Auto-Cropper (pdf.js + L.modules / L.lectures / IndexedDB M.notesFile) ----
   const CROP_STOP = new Set([
     'the', 'and', 'for', 'are', 'find', 'which', 'following', 'that', 'with', 'from', 'into', 'this', 'these', 'those',
     'then', 'when', 'where', 'what', 'have', 'has', 'had', 'will', 'its', 'is', 'in', 'of', 'to', 'at', 'by', 'on', 'as', 'be', 'or', 'an'
@@ -411,34 +446,90 @@
     return out;
   }
 
-  function matchingModulesForChapter(chId, subj, exHint) {
-    const mods = Array.isArray(L().modules) ? L().modules : [];
-    if (!mods.length) return [];
+  function scoreChapterPdfMatch(entry, chId, subj, exHint) {
+    if (!entry || !Array.isArray(entry.files) || !entry.files.length) return -1;
     const chWords = norm(chTitle(chId)).split(' ').filter(w => w.length > 2);
+    const aliases = CHAPTER_PDF_ALIASES[chId] || [];
+    const hay = norm((entry.title || entry.topic || '') + ' ' + chTitle(entry.ch || ''));
+    const sameSubj = !subj || !entry.subj || subjMatches(entry.subj, subj);
+    let score = 0;
+
+    if (chId && entry.ch === chId) {
+      score += 36;
+    } else if (sameSubj) {
+      let aliasMatched = false;
+      for (const al of aliases) {
+        const na = norm(al);
+        if (na && hay.includes(na)) {
+          score += 26;
+          aliasMatched = true;
+          break;
+        }
+      }
+      if (!aliasMatched && chWords.length) {
+        const hits = chWords.filter(w => hay.includes(w)).length;
+        if (hits > 0) score += hits * 10;
+      }
+      // Untagged multi-chapter subject module (e.g. "ALLEN Physics Module 1")
+      if (score === 0 && !entry.ch && /\b(?:module|sheet|race|archive|pyq|physics|maths?|chemistry|allen)\b/.test(hay)) {
+        score += 12;
+      }
+    }
+    if (score <= 0) return -1;
+    if (sameSubj) score += 5;
     const wantRace = String(exHint || '').toUpperCase() === 'RACE';
+    const isRaceMod = (entry.kind === 'Race' || /race/i.test(entry.title || entry.topic || ''));
+    if (wantRace && isRaceMod) score += 8;
+    else if (!wantRace && !isRaceMod) score += 4;
+    return score;
+  }
+
+  // Returns ordered PDF source entries for cropping: chapter-matched L.modules first, then untagged/same-subject L.modules, then chapter L.lectures PDFs
+  function matchingModulesForChapter(chId, subj, exHint, strictChapterOnly) {
+    const mods = Array.isArray(L().modules) ? L().modules : [];
     const scored = [];
+    const seenFiles = new Set();
+
     for (const m of mods) {
       if (!m || !Array.isArray(m.files) || !m.files.length) continue;
-      let score = 0;
-      if (chId && m.ch === chId) score += 30;
-      else if (chWords.length) {
-        const hay = norm((m.title || '') + ' ' + chTitle(m.ch || ''));
-        const hits = chWords.filter(w => hay.includes(w)).length;
-        if (hits > 0 && (!subj || !m.subj || m.subj === subj)) score += hits * 9;
+      const sc = scoreChapterPdfMatch(m, chId, subj, exHint);
+      if (sc > 0) {
+        scored.push({ m, score: sc });
+        m.files.forEach(f => seenFiles.add(f));
+      } else if (!strictChapterOnly && (!subj || !m.subj || subjMatches(m.subj, subj))) {
+        // Fallback: multi-chapter ALLEN module tagged under an earlier chapter in the same booklet
+        scored.push({ m, score: 3 });
+        m.files.forEach(f => seenFiles.add(f));
       }
-      if (score <= 0) continue;
-      if (subj && m.subj === subj) score += 6;
-      const isRaceMod = (m.kind === 'Race' || /race/i.test(m.title || ''));
-      if (wantRace && isRaceMod) score += 8;
-      else if (!wantRace && !isRaceMod) score += 5;
-      scored.push({ m, score });
     }
+
+    if (!strictChapterOnly && Array.isArray(L().lectures)) {
+      for (const e of L().lectures) {
+        if (!e || e.astro || !Array.isArray(e.files) || !e.files.length) continue;
+        if (e.files.every(f => seenFiles.has(f))) continue;
+        const sc = scoreChapterPdfMatch(e, chId, subj, exHint);
+        if (sc >= 18) {
+          scored.push({
+            m: { id: e.id, subj: e.subj, kind: 'Notes', ch: e.ch, title: e.topic || chTitle(e.ch) || 'Lecture PDF', files: e.files },
+            score: sc - 8
+          });
+        }
+      }
+    }
+
     scored.sort((a, b) => b.score - a.score);
     return scored.map(x => x.m);
   }
 
   function chapterHasPdf(chId, subj) {
-    return matchingModulesForChapter(chId, subj, '').length > 0;
+    return matchingModulesForChapter(chId, subj, '', true).length > 0;
+  }
+
+  function tokenMatchesTarget(tok, tokSet, joinedStr) {
+    if (tokSet && tokSet.has(tok)) return true;
+    if (tok.length >= 4 && joinedStr && joinedStr.includes(tok)) return true;
+    if (/^\d{3,4}$/.test(tok) && joinedStr && joinedStr.includes(tok)) return true;
+    return false;
   }
 
   function findBestPageForQuestion(pagesMeta, qText, modIndex, exHint) {
@@ -464,19 +555,26 @@
       const pNo = i + 1;
       if (ansPage && pNo >= ansPage) continue;
       const pm = pagesMeta[i];
-      if (!pm || !pm.tokSet || !pm.tokSet.size) continue;
+      if (!pm || ((!pm.tokSet || !pm.tokSet.size) && !pm.joinedAlpha)) continue;
       if (pm.isAnswerKey) continue;
 
       let hits = 0;
-      for (const t of uniqQ) if (pm.tokSet.has(t)) hits++;
+      for (const t of uniqQ) {
+        if (tokenMatchesTarget(t, pm.tokSet, pm.joinedAlpha)) hits++;
+      }
       const ratio = hits / uniqQ.length;
 
       let openHits = 0;
-      for (const t of openToks) if (pm.tokSet.has(t)) openHits++;
+      for (const t of openToks) {
+        if (tokenMatchesTarget(t, pm.tokSet, pm.joinedAlpha)) openHits++;
+      }
       const openRatio = openToks.length ? (openHits / openToks.length) : 0;
 
-      if (hits < 3 || (ratio < 0.45 && hits < 6) || openRatio < 0.33) continue;
-      let score = ratio * 2.0 + openRatio * 0.9 + Math.min(0.4, hits * 0.03);
+      const strongOverall = ratio >= 0.56 || (hits >= 7 && ratio >= 0.38);
+      if (hits < 3) continue;
+      if (!strongOverall && (ratio < 0.42 || openRatio < 0.25)) continue;
+
+      let score = ratio * 2.1 + openRatio * 0.85 + Math.min(0.45, hits * 0.035);
       if (secRange && pNo >= secRange[0] && pNo <= secRange[1]) score += 0.35;
       if (score > bestScore) {
         bestScore = score;
@@ -486,12 +584,93 @@
     return bestPage;
   }
 
+  function mergePdfItemsIntoWords(items, vp) {
+    const glyphs = [];
+    for (const it of (items || [])) {
+      const raw = String((it && it.str) || '');
+      if (!raw.trim()) continue;
+      const tx = it.transform ? it.transform[4] : 0;
+      const ty = it.transform ? it.transform[5] : 0;
+      const pt = (vp && typeof vp.convertToViewportPoint === 'function')
+        ? vp.convertToViewportPoint(tx, ty)
+        : [tx, ((vp && vp.height) || 842) - ty];
+      const h = Math.max(6.5, Math.abs(Number(it.height) || (it.transform && it.transform[3]) || 10));
+      const totalW = Math.max(2, Number(it.width) || (raw.length * h * 0.48));
+      const top = pt[1] - h * 0.85;
+      const bottom = pt[1] + h * 0.22;
+      const leadSp = /^\s/.test(raw);
+      const trailSp = /\s$/.test(raw);
+      const parts = raw.trim().split(/\s+/);
+      if (parts.length <= 1) {
+        glyphs.push({ text: parts[0], x0: pt[0], x1: pt[0] + totalW, top, bottom, h, leadSp, trailSp });
+      } else {
+        const totChars = Math.max(1, raw.length);
+        let pos = 0;
+        for (let pi = 0; pi < parts.length; pi++) {
+          const part = parts[pi];
+          const idx = raw.indexOf(part, pos);
+          const sf = Math.max(0, idx) / totChars;
+          const ef = Math.min(totChars, Math.max(0, idx) + part.length) / totChars;
+          pos = Math.max(0, idx) + part.length;
+          glyphs.push({
+            text: part,
+            x0: pt[0] + totalW * sf,
+            x1: pt[0] + totalW * Math.max(sf + 0.03, ef),
+            top,
+            bottom,
+            h,
+            leadSp: pi === 0 ? leadSp : true,
+            trailSp: pi === parts.length - 1 ? trailSp : true
+          });
+        }
+      }
+    }
+    if (!glyphs.length) return [];
+
+    glyphs.sort((a, b) => (Math.round(a.top / 4) - Math.round(b.top / 4)) || (a.x0 - b.x0));
+    const rows = [];
+    for (const g of glyphs) {
+      let placed = false;
+      for (let i = rows.length - 1; i >= Math.max(0, rows.length - 6); i--) {
+        if (Math.abs(rows[i][0].top - g.top) <= Math.max(4.5, g.h * 0.48)) {
+          rows[i].push(g);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) rows.push([g]);
+    }
+
+    const words = [];
+    for (const r of rows) {
+      r.sort((a, b) => a.x0 - b.x0);
+      let cur = Object.assign({}, r[0]);
+      for (let i = 1; i < r.length; i++) {
+        const g = r[i];
+        const gap = g.x0 - cur.x1;
+        const maxJoinGap = Math.max(2.1, Math.max(cur.h || 10, g.h || 10) * 0.25);
+        if (!cur.trailSp && !g.leadSp && gap >= -3 && gap <= maxJoinGap) {
+          cur.text += g.text;
+          if (g.x1 > cur.x1) cur.x1 = g.x1;
+          if (g.top < cur.top) cur.top = g.top;
+          if (g.bottom > cur.bottom) cur.bottom = g.bottom;
+          cur.trailSp = g.trailSp;
+        } else {
+          words.push({ text: cur.text, x0: cur.x0, x1: cur.x1, top: cur.top, bottom: cur.bottom });
+          cur = Object.assign({}, g);
+        }
+      }
+      words.push({ text: cur.text, x0: cur.x0, x1: cur.x1, top: cur.top, bottom: cur.bottom });
+    }
+    return words;
+  }
+
   function computeQuestionCropBox(pageWords, W, H, qText, extraPad) {
     const qToks = tokenizeCropStem(qText);
     if (!qToks.length || !Array.isArray(pageWords) || !pageWords.length || !W || !H) return null;
     const openToks = [...new Set(qToks.slice(0, 6))];
-    const uniqQ = new Set(qToks);
-    const bodyWords = pageWords.filter(w => w && w.top >= H * 0.045 && w.top <= H * 0.955 && String(w.text || '').trim());
+    const uniqQ = [...new Set(qToks)];
+    const bodyWords = pageWords.filter(w => w && w.top >= H * 0.04 && w.top <= H * 0.96 && String(w.text || '').trim());
     if (!bodyWords.length) return null;
 
     function buildRuns(words, splitCol) {
@@ -533,10 +712,11 @@
           if (x.top < top) top = x.top;
           if (x.bottom > bottom) bottom = x.bottom;
         }
+        const text = grp.map(x => x.text).join(' ');
         return {
           col: splitCol ? (x0 >= W * 0.48 ? 'R' : 'L') : 'F',
-          x0, x1, top, bottom,
-          text: grp.map(x => x.text).join(' ')
+          x0, x1, top, bottom, text,
+          joinedAlpha: alphaOnly(text)
         };
       }).sort((a, b) => (a.top - b.top) || (a.x0 - b.x0));
     }
@@ -555,23 +735,39 @@
       const colLines = [];
       for (let j = i; j < lines.length; j++) {
         if (lines[j].col !== ln.col) continue;
-        if (lines[j].top > ln.top + 230) break;
+        if (lines[j].top > ln.top + 240) break;
         colLines.push(lines[j]);
       }
-      const winToks = new Set(tokenizeCropStem(colLines.map(x => x.text).join(' ')));
+      const winText = colLines.map(x => x.text).join(' ');
+      const winToks = new Set(tokenizeCropStem(winText));
+      const winAlpha = colLines.map(x => x.joinedAlpha).join('');
       let allHits = 0;
-      for (const t of uniqQ) if (winToks.has(t)) allHits++;
-      const hitAll = allHits / Math.max(1, uniqQ.size);
+      for (const t of uniqQ) {
+        if (tokenMatchesTarget(t, winToks, winAlpha)) allHits++;
+      }
+      const hitAll = allHits / Math.max(1, uniqQ.length);
 
-      const headText = ln.text + (colLines[1] ? ' ' + colLines[1].text : '');
-      const lnToks = new Set(tokenizeCropStem(headText));
+      const headLines = colLines.slice(0, 2);
+      const headToks = new Set(tokenizeCropStem(headLines.map(x => x.text).join(' ')));
+      const headAlpha = headLines.map(x => x.joinedAlpha).join('');
       let openHits = 0;
-      for (const t of openToks) if (lnToks.has(t)) openHits++;
+      for (const t of openToks) {
+        if (tokenMatchesTarget(t, headToks, headAlpha)) openHits++;
+      }
       const hitOpen = openToks.length ? (openHits / openToks.length) : 0;
 
-      if (hitAll < 0.45 || hitOpen < 0.33) continue;
-      const qStartBonus = /^\s*(?:Q\.?\s*\d{1,3}|\d{1,3}\s*[.)]|Illustration\s+\d+)/i.test(ln.text) ? 0.28 : 0;
-      const score = hitOpen * 1.45 + hitAll + qStartBonus;
+      const strongAll = hitAll >= 0.58 || (allHits >= 7 && hitAll >= 0.40);
+      if (!strongAll && (hitAll < 0.42 || hitOpen < 0.25)) continue;
+      if (hitOpen === 0 && !/^\s*(?:Q\.?\s*\d{1,3}|\d{1,3}\s*[.)]|Illustration\s+\d+)/i.test(ln.text)) {
+        // Prefer lines that actually contain at least 1 stem token so we don't anchor on the previous question's tail
+        const selfToks = new Set(tokenizeCropStem(ln.text));
+        let selfHits = 0;
+        for (const t of uniqQ) if (tokenMatchesTarget(t, selfToks, ln.joinedAlpha)) selfHits++;
+        if (selfHits === 0) continue;
+      }
+
+      const qStartBonus = /^\s*(?:Q\.?\s*\d{1,3}|\d{1,3}\s*[.)]|Illustration\s+\d+)/i.test(ln.text) ? 0.32 : 0;
+      const score = hitOpen * 1.4 + hitAll * 1.15 + qStartBonus;
       if (score > bestScore) {
         bestScore = score;
         bestAnchor = ln;
@@ -584,34 +780,44 @@
     let aPos = sameCol.indexOf(bestAnchor);
     let anchor = bestAnchor;
 
+    // Detect printed question number on anchor line, or snap up 1-2 lines if question started with a MathType formula below its Q-number
     let curQnum = null;
-    const mq0 = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]\s+/i.exec(anchor.text);
+    const qStartRx = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]\s+/i;
+    const qBareRx = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]?\s*$/i;
+    const mq0 = qStartRx.exec(anchor.text);
     if (mq0) {
       curQnum = Number(mq0[1]);
-    } else if (aPos > 0 && (anchor.top - sameCol[aPos - 1].bottom) <= 14) {
-      const mqPrev = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]?\s*$/i.exec(sameCol[aPos - 1].text);
-      if (mqPrev) {
-        curQnum = Number(mqPrev[1]);
-        anchor = sameCol[aPos - 1];
-        aPos--;
+    } else {
+      for (let back = 1; back <= 2 && aPos - back >= 0; back++) {
+        const prevLn = sameCol[aPos - back];
+        if (anchor.top - prevLn.bottom > 24) break;
+        const mPrev = qBareRx.exec(prevLn.text) || (!/\([A-D1-4]\)/i.test(prevLn.text) && qStartRx.exec(prevLn.text));
+        if (mPrev) {
+          curQnum = Number(mPrev[1]);
+          anchor = prevLn;
+          aPos -= back;
+          break;
+        }
       }
     }
 
     const colLeftEdge = (isTwoCol && col === 'R') ? (W * 0.48) : 14;
     const colRightEdge = (isTwoCol && col === 'L') ? (W * 0.518) : (W - 14);
+    const uniqQSet = new Set(uniqQ);
 
     let nextQTop = null;
     let lastStemBot = anchor.bottom;
     for (let k = aPos + 1; k < sameCol.length; k++) {
       const nxt = sameCol[k];
       const txt = nxt.text.trim();
-      const nearLeft = nxt.x0 <= colLeftEdge + 58;
+      const nearLeft = nxt.x0 <= colLeftEdge + 60;
       const isSecHdr = /^(?:EXERCISE|ANSWER\s*KEY|RACE\s*#|Illustrations?|Do\s+Yourself|SECTION)\b/i.test(txt);
+      const isSolHdr = nearLeft && nxt.top >= anchor.top + 22 && /^(?:Sol(?:ution)?\.?\s*(?:[:\-]|$)|Ans(?:wer)?\.?\s*[:\-])/i.test(txt);
       let isNextQ = false;
-      if (isSecHdr) {
+      if (isSecHdr || isSolHdr) {
         isNextQ = true;
       } else if (nearLeft) {
-        const mq = /^(?:Q\.?\s*(\d{1,3})\b|Illustration\s+(\d{1,3})\b|(\d{1,3})\s*\.\s+\S)/i.exec(txt);
+        const mq = /^(?:Q\.?\s*(\d{1,3})\b|Illustration\s+(\d{1,3})\b|(\d{1,3})\s*[.)]\s+\S)/i.exec(txt);
         if (mq) {
           const qn = Number(mq[1] || mq[2] || mq[3]);
           if (curQnum != null) {
@@ -626,7 +832,7 @@
         break;
       }
       const nxtToks = tokenizeCropStem(txt);
-      if (nxtToks.some(t => uniqQ.has(t)) || /\([A-D1-4]\)|^[A-D1-4][.)]/.test(txt)) {
+      if (nxtToks.some(t => uniqQSet.has(t)) || uniqQ.some(t => t.length >= 4 && nxt.joinedAlpha.includes(t)) || /\([A-D1-4]\)|^[A-D1-4][.)]/.test(txt)) {
         if (nxt.bottom > lastStemBot) lastStemBot = nxt.bottom;
       }
     }
@@ -662,17 +868,37 @@
     };
   }
 
+  const PDFJS_CDN_MAIN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFJS_CDN_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   let sfPdfJsPromise = null;
+  let sfWorkerBlobUrl = '';
+
+  function configurePdfJsWorker(lib) {
+    if (!lib || !lib.GlobalWorkerOptions) return;
+    if (lib.GlobalWorkerOptions.workerSrc && String(lib.GlobalWorkerOptions.workerSrc).startsWith('blob:')) return;
+    try {
+      if (!sfWorkerBlobUrl && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        sfWorkerBlobUrl = URL.createObjectURL(new Blob([`importScripts("${PDFJS_CDN_WORKER}");`], { type: 'application/javascript' }));
+      }
+      lib.GlobalWorkerOptions.workerSrc = sfWorkerBlobUrl || PDFJS_CDN_WORKER;
+    } catch (e) {
+      lib.GlobalWorkerOptions.workerSrc = PDFJS_CDN_WORKER;
+    }
+  }
+
   async function ensurePdfJs() {
-    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') return window.pdfjsLib;
+    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+      configurePdfJsWorker(window.pdfjsLib);
+      return window.pdfjsLib;
+    }
     if (sfPdfJsPromise) return sfPdfJsPromise;
     sfPdfJsPromise = new Promise((ok, no) => {
       if (typeof document === 'undefined' || !document.head) return no(new Error('No DOM'));
       const s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.src = PDFJS_CDN_MAIN;
       s.onload = () => {
         if (window.pdfjsLib) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          configurePdfJsWorker(window.pdfjsLib);
           ok(window.pdfjsLib);
         } else no(new Error('pdfjsLib unavailable'));
       };
@@ -680,6 +906,36 @@
       document.head.appendChild(s);
     }).catch(e => { sfPdfJsPromise = null; throw e; });
     return sfPdfJsPromise;
+  }
+
+  async function extractPdfBytes(rec) {
+    if (!rec) return null;
+    const b = rec.blob;
+    if (b && typeof b.arrayBuffer === 'function') {
+      const ab = await b.arrayBuffer();
+      return new Uint8Array(ab);
+    }
+    if (b instanceof ArrayBuffer) return new Uint8Array(b);
+    if (b && ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    const dataUrl = (b && b.dataUrl) || rec.dataUrl || '';
+    if (typeof dataUrl === 'string' && dataUrl.startsWith('data:') && typeof atob === 'function') {
+      const b64 = dataUrl.split(',')[1] || '';
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return null;
+  }
+
+  async function openPdfJsDoc(bytes) {
+    const lib = await ensurePdfJs();
+    // Slice bytes before getDocument because pdf.js transfers/detaches the buffer sent to a Worker
+    try {
+      return await lib.getDocument({ data: bytes.slice(0) }).promise;
+    } catch (err) {
+      return await lib.getDocument({ data: bytes.slice(0), disableWorker: true }).promise;
+    }
   }
 
   const parsedPdfDocs = new Map();
@@ -690,65 +946,37 @@
     if (parsedPdfDocs.has(fileId)) return parsedPdfDocs.get(fileId);
     const p = (async () => {
       const rec = await M.notesFile.get(fileId);
-      if (!rec || rec.kind !== 'pdf' || !rec.blob || typeof rec.blob.arrayBuffer !== 'function') return null;
-      const lib = await ensurePdfJs();
-      const doc = await lib.getDocument({ data: await rec.blob.arrayBuffer() }).promise;
+      if (!rec) return null;
+      const bytes = await extractPdfBytes(rec);
+      if (!bytes || !bytes.length) return null;
+      const doc = await openPdfJsDoc(bytes);
       const pagesMeta = [];
+      let totalAlphaChars = 0;
       for (let pNo = 1; pNo <= doc.numPages; pNo++) {
         try {
           const page = await doc.getPage(pNo);
           const vp = page.getViewport({ scale: 1 });
           const tc = await page.getTextContent();
-          const words = [];
-          const rawLines = [];
-          for (const it of (tc.items || [])) {
-            const str = String(it.str || '');
-            if (!str.trim()) continue;
-            rawLines.push(str);
-            const tx = it.transform ? it.transform[4] : 0;
-            const ty = it.transform ? it.transform[5] : 0;
-            const pt = typeof vp.convertToViewportPoint === 'function' ? vp.convertToViewportPoint(tx, ty) : [tx, vp.height - ty];
-            const h = Math.max(7, Math.abs(Number(it.height) || (it.transform && it.transform[3]) || 10));
-            const totalW = Math.max(4, Number(it.width) || (str.length * h * 0.48));
-            const top = pt[1] - h * 0.85;
-            const bottom = pt[1] + h * 0.22;
-            const parts = str.trim().split(/\s+/);
-            if (parts.length <= 1) {
-              words.push({ text: parts[0], x0: pt[0], x1: pt[0] + totalW, top, bottom });
-            } else {
-              const totChars = Math.max(1, str.length);
-              let pos = 0;
-              for (const part of parts) {
-                const idx = str.indexOf(part, pos);
-                const startFrac = Math.max(0, idx) / totChars;
-                const endFrac = Math.min(totChars, Math.max(0, idx) + part.length) / totChars;
-                pos = Math.max(0, idx) + part.length;
-                words.push({
-                  text: part,
-                  x0: pt[0] + totalW * startFrac,
-                  x1: pt[0] + totalW * Math.max(startFrac + 0.04, endFrac),
-                  top,
-                  bottom
-                });
-              }
-            }
-          }
-          const fullText = rawLines.join(' ');
-          const headText = rawLines.slice(0, 14).join(' ');
-          const isAnswerKey = /\b(?:ANSWER\s*KEY|ANSWERS\b|HINTS\s*(?:&|AND)\s*SOLUTIONS)\b/i.test(headText) && words.length < 350;
+          const words = mergePdfItemsIntoWords(tc.items || [], vp);
+          const fullText = words.map(w => w.text).join(' ');
+          const joinedAlpha = alphaOnly(fullText);
+          totalAlphaChars += joinedAlpha.length;
+          const headText = words.slice(0, 45).map(w => w.text).join(' ');
+          const isAnswerKey = /\b(?:ANSWER\s*KEY|ANSWERS\b|HINTS\s*(?:&|AND)\s*SOLUTIONS)\b/i.test(headText) && words.length < 380;
           pagesMeta.push({
             w: vp.width,
             h: vp.height,
             words,
+            joinedAlpha,
             isAnswerKey,
             tokSet: new Set(tokenizeCropStem(fullText))
           });
           page.cleanup?.();
         } catch (e) {
-          pagesMeta.push({ w: 595, h: 842, words: [], isAnswerKey: false, tokSet: new Set() });
+          pagesMeta.push({ w: 595, h: 842, words: [], joinedAlpha: '', isAnswerKey: false, tokSet: new Set() });
         }
       }
-      return { doc, pagesMeta };
+      return { doc, pagesMeta, scannedOnly: totalAlphaChars < 40 };
     })().catch(() => { parsedPdfDocs.delete(fileId); return null; });
     parsedPdfDocs.set(fileId, p);
     return p;
@@ -789,15 +1017,17 @@
 
   async function resolveQuestionCrop(q, subj, extraPad, fullPage) {
     if (!q || !q.ch || q.remediateSource === 'iroha' || typeof document === 'undefined') return null;
-    const mods = matchingModulesForChapter(q.ch, subj, q.ex);
+    const mods = matchingModulesForChapter(q.ch, subj, q.ex, false);
     if (!mods.length) return null;
     const cacheKey = `${q.bid}|${extraPad || 0}|${fullPage ? 1 : 0}|${mods.map(m => (m.files || []).join(',')).join(';')}`;
     if (cropImageCache.has(cacheKey)) return cropImageCache.get(cacheKey);
 
+    let sawScanned = false;
     for (const mod of mods) {
       for (const fid of (mod.files || [])) {
         const parsed = await loadParsedModulePdf(fid);
         if (!parsed || !parsed.doc || !parsed.pagesMeta.length) continue;
+        if (parsed.scannedOnly) { sawScanned = true; continue; }
         const pNo = findBestPageForQuestion(parsed.pagesMeta, q.rawStem || q.t, mod.index, q.ex);
         if (!pNo) continue;
         const pm = parsed.pagesMeta[pNo - 1];
@@ -841,35 +1071,39 @@
         return out;
       }
     }
-    return null;
+    return sawScanned ? { scannedOnly: true } : null;
   }
 
   let activeCropReq = 0;
   let lastAutoSkippedBid = '';
-  let activeCropState = { key: '', status: 'idle', data: null };
+  let activeCropState = { key: '', status: 'idle', reason: '', data: null };
 
   function ensureCropForActiveQuestion(sf) {
     if (!sf || sf.state !== 'open' || !sf.cur || ui.showCrop === false) return;
     const q = sf.cur;
     if (q.remediateSource === 'iroha' || typeof document === 'undefined') return;
-    const mods = matchingModulesForChapter(q.ch, sf.subj, q.ex);
+    const mods = matchingModulesForChapter(q.ch, sf.subj, q.ex, false);
     if (!mods.length) {
-      activeCropState = { key: '', status: 'no-pdf', data: null };
+      activeCropState = { key: '', status: 'no-pdf', reason: 'no-pdf', data: null };
       return;
     }
     const wantKey = `${q.bid}|${ui.cropPad || 0}|${ui.cropFull ? 1 : 0}|${mods.map(m => (m.files || []).join(',')).join(';')}`;
     if (activeCropState.key === wantKey && (activeCropState.status === 'loading' || activeCropState.status === 'ready' || activeCropState.status === 'miss')) {
       return;
     }
-    activeCropState = { key: wantKey, status: 'loading', data: null };
+    activeCropState = { key: wantKey, status: 'loading', reason: '', data: null };
     const reqId = ++activeCropReq;
     resolveQuestionCrop(q, sf.subj, ui.cropPad || 0, !!ui.cropFull).then(res => {
       if (reqId !== activeCropReq) return;
-      activeCropState = { key: wantKey, status: res ? 'ready' : 'miss', data: res };
+      if (res && res.dataUrl) {
+        activeCropState = { key: wantKey, status: 'ready', reason: '', data: res };
+      } else {
+        activeCropState = { key: wantKey, status: 'miss', reason: (res && res.scannedOnly) ? 'scanned' : 'not-found', data: null };
+      }
       renderSF();
     }).catch(() => {
       if (reqId !== activeCropReq) return;
-      activeCropState = { key: wantKey, status: 'miss', data: null };
+      activeCropState = { key: wantKey, status: 'miss', reason: 'error', data: null };
       renderSF();
     });
   }
@@ -913,7 +1147,8 @@
           M.save?.();
         }
         cropImageCache.clear();
-        activeCropState = { key: '', status: 'idle', data: null };
+        cropMissSkippedIds.clear();
+        activeCropState = { key: '', status: 'idle', reason: '', data: null };
         M.notify?.(`Attached ${files.length} PDF(s) for ${chTitle(chId)} — cropped questions & diagrams enabled!`);
         renderSF();
       } catch (e) {
@@ -984,7 +1219,8 @@
     const hasPdf = chapterHasPdf(rem.ch, sf && sf.subj);
     const extraDiag = hasPdf ? (diagramVault.get(rem.ch) || []) : [];
     const cands = bank.concat(extraDiag).filter(b =>
-      b && b.t && b.ch === rem.ch && !used.has(b.id) && !bad[b.id] && (hasPdf ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b))
+      b && b.t && b.ch === rem.ch && !used.has(b.id) && !bad[b.id] && !cropMissSkippedIds.has(b.id) &&
+      (hasPdf ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b))
     );
     if (!cands.length) return null;
 
@@ -1490,12 +1726,15 @@ Output ONLY this JSON schema:
     const bad = (L().badBank) || {};
     const chSet = new Set(chs || []);
     const pdfChSet = new Set((chs || []).filter(cid => chapterHasPdf(cid, subjFromCh(cid))));
-    let base = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id] && (pdfChSet.has(b.ch) ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b)));
+    let base = (bank || []).filter(b =>
+      b && b.t && chSet.has(b.ch) && !bad[b.id] && !cropMissSkippedIds.has(b.id) &&
+      (pdfChSet.has(b.ch) ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b))
+    );
     if (pdfChSet.size) {
       const haveIds = new Set(base.map(b => b.id).filter(Boolean));
       for (const cid of pdfChSet) {
         for (const dq of (diagramVault.get(cid) || [])) {
-          if (dq && dq.t && !bad[dq.id] && (!dq.id || !haveIds.has(dq.id))) {
+          if (dq && dq.t && !bad[dq.id] && !cropMissSkippedIds.has(dq.id) && (!dq.id || !haveIds.has(dq.id))) {
             if (dq.id) haveIds.add(dq.id);
             base.push(dq);
           }
@@ -1774,15 +2013,25 @@ Output ONLY this JSON schema:
       </section>`;
     }
 
-    // Clean any already-persisted active question in place & auto-skip unsolvable curve/diagram leaks when no chapter PDF is attached
     sanitizeQuestionInPlace(q);
     if (hasDuplicateGraphOpts(q.opts)) q.graphOpts = true;
-    const hasChPdf = chapterHasPdf(q.ch, sf.subj);
-    if (!q.checked && !hasChPdf && (q.graphOpts || needsDiagramCrop(q)) && lastAutoSkippedBid !== q.bid) {
+    const requiresVisualCrop = !!(q.graphOpts || needsDiagramCrop(q));
+    const hasAnyCandidatePdf = matchingModulesForChapter(q.ch, sf.subj, q.ex, false).length > 0;
+    const hasStrictChPdf = chapterHasPdf(q.ch, sf.subj);
+
+    ensureCropForActiveQuestion(sf);
+
+    const cropMatchesQ = activeCropState.key && activeCropState.key.startsWith(q.bid + '|');
+    const cropReady = ui.showCrop !== false && activeCropState.status === 'ready' && activeCropState.data && cropMatchesQ;
+    const cropLoading = ui.showCrop !== false && hasAnyCandidatePdf && activeCropState.status === 'loading' && cropMatchesQ;
+    const cropMissed = ui.showCrop === false || !hasAnyCandidatePdf || (cropMatchesQ && activeCropState.status === 'miss');
+
+    // Never leave the student stranded on a curve/diagram-dependent question when no crop image could be rendered!
+    if (!q.checked && requiresVisualCrop && cropMissed && lastAutoSkippedBid !== q.bid) {
       lastAutoSkippedBid = q.bid;
+      if (q.bid) cropMissSkippedIds.add(q.bid);
       setTimeout(() => { dealNext(false); }, 0);
     }
-    ensureCropForActiveQuestion(sf);
 
     const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
     const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
@@ -1826,9 +2075,6 @@ Output ONLY this JSON schema:
       ? `<div class="kl-small" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(217,188,121,.5);background:rgba(217,188,121,.12)">🔁 <b>Same-trap practice (${esc((DIFF_META[q.remediateFromDiff] || DIFF_META.easy).label)} → ${esc(dm.label)}):</b> ${formatMathHTML(q.remediateTrap || 'Practising the turnaround you just missed')}</div>`
       : '';
 
-    // Live PDF Crop Frame (if chapter PDF is attached & matched)
-    const cropReady = ui.showCrop !== false && activeCropState.status === 'ready' && activeCropState.data && activeCropState.key.startsWith(q.bid + '|');
-    const cropLoading = ui.showCrop !== false && hasChPdf && activeCropState.status === 'loading' && activeCropState.key.startsWith(q.bid + '|');
     let cropHtml = '';
     if (cropReady) {
       const cd = activeCropState.data;
@@ -1847,7 +2093,9 @@ Output ONLY this JSON schema:
         </div>
       </div>`;
     } else if (cropLoading) {
-      cropHtml = `<div class="kl-small" style="padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.04);opacity:.85">🖼️ Cropping question &amp; diagram from your ${esc(chTitle(q.ch))} PDF…</div>`;
+      cropHtml = `<div class="kl-small" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.05);opacity:.9">🖼️ Locating &amp; cropping Q${qNo} from your attached ${esc(chTitle(q.ch))} PDF…</div>`;
+    } else if (cropMatchesQ && activeCropState.status === 'miss' && activeCropState.reason === 'scanned') {
+      cropHtml = `<div class="kl-small" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(245,210,122,.35);background:rgba(245,210,122,.08)">📄 Attached PDF appears to be a scanned image (no selectable text layer to auto-locate questions). Attach a digital ALLEN PDF via <b>+ PDF</b> for automatic question crops.</div>`;
     }
 
     const stemHtml = cropReady
@@ -1855,8 +2103,11 @@ Output ONLY this JSON schema:
       : `<p style="font-size:1.02rem;line-height:1.6;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${formatMathHTML(q.t)}</p>`;
 
     let inputHtml = '';
-    if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
-      const useGraphLabels = !!(q.graphOpts || (cropReady && q.needsCrop));
+    if (requiresVisualCrop && cropLoading && !q.checked) {
+      inputHtml = '';
+    } else if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
+      // NEVER render "Option (A)-(D)" without an actual rendered crop image above it!
+      const useGraphLabels = !!(cropReady && (q.graphOpts || q.needsCrop));
       const optBtns = q.opts.map((txt, idx) => {
         const picked = chosenSet.has(String(idx));
         const corrArr = q.type === 'multi' ? (Array.isArray(q.a) ? q.a.map(String) : []) : [String(q.a)];
@@ -1923,9 +2174,9 @@ Output ONLY this JSON schema:
     const pdfChip = !q.remediateTwin
       ? (cropReady
         ? ''
-        : (hasChPdf && ui.showCrop === false
+        : (hasAnyCandidatePdf && ui.showCrop === false
           ? `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sfcroptoggle">🖼️ Show PDF crop</button>`
-          : `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sfattachpdf" data-ch="${esc(q.ch)}" title="Upload your ${esc(chTitle(q.ch))} Module/Race PDF once to see every question & diagram cropped directly from the page">📄 ${hasChPdf ? '+ PDF' : `Attach ${esc(chTitle(q.ch))} PDF (crop & diagrams)`}</button>`))
+          : `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sfattachpdf" data-ch="${esc(q.ch)}" title="${hasStrictChPdf ? `This ${esc(q.ex || 'ALLEN')} question wasn't in your attached PDF — click to attach another Module/Race/PYQ PDF for ${esc(chTitle(q.ch))}` : `Upload your ${esc(chTitle(q.ch))} Module/Race PDF once to see every question & diagram cropped directly from the page`}">📄 ${hasStrictChPdf ? `+ ${esc(chTitle(q.ch))} PDF` : `Attach ${esc(chTitle(q.ch))} PDF (crop & diagrams)`}</button>`))
       : '';
 
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Session">
@@ -2570,6 +2821,7 @@ Output ONLY this JSON schema:
     parseAiTwin,
     dealHarderTwin,
     tokenizeCropStem,
+    mergePdfItemsIntoWords,
     matchingModulesForChapter,
     chapterHasPdf,
     findBestPageForQuestion,

@@ -1,7 +1,8 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss + Live PDF Question Cropper (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
 // in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps, curve-option dumps, CSS .kg-vec/.kg-hat vector arrows & split exponents),
-// live PDF question & diagram auto-cropper (1-column & 2-column ALLEN layouts, page locator, diagram vault unlocking when chapter PDF is attached),
+// live PDF question & diagram auto-cropper (1-column & 2-column ALLEN layouts, kerned glyph merger, joinedAlpha + chapter aliases,
+// diagram vault unlocking when chapter PDF is attached, and zero orphan Option (A)-(D) when crop misses),
 // adaptive harder same-trap twin remediation on wrong answers (Iroha AI twin + local bank concept/step-up fallback),
 // render stability guard (in-place SF updates, no-op Practice redraw skip, #kt-bench & scrollTop lock, deferred hidden HabitDesk refresh),
 // auto-gradable preference, one-click Bad Q hiding,
@@ -93,6 +94,7 @@ function loadEnv(opts = {}) {
     softRender() { softRenderCount++; if (opts.onRender) opts.onRender(); return true; },
     notify() {},
     attemptLog: a => attempts.push(a),
+    notesFile: opts.notesFile,
     loadBank: async subj => internalBanks[subj] || [],
     bankPick: async (chs, n, o = {}) => {
       const out = [];
@@ -117,6 +119,7 @@ function loadEnv(opts = {}) {
     __kgAsk: opts.kgAsk
       ? async (who, text) => { bareAsks.push({ who, text }); return opts.kgAsk(who, text); }
       : undefined,
+    pdfjsLib: opts.pdfjsLib,
     addEventListener: opts.addEventListener,
     fetch: async url => {
       const clean = String(url).replace(/^\.\//, '');
@@ -127,6 +130,9 @@ function loadEnv(opts = {}) {
   const ctx = {
     window: win,
     document: opts.document,
+    Blob: typeof Blob !== 'undefined' ? Blob : undefined,
+    URL: typeof URL !== 'undefined' ? URL : undefined,
+    ArrayBuffer, Uint8Array,
     Date, Math, JSON, String, Number, Array, Set, Map, Object, RegExp, Promise, setTimeout, clearTimeout, console
   };
   vm.runInNewContext(src, ctx);
@@ -203,7 +209,7 @@ test('MT Extra vector-arrow cleaner renders CSS .kg-vec/.kg-hat (zero Windows to
   assert.equal(SF.hasGarbledMath('The resultant satisfies c ab =+ without arrows.'), true);
 });
 
-test('PDF question cropper locates 1-column & 2-column ALLEN bounding boxes, filters curve-option questions without PDF, and unlocks them when chapter PDF is attached', async () => {
+test('PDF question cropper merges kerned PDF glyphs, matches chapter aliases (Motion in a Straight Line -> Kinematics 1D), locates 1-col & 2-col bounding boxes, and never renders orphan Option (A)-(D) without a crop image', async () => {
   const aieeeCurves = {
     id: 'al-p-kin-aieee12',
     ch: 'p-kinematics-1d',
@@ -244,26 +250,52 @@ test('PDF question cropper locates 1-column & 2-column ALLEN bounding boxes, fil
     banks: { Physics: [Object.assign({}, vecQ4), Object.assign({}, aieeeCurves)] }
   });
 
+  // 1) Kerned CorelDRAW/PageMaker glyph merger reconstructs words split into 2-char items ("par" + "ti" + "cle" -> "particle")
+  const kernedItems = [
+    { str: '8. ', transform: [1, 0, 0, 10, 310, 770], width: 10, height: 10 },
+    { str: 'A ', transform: [1, 0, 0, 10, 321, 770], width: 8, height: 10 },
+    { str: 'par', transform: [1, 0, 0, 10, 330, 770], width: 13, height: 10 },
+    { str: 'ti', transform: [1, 0, 0, 10, 343.2, 770], width: 6, height: 10 },
+    { str: 'cle', transform: [1, 0, 0, 10, 349.3, 770], width: 12, height: 10 },
+    { str: ' of ', transform: [1, 0, 0, 10, 362, 770], width: 12, height: 10 },
+    { str: 'ma', transform: [1, 0, 0, 10, 375, 770], width: 11, height: 10 },
+    { str: 'ss', transform: [1, 0, 0, 10, 386.1, 770], width: 9, height: 10 }
+  ];
+  const merged = SF.mergePdfItemsIntoWords(kernedItems, { height: 842 });
+  const mergedText = merged.map(w => w.text).join(' ');
+  assert.ok(mergedText.includes('particle') && mergedText.includes('mass'), `merged kerned glyphs into whole words: ${mergedText}`);
+
+  // 2) Without chapter PDF: AIEEE curve-option question is filtered from loadBank & filterPool
   const loaded = await M.loadBank('Physics');
   assert.equal(loaded.some(q => q.id === 'al-p-kin-aieee12'), false, 'curve-option dump excluded from text-only bank');
   assert.equal(SF.filterPool(loaded, ['p-vectors', 'p-kinematics-1d'], 'allen', 'all', 'all').some(q => q.id === 'al-p-kin-aieee12'), false);
 
-  L.modules.push({ id: 'mod-kin', subj: 'Physics', kind: 'Module', ch: 'p-kinematics-1d', title: 'ALLEN Kinematics 1D Module', files: ['f-kin-1'] });
+  // 3) Alias matching: uploading "ALLEN Motion in a Straight Line.pdf" (without explicit ch='p-kinematics-1d') still matches p-kinematics-1d!
+  L.modules.push({ id: 'mod-misl', subj: 'Physics', kind: 'Module', ch: '', title: 'ALLEN Motion in a Straight Line Module', files: ['f-kin-1'] });
+  assert.equal(SF.chapterHasPdf('p-kinematics-1d', 'Physics'), true, 'Motion in a Straight Line alias matches p-kinematics-1d');
   const unlockedPool = SF.filterPool(loaded, ['p-vectors', 'p-kinematics-1d'], 'allen', 'all', 'all');
   assert.equal(unlockedPool.some(q => q.id === 'al-p-kin-aieee12'), true, 'curve question unlocked when chapter PDF is attached');
 
+  // 4) Zero orphan Option (A)-(D) rule: when no DOM/crop image is ready, cardHTML NEVER shows "Option (A)" without an image, and auto-skips to solvable Q!
   L.subjFocus = {
-    subj: 'Physics', chs: ['p-kinematics-1d'], state: 'open', answered: 0, right: 0, streak: 0, poolSize: 2,
+    subj: 'Physics', chs: ['p-vectors', 'p-kinematics-1d'], bankMode: 'allen', diff: 'all', exFilter: 'all',
+    state: 'open', answered: 0, right: 0, streak: 0, poolSize: 2, usedIds: ['al-p-kin-aieee12'],
     cur: Object.assign({ bid: 'al-p-kin-aieee12', x: '', ok: null, checked: false }, aieeeCurves)
   };
-  const card = SF.cardHTML();
-  assert.ok(card.includes('Option (A)') && card.includes('Option (D)'), 'replaces duplicate axis-label dump options with Option (A)-(D)');
-  assert.ok(!card.includes('F mb 0 v(t) t'), 'hides garbled axis-label dump');
+  const cardNoCrop = SF.cardHTML();
+  assert.ok(!cardNoCrop.includes('Option (A)'), 'never renders orphan Option (A)-(D) buttons when crop image is not rendered');
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(L.subjFocus.cur.bid, 'al-p-vec-4', 'auto-skips un-cropped curve-option question to solvable vector question');
 
-  const pagesMeta = SAMPLE_PDF_PAGES.map(p => ({
-    w: p.w, h: p.h, words: p.words, isAnswerKey: false,
-    tokSet: new Set(SF.tokenizeCropStem(p.words.map(w => w.text).join(' ')))
-  }));
+  // 5) Verify 1-column & 2-column ALLEN PDF page locator + crop bounding boxes (including joinedAlpha resilience)
+  const pagesMeta = SAMPLE_PDF_PAGES.map(p => {
+    const full = p.words.map(w => w.text).join(' ');
+    return {
+      w: p.w, h: p.h, words: p.words, isAnswerKey: false,
+      joinedAlpha: full.toLowerCase().replace(/[^a-z0-9]+/g, ''),
+      tokSet: new Set(SF.tokenizeCropStem(full))
+    };
+  });
 
   assert.equal(SF.findBestPageForQuestion(pagesMeta, vecQ4.t, null, 'O-1'), 1);
   const boxVec = SF.computeQuestionCropBox(pagesMeta[0].words, pagesMeta[0].w, pagesMeta[0].h, vecQ4.t, 0);
