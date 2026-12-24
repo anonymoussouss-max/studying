@@ -1109,4 +1109,13 @@
       M.render?.();
     }
   } catch (e) {}
+
+  // Auto-load Modules & Races Lecture Scroll + Auto-Fetch Module HW on Ayan's desk
+  try {
+    if (typeof document !== 'undefined' && !window.KgModuleScroll && !document.querySelector('script[src*="universe/module-scroll.js"]')) {
+      const ms = document.createElement('script');
+      ms.src = 'universe/module-scroll.js';
+      (document.head || document.body || document.documentElement).appendChild(ms);
+    }
+  } catch (e) {}
 })();

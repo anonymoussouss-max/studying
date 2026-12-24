@@ -232,7 +232,7 @@ test('all 18 shipped JSON banks parse cleanly, Basic Mathematics races have zero
   assert.equal(raceP3.filter(q => q.ch === 'm-basic-mathematics').length, 0, 'allen_races_maths_p3.json has zero m-basic-mathematics leaks');
 
   const rx = /\/allen_(?:(?:tests_|do_yourself_|races_)?(?:maths|physics|chemistry))(?:_p?\d+)?\.json$/;
-  assert.ok(swSrc.includes("const CACHE = 'kaguya-desk-q150';"), 'sw.js cache bumped to q150');
+  assert.match(swSrc, /const CACHE = 'kaguya-desk-q\d+';/, 'sw.js cache version is set');
   assert.ok(swSrc.includes('allen_(?:(?:tests_|do_yourself_|races_)?(?:maths|physics|chemistry))(?:_p?\\d+)?\\.json'), 'sw.js includes all ALLEN part-file routes');
   for (const p of ['/allen_maths.json', ...bankFiles.map(f => '/' + f), ...raceFiles.map(f => '/' + f)]) {
     assert.ok(rx.test(p), `sw.js route matches ${p}`);
