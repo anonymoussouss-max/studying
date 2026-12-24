@@ -4,8 +4,9 @@
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
-// 2) Sanitizes all loaded banks in-place: removes unsolvable missing-diagram / figure-label-dump /
-//    dangling-reference / garbled-PDF-math items and cleans PDF Symbol-font mojibake + split unit exponents.
+// 2) Sanitizes all loaded banks in-place: cleans PDF Symbol-font mojibake, split unit exponents, MT Extra vector
+//    arrows (a\nr -> a⃗, c ab =+\nr rr -> c⃗ = a⃗ + b⃗), unit-vector hats (î, ĵ, k̂), and algebraic squares (c2 = a2 + b2 -> c² = a² + b²);
+//    removes unsolvable missing-diagram / figure-label-dump / dangling-reference / unrecoverable garbled-PDF-math items.
 // 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
 //    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
 //    controls, one-click Bad Q dismissal, and Adaptive Harder Twin remediation on wrong answers.
@@ -193,7 +194,7 @@
     'unit and dimension': 'p-units-dimensions'
   };
 
-  // ---- Bank Sanitizer: strips unsolvable missing-diagram & garbled PDF-math items, and fixes Symbol-font mojibake ----
+  // ---- Bank Sanitizer: cleans Symbol-font / MT-Extra vector mojibake & strips unsolvable missing-diagram / garbled PDF-math items ----
   const DIAGRAM_RX = /\b(?:(?:in|from|see|refer(?:ring)?\s+to|as\s+shown\s+in|shown\s+in|given\s+in|according\s+to)\s+(?:the\s+)?(?:given\s+|adjoining\s+|above\s+|below\s+|following\s+|accompanying\s+)?(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|network|arrangement|setup|set-up|table|chart|plot)|(?:adjoining|accompanying|following|given)\s+(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|table)|(?:the\s+)?diagram\s+(?:shows|below|above|given|represents)|(?:in|from)\s+(?:the\s+)?(?:above|below|adjoining)\s+(?:fig\.?|figure|diagram|graph|circuit)|as\s+shown\s+(?:in\s+(?:the\s+)?)?(?:fig\.?|figure|diagram|graph|below|above)|shown\s+(?:below|above|here|alongside)|fig\.?\s*[\(\[]?\s*\d|figure\s*[\(\[]?\s*\d|shaded\s+(?:region|area|portion|part))\b/i;
   const LABEL_DUMP_RX = /(?:^|\n)\s*[A-Za-z0-9'°θφ]{1,2}\s*(?:\n\s*[A-Za-z0-9'°θφ]{1,2}\s*){3,}(?:\n|$)/;
   const DANGLING_RX = /\b(?:in\s+the\s+(?:above|previous|preceding)\s+(?:question|problem|example|illustration)|based\s+on\s+(?:the\s+)?(?:above|following)\s+(?:paragraph|passage|comprehension)|paragraph\s+for\s+question\s+nos?\.?)\b/i;
@@ -201,13 +202,74 @@
   const OP_ONLY_LINE_RX = /^\s*[+\-−–—×÷*/=<>≤≥≠±()[\]{}|·\s]+$/;
   const HAS_OP_CHAR_RX = /[+\-−–—×÷=<>≤≥≠±]/;
   const BARE_QNUM_LINE_RX = /^\s*\d{1,2}\.\s*$/;
-  const GARBLED_OP_SOUP_RX = /(?:(?:^|[\s(])(?:\+\+|-\s*-\s*-|\+\s*\+\s*\+|\+\s*-\s*\+|-\s*\+\s*-|-\s*--\s*-[\s≤≥<>]?|\+\s*--|-\s*\+\s*--)(?:[\s,.;:?)=<>≤≥]|$)|(?:[+\-]\s*){3,}[=<>≤≥]|[=<>≤≥]\s*[+\-]\s*[=<>≤≥]|(?:^|\s)[+\-]{2,}\s+[+\-](?:[\s,.;:]|$)|---+\s*==|(?:^|\s)\+\s*\+=(?:[\s,.;:]|$)|(?:^|\s)=\+\s*=\+(?:[\s,.;:]|$)|(?:^|\s)-=-(?:[\s,.;:]|$))/;
+  const GARBLED_OP_SOUP_RX = /(?:(?:^|[\s(])(?:\+\+|-\s*-\s*-|\+\s*\+\s*\+|\+\s*-\s*\+|-\s*\+\s*-|-\s*--\s*-[\s≤≥<>]?|\+\s*--|-\s*\+\s*--)(?:[\s,.;:?)=<>≤≥]|$)|(?:[+\-]\s*){3,}[=<>≤≥]|[=<>≤≥]\s*[+\-]\s*[=<>≤≥]|(?:^|\s)[+\-]{2,}\s+[+\-](?:[\s,.;:]|$)|---+\s*==|(?:^|\s)\+\s*\+=(?:[\s,.;:]|$)|(?:^|\s)=\+\s*=\+(?:[\s,.;:]|$)|(?:^|\s)-=-(?:[\s,.;:]|$)|(?:=[+\-−–×÷]|[+\-−–×÷]=)(?=\s|$|[.,;:)])|[×·]\s*=\s*[×·])/;
+  const GARBLED_VEC_RX = /(?:^|\n)[ \t]*r(?:[ \t]*r)+(?=[ \t]*(?:$|\n|[.,;:])|[ \t]+\S)|(?:^|\n)[ \t]*r[ \t]*(?:\n|$)/;
   const GLUED_MATH_DUMP_RX = /(?:\b\d{2}\s+){6,}\d{2}\b|\b\d[a-z]\d[a-z]\d\b|\b[a-z]{2}\d{2}[a-z]\b/;
+  const HAT_UNIT = { i: 'î', j: 'ĵ', k: 'k̂' };
+
+  function cleanMathText(s) {
+    if (s == null || s === '') return s;
+    let t = String(s);
+    t = t.replace(/Ð(?=[A-Z])/g, '∠').replace(/(\s)Ð(?=\s)/g, '$1∠');
+    t = t.replace(/Þ/g, '⇒').replace(/Û/g, '⇔');
+    t = t.replace(/([\s(\-])¥(?=[\s),\]])/g, '$1∞');
+    t = t.replace(/(\s)Î(?=\s)/g, '$1∈').replace(/(\s)Ï(?=\s)/g, '$1∉');
+    t = t.replace(/(\s)È(?=\s)/g, '$1∪').replace(/(\s)Ç(?=\s)/g, '$1∩');
+    t = t.replace(/(\s)£(?=\s)/g, '$1≤');
+    t = t.replace(/(\s)³(?=\s*[-+0-9a-zA-Z(])/g, '$1≥');
+    t = t.replace(/(\s)¹(?=\s*[-+0-9a-zA-Z(])/g, '$1≠');
+    t = t.replace(/(\s)®(?=\s)/g, '$1→');
+    t = t.replace(/(\s)´(?=\s)/g, '$1×').replace(/(\s)¸(?=\s)/g, '$1÷');
+    t = t.replace(/\bD([A-Z]{3})\b/g, '△$1');
+    // Rejoin split PDF unit exponents like "2 m/s\n2\ndue west" -> "2 m/s² due west"
+    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s|m|cm|s)[ \t]*\n[ \t]*([23])[ \t]*\n[ \t]*/g, (_, u, p) => u + (p === '2' ? '²' : '³') + ' ');
+    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s)[ \t]*\n[ \t]*([23])\b/g, (_, u, p) => u + (p === '2' ? '²' : '³'));
+
+    // Rejoin MT Extra unit-vector hats: "3i\nˆ\n+ 4j\nˆ" / "3ˆi + 4ˆj" -> "3î + 4ĵ"
+    t = t.replace(/(?<![A-Za-z])([ijk])[ \t]*\n[ \t]*[ˆ^](?=[ \t]*(?:\n|$|[.,;:)\]}|])|[ \t]+\S)[ \t]*\n?[ \t]*/g, (_, c) => HAT_UNIT[c] + ' ');
+    t = t.replace(/ˆ([ijk])\b/g, (_, c) => HAT_UNIT[c]);
+
+    // Rejoin MT Extra 3-vector equations: "c ab =+\nr rr" -> "c⃗ = a⃗ + b⃗" and "ab c +=\nr rr" -> "a⃗ + b⃗ = c⃗"
+    const normVecOp = op => (op === '-' || op === '−' || op === '–') ? '−' : (op === '×' || op === '·' ? op : '+');
+    t = t.replace(
+      /(?<![A-Za-z0-9])([A-Za-z])[ \t]+([A-Za-z])[ \t]*([A-Za-z])[ \t]*=[ \t]*([+\-−–×·])[ \t]*\n[ \t]*r[ \t]*r[ \t]*r(?=[ \t]*(?:$|\n|[.,;:)\]}|])|[ \t]+\S)([ \t]*[.,;:]?)/g,
+      (_, v1, v2, v3, op, tail) => `${v1}\u20d7 = ${v2}\u20d7 ${normVecOp(op)} ${v3}\u20d7${tail}`
+    );
+    t = t.replace(
+      /(?<![A-Za-z0-9])([A-Za-z])[ \t]*([A-Za-z])[ \t]+([A-Za-z])[ \t]*([+\-−–×·])[ \t]*=[ \t]*\n[ \t]*r[ \t]*r[ \t]*r(?=[ \t]*(?:$|\n|[.,;:)\]}|])|[ \t]+\S)([ \t]*[.,;:]?)/g,
+      (_, v1, v2, v3, op, tail) => `${v1}\u20d7 ${normVecOp(op)} ${v2}\u20d7 = ${v3}\u20d7${tail}`
+    );
+    // Rejoin MT Extra 2-vector expressions: "A B +\nr r" / "A B =\nr r" -> "A⃗ + B⃗" / "A⃗ = B⃗"
+    t = t.replace(
+      /(?<![A-Za-z0-9])([A-Za-z])[ \t]*([A-Za-z])[ \t]*([+\-−–=×·])[ \t]*\n[ \t]*r[ \t]*r(?=[ \t]*(?:$|\n|[.,;:)\]}|])|[ \t]+\S)([ \t]*[.,;:]?)/g,
+      (_, v1, v2, op, tail) => `${v1}\u20d7 ${op === '=' ? '=' : normVecOp(op)} ${v2}\u20d7${tail}`
+    );
+    // Rejoin single-letter MT Extra vector arrow on next line: "a\nr\n" -> "a⃗ "
+    t = t.replace(
+      /(?<![A-Za-z0-9])([A-Za-z])[ \t]*\n[ \t]*r(?=[ \t]*(?:\n|$|[.,;:)\]}|])|[ \t]+\S)[ \t]*\n?[ \t]*/g,
+      (_, v) => v + '\u20d7 '
+    );
+    // Clean stray space after vector arrow / hat before punctuation or end of string
+    t = t.replace(/(\u20d7|[îĵ]|k̂)[ \t]+([.,;:)\]}|])/g, '$1$2');
+    t = t.replace(/(\u20d7|[îĵ]|k̂)[ \t]+$/g, '$1');
+
+    // Clean simple algebraic square lines like "c2 = a2 + b2" -> "c² = a² + b²" (skipping chemistry & indexed subscripts like v1/v2)
+    t = t.split('\n').map(ln => {
+      if (/\b[A-Z][a-z]?[23]\b|\b[a-z]1\b/.test(ln)) return ln;
+      const sqs = ln.match(/(?<![A-Za-z0-9_])[a-z]2(?![0-9A-Za-z])/g);
+      if (sqs && sqs.length >= 2 && /[=+\-−–]/.test(ln)) {
+        return ln.replace(/(?<![A-Za-z0-9_])([a-z])2(?![0-9A-Za-z])/g, '$1²');
+      }
+      return ln;
+    }).join('\n');
+    return t;
+  }
 
   function hasGarbledMath(text) {
-    const t = String(text || '');
+    const t = cleanMathText(String(text || ''));
     if (EMPTY_PARENS_RX.test(t)) return true;
     if (GARBLED_OP_SOUP_RX.test(t)) return true;
+    if (GARBLED_VEC_RX.test(t)) return true;
     if (GLUED_MATH_DUMP_RX.test(t)) return true;
     const lines = t.split('\n').map(ln => ln.trim()).filter(Boolean);
     if (lines.length >= 3) {
@@ -227,29 +289,9 @@
     return false;
   }
 
-  function cleanMathText(s) {
-    if (s == null || s === '') return s;
-    let t = String(s);
-    t = t.replace(/Ð(?=[A-Z])/g, '∠').replace(/(\s)Ð(?=\s)/g, '$1∠');
-    t = t.replace(/Þ/g, '⇒').replace(/Û/g, '⇔');
-    t = t.replace(/([\s(\-])¥(?=[\s),\]])/g, '$1∞');
-    t = t.replace(/(\s)Î(?=\s)/g, '$1∈').replace(/(\s)Ï(?=\s)/g, '$1∉');
-    t = t.replace(/(\s)È(?=\s)/g, '$1∪').replace(/(\s)Ç(?=\s)/g, '$1∩');
-    t = t.replace(/(\s)£(?=\s)/g, '$1≤');
-    t = t.replace(/(\s)³(?=\s*[-+0-9a-zA-Z(])/g, '$1≥');
-    t = t.replace(/(\s)¹(?=\s*[-+0-9a-zA-Z(])/g, '$1≠');
-    t = t.replace(/(\s)®(?=\s)/g, '$1→');
-    t = t.replace(/(\s)´(?=\s)/g, '$1×').replace(/(\s)¸(?=\s)/g, '$1÷');
-    t = t.replace(/\bD([A-Z]{3})\b/g, '△$1');
-    // Rejoin split PDF unit exponents like "2 m/s\n2\ndue west" -> "2 m/s² due west"
-    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s|m|cm|s)[ \t]*\n[ \t]*([23])[ \t]*\n[ \t]*/g, (_, u, p) => u + (p === '2' ? '²' : '³') + ' ');
-    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s)[ \t]*\n[ \t]*([23])\b/g, (_, u, p) => u + (p === '2' ? '²' : '³'));
-    return t;
-  }
-
   function isBrokenQuestion(b) {
     if (!b || !b.t) return true;
-    const t = String(b.t);
+    const t = cleanMathText(String(b.t));
     if (t.trim().length < 10) return true;
     if (DIAGRAM_RX.test(t)) return true;
     if (LABEL_DUMP_RX.test(t)) return true;
@@ -1103,6 +1145,8 @@ Output ONLY this JSON schema:
         <div class="kl-row"><button type="button" class="kl-primary" data-a="sfnext">Deal question</button><button type="button" class="kl-ghost" data-a="sfend">End session</button></div>
       </section>`;
     }
+    // Clean any already-persisted active question in place so reload immediately fixes MT-Extra vector arrows / squares
+    sanitizeQuestionInPlace(q);
 
     const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
     const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
