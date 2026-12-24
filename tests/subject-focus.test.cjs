@@ -161,7 +161,7 @@ test('ALLEN test papers (Phase 2), Do Yourself drills (Phase 1), and compact Rac
   assert.equal(L.subjFocus.poolSize, 3, 'Races mode isolates ALLEN Races & Sheets');
 });
 
-test('all shipped JSON banks parse cleanly and sw.js caches all ALLEN module, test-paper, Do Yourself, and Races & Sheets part files', () => {
+test('all 17 shipped JSON banks parse cleanly and sw.js caches all ALLEN module, test-paper, Do Yourself, and Races & Sheets part files', () => {
   const bankFiles = [
     'allen_tests_maths.json',
     'allen_tests_physics.json',
@@ -202,10 +202,8 @@ test('all shipped JSON banks parse cleanly and sw.js caches all ALLEN module, te
 
   let raceTotal = 0;
   for (const fn of raceFiles) {
-    const fp = path.join(root, fn);
-    if (!fs.existsSync(fp)) continue;
-    const j = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    assert.ok(Array.isArray(j.q) && j.q.length >= 50, `${fn} has >= 50 questions`);
+    const j = JSON.parse(fs.readFileSync(path.join(root, fn), 'utf8'));
+    assert.ok(Array.isArray(j.q) && j.q.length >= 100, `${fn} has >= 100 questions`);
     for (const q of j.q) {
       assert.ok(q.id && q.ch && q.t && q.a !== undefined, `${fn} item has required fields`);
       assert.ok(!seenIds.has(q.id), `unique question id ${q.id}`);
@@ -218,7 +216,7 @@ test('all shipped JSON banks parse cleanly and sw.js caches all ALLEN module, te
       raceTotal++;
     }
   }
-  assert.ok(raceTotal >= 750, `expected >= 750 shipped Race/Sheet questions, got ${raceTotal}`);
+  assert.equal(raceTotal, 1367, `expected all 1367 Race/Sheet questions across 9 part files, got ${raceTotal}`);
 
   const rx = /\/allen_(?:(?:tests_|do_yourself_|races_)?(?:maths|physics|chemistry))(?:_p?\d+)?\.json$/;
   assert.ok(swSrc.includes('allen_(?:(?:tests_|do_yourself_|races_)?(?:maths|physics|chemistry))(?:_p?\\d+)?\\.json'), 'sw.js includes Races & Sheets part-file route');
