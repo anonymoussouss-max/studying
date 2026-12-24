@@ -5,7 +5,8 @@
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
 // 2) Sanitizes all loaded banks in-place: removes unsolvable missing-diagram / figure-label-dump /
-//    dangling-reference items and cleans PDF Symbol-font mojibake (Ð -> ∠, DABC -> △ABC, etc.).
+//    dangling-reference / garbled-PDF-math (empty parens, operator-only lines, stacked multi-question
+//    dumps, collapsed fraction operator soup) items and cleans PDF Symbol-font mojibake.
 // 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
 //    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
 //    controls and one-click Bad Q dismissal, without modifying daily Schedule Focus or Planner settings.
@@ -188,10 +189,39 @@
     'unit and dimension': 'p-units-dimensions'
   };
 
-  // ---- Bank Sanitizer: strips unsolvable missing-diagram / garbled items & fixes PDF Symbol-font mojibake ----
+  // ---- Bank Sanitizer: strips unsolvable missing-diagram & garbled PDF-math items, and fixes Symbol-font mojibake ----
   const DIAGRAM_RX = /\b(?:(?:in|from|see|refer(?:ring)?\s+to|as\s+shown\s+in|shown\s+in|given\s+in|according\s+to)\s+(?:the\s+)?(?:given\s+|adjoining\s+|above\s+|below\s+|following\s+|accompanying\s+)?(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|network|arrangement|setup|set-up|table|chart|plot)|(?:adjoining|accompanying|following|given)\s+(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|table)|(?:the\s+)?diagram\s+(?:shows|below|above|given|represents)|(?:in|from)\s+(?:the\s+)?(?:above|below|adjoining)\s+(?:fig\.?|figure|diagram|graph|circuit)|as\s+shown\s+(?:in\s+(?:the\s+)?)?(?:fig\.?|figure|diagram|graph|below|above)|shown\s+(?:below|above|here|alongside)|fig\.?\s*[\(\[]?\s*\d|figure\s*[\(\[]?\s*\d|shaded\s+(?:region|area|portion|part))\b/i;
   const LABEL_DUMP_RX = /(?:^|\n)\s*[A-Za-z0-9'°θφ]{1,2}\s*(?:\n\s*[A-Za-z0-9'°θφ]{1,2}\s*){3,}(?:\n|$)/;
   const DANGLING_RX = /\b(?:in\s+the\s+(?:above|previous|preceding)\s+(?:question|problem|example|illustration)|based\s+on\s+(?:the\s+)?(?:above|following)\s+(?:paragraph|passage|comprehension)|paragraph\s+for\s+question\s+nos?\.?)\b/i;
+  const EMPTY_PARENS_RX = /\(\s*\)\s*\(\s*\)|(?:^|\n)\s*(?:\(\s*\)\s*)+(?:\n|$)/;
+  const OP_ONLY_LINE_RX = /^\s*[+\-−–—×÷*/=<>≤≥≠±()[\]{}|·\s]+$/;
+  const HAS_OP_CHAR_RX = /[+\-−–—×÷=<>≤≥≠±]/;
+  const BARE_QNUM_LINE_RX = /^\s*\d{1,2}\.\s*$/;
+  const GARBLED_OP_SOUP_RX = /(?:(?:^|[\s(])(?:\+\+|-\s*-\s*-|\+\s*\+\s*\+|\+\s*-\s*\+|-\s*\+\s*-|-\s*--\s*-[\s≤≥<>]?|\+\s*--|-\s*\+\s*--)(?:[\s,.;:?)=<>≤≥]|$)|(?:[+\-]\s*){3,}[=<>≤≥]|[=<>≤≥]\s*[+\-]\s*[=<>≤≥]|(?:^|\s)[+\-]{2,}\s+[+\-](?:[\s,.;:]|$)|---+\s*==|(?:^|\s)\+\s*\+=(?:[\s,.;:]|$)|(?:^|\s)=\+\s*=\+(?:[\s,.;:]|$)|(?:^|\s)-=-(?:[\s,.;:]|$))/;
+  const GLUED_MATH_DUMP_RX = /(?:\b\d{2}\s+){6,}\d{2}\b|\b\d[a-z]\d[a-z]\d\b|\b[a-z]{2}\d{2}[a-z]\b/;
+
+  function hasGarbledMath(text) {
+    const t = String(text || '');
+    if (EMPTY_PARENS_RX.test(t)) return true;
+    if (GARBLED_OP_SOUP_RX.test(t)) return true;
+    if (GLUED_MATH_DUMP_RX.test(t)) return true;
+    const lines = t.split('\n').map(ln => ln.trim()).filter(Boolean);
+    if (lines.length >= 3) {
+      let opOnly = 0, bareQnums = 0, shortLines = 0, totalLen = 0;
+      for (const ln of lines) {
+        totalLen += ln.length;
+        if (ln.length <= 12) shortLines++;
+        if (OP_ONLY_LINE_RX.test(ln) && HAS_OP_CHAR_RX.test(ln)) opOnly++;
+        if (BARE_QNUM_LINE_RX.test(ln)) bareQnums++;
+      }
+      const avgLen = totalLen / lines.length;
+      if (opOnly >= 2) return true;
+      if (opOnly >= 1 && avgLen <= 22) return true;
+      if (bareQnums >= 2) return true;
+      if (lines.length >= 8 && (shortLines / lines.length) >= 0.7 && avgLen <= 14) return true;
+    }
+    return false;
+  }
 
   function cleanMathText(s) {
     if (s == null || s === '') return s;
@@ -217,10 +247,12 @@
     if (DIAGRAM_RX.test(t)) return true;
     if (LABEL_DUMP_RX.test(t)) return true;
     if (DANGLING_RX.test(t)) return true;
+    if (hasGarbledMath(t)) return true;
     const opts = Array.isArray(b.opts) ? b.opts : (Array.isArray(b.o) ? b.o : null);
     const ty = b.type || b.y || (opts ? 'mcq' : 'num');
     if (ty === 'mcq' || ty === 'multi') {
       if (!opts || opts.length < 2 || opts.some(o => !String(o ?? '').trim())) return true;
+      if (opts.filter(o => hasGarbledMath(o)).length >= 2) return true;
     }
     if (ty === 'expr') {
       const hasAns = !!(String(b.aText ?? '').trim() || String(b.a ?? '').trim() || String(b.sol ?? '').trim());
@@ -385,7 +417,7 @@
       if (Array.isArray(baseArr) && baseArr.length) {
         if (!extraMergedSubj[key]) {
           // Sanitize base bank & merge extra ALLEN banks in-place so Subject Focus, Mastery Dojo,
-          // Mastery Exam, Sprints, Raids and Bosses never see missing-diagram or mojibake questions.
+          // Mastery Exam, Sprints, Raids and Bosses never see missing-diagram or garbled PDF questions.
           mergeInPlace(baseArr, extras);
           extraMergedSubj[key] = true;
         }
@@ -1181,6 +1213,7 @@
     EXTRA_FILES,
     coveredChapters,
     cleanMathText,
+    hasGarbledMath,
     isBrokenQuestion,
     sanitizeBankInPlace,
     hydrateExtraItem,
