@@ -1,6 +1,7 @@
 // Subject Focus Practice + Extra ALLEN Bank Loader (24 Dec 2026):
-// 1) Automatically merges allen_tests_{maths,physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2)
-//    and allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1) in-place into MoonLab's
+// 1) Automatically merges allen_tests_{maths,physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
+//    allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1), and
+//    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
 // 2) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
@@ -22,9 +23,29 @@
     hard: { icon: '🔴', label: 'Hard' }
   };
   const EXTRA_FILES = {
-    maths: ['allen_tests_maths.json', 'allen_do_yourself_maths.json', 'allen_do_yourself_maths_2.json'],
-    physics: ['allen_tests_physics.json', 'allen_tests_physics_2.json', 'allen_tests_physics_3.json'],
-    chemistry: ['allen_tests_chemistry.json', 'allen_tests_chemistry_2.json']
+    maths: [
+      'allen_tests_maths.json',
+      'allen_do_yourself_maths.json',
+      'allen_do_yourself_maths_2.json',
+      'allen_races_maths_p1.json',
+      'allen_races_maths_p2.json',
+      'allen_races_maths_p3.json'
+    ],
+    physics: [
+      'allen_tests_physics.json',
+      'allen_tests_physics_2.json',
+      'allen_tests_physics_3.json',
+      'allen_races_physics_p1.json',
+      'allen_races_physics_p2.json',
+      'allen_races_physics_p3.json',
+      'allen_races_physics_p4.json'
+    ],
+    chemistry: [
+      'allen_tests_chemistry.json',
+      'allen_tests_chemistry_2.json',
+      'allen_races_chemistry_p1.json',
+      'allen_races_chemistry_p2.json'
+    ]
   };
 
   // Canonical chapter order matching index.html CH
@@ -174,7 +195,7 @@
     return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   };
 
-  // ---- Site-wide extra bank integration (ALLEN JEE Advanced Test Papers + Maths Do Yourself drills) ----
+  // ---- Site-wide extra bank integration (ALLEN JEE Advanced Test Papers + Do Yourself drills + Races & Sheets) ----
   const extraChapters = new Set();
   const extraFetched = {};
   const extraMergedSubj = {};
@@ -195,6 +216,34 @@
     return '';
   }
 
+  function hydrateExtraItem(q, file) {
+    if (!q || !q.t) return q;
+    const isRace = !!(
+      (file && /^allen_races_/i.test(String(file).replace(/^\.\//, ''))) ||
+      q.ex === 'RACE' ||
+      q.src === 'allen-race' ||
+      String(q.id || '').startsWith('ar-')
+    );
+    const isTest = q.ex === 'JA-TEST' || q.src === 'allen-test';
+    const opts = Array.isArray(q.opts) ? q.opts : (Array.isArray(q.o) ? q.o : undefined);
+    const type = q.type || q.y || (opts ? 'mcq' : 'num');
+    const allenPhase = q.allenPhase != null
+      ? Number(q.allenPhase)
+      : (q.p != null ? Number(q.p) : (isTest ? 2 : 1));
+    const lv = q.lv != null ? Number(q.lv) : (isTest || allenPhase === 2 ? 1 : 0);
+    const out = Object.assign({}, q, {
+      type,
+      allenPhase,
+      lv,
+      ex: q.ex || (isRace ? 'RACE' : (isTest ? 'JA-TEST' : '')),
+      topic: q.topic || q.tp || ''
+    });
+    if (opts) out.opts = opts;
+    if (isRace && !out.src) out.src = 'allen-race';
+    if (type === 'num' && out.tol == null) out.tol = 0.02;
+    return out;
+  }
+
   async function fetchExtraFile(file) {
     if (typeof window.fetch !== 'function') return [];
     for (const url of [file, './' + file]) {
@@ -202,7 +251,7 @@
         const r = await window.fetch(url);
         if (r && r.ok) {
           const j = await r.json();
-          if (j && Array.isArray(j.q)) return j.q;
+          if (j && Array.isArray(j.q)) return j.q.map(q => hydrateExtraItem(q, file));
         }
       } catch (e) {}
     }
@@ -232,16 +281,13 @@
   function mergeInPlace(target, extras) {
     if (!Array.isArray(target) || !Array.isArray(extras) || !extras.length) return target;
     const haveIds = new Set(target.map(q => q && q.id).filter(Boolean));
-    for (const q of extras) {
-      if (!q || !q.t) continue;
+    for (const raw of extras) {
+      if (!raw || !raw.t) continue;
+      const q = hydrateExtraItem(raw);
       const id = String(q.id || '');
       if (id && haveIds.has(id)) continue;
       if (id) haveIds.add(id);
-      const isTest = q.ex === 'JA-TEST' || q.src === 'allen-test';
-      target.push(Object.assign({}, q, {
-        lv: q.lv != null ? Number(q.lv) : (isTest ? 1 : 0),
-        allenPhase: q.allenPhase != null ? Number(q.allenPhase) : (isTest ? 2 : 1)
-      }));
+      target.push(q);
     }
     return target;
   }
@@ -270,7 +316,7 @@
       if (Array.isArray(baseArr) && baseArr.length) {
         if (!extraMergedSubj[key] && extras.length) {
           // Mutate the cached banks[subj] array in-place so M.bankPick, Mastery Exam, Mastery Practice (Dojo),
-          // Sprints, Raids, Bosses and Subject Focus all see the new ALLEN test papers & Do Yourself drills.
+          // Sprints, Raids, Bosses and Subject Focus all see the ALLEN test papers, Do Yourself drills & Races/Sheets.
           mergeInPlace(baseArr, extras);
           extraMergedSubj[key] = true;
         }
@@ -377,7 +423,7 @@
   }
 
   function isAllenItem(b) {
-    return !!(b && (b.allenPhase != null || b.ex || String(b.id || '').startsWith('al')));
+    return !!(b && (b.allenPhase != null || b.ex || String(b.id || '').startsWith('al') || String(b.id || '').startsWith('ar-')));
   }
 
   function isAllenTestItem(b) {
@@ -386,6 +432,10 @@
 
   function isDoYourselfItem(b) {
     return !!(b && (b.ex === 'DY' || b.src === 'allen-dy' || String(b.id || '').startsWith('al-dy-')));
+  }
+
+  function isAllenRaceItem(b) {
+    return !!(b && (b.ex === 'RACE' || b.src === 'allen-race' || String(b.id || '').startsWith('ar-')));
   }
 
   function questionDifficulty(b) {
@@ -423,6 +473,7 @@
     if (exFilter === 'subj') return /^S-?[12I]+$/i.test(ex);
     if (exFilter === 'pyq') return /^(JM|JA|JEE)/i.test(ex) && !isAllenTestItem(b);
     if (exFilter === 'test') return isAllenTestItem(b);
+    if (exFilter === 'race') return isAllenRaceItem(b);
     if (exFilter === 'dy') return isDoYourselfItem(b);
     return true;
   }
@@ -434,6 +485,8 @@
     if (!pool.length) return [];
     if (bankMode === 'tests') {
       pool = pool.filter(isAllenTestItem);
+    } else if (bankMode === 'races') {
+      pool = pool.filter(isAllenRaceItem);
     } else if (bankMode === 'dy') {
       pool = pool.filter(isDoYourselfItem);
     } else if (bankMode === 'allen') {
@@ -591,8 +644,9 @@
     }).join('');
 
     const bankOpts = [
-      ['allen', 'ALLEN Full (Modules + Tests + Drills)'],
+      ['allen', 'ALLEN Full (Modules + Tests + Races + Drills)'],
       ['tests', 'ALLEN Test Papers (JEE Adv)'],
+      ['races', 'ALLEN Races & Sheets'],
       ...(subj === 'Maths' ? [['dy', 'Do Yourself (Theory Drills)']] : []),
       ['all', 'All Banks']
     ];
@@ -619,6 +673,7 @@
       ['subj', 'S-1 / S-2'],
       ['pyq', 'JM / JA'],
       ['test', 'JA Test Papers'],
+      ['race', 'Races & Sheets'],
       ...(subj === 'Maths' ? [['dy', 'Do Yourself']] : [])
     ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfex" data-v="${k}" aria-pressed="${ui.exFilter === k}">${ui.exFilter === k ? '✓ ' : ''}${lbl}</button>`).join('');
 
@@ -686,6 +741,7 @@
     const badgeParts = [`${dm.icon} ${dm.label}`, chTitle(q.ch)];
     if (q.ex === 'JA-TEST') badgeParts.push('ALLEN JEE Adv Test');
     else if (q.ex === 'DY') badgeParts.push('ALLEN Do Yourself');
+    else if (q.ex === 'RACE') badgeParts.push('ALLEN Race / Sheet');
     else if (q.ex) badgeParts.push('ALLEN ' + q.ex);
     else if (q.allen) badgeParts.push('ALLEN');
     if (q.topic) badgeParts.push(q.topic);
@@ -1033,6 +1089,8 @@
     CH_LIST,
     EXTRA_FILES,
     coveredChapters,
+    hydrateExtraItem,
+    isAllenRaceItem,
     questionDifficulty,
     rampStage,
     filterPool,
