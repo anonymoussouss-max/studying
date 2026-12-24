@@ -1,5 +1,6 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
+// in-place bank sanitization (missing-diagram & mojibake filtering), auto-gradable preference, one-click Bad Q hiding,
 // in-place merging of ALLEN JEE Advanced test papers, Maths Do Yourself drills, and ALLEN Races & Sheets across part files,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
@@ -21,6 +22,7 @@ function loadEnv(opts = {}) {
     today: () => '2026-12-23',
     save() {},
     render() {},
+    notify() {},
     attemptLog: a => attempts.push(a),
     loadBank: async subj => internalBanks[subj] || [],
     bankPick: async (chs, n, o = {}) => {
@@ -68,11 +70,70 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
+test('bank sanitizer strips missing-diagram & vertical label-dump questions, cleans Symbol-font mojibake, prefers auto-gradable items, and supports Bad Q hiding', async () => {
+  const brokenDiagram = {
+    id: 'al-bad-diag',
+    ch: 'm-basic-mathematics',
+    t: 'In the diagram,\nwe have BP = 8, AB = 10,\nA\nB\nP\nC\nD\nCD = 7 and ÐAPC = 60°.\nFind the area of the circle.',
+    type: 'expr',
+    aText: '100pi',
+    ex: 'ILL',
+    topic: 'ALLEN ILL',
+    lv: 0
+  };
+  const validIll = {
+    id: 'al-ok-ill',
+    ch: 'm-basic-mathematics',
+    t: 'In DABC, ÐABC = 60° and x ³ 0, x Î R.',
+    type: 'expr',
+    aText: 'x >= 0',
+    ex: 'ILL',
+    topic: 'ALLEN ILL',
+    lv: 0
+  };
+  const validDy = {
+    id: 'al-ok-dy',
+    ch: 'm-basic-mathematics',
+    t: 'Solve |x - 2| = 5 and find the sum of roots.',
+    type: 'num',
+    a: 4,
+    ex: 'DY',
+    lv: 0
+  };
+  const { SF, M, L } = loadEnv({
+    L: { lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'Basic Mathematics' }] },
+    banks: { Maths: [brokenDiagram, validIll, validDy] }
+  });
+
+  assert.equal(SF.isBrokenQuestion(brokenDiagram), true, 'detects missing-diagram + vertical label dump');
+  assert.equal(SF.isBrokenQuestion({ id: 'sig', ch: 'p-units-dimensions', t: 'Find the number of significant figures in 0.00450.', type: 'num', a: 3 }), false, 'does not false-positive on significant figures');
+  assert.equal(SF.cleanMathText('ÐAPC = 60° and x ³ 0, x³ = 8, DABC'), '∠APC = 60° and x ≥ 0, x³ = 8, △ABC');
+
+  const loaded = await M.loadBank('Maths');
+  assert.equal(loaded.some(q => q.id === 'al-bad-diag'), false, 'broken diagram item removed in-place on loadBank');
+  const cleanedIll = loaded.find(q => q.id === 'al-ok-ill');
+  assert.equal(cleanedIll.t, 'In △ABC, ∠ABC = 60° and x ≥ 0, x ∈ R.');
+
+  // Ramp Easy prefers auto-gradable DY over raw Subjective/Expr ILL
+  await SF.startSession('Maths');
+  assert.equal(L.subjFocus.cur.bid, 'al-ok-dy', 'prefers auto-gradable DY over subjective ILL');
+
+  // Clicking Bad Q hides the question permanently and deals the next one
+  await M.ACTIONS.sfbad();
+  assert.equal(L.badBank['al-ok-dy'], '2026-12-23');
+  assert.equal(L.subjFocus.cur.bid, 'al-ok-ill');
+
+  // Badge deduplicates ALLEN ILL · ALLEN ILL -> ALLEN Illustration
+  const html = SF.cardHTML();
+  assert.ok(html.includes('ALLEN Illustration'));
+  assert.ok(!html.includes('ALLEN ILL · ALLEN ILL'));
+});
+
 test('Subject Focus defaults to Easy -> Hard ramp and supports explicit Easy / Medium / Hard difficulty controls', async () => {
   const bank = [
-    { id: 'al-dy-1', ch: 'm-basic-mathematics', t: 'Easy DY Q', type: 'num', a: 1, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' },
-    { id: 'al-jm-1', ch: 'm-basic-mathematics', t: 'Medium JM Q', type: 'num', a: 2, ex: 'JM', allenPhase: 1, lv: 1 },
-    { id: 'al-tst-1', ch: 'm-basic-mathematics', t: 'Hard Test Q', type: 'num', a: 3, ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }
+    { id: 'al-dy-1', ch: 'm-basic-mathematics', t: 'Easy DY Q with enough text', type: 'num', a: 1, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' },
+    { id: 'al-jm-1', ch: 'm-basic-mathematics', t: 'Medium JM Q with enough text', type: 'num', a: 2, ex: 'JM', allenPhase: 1, lv: 1 },
+    { id: 'al-tst-1', ch: 'm-basic-mathematics', t: 'Hard Test Q with enough text', type: 'num', a: 3, ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }
   ];
   const { SF, M, L } = loadEnv({
     L: { lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'Basic Mathematics' }] },
@@ -84,29 +145,24 @@ test('Subject Focus defaults to Easy -> Hard ramp and supports explicit Easy / M
   assert.equal(SF.questionDifficulty(bank[1]), 'medium');
   assert.equal(SF.questionDifficulty(bank[2]), 'hard');
 
-  // Ramp starts on Easy (warm-up)
   await SF.startSession('Maths');
   assert.equal(L.subjFocus.cur.bid, 'al-dy-1', 'Q1 in ramp mode picks Easy first');
   assert.equal(L.subjFocus.cur.diff, 'easy');
 
-  // After 2 right answers, ramp moves to Medium
   L.subjFocus.right = 2; L.subjFocus.streak = 2;
   const qMed = SF.pickNextQuestion(L.subjFocus, bank);
   assert.equal(qMed.bid, 'al-jm-1', 'ramp picks Medium at right=2');
 
-  // After 5 right answers and streak >= 2, ramp pushes to Hard
   L.subjFocus.right = 5; L.subjFocus.streak = 2;
   const qHard = SF.pickNextQuestion(L.subjFocus, bank);
   assert.equal(qHard.bid, 'al-tst-1', 'ramp picks Hard at right=5, streak=2');
 
-  // Explicit mid-session switch to Medium deals a Medium question
   L.subjFocus.cur.checked = false;
   await M.ACTIONS.sflivediff({ dataset: { v: 'medium' } });
   assert.equal(L.subjFocus.diff, 'medium');
   assert.equal(L.subjFocus.cur.bid, 'al-jm-1');
   assert.equal(L.subjFocus.poolSize, 1);
 
-  // Explicit setup filter for Hard only includes Hard
   assert.equal(SF.filterPool(bank, ['m-basic-mathematics'], 'allen', 'all', 'hard').length, 1);
   assert.equal(SF.filterPool(bank, ['m-basic-mathematics'], 'allen', 'all', 'easy').length, 1);
 });
@@ -119,14 +175,14 @@ test('ALLEN test papers (Phase 2), Do Yourself drills (Phase 1), and compact Rac
     L: { lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'Basic Mathematics' }] },
     banks: { Maths: baseMaths },
     extraFiles: {
-      'allen_tests_maths.json': { v: 1, q: [{ id: 'al-tst-bm-1', ch: 'm-basic-mathematics', t: 'JEE Adv Test Q', type: 'multi', opts: ['A', 'B', 'C', 'D'], a: [0, 2], ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }] },
-      'allen_tests_maths_2.json': { v: 1, q: [{ id: 'al-tst-bm-adv-01', ch: 'm-basic-mathematics', t: 'Hard Nested Mod Q', type: 'num', a: 64, ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }] },
+      'allen_tests_maths.json': { v: 1, q: [{ id: 'al-tst-bm-1', ch: 'm-basic-mathematics', t: 'JEE Adv Test Question 1', type: 'multi', opts: ['A', 'B', 'C', 'D'], a: [0, 2], ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }] },
+      'allen_tests_maths_2.json': { v: 1, q: [{ id: 'al-tst-bm-adv-01', ch: 'm-basic-mathematics', t: 'Hard Nested Mod Question', type: 'num', a: 64, ex: 'JA-TEST', allenPhase: 2, lv: 1, src: 'allen-test' }] },
       'allen_do_yourself_maths.json': { v: 1, q: [{ id: 'al-dy-bm-1', ch: 'm-basic-mathematics', t: 'Solve |x+3|=2(5-x)', type: 'num', a: 2.333333, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] },
-      'allen_do_yourself_maths_2.json': { v: 1, q: [{ id: 'al-dy-bm-2', ch: 'm-basic-mathematics', t: 'Solve |x-1|=4', type: 'num', a: 5, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] },
+      'allen_do_yourself_maths_2.json': { v: 1, q: [{ id: 'al-dy-bm-2', ch: 'm-basic-mathematics', t: 'Solve |x-1|=4 for x', type: 'num', a: 5, ex: 'DY', allenPhase: 1, lv: 0, src: 'allen-dy' }] },
       'allen_races_maths_p1.json': { v: 1, q: [
-        { id: 'ar-m-0001', ch: 'm-basic-mathematics', t: 'Race MCQ', a: 1, o: ['1', '2', '3', '4'], tp: 'Maths Race 1' },
-        { id: 'ar-m-0002', ch: 'm-basic-mathematics', t: 'Race Multi', a: [0, 2], o: ['A', 'B', 'C', 'D'], y: 'multi', p: 2, lv: 1, tp: 'Maths Race 2' },
-        { id: 'ar-m-0003', ch: 'm-basic-mathematics', t: 'Race Num', a: 42, y: 'num', p: 2, lv: 1, tp: 'Maths Race 3' }
+        { id: 'ar-m-0001', ch: 'm-basic-mathematics', t: 'Race MCQ question stem', a: 1, o: ['1', '2', '3', '4'], tp: 'Maths Race 1' },
+        { id: 'ar-m-0002', ch: 'm-basic-mathematics', t: 'Race Multi question stem', a: [0, 2], o: ['A', 'B', 'C', 'D'], y: 'multi', p: 2, lv: 1, tp: 'Maths Race 2' },
+        { id: 'ar-m-0003', ch: 'm-basic-mathematics', t: 'Race Num question stem', a: 42, y: 'num', p: 2, lv: 1, tp: 'Maths Race 3' }
       ] }
     }
   });

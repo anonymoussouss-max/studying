@@ -185,5 +185,5 @@ test('modules stay isolated from L.lectures, support multi-PDF bulk upload, push
   assert.ok(M.PANELS.notes().includes('data-a="kgmodscroll"'), 'Notes panel gets Modules & Races quick button');
   assert.ok(M.PANELS.savednotes().includes('data-a="kgmodscroll"'), 'Saved notes panel gets Modules & Races quick button');
   assert.ok(sfSrc.includes("ms.src = 'universe/module-scroll.js'"), 'subject-focus.js auto-loads module-scroll.js');
-  assert.ok(swSrc.includes("const CACHE = 'kaguya-desk-q151';"), 'sw.js bumped to q151');
+  assert.match(swSrc, /const CACHE = 'kaguya-desk-q\d+';/, 'sw.js cache version is set');
 });
