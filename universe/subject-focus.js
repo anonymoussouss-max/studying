@@ -1,19 +1,19 @@
-// Subject Focus Practice + Extra ALLEN Bank Loader + Adaptive Harder Twin on Miss + Render Stability Guard (24 Dec 2026):
+// Subject Focus Practice + Extra ALLEN Bank Loader + Adaptive Harder Twin on Miss + Live PDF Question Cropper (24 Dec 2026):
 // 1) Automatically merges allen_tests_{maths{,_2},physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
 //    allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1), and
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
-// 2) Sanitizes all loaded banks in-place: cleans PDF Symbol-font mojibake, split unit exponents, MT Extra vector
-//    arrows (a\nr -> a⃗, c ab =+\nr rr -> c⃗ = a⃗ + b⃗), unit-vector hats (î, ĵ, k̂), and algebraic squares (c2 = a2 + b2 -> c² = a² + b²);
-//    removes unsolvable missing-diagram / figure-label-dump / dangling-reference / unrecoverable garbled-PDF-math items.
-// 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
-//    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
-//    controls, one-click Bad Q dismissal, and Adaptive Harder Twin remediation on wrong answers.
+// 2) Sanitizes all loaded banks in-place: cleans PDF Symbol-font mojibake, split unit/e^x exponents, MT Extra vector
+//    arrows (rendered via crisp CSS over-arrows .kg-vec / .kg-hat so Windows Segoe UI never draws tofu boxes),
+//    and algebraic squares; filters missing-diagram / curve-option / garbled-PDF-math items from text-only pools
+//    while vaulting diagram/curve questions per chapter so they automatically unlock when a chapter PDF is attached.
+// 3) Live PDF Question & Diagram Auto-Cropper: matches Subject Focus questions against uploaded chapter Module/Race PDFs
+//    (L.modules / IndexedDB M.notesFile), detects 1-column vs 2-column ALLEN layouts, and renders a 2x HiDPI cropped
+//    question + diagram/graph image right above the options (with +More below, Full page, Text toggle, and 1-click Attach PDF).
 // 4) Render Stability Guard: updates Subject Focus in-place without wiping #moon-lab, skips no-op
 //    background softRender/render wipes on Study > Practice, preserves #kt-bench & scrollTop synchronously
-//    across real redraws, defers hidden HabitDesk.refresh() scroll-yanks while on Study > Practice, and
-//    disables browser scroll-anchoring jumps on #moon-lab / #habit-desk.
+//    across real redraws, and defers hidden HabitDesk.refresh() scroll-yanks while on Study > Practice.
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -194,8 +194,8 @@
     'unit and dimension': 'p-units-dimensions'
   };
 
-  // ---- Bank Sanitizer: cleans Symbol-font / MT-Extra vector mojibake & strips unsolvable missing-diagram / garbled PDF-math items ----
-  const DIAGRAM_RX = /\b(?:(?:in|from|see|refer(?:ring)?\s+to|as\s+shown\s+in|shown\s+in|given\s+in|according\s+to)\s+(?:the\s+)?(?:given\s+|adjoining\s+|above\s+|below\s+|following\s+|accompanying\s+)?(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|network|arrangement|setup|set-up|table|chart|plot)|(?:adjoining|accompanying|following|given)\s+(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|table)|(?:the\s+)?diagram\s+(?:shows|below|above|given|represents)|(?:in|from)\s+(?:the\s+)?(?:above|below|adjoining)\s+(?:fig\.?|figure|diagram|graph|circuit)|as\s+shown\s+(?:in\s+(?:the\s+)?)?(?:fig\.?|figure|diagram|graph|below|above)|shown\s+(?:below|above|here|alongside)|fig\.?\s*[\(\[]?\s*\d|figure\s*[\(\[]?\s*\d|shaded\s+(?:region|area|portion|part))\b/i;
+  // ---- Bank Sanitizer: cleans Symbol-font / MT-Extra vector mojibake & separates diagram/curve items from garbled PDF dumps ----
+  const DIAGRAM_RX = /\b(?:(?:in|from|see|refer(?:ring)?\s+to|as\s+shown\s+in|shown\s+in|given\s+in|according\s+to)\s+(?:the\s+)?(?:given\s+|adjoining\s+|above\s+|below\s+|following\s+|accompanying\s+)?(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|network|arrangement|setup|set-up|table|chart|plot)s?|(?:adjoining|accompanying|following|given)\s+(?:diagram|figure|fig\.?|graph|circuit|sketch|picture|table|curve|plot)s?|(?:the\s+)?(?:diagram|figure|graph)\s+(?:shows|below|above|given|represents)|(?:in|from)\s+(?:the\s+)?(?:above|below|adjoining)\s+(?:fig\.?|figure|diagram|graph|circuit)s?|as\s+shown\s+(?:in\s+(?:the\s+)?)?(?:fig\.?|figure|diagram|graph|below|above)|shown\s+(?:below|above|here|alongside)|which\s+of\s+the\s+following\s+(?:curves?|graphs?|plots?|figures?|diagrams?|sketches|circuits?)|(?:depicted|represented|shown)\s+by\s+which\s+of\s+the\s+following|correct\s+(?:graph|curve|plot|diagram|figure)\s+(?:between|of|for|representing|showing)|fig\.?\s*[\(\[]?\s*\d|figure\s*[\(\[]?\s*\d|shaded\s+(?:region|area|portion|part))\b/i;
   const LABEL_DUMP_RX = /(?:^|\n)\s*[A-Za-z0-9'°θφ]{1,2}\s*(?:\n\s*[A-Za-z0-9'°θφ]{1,2}\s*){3,}(?:\n|$)/;
   const DANGLING_RX = /\b(?:in\s+the\s+(?:above|previous|preceding)\s+(?:question|problem|example|illustration)|based\s+on\s+(?:the\s+)?(?:above|following)\s+(?:paragraph|passage|comprehension)|paragraph\s+for\s+question\s+nos?\.?)\b/i;
   const EMPTY_PARENS_RX = /\(\s*\)\s*\(\s*\)|(?:^|\n)\s*(?:\(\s*\)\s*)+(?:\n|$)/;
@@ -224,6 +224,9 @@
     // Rejoin split PDF unit exponents like "2 m/s\n2\ndue west" -> "2 m/s² due west"
     t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s|m|cm|s)[ \t]*\n[ \t]*([23])[ \t]*\n[ \t]*/g, (_, u, p) => u + (p === '2' ? '²' : '³') + ' ');
     t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s)[ \t]*\n[ \t]*([23])\b/g, (_, u, p) => u + (p === '2' ? '²' : '³'));
+    // Rejoin split exponential e\n-bt -> e^(−bt)
+    t = t.replace(/\be[ \t]*\n[ \t]*([+\-−–][A-Za-z0-9*/+\-−–()]+)[ \t]*\n[ \t]*/g, 'e^($1) ');
+    t = t.replace(/\be[ \t]*\n[ \t]*([+\-−–][A-Za-z0-9*/+\-−–()]+)\b/g, 'e^($1)');
 
     // Rejoin MT Extra unit-vector hats: "3i\nˆ\n+ 4j\nˆ" / "3ˆi + 4ˆj" -> "3î + 4ĵ"
     t = t.replace(/(?<![A-Za-z])([ijk])[ \t]*\n[ \t]*[ˆ^](?=[ \t]*(?:\n|$|[.,;:)\]}|])|[ \t]+\S)[ \t]*\n?[ \t]*/g, (_, c) => HAT_UNIT[c] + ' ');
@@ -249,7 +252,6 @@
       /(?<![A-Za-z0-9])([A-Za-z])[ \t]*\n[ \t]*r(?=[ \t]*(?:\n|$|[.,;:)\]}|])|[ \t]+\S)[ \t]*\n?[ \t]*/g,
       (_, v) => v + '\u20d7 '
     );
-    // Clean stray space after vector arrow / hat before punctuation or end of string
     t = t.replace(/(\u20d7|[îĵ]|k̂)[ \t]+([.,;:)\]}|])/g, '$1$2');
     t = t.replace(/(\u20d7|[îĵ]|k̂)[ \t]+$/g, '$1');
 
@@ -289,12 +291,18 @@
     return false;
   }
 
-  function isBrokenQuestion(b) {
+  // Detects MCQ options scraped from 4 plotted graphs / diagrams (e.g. ["F mb 0 v(t) t", "F mb 0 v(t) t", "F m 0b v(t) t", "F m 0 b v(t) t"])
+  function hasDuplicateGraphOpts(opts) {
+    if (!Array.isArray(opts) || opts.length < 2) return false;
+    const collapsed = opts.map(o => cleanMathText(String(o ?? '')).replace(/\s+/g, '').toLowerCase());
+    if (collapsed.some(c => !c)) return false;
+    return new Set(collapsed).size < collapsed.length;
+  }
+
+  function isHardBrokenQuestion(b) {
     if (!b || !b.t) return true;
     const t = cleanMathText(String(b.t));
     if (t.trim().length < 10) return true;
-    if (DIAGRAM_RX.test(t)) return true;
-    if (LABEL_DUMP_RX.test(t)) return true;
     if (DANGLING_RX.test(t)) return true;
     if (hasGarbledMath(t)) return true;
     const opts = Array.isArray(b.opts) ? b.opts : (Array.isArray(b.o) ? b.o : null);
@@ -308,6 +316,36 @@
       if (!hasAns) return true;
     }
     return false;
+  }
+
+  function needsDiagramCrop(b) {
+    if (!b || !b.t) return false;
+    const t = cleanMathText(String(b.t));
+    if (DIAGRAM_RX.test(t) || LABEL_DUMP_RX.test(t)) return true;
+    const opts = Array.isArray(b.opts) ? b.opts : (Array.isArray(b.o) ? b.o : null);
+    const ty = b.type || b.y || (opts ? 'mcq' : 'num');
+    if ((ty === 'mcq' || ty === 'multi') && hasDuplicateGraphOpts(opts)) return true;
+    return false;
+  }
+
+  function isBrokenQuestion(b) {
+    return isHardBrokenQuestion(b) || needsDiagramCrop(b);
+  }
+
+  // Vault of diagram / graph-curve questions per chapter: excluded from text-only pools,
+  // automatically unlocked in Subject Focus when the user attaches a chapter Module/Race PDF!
+  const diagramVault = new Map();
+  const diagramVaultIds = new Set();
+
+  function stashDiagramQuestion(q) {
+    if (!q || !q.ch || isHardBrokenQuestion(q) || !needsDiagramCrop(q)) return;
+    const copy = sanitizeQuestionInPlace(Object.assign({}, q, { needsCrop: true }));
+    const id = String(copy.id || '');
+    if (id && diagramVaultIds.has(id)) return;
+    if (id) diagramVaultIds.add(id);
+    const ch = String(copy.ch);
+    if (!diagramVault.has(ch)) diagramVault.set(ch, []);
+    diagramVault.get(ch).push(copy);
   }
 
   function sanitizeQuestionInPlace(q) {
@@ -325,6 +363,10 @@
     let w = 0;
     for (let i = 0; i < arr.length; i++) {
       const q = arr[i];
+      if (!isHardBrokenQuestion(q) && needsDiagramCrop(q)) {
+        stashDiagramQuestion(q);
+        continue;
+      }
       if (isBrokenQuestion(q)) continue;
       sanitizeQuestionInPlace(q);
       arr[w++] = q;
@@ -334,6 +376,15 @@
   }
 
   const esc = s => (M.esc ? M.esc(s) : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  // Renders vector arrows & unit-vector hats via pure CSS pseudo-elements so Windows Segoe UI never draws U+20D7 / U+0302 tofu boxes
+  function formatMathHTML(s) {
+    let h = esc(s);
+    h = h.replace(/([A-Za-z0-9])\u20d7/g, '<span class="kg-vec">$1</span>');
+    h = h.replace(/\u20d7/g, '→');
+    h = h.replace(/([A-Za-z0-9])\u0302/g, '<span class="kg-hat">$1</span>');
+    return h;
+  }
+
   const L = () => M.L || {};
   const today = () => (typeof M.today === 'function' ? M.today() : new Date().toISOString().slice(0, 10));
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -342,6 +393,535 @@
     for (const s of SUBJS) { const hit = CH_LIST[s].find(x => x[0] === id); if (hit) return hit[1]; }
     return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   };
+
+  // ---- Live PDF Question & Diagram Auto-Cropper (pdf.js + L.modules / IndexedDB M.notesFile) ----
+  const CROP_STOP = new Set([
+    'the', 'and', 'for', 'are', 'find', 'which', 'following', 'that', 'with', 'from', 'into', 'this', 'these', 'those',
+    'then', 'when', 'where', 'what', 'have', 'has', 'had', 'will', 'its', 'is', 'in', 'of', 'to', 'at', 'by', 'on', 'as', 'be', 'or', 'an'
+  ]);
+
+  function tokenizeCropStem(s) {
+    const clean = String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u20d0-\u20ff]/g, '');
+    const raw = clean.match(/[a-z0-9]+/g) || [];
+    const out = [];
+    for (const tok of raw) {
+      if (CROP_STOP.has(tok)) continue;
+      if (tok.length >= 3 || /^\d+$/.test(tok)) out.push(tok);
+    }
+    return out;
+  }
+
+  function matchingModulesForChapter(chId, subj, exHint) {
+    const mods = Array.isArray(L().modules) ? L().modules : [];
+    if (!mods.length) return [];
+    const chWords = norm(chTitle(chId)).split(' ').filter(w => w.length > 2);
+    const wantRace = String(exHint || '').toUpperCase() === 'RACE';
+    const scored = [];
+    for (const m of mods) {
+      if (!m || !Array.isArray(m.files) || !m.files.length) continue;
+      let score = 0;
+      if (chId && m.ch === chId) score += 30;
+      else if (chWords.length) {
+        const hay = norm((m.title || '') + ' ' + chTitle(m.ch || ''));
+        const hits = chWords.filter(w => hay.includes(w)).length;
+        if (hits > 0 && (!subj || !m.subj || m.subj === subj)) score += hits * 9;
+      }
+      if (score <= 0) continue;
+      if (subj && m.subj === subj) score += 6;
+      const isRaceMod = (m.kind === 'Race' || /race/i.test(m.title || ''));
+      if (wantRace && isRaceMod) score += 8;
+      else if (!wantRace && !isRaceMod) score += 5;
+      scored.push({ m, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map(x => x.m);
+  }
+
+  function chapterHasPdf(chId, subj) {
+    return matchingModulesForChapter(chId, subj, '').length > 0;
+  }
+
+  function findBestPageForQuestion(pagesMeta, qText, modIndex, exHint) {
+    const qToks = tokenizeCropStem(qText);
+    if (qToks.length < 3 || !Array.isArray(pagesMeta) || !pagesMeta.length) return null;
+    const uniqQ = [...new Set(qToks)];
+    const openToks = [...new Set(qToks.slice(0, 6))];
+
+    let secRange = null;
+    if (modIndex && modIndex.sections && exHint) {
+      const k = String(exHint).toLowerCase().replace(/\s+/g, '');
+      for (const [sk, sv] of Object.entries(modIndex.sections)) {
+        if (sk.replace(/\s+/g, '') === k && sv && sv.start) {
+          secRange = [sv.start, sv.end || pagesMeta.length];
+          break;
+        }
+      }
+    }
+    const ansPage = (modIndex && modIndex.answerKeyPage) || 0;
+
+    let bestPage = null, bestScore = -1;
+    for (let i = 0; i < pagesMeta.length; i++) {
+      const pNo = i + 1;
+      if (ansPage && pNo >= ansPage) continue;
+      const pm = pagesMeta[i];
+      if (!pm || !pm.tokSet || !pm.tokSet.size) continue;
+      if (pm.isAnswerKey) continue;
+
+      let hits = 0;
+      for (const t of uniqQ) if (pm.tokSet.has(t)) hits++;
+      const ratio = hits / uniqQ.length;
+
+      let openHits = 0;
+      for (const t of openToks) if (pm.tokSet.has(t)) openHits++;
+      const openRatio = openToks.length ? (openHits / openToks.length) : 0;
+
+      if (hits < 3 || (ratio < 0.45 && hits < 6) || openRatio < 0.33) continue;
+      let score = ratio * 2.0 + openRatio * 0.9 + Math.min(0.4, hits * 0.03);
+      if (secRange && pNo >= secRange[0] && pNo <= secRange[1]) score += 0.35;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPage = pNo;
+      }
+    }
+    return bestPage;
+  }
+
+  function computeQuestionCropBox(pageWords, W, H, qText, extraPad) {
+    const qToks = tokenizeCropStem(qText);
+    if (!qToks.length || !Array.isArray(pageWords) || !pageWords.length || !W || !H) return null;
+    const openToks = [...new Set(qToks.slice(0, 6))];
+    const uniqQ = new Set(qToks);
+    const bodyWords = pageWords.filter(w => w && w.top >= H * 0.045 && w.top <= H * 0.955 && String(w.text || '').trim());
+    if (!bodyWords.length) return null;
+
+    function buildRuns(words, splitCol) {
+      const sorted = words.slice().sort((a, b) => (Math.round(a.top / 4) - Math.round(b.top / 4)) || (a.x0 - b.x0));
+      const rows = [];
+      for (const w of sorted) {
+        let placed = false;
+        for (let i = rows.length - 1; i >= Math.max(0, rows.length - 6); i--) {
+          if (Math.abs(rows[i][0].top - w.top) <= 5.5) {
+            rows[i].push(w);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) rows.push([w]);
+      }
+      const runs = [];
+      for (const r of rows) {
+        r.sort((a, b) => a.x0 - b.x0);
+        let cur = [r[0]];
+        for (let i = 1; i < r.length; i++) {
+          const w = r[i], prev = cur[cur.length - 1];
+          const crossesGutter = prev.x1 <= W * 0.535 && w.x0 >= W * 0.465 && (w.x0 - prev.x1) > 18;
+          const colSwitch = splitCol && ((prev.x0 < W * 0.485) !== (w.x0 < W * 0.485));
+          if (crossesGutter || colSwitch) {
+            runs.push(cur);
+            cur = [w];
+          } else {
+            cur.push(w);
+          }
+        }
+        runs.push(cur);
+      }
+      return runs.map(grp => {
+        let x0 = Infinity, x1 = -Infinity, top = Infinity, bottom = -Infinity;
+        for (const x of grp) {
+          if (x.x0 < x0) x0 = x.x0;
+          if (x.x1 > x1) x1 = x.x1;
+          if (x.top < top) top = x.top;
+          if (x.bottom > bottom) bottom = x.bottom;
+        }
+        return {
+          col: splitCol ? (x0 >= W * 0.48 ? 'R' : 'L') : 'F',
+          x0, x1, top, bottom,
+          text: grp.map(x => x.text).join(' ')
+        };
+      }).sort((a, b) => (a.top - b.top) || (a.x0 - b.x0));
+    }
+
+    const naturalRuns = buildRuns(bodyWords, false);
+    const wideProse = naturalRuns.filter(ln => ln.x0 < W * 0.40 && ln.x1 > W * 0.60 && ln.text.length >= 28).length;
+    const splitRuns = buildRuns(bodyWords, true);
+    const leftProse = splitRuns.filter(ln => ln.col === 'L' && ln.x1 <= W * 0.545 && ln.text.length >= 18).length;
+    const rightProse = splitRuns.filter(ln => ln.col === 'R' && ln.x0 >= W * 0.455 && ln.text.length >= 18).length;
+    const isTwoCol = leftProse >= 2 && rightProse >= 2 && wideProse <= 1;
+    const lines = isTwoCol ? splitRuns : naturalRuns;
+
+    let bestAnchor = null, bestScore = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const colLines = [];
+      for (let j = i; j < lines.length; j++) {
+        if (lines[j].col !== ln.col) continue;
+        if (lines[j].top > ln.top + 230) break;
+        colLines.push(lines[j]);
+      }
+      const winToks = new Set(tokenizeCropStem(colLines.map(x => x.text).join(' ')));
+      let allHits = 0;
+      for (const t of uniqQ) if (winToks.has(t)) allHits++;
+      const hitAll = allHits / Math.max(1, uniqQ.size);
+
+      const headText = ln.text + (colLines[1] ? ' ' + colLines[1].text : '');
+      const lnToks = new Set(tokenizeCropStem(headText));
+      let openHits = 0;
+      for (const t of openToks) if (lnToks.has(t)) openHits++;
+      const hitOpen = openToks.length ? (openHits / openToks.length) : 0;
+
+      if (hitAll < 0.45 || hitOpen < 0.33) continue;
+      const qStartBonus = /^\s*(?:Q\.?\s*\d{1,3}|\d{1,3}\s*[.)]|Illustration\s+\d+)/i.test(ln.text) ? 0.28 : 0;
+      const score = hitOpen * 1.45 + hitAll + qStartBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestAnchor = ln;
+      }
+    }
+    if (!bestAnchor) return null;
+
+    const col = bestAnchor.col;
+    const sameCol = lines.filter(x => x.col === col);
+    let aPos = sameCol.indexOf(bestAnchor);
+    let anchor = bestAnchor;
+
+    let curQnum = null;
+    const mq0 = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]\s+/i.exec(anchor.text);
+    if (mq0) {
+      curQnum = Number(mq0[1]);
+    } else if (aPos > 0 && (anchor.top - sameCol[aPos - 1].bottom) <= 14) {
+      const mqPrev = /^\s*(?:Q\.?\s*|Illustration\s+)?(\d{1,3})\s*[.):]?\s*$/i.exec(sameCol[aPos - 1].text);
+      if (mqPrev) {
+        curQnum = Number(mqPrev[1]);
+        anchor = sameCol[aPos - 1];
+        aPos--;
+      }
+    }
+
+    const colLeftEdge = (isTwoCol && col === 'R') ? (W * 0.48) : 14;
+    const colRightEdge = (isTwoCol && col === 'L') ? (W * 0.518) : (W - 14);
+
+    let nextQTop = null;
+    let lastStemBot = anchor.bottom;
+    for (let k = aPos + 1; k < sameCol.length; k++) {
+      const nxt = sameCol[k];
+      const txt = nxt.text.trim();
+      const nearLeft = nxt.x0 <= colLeftEdge + 58;
+      const isSecHdr = /^(?:EXERCISE|ANSWER\s*KEY|RACE\s*#|Illustrations?|Do\s+Yourself|SECTION)\b/i.test(txt);
+      let isNextQ = false;
+      if (isSecHdr) {
+        isNextQ = true;
+      } else if (nearLeft) {
+        const mq = /^(?:Q\.?\s*(\d{1,3})\b|Illustration\s+(\d{1,3})\b|(\d{1,3})\s*\.\s+\S)/i.exec(txt);
+        if (mq) {
+          const qn = Number(mq[1] || mq[2] || mq[3]);
+          if (curQnum != null) {
+            if (qn > curQnum) isNextQ = true;
+          } else if (nxt.top >= anchor.top + 26) {
+            isNextQ = true;
+          }
+        }
+      }
+      if (isNextQ) {
+        nextQTop = nxt.top;
+        break;
+      }
+      const nxtToks = tokenizeCropStem(txt);
+      if (nxtToks.some(t => uniqQ.has(t)) || /\([A-D1-4]\)|^[A-D1-4][.)]/.test(txt)) {
+        if (nxt.bottom > lastStemBot) lastStemBot = nxt.bottom;
+      }
+    }
+
+    const pad = Number(extraPad) || 0;
+    const yTop = Math.max(8, anchor.top - 10);
+    let yBot;
+    if (nextQTop != null) {
+      yBot = Math.min(H - 8, nextQTop - 5 + pad);
+    } else {
+      let maxContentBot = lastStemBot;
+      for (const w of bodyWords) {
+        if (w.top >= anchor.top && w.top <= lastStemBot + 175 && w.x0 >= colLeftEdge && w.x0 <= colRightEdge) {
+          if (w.bottom > maxContentBot) maxContentBot = w.bottom;
+        }
+      }
+      yBot = Math.min(H * 0.96, Math.max(maxContentBot + 48, lastStemBot + 95) + pad);
+    }
+    if (yBot <= yTop + 18) yBot = Math.min(H - 8, yTop + 120 + pad);
+
+    const xLeft = Math.max(6, (isTwoCol && col === 'R') ? (W * 0.482) : 12);
+    const xRight = Math.min(W - 6, (isTwoCol && col === 'L') ? (W * 0.518) : (W - 12));
+    return {
+      twoCol: isTwoCol,
+      col,
+      qnum: curQnum,
+      box: [
+        Math.round(xLeft * 10) / 10,
+        Math.round(yTop * 10) / 10,
+        Math.round(xRight * 10) / 10,
+        Math.round(yBot * 10) / 10
+      ]
+    };
+  }
+
+  let sfPdfJsPromise = null;
+  async function ensurePdfJs() {
+    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') return window.pdfjsLib;
+    if (sfPdfJsPromise) return sfPdfJsPromise;
+    sfPdfJsPromise = new Promise((ok, no) => {
+      if (typeof document === 'undefined' || !document.head) return no(new Error('No DOM'));
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          ok(window.pdfjsLib);
+        } else no(new Error('pdfjsLib unavailable'));
+      };
+      s.onerror = () => no(new Error('Could not load pdf.js'));
+      document.head.appendChild(s);
+    }).catch(e => { sfPdfJsPromise = null; throw e; });
+    return sfPdfJsPromise;
+  }
+
+  const parsedPdfDocs = new Map();
+  const cropImageCache = new Map();
+
+  async function loadParsedModulePdf(fileId) {
+    if (!fileId || !M.notesFile || typeof M.notesFile.get !== 'function') return null;
+    if (parsedPdfDocs.has(fileId)) return parsedPdfDocs.get(fileId);
+    const p = (async () => {
+      const rec = await M.notesFile.get(fileId);
+      if (!rec || rec.kind !== 'pdf' || !rec.blob || typeof rec.blob.arrayBuffer !== 'function') return null;
+      const lib = await ensurePdfJs();
+      const doc = await lib.getDocument({ data: await rec.blob.arrayBuffer() }).promise;
+      const pagesMeta = [];
+      for (let pNo = 1; pNo <= doc.numPages; pNo++) {
+        try {
+          const page = await doc.getPage(pNo);
+          const vp = page.getViewport({ scale: 1 });
+          const tc = await page.getTextContent();
+          const words = [];
+          const rawLines = [];
+          for (const it of (tc.items || [])) {
+            const str = String(it.str || '');
+            if (!str.trim()) continue;
+            rawLines.push(str);
+            const tx = it.transform ? it.transform[4] : 0;
+            const ty = it.transform ? it.transform[5] : 0;
+            const pt = typeof vp.convertToViewportPoint === 'function' ? vp.convertToViewportPoint(tx, ty) : [tx, vp.height - ty];
+            const h = Math.max(7, Math.abs(Number(it.height) || (it.transform && it.transform[3]) || 10));
+            const totalW = Math.max(4, Number(it.width) || (str.length * h * 0.48));
+            const top = pt[1] - h * 0.85;
+            const bottom = pt[1] + h * 0.22;
+            const parts = str.trim().split(/\s+/);
+            if (parts.length <= 1) {
+              words.push({ text: parts[0], x0: pt[0], x1: pt[0] + totalW, top, bottom });
+            } else {
+              const totChars = Math.max(1, str.length);
+              let pos = 0;
+              for (const part of parts) {
+                const idx = str.indexOf(part, pos);
+                const startFrac = Math.max(0, idx) / totChars;
+                const endFrac = Math.min(totChars, Math.max(0, idx) + part.length) / totChars;
+                pos = Math.max(0, idx) + part.length;
+                words.push({
+                  text: part,
+                  x0: pt[0] + totalW * startFrac,
+                  x1: pt[0] + totalW * Math.max(startFrac + 0.04, endFrac),
+                  top,
+                  bottom
+                });
+              }
+            }
+          }
+          const fullText = rawLines.join(' ');
+          const headText = rawLines.slice(0, 14).join(' ');
+          const isAnswerKey = /\b(?:ANSWER\s*KEY|ANSWERS\b|HINTS\s*(?:&|AND)\s*SOLUTIONS)\b/i.test(headText) && words.length < 350;
+          pagesMeta.push({
+            w: vp.width,
+            h: vp.height,
+            words,
+            isAnswerKey,
+            tokSet: new Set(tokenizeCropStem(fullText))
+          });
+          page.cleanup?.();
+        } catch (e) {
+          pagesMeta.push({ w: 595, h: 842, words: [], isAnswerKey: false, tokSet: new Set() });
+        }
+      }
+      return { doc, pagesMeta };
+    })().catch(() => { parsedPdfDocs.delete(fileId); return null; });
+    parsedPdfDocs.set(fileId, p);
+    return p;
+  }
+
+  function trimBottomWhiteCanvas(srcCanvas) {
+    try {
+      const w = srcCanvas.width, h = srcCanvas.height;
+      if (w < 10 || h < 40) return srcCanvas;
+      const ctx = srcCanvas.getContext('2d');
+      const img = ctx.getImageData(0, 0, w, h).data;
+      let lastNonWhiteRow = h - 1;
+      for (let y = h - 1; y >= 28; y--) {
+        let darkPixels = 0;
+        const rowOff = y * w * 4;
+        for (let x = 6; x < w - 6; x += 2) {
+          const i = rowOff + x * 4;
+          if (img[i] < 242 || img[i + 1] < 242 || img[i + 2] < 242) {
+            if (++darkPixels >= 3) break;
+          }
+        }
+        if (darkPixels >= 3) {
+          lastNonWhiteRow = y;
+          break;
+        }
+      }
+      const keepH = Math.min(h, lastNonWhiteRow + 22);
+      if (h - keepH < 24) return srcCanvas;
+      const trimmed = document.createElement('canvas');
+      trimmed.width = w;
+      trimmed.height = keepH;
+      trimmed.getContext('2d').drawImage(srcCanvas, 0, 0, w, keepH, 0, 0, w, keepH);
+      return trimmed;
+    } catch (e) {
+      return srcCanvas;
+    }
+  }
+
+  async function resolveQuestionCrop(q, subj, extraPad, fullPage) {
+    if (!q || !q.ch || q.remediateSource === 'iroha' || typeof document === 'undefined') return null;
+    const mods = matchingModulesForChapter(q.ch, subj, q.ex);
+    if (!mods.length) return null;
+    const cacheKey = `${q.bid}|${extraPad || 0}|${fullPage ? 1 : 0}|${mods.map(m => (m.files || []).join(',')).join(';')}`;
+    if (cropImageCache.has(cacheKey)) return cropImageCache.get(cacheKey);
+
+    for (const mod of mods) {
+      for (const fid of (mod.files || [])) {
+        const parsed = await loadParsedModulePdf(fid);
+        if (!parsed || !parsed.doc || !parsed.pagesMeta.length) continue;
+        const pNo = findBestPageForQuestion(parsed.pagesMeta, q.rawStem || q.t, mod.index, q.ex);
+        if (!pNo) continue;
+        const pm = parsed.pagesMeta[pNo - 1];
+        const cropInfo = fullPage ? { box: [6, 6, pm.w - 6, pm.h - 6], twoCol: false, col: 'F' } : computeQuestionCropBox(pm.words, pm.w, pm.h, q.rawStem || q.t, extraPad || 0);
+        if (!cropInfo) continue;
+
+        const page = await parsed.doc.getPage(pNo);
+        const vp1 = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.1, 1500 / Math.max(vp1.width, 1));
+        const vp = page.getViewport({ scale });
+        const fullCanvas = document.createElement('canvas');
+        fullCanvas.width = Math.round(vp.width);
+        fullCanvas.height = Math.round(vp.height);
+        const fCtx = fullCanvas.getContext('2d');
+        fCtx.fillStyle = '#ffffff';
+        fCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+        await page.render({ canvasContext: fCtx, viewport: vp }).promise;
+        page.cleanup?.();
+
+        const [x0, y0, x1, y1] = cropInfo.box;
+        const sx = Math.max(0, Math.floor(x0 * scale));
+        const sy = Math.max(0, Math.floor(y0 * scale));
+        const sw = Math.min(fullCanvas.width - sx, Math.max(40, Math.ceil((x1 - x0) * scale)));
+        const sh = Math.min(fullCanvas.height - sy, Math.max(30, Math.ceil((y1 - y0) * scale)));
+
+        let cropCanvas = document.createElement('canvas');
+        cropCanvas.width = sw;
+        cropCanvas.height = sh;
+        cropCanvas.getContext('2d').drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        fullCanvas.width = fullCanvas.height = 0;
+        if (!fullPage) cropCanvas = trimBottomWhiteCanvas(cropCanvas);
+
+        const dataUrl = cropCanvas.toDataURL('image/png');
+        cropCanvas.width = cropCanvas.height = 0;
+        const out = { dataUrl, modTitle: mod.title || 'Chapter PDF', page: pNo, fullPage: !!fullPage };
+        if (cropImageCache.size > 24) {
+          const firstK = cropImageCache.keys().next().value;
+          if (firstK) cropImageCache.delete(firstK);
+        }
+        cropImageCache.set(cacheKey, out);
+        return out;
+      }
+    }
+    return null;
+  }
+
+  let activeCropReq = 0;
+  let lastAutoSkippedBid = '';
+  let activeCropState = { key: '', status: 'idle', data: null };
+
+  function ensureCropForActiveQuestion(sf) {
+    if (!sf || sf.state !== 'open' || !sf.cur || ui.showCrop === false) return;
+    const q = sf.cur;
+    if (q.remediateSource === 'iroha' || typeof document === 'undefined') return;
+    const mods = matchingModulesForChapter(q.ch, sf.subj, q.ex);
+    if (!mods.length) {
+      activeCropState = { key: '', status: 'no-pdf', data: null };
+      return;
+    }
+    const wantKey = `${q.bid}|${ui.cropPad || 0}|${ui.cropFull ? 1 : 0}|${mods.map(m => (m.files || []).join(',')).join(';')}`;
+    if (activeCropState.key === wantKey && (activeCropState.status === 'loading' || activeCropState.status === 'ready' || activeCropState.status === 'miss')) {
+      return;
+    }
+    activeCropState = { key: wantKey, status: 'loading', data: null };
+    const reqId = ++activeCropReq;
+    resolveQuestionCrop(q, sf.subj, ui.cropPad || 0, !!ui.cropFull).then(res => {
+      if (reqId !== activeCropReq) return;
+      activeCropState = { key: wantKey, status: res ? 'ready' : 'miss', data: res };
+      renderSF();
+    }).catch(() => {
+      if (reqId !== activeCropReq) return;
+      activeCropState = { key: wantKey, status: 'miss', data: null };
+      renderSF();
+    });
+  }
+
+  function promptAttachChapterPdf(chId, subj, exHint) {
+    if (typeof document === 'undefined') return;
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'application/pdf,.pdf';
+    inp.multiple = true;
+    inp.addEventListener('change', async () => {
+      const files = inp.files ? [...inp.files] : [];
+      if (!files.length) return;
+      const kind = String(exHint || '').toUpperCase() === 'RACE' ? 'Race' : 'Module';
+      try {
+        if (window.KgModuleScroll && typeof window.KgModuleScroll.addModulesFromForm === 'function') {
+          await window.KgModuleScroll.addModulesFromForm({
+            subj: subj || 'Physics',
+            kind,
+            ch: chId || '',
+            keepSubj: true,
+            splitEach: files.length > 1,
+            files
+          });
+        } else if (typeof M.saveNotesFiles === 'function') {
+          L().modules = Array.isArray(L().modules) ? L().modules : [];
+          for (const f of files) {
+            const mod = {
+              id: 'mod' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              subj: subj || 'Physics',
+              kind: /race/i.test(f.name || '') ? 'Race' : kind,
+              ch: chId || '',
+              title: String(f.name || 'Chapter Module').replace(/\.pdf$/i, '').replace(/[_\-]+/g, ' ').trim(),
+              made: today(),
+              updatedAt: Date.now(),
+              files: []
+            };
+            await M.saveNotesFiles(mod, [f]);
+            if (mod.files.length) L().modules.push(mod);
+          }
+          M.save?.();
+        }
+        cropImageCache.clear();
+        activeCropState = { key: '', status: 'idle', data: null };
+        M.notify?.(`Attached ${files.length} PDF(s) for ${chTitle(chId)} — cropped questions & diagrams enabled!`);
+        renderSF();
+      } catch (e) {
+        M.notify?.('Could not attach PDF: ' + String((e && e.message) || e));
+      }
+    });
+    inp.click();
+  }
 
   // ---- Adaptive Harder Twin on Miss: Concept/Trap Detection + Local Bank Twin Picker + Iroha Twin Generator ----
   const CONCEPT_TRAPS = [
@@ -401,8 +981,10 @@
     const used = new Set((sf && sf.usedIds) || []);
     if (rem.fromBid) used.add(rem.fromBid);
 
-    const cands = bank.filter(b =>
-      b && b.t && b.ch === rem.ch && !used.has(b.id) && !bad[b.id] && !isBrokenQuestion(b)
+    const hasPdf = chapterHasPdf(rem.ch, sf && sf.subj);
+    const extraDiag = hasPdf ? (diagramVault.get(rem.ch) || []) : [];
+    const cands = bank.concat(extraDiag).filter(b =>
+      b && b.t && b.ch === rem.ch && !used.has(b.id) && !bad[b.id] && (hasPdf ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b))
     );
     if (!cands.length) return null;
 
@@ -656,7 +1238,18 @@ Output ONLY this JSON schema:
         const r = await window.fetch(url);
         if (r && r.ok) {
           const j = await r.json();
-          if (j && Array.isArray(j.q)) return j.q.map(q => hydrateExtraItem(q, file)).filter(q => !isBrokenQuestion(q));
+          if (j && Array.isArray(j.q)) {
+            const out = [];
+            for (const raw of j.q) {
+              const h = hydrateExtraItem(raw, file);
+              if (!isHardBrokenQuestion(h) && needsDiagramCrop(h)) {
+                stashDiagramQuestion(h);
+              } else if (!isBrokenQuestion(h)) {
+                out.push(h);
+              }
+            }
+            return out;
+          }
         }
       } catch (e) {}
     }
@@ -689,7 +1282,12 @@ Output ONLY this JSON schema:
     if (!Array.isArray(extras) || !extras.length) return target;
     const haveIds = new Set(target.map(q => q && q.id).filter(Boolean));
     for (const raw of extras) {
-      if (!raw || !raw.t || isBrokenQuestion(raw)) continue;
+      if (!raw || !raw.t) continue;
+      if (!isHardBrokenQuestion(raw) && needsDiagramCrop(raw)) {
+        stashDiagramQuestion(raw);
+        continue;
+      }
+      if (isBrokenQuestion(raw)) continue;
       const q = hydrateExtraItem(raw);
       const id = String(q.id || '');
       if (id && haveIds.has(id)) continue;
@@ -748,7 +1346,12 @@ Output ONLY this JSON schema:
 
   // ---- Subject Focus Practice UI & Session Logic ----
   // diff: 'ramp' (Easy -> Hard default), 'easy', 'medium', 'hard', 'all'
-  const ui = { subj: 'Maths', bankMode: 'allen', diff: 'ramp', exFilter: 'all', autoTwin: true, twinBusy: false, customChs: null, showPicker: false, loading: false, err: '' };
+  const ui = {
+    subj: 'Maths', bankMode: 'allen', diff: 'ramp', exFilter: 'all',
+    autoTwin: true, twinBusy: false,
+    showCrop: true, cropPad: 0, cropFull: false,
+    customChs: null, showPicker: false, loading: false, err: ''
+  };
 
   function subjMatches(raw, subj) {
     const a = norm(raw), b = norm(subj);
@@ -886,7 +1489,20 @@ Output ONLY this JSON schema:
   function filterPool(bank, chs, bankMode, exFilter, diff) {
     const bad = (L().badBank) || {};
     const chSet = new Set(chs || []);
-    let pool = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id] && !isBrokenQuestion(b));
+    const pdfChSet = new Set((chs || []).filter(cid => chapterHasPdf(cid, subjFromCh(cid))));
+    let base = (bank || []).filter(b => b && b.t && chSet.has(b.ch) && !bad[b.id] && (pdfChSet.has(b.ch) ? !isHardBrokenQuestion(b) : !isBrokenQuestion(b)));
+    if (pdfChSet.size) {
+      const haveIds = new Set(base.map(b => b.id).filter(Boolean));
+      for (const cid of pdfChSet) {
+        for (const dq of (diagramVault.get(cid) || [])) {
+          if (dq && dq.t && !bad[dq.id] && (!dq.id || !haveIds.has(dq.id))) {
+            if (dq.id) haveIds.add(dq.id);
+            base.push(dq);
+          }
+        }
+      }
+    }
+    let pool = base;
     if (!pool.length) return [];
     if (bankMode === 'tests') {
       pool = pool.filter(isAllenTestItem);
@@ -929,12 +1545,17 @@ Output ONLY this JSON schema:
       const n = Number(b.a);
       a = Number.isFinite(n) ? n : Number(String(b.aText || '').replace(/[–−]/g, '-'));
     }
+    const rawOpts = Array.isArray(b.opts) ? b.opts.map(o => cleanMathText(String(o))) : undefined;
+    const graphOpts = hasDuplicateGraphOpts(rawOpts);
     return {
       bid: b.id || ('sf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
       ch: b.ch,
+      rawStem: String(b.t || ''),
       t: cleanMathText(String(b.t || '')),
       type,
-      opts: Array.isArray(b.opts) ? b.opts.map(o => cleanMathText(String(o))) : undefined,
+      opts: rawOpts,
+      graphOpts,
+      needsCrop: !!(b.needsCrop || needsDiagramCrop(b)),
       a,
       aText: b.aText != null ? cleanMathText(String(b.aText)) : (type === 'mcq' ? L4[Number(a)] : undefined),
       u: b.u || '',
@@ -1089,7 +1710,10 @@ Output ONLY this JSON schema:
     ].map(([k, lbl]) => `<button type="button" class="kl-ghost" data-a="sfex" data-v="${k}" aria-pressed="${ui.exFilter === k}">${ui.exFilter === k ? '✓ ' : ''}${lbl}</button>`).join('');
 
     const pills = selected.length
-      ? `<div class="kl-row" style="flex-wrap:wrap;gap:6px;margin:6px 0">${selected.map(id => `<span class="kl-small" style="padding:3px 9px;border-radius:999px;border:1px solid rgba(143,227,176,.45);background:rgba(143,227,176,.12)">✓ ${esc(chTitle(id))}</span>`).join('')}</div>`
+      ? `<div class="kl-row" style="flex-wrap:wrap;gap:6px;margin:6px 0">${selected.map(id => {
+          const hasPdf = chapterHasPdf(id, subj);
+          return `<span class="kl-small" style="padding:3px 9px;border-radius:999px;border:1px solid rgba(143,227,176,.45);background:rgba(143,227,176,.12)">✓ ${esc(chTitle(id))}${hasPdf ? ' 🖼️' : ''}</span>`;
+        }).join('')}</div>`
       : `<p class="kl-small">No ${esc(subj)} chapters logged as done yet — click <b>Adjust chapters</b> below to pick chapters manually.</p>`;
 
     const picker = ui.showPicker
@@ -1102,17 +1726,21 @@ Output ONLY this JSON schema:
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Practice">
       <p class="kl-eyebrow">🎯 SUBJECT FOCUS PRACTICE · SEPARATE FROM SCHEDULE FOCUS</p>
       <h3>${ICON[subj]} ${esc(subj)} Focus</h3>
-      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered. Defaults to <b>Easy → Hard</b> and automatically follows up any wrong answer with a <b>slightly harder twin testing the same trap</b>. Never changes your daily schedule or Planner focus.</p>
+      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered. Defaults to <b>Easy → Hard</b>, follows up wrong answers with a <b>slightly harder same-trap twin</b>, and automatically renders <b>cropped PDF questions &amp; diagrams</b> for any chapter whose Module/Race PDF you attach.</p>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px">${subjBtns}</div>
       <div><p class="kl-small" style="margin-bottom:4px"><b>Covered ${esc(subj)} chapters (${selected.length}):</b></p>${pills}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Difficulty:</span>${diffBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Source:</span>${bankBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Exercise:</span>${exBtns}</div>
-      <div class="kl-row" style="flex-wrap:wrap;gap:6px"><button type="button" class="kl-ghost" data-a="sftwintoggle" aria-pressed="${ui.autoTwin}">${ui.autoTwin ? '✓ ' : ''}🔁 Harder same-trap twin on miss (${ui.autoTwin ? 'ON' : 'OFF'})</button></div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px">
+        <button type="button" class="kl-ghost" data-a="sftwintoggle" aria-pressed="${ui.autoTwin}">${ui.autoTwin ? '✓ ' : ''}🔁 Harder same-trap twin on miss (${ui.autoTwin ? 'ON' : 'OFF'})</button>
+        <button type="button" class="kl-ghost" data-a="sfcroptoggle" aria-pressed="${ui.showCrop !== false}">${ui.showCrop !== false ? '✓ ' : ''}🖼️ Cropped PDF view (${ui.showCrop !== false ? 'ON' : 'OFF'})</button>
+      </div>
       ${ui.err ? `<p class="kl-small" style="color:#ff9a9a">${esc(ui.err)}</p>` : ''}
       <div class="kl-row" style="flex-wrap:wrap;gap:8px">
         <button type="button" class="kl-primary" data-a="sfstart" ${!selected.length || ui.loading ? 'disabled' : ''}>${ui.loading ? `Loading ${esc(subj)} bank…` : `Start ${esc(subj)} Focus`}</button>
         <button type="button" class="kl-ghost" data-a="sfpicker">${ui.showPicker ? 'Hide chapter picker' : 'Adjust chapters'}</button>
+        ${selected.length ? `<button type="button" class="kl-ghost" data-a="sfattachpdf" data-ch="${esc(selected[0])}">📄 Attach ${esc(chTitle(selected[0]))} PDF (diagrams &amp; crops)</button>` : ''}
       </div>
       ${picker}
     </section>`;
@@ -1145,8 +1773,16 @@ Output ONLY this JSON schema:
         <div class="kl-row"><button type="button" class="kl-primary" data-a="sfnext">Deal question</button><button type="button" class="kl-ghost" data-a="sfend">End session</button></div>
       </section>`;
     }
-    // Clean any already-persisted active question in place so reload immediately fixes MT-Extra vector arrows / squares
+
+    // Clean any already-persisted active question in place & auto-skip unsolvable curve/diagram leaks when no chapter PDF is attached
     sanitizeQuestionInPlace(q);
+    if (hasDuplicateGraphOpts(q.opts)) q.graphOpts = true;
+    const hasChPdf = chapterHasPdf(q.ch, sf.subj);
+    if (!q.checked && !hasChPdf && (q.graphOpts || needsDiagramCrop(q)) && lastAutoSkippedBid !== q.bid) {
+      lastAutoSkippedBid = q.bid;
+      setTimeout(() => { dealNext(false); }, 0);
+    }
+    ensureCropForActiveQuestion(sf);
 
     const chosenSet = new Set(String(q.x || '').split(',').filter(Boolean));
     const qNo = (sf.answered || 0) + (q.checked ? 0 : 1);
@@ -1187,11 +1823,40 @@ Output ONLY this JSON schema:
 
     const twinOn = sf.autoTwin !== false && ui.autoTwin !== false;
     const twinBanner = q.remediateTwin
-      ? `<div class="kl-small" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(217,188,121,.5);background:rgba(217,188,121,.12)">🔁 <b>Same-trap practice (${esc((DIFF_META[q.remediateFromDiff] || DIFF_META.easy).label)} → ${esc(dm.label)}):</b> ${esc(q.remediateTrap || 'Practising the turnaround you just missed')}</div>`
+      ? `<div class="kl-small" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(217,188,121,.5);background:rgba(217,188,121,.12)">🔁 <b>Same-trap practice (${esc((DIFF_META[q.remediateFromDiff] || DIFF_META.easy).label)} → ${esc(dm.label)}):</b> ${formatMathHTML(q.remediateTrap || 'Practising the turnaround you just missed')}</div>`
       : '';
+
+    // Live PDF Crop Frame (if chapter PDF is attached & matched)
+    const cropReady = ui.showCrop !== false && activeCropState.status === 'ready' && activeCropState.data && activeCropState.key.startsWith(q.bid + '|');
+    const cropLoading = ui.showCrop !== false && hasChPdf && activeCropState.status === 'loading' && activeCropState.key.startsWith(q.bid + '|');
+    let cropHtml = '';
+    if (cropReady) {
+      const cd = activeCropState.data;
+      cropHtml = `<div class="kg-qcrop-wrap" data-kg="qcrop">
+        <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <span class="kl-small" style="opacity:.9">🖼️ <b>${esc(cd.modTitle)}</b> · p. ${cd.page}${cd.fullPage ? ' (Full page)' : ' (Cropped question & diagram)'}</span>
+          <div class="kl-row" style="gap:4px;flex-wrap:wrap">
+            ${!cd.fullPage ? '<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.76rem" data-a="sfcropmore" title="Extend crop downward to show tall diagrams">+ More below</button>' : ''}
+            <button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.76rem" data-a="sfcropfull" aria-pressed="${!!ui.cropFull}">${ui.cropFull ? 'Tight crop' : 'Full page'}</button>
+            <button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.76rem" data-a="sfcroptoggle">Text view</button>
+            <button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.76rem" data-a="sfattachpdf" data-ch="${esc(q.ch)}" title="Attach another Module/Race PDF for this chapter">+ PDF</button>
+          </div>
+        </div>
+        <div style="background:#fff;border-radius:10px;padding:8px;overflow:auto;max-height:68vh;box-shadow:0 4px 14px rgba(0,0,0,.25)">
+          <img src="${cd.dataUrl}" alt="Cropped question Q${qNo} from ${esc(cd.modTitle)} p.${cd.page}" style="display:block;max-width:100%;height:auto;margin:0 auto">
+        </div>
+      </div>`;
+    } else if (cropLoading) {
+      cropHtml = `<div class="kl-small" style="padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.04);opacity:.85">🖼️ Cropping question &amp; diagram from your ${esc(chTitle(q.ch))} PDF…</div>`;
+    }
+
+    const stemHtml = cropReady
+      ? `<details class="kl-small" style="margin:2px 0"><summary style="cursor:pointer;opacity:.8">Show extracted text (Q${qNo})</summary><p style="font-size:.96rem;line-height:1.55;white-space:pre-wrap;margin:6px 0 0"><b>Q${qNo}.</b> ${formatMathHTML(q.t)}</p></details>`
+      : `<p style="font-size:1.02rem;line-height:1.6;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${formatMathHTML(q.t)}</p>`;
 
     let inputHtml = '';
     if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
+      const useGraphLabels = !!(q.graphOpts || (cropReady && q.needsCrop));
       const optBtns = q.opts.map((txt, idx) => {
         const picked = chosenSet.has(String(idx));
         const corrArr = q.type === 'multi' ? (Array.isArray(q.a) ? q.a.map(String) : []) : [String(q.a)];
@@ -1204,9 +1869,10 @@ Output ONLY this JSON schema:
           : picked
           ? 'border-color:#9fd8ff;background:rgba(159,216,255,.18)'
           : '';
-        return `<button type="button" class="kl-ghost" style="text-align:left;justify-content:flex-start;width:100%;${stStyle}" data-a="sfopt" data-v="${idx}" ${q.checked ? 'disabled' : ''} aria-pressed="${picked}"><b>${L4[idx] || (idx + 1)})</b>&nbsp;${esc(txt)}</button>`;
+        const labelBody = useGraphLabels ? `Option (${L4[idx] || (idx + 1)})` : formatMathHTML(txt);
+        return `<button type="button" class="kl-ghost" style="text-align:left;justify-content:flex-start;width:100%;${stStyle}" data-a="sfopt" data-v="${idx}" ${q.checked ? 'disabled' : ''} aria-pressed="${picked}"><b>${L4[idx] || (idx + 1)})</b>&nbsp;${labelBody}</button>`;
       }).join('');
-      inputHtml = `<div class="kl-stack" style="gap:6px">${optBtns}</div>
+      inputHtml = `<div class="${useGraphLabels ? 'kl-row' : 'kl-stack'}" style="${useGraphLabels ? 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px' : 'gap:6px'}">${optBtns}</div>
         ${!q.checked ? `<div class="kl-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button type="button" class="kl-primary" data-a="sfcheck" ${!q.x ? 'disabled' : ''}>Check answer</button><button type="button" class="kl-ghost" data-a="sfskip">Skip</button></div>` : ''}`;
     } else if (!q.checked) {
       const ph = q.type === 'expr' ? 'Type your final expression / answer' : `Number (e.g. 3 or 9/2)${q.u ? ' in ' + q.u : ''}`;
@@ -1241,9 +1907,9 @@ Output ONLY this JSON schema:
         : '✘ Not this time';
 
       resultHtml = `<div class="kl-stack" style="padding:10px 12px;border-radius:10px;border:1px solid ${q.ok ? 'rgba(79,168,124,.5)' : 'rgba(217,107,107,.5)'};background:${q.ok ? 'rgba(79,168,124,.12)' : 'rgba(217,107,107,.12)'}">
-        <p style="margin:0"><b>${verdictTitle}</b> · You: ${esc(formatYour(q))} · Key: <b>${esc(formatKey(q))}</b></p>
+        <p style="margin:0"><b>${verdictTitle}</b> · You: ${formatMathHTML(formatYour(q))} · Key: <b>${formatMathHTML(formatKey(q))}</b></p>
         ${!q.ok && rem && twinOn ? `<p class="kl-small" style="margin:4px 0 0;opacity:.9">🔁 <b>Up next:</b> a slightly harder ${esc(nextStepLabel)} twin on ${esc(trapPreview || chTitle(q.ch))}${esc(twinReadyTag)}.</p>` : ''}
-        ${q.sol ? `<p class="kl-small" style="margin:4px 0 0"><b>${q.remediateSource === 'iroha' ? 'Solution' : 'ALLEN solution'}:</b> ${esc(q.sol)}</p>` : ''}
+        ${q.sol ? `<p class="kl-small" style="margin:4px 0 0"><b>${q.remediateSource === 'iroha' ? 'Solution' : 'ALLEN solution'}:</b> ${formatMathHTML(q.sol)}</p>` : ''}
         <div class="kl-row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
           ${actionBtns}
           ${!q.ok && q.type === 'expr' ? '<button type="button" class="kl-ghost" data-a="sfselfok">Mark as right (self-verify)</button>' : ''}
@@ -1254,11 +1920,20 @@ Output ONLY this JSON schema:
       </div>`;
     }
 
+    const pdfChip = !q.remediateTwin
+      ? (cropReady
+        ? ''
+        : (hasChPdf && ui.showCrop === false
+          ? `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sfcroptoggle">🖼️ Show PDF crop</button>`
+          : `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sfattachpdf" data-ch="${esc(q.ch)}" title="Upload your ${esc(chTitle(q.ch))} Module/Race PDF once to see every question & diagram cropped directly from the page">📄 ${hasChPdf ? '+ PDF' : `Attach ${esc(chTitle(q.ch))} PDF (crop & diagrams)`}</button>`))
+      : '';
+
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Session">
       <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION · Q${qNo}${esc(stageTxt)}</p>
       <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
         <span class="kl-small"><b>${sf.right || 0}/${sf.answered || 0}</b> right · streak <b>${sf.streak || 0}</b>${sf.twinsCleared ? ` · traps cleared <b>${sf.twinsCleared}</b>` : ''} · pool: ${sf.poolSize || 0} Qs across ${sf.chs.length} chapter${sf.chs.length === 1 ? '' : 's'}</span>
         <div class="kl-row" style="gap:6px;flex-wrap:wrap">
+          ${pdfChip}
           <button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sftwintoggle" aria-pressed="${twinOn}" title="Automatically deal a slightly harder question with the same trap when you get one wrong">🔁 Twin on miss: ${twinOn ? 'ON' : 'OFF'}</button>
           <button type="button" class="kl-ghost" data-a="sfend">End focus session</button>
         </div>
@@ -1266,7 +1941,8 @@ Output ONLY this JSON schema:
       <div class="kl-row" style="flex-wrap:wrap;gap:4px;align-items:center"><span class="kl-small" style="opacity:.8">Difficulty:</span>${liveDiffBtns}</div>
       ${twinBanner}
       <div class="kl-small" style="opacity:.85">🏷️ ${esc(badgeParts.join(' · '))}</div>
-      <p style="font-size:1.02rem;line-height:1.55;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${esc(q.t)}</p>
+      ${cropHtml}
+      ${stemHtml}
       ${inputHtml}
       ${resultHtml}
       ${!q.checked ? `<div class="kl-row" style="margin-top:4px;gap:8px;flex-wrap:wrap"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button>${!q.remediateTwin ? '<button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q (hide)</button>' : ''}</div>` : ''}
@@ -1309,6 +1985,11 @@ Output ONLY this JSON schema:
     }
     M.render?.();
     return false;
+  }
+
+  function resetQuestionViewModifiers() {
+    ui.cropPad = 0;
+    ui.cropFull = false;
   }
 
   function buildRemediationTarget(sf, q) {
@@ -1373,6 +2054,7 @@ Output ONLY this JSON schema:
     }
     ui.loading = true;
     ui.err = '';
+    resetQuestionViewModifiers();
     renderSF();
     try {
       const bank = await ensureBank(subj);
@@ -1429,6 +2111,7 @@ Output ONLY this JSON schema:
     if (!sf || sf.state !== 'open' || !sf.remediate) return dealNext(false);
     const rem = sf.remediate;
     ui.twinBusy = true;
+    resetQuestionViewModifiers();
     renderSF();
 
     let twinQ = null;
@@ -1472,6 +2155,7 @@ Output ONLY this JSON schema:
     if (!sf || sf.state !== 'open') return;
     if (asSkip) sf.skipped = (sf.skipped || 0) + 1;
     sf.remediate = null;
+    resetQuestionViewModifiers();
     const bank = await ensureBank(sf.subj);
     const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter, sf.diff || 'ramp');
     sf.poolSize = pool.length;
@@ -1527,6 +2211,25 @@ Output ONLY this JSON schema:
       M.save?.();
       renderSF();
     },
+    sfcroptoggle: () => {
+      ui.showCrop = ui.showCrop === false;
+      renderSF();
+    },
+    sfcropmore: () => {
+      ui.cropPad = Math.min(360, (ui.cropPad || 0) + 90);
+      renderSF();
+    },
+    sfcropfull: () => {
+      ui.cropFull = !ui.cropFull;
+      renderSF();
+    },
+    sfattachpdf: b => {
+      const sf = L().subjFocus;
+      const ch = (b && b.dataset && b.dataset.ch) || (sf && sf.cur && sf.cur.ch) || (activeChaptersForSetup(ui.subj)[0]) || '';
+      const subj = (sf && sf.subj) || ui.subj;
+      const ex = (sf && sf.cur && sf.cur.ex) || '';
+      promptAttachChapterPdf(ch, subj, ex);
+    },
     sflivediff: async b => {
       const sf = L().subjFocus;
       if (!sf || sf.state !== 'open') return;
@@ -1540,6 +2243,7 @@ Output ONLY this JSON schema:
       if (pool.length) {
         sf.poolSize = pool.length;
         if (!sf.cur || !sf.cur.checked) {
+          resetQuestionViewModifiers();
           const q = pickNextQuestion(sf, bank);
           if (q) {
             sf.cur = q;
@@ -1832,7 +2536,11 @@ Output ONLY this JSON schema:
       if (document.head && !document.getElementById('kg-sf-stable-css')) {
         const st = document.createElement('style');
         st.id = 'kg-sf-stable-css';
-        st.textContent = '#moon-lab,#moon-lab .kl-body,#habit-desk{overflow-anchor:none}';
+        st.textContent = '#moon-lab,#moon-lab .kl-body,#habit-desk{overflow-anchor:none}' +
+          '.kg-vec,.kg-hat{position:relative;display:inline-block;padding-top:.22em;line-height:1;font-style:normal}' +
+          '.kg-vec::after{content:"→";position:absolute;left:50%;top:-.32em;transform:translateX(-48%) scaleX(.88);font-size:.66em;line-height:1;font-weight:700;pointer-events:none}' +
+          '.kg-hat::after{content:"^";position:absolute;left:50%;top:-.26em;transform:translateX(-50%);font-size:.68em;line-height:1;font-weight:700;pointer-events:none}' +
+          '#moon-lab .kl-qitem p,[data-kg="subject-focus"] p{font-family:var(--kt-sans,system-ui),"Cambria Math","Segoe UI Symbol",sans-serif}';
         document.head.appendChild(st);
       }
     } catch (e) {}
@@ -1844,7 +2552,11 @@ Output ONLY this JSON schema:
     EXTRA_FILES,
     coveredChapters,
     cleanMathText,
+    formatMathHTML,
     hasGarbledMath,
+    hasDuplicateGraphOpts,
+    isHardBrokenQuestion,
+    needsDiagramCrop,
     isBrokenQuestion,
     sanitizeBankInPlace,
     hydrateExtraItem,
@@ -1857,6 +2569,12 @@ Output ONLY this JSON schema:
     buildAiTwinPrompt,
     parseAiTwin,
     dealHarderTwin,
+    tokenizeCropStem,
+    matchingModulesForChapter,
+    chapterHasPdf,
+    findBestPageForQuestion,
+    computeQuestionCropBox,
+    resolveQuestionCrop,
     renderSF,
     isHabitDeskVisible,
     rampStage,

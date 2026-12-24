@@ -1,6 +1,7 @@
-// Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss + Render Stability Guard (universe/subject-focus.js):
+// Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss + Live PDF Question Cropper (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
-// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps, MT Extra vector arrows/hats & mojibake + split unit exponents),
+// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps, curve-option dumps, CSS .kg-vec/.kg-hat vector arrows & split exponents),
+// live PDF question & diagram auto-cropper (1-column & 2-column ALLEN layouts, page locator, diagram vault unlocking when chapter PDF is attached),
 // adaptive harder same-trap twin remediation on wrong answers (Iroha AI twin + local bank concept/step-up fallback),
 // render stability guard (in-place SF updates, no-op Practice redraw skip, #kt-bench & scrollTop lock, deferred hidden HabitDesk refresh),
 // auto-gradable preference, one-click Bad Q hiding,
@@ -11,9 +12,67 @@ const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'universe/subject-focus.js'), 'utf8');
 const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
+function makePdfLine(x0, top, text, charW = 3.9, h = 9.5) {
+  const words = [];
+  let cx = x0;
+  for (const tok of text.split(/\s+/).filter(Boolean)) {
+    const w = Math.max(4.5, tok.length * charW);
+    words.push({ text: tok, x0: Math.round(cx * 10) / 10, x1: Math.round((cx + w) * 10) / 10, top, bottom: Math.round((top + h) * 10) / 10 });
+    cx += w + 2.8;
+  }
+  return words;
+}
+
+const SAMPLE_PDF_PAGES = [
+  {
+    w: 595.3,
+    h: 841.9,
+    words: [].concat(
+      makePdfLine(251.6, 26.5, 'EXERCISE (O-1)', 6.0, 12),
+      makePdfLine(36, 62.5, '1. Find the unit vector in the direction of 3i + 4j.'),
+      makePdfLine(48, 78.5, '(A) (3i+4j)/5 (B) (3i-4j)/5 (C) (4i+3j)/5 (D) None'),
+      makePdfLine(36, 112.5, '4. Two vectors a and b add to give a resultant c = a + b.'),
+      makePdfLine(48, 126.5, 'In which of these cases angle between a and b is'),
+      makePdfLine(48, 140.5, 'maximum: (a, b, c represent magnitudes)'),
+      makePdfLine(48, 158.5, '(A) c = a + b (B) c^2 = a^2 + b^2'),
+      makePdfLine(48, 174.5, '(C) c = a - b (D) can not be determined'),
+      makePdfLine(36, 212.5, '5. If |A + B| = |A - B|, then the angle between A and B:'),
+      makePdfLine(48, 228.5, '(A) 0° (B) 45° (C) 90° (D) 180°'),
+      makePdfLine(310, 62.5, '8. A particle of mass m is at rest at the origin at time t = 0.'),
+      makePdfLine(322, 76.5, 'It is subjected to a force F(t) = F0 e^(-bt) in the x'),
+      makePdfLine(322, 90.5, 'direction. Its speed v(t) is depicted by which of the'),
+      makePdfLine(322, 104.5, 'following curves? [AIEEE - 2012]'),
+      makePdfLine(320, 145.0, '(A) F0/mb v(t) t'),
+      makePdfLine(440, 145.0, '(B) F0/mb v(t) t'),
+      makePdfLine(320, 222.0, '(C) F0/mb v(t) t'),
+      makePdfLine(440, 222.0, '(D) F0/mb v(t) t'),
+      makePdfLine(310, 282.5, '9. A ball is thrown vertically upwards with speed 20 m/s.'),
+      makePdfLine(322, 296.5, 'Find maximum height reached (g = 10 m/s^2).')
+    )
+  },
+  {
+    w: 595.3,
+    h: 841.9,
+    words: [].concat(
+      makePdfLine(40, 42.0, 'Illustrations', 5.5, 11),
+      makePdfLine(40, 82.0, '1. In the diagram, we have BP = 8, AB = 10,'),
+      makePdfLine(54, 98.0, 'CD = 7 and angle APC = 60°. Find the area'),
+      makePdfLine(54, 114.0, 'of the circle.'),
+      [
+        { text: 'A', x0: 368.0, x1: 375.0, top: 87.0, bottom: 97.0 },
+        { text: 'B', x0: 395.0, x1: 402.0, top: 64.0, bottom: 74.0 },
+        { text: 'P', x0: 470.0, x1: 477.0, top: 112.0, bottom: 122.0 },
+        { text: 'C', x0: 430.0, x1: 437.0, top: 164.0, bottom: 174.0 },
+        { text: 'D', x0: 380.0, x1: 387.0, top: 157.0, bottom: 167.0 }
+      ],
+      makePdfLine(40, 202.0, '2. Solve |x - 3| + |x + 2| = 7 for real values of x.')
+    )
+  }
+];
+
 function loadEnv(opts = {}) {
   const L = Object.assign({
-    lectures: [], ch: {}, medals: {}, dojoWaves: {}, dojoSkills: {}, skills: [],
+    lectures: [], modules: [], ch: {}, medals: {}, dojoWaves: {}, dojoSkills: {}, skills: [],
     seenQ: {}, badBank: {}, sched: { focus: { '2026-12-23': 'physics' } }
   }, opts.L || {});
   const attempts = [];
@@ -92,7 +151,7 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
-test('MT Extra vector-arrow cleaner repairs Vectors O-1 stems/options and filters unrecoverable vector soup', async () => {
+test('MT Extra vector-arrow cleaner renders CSS .kg-vec/.kg-hat (zero Windows tofu boxes), repairs algebraic squares & split exponentials, and filters unrecoverable vector soup', async () => {
   const vecQ4 = {
     id: 'al-p-vec-4',
     ch: 'p-vectors',
@@ -113,7 +172,7 @@ test('MT Extra vector-arrow cleaner repairs Vectors O-1 stems/options and filter
     ex: 'O-1',
     lv: 0
   };
-  const { SF, M, L } = loadEnv({
+  const { SF, M } = loadEnv({
     L: {
       lectures: [{ id: 'l1', ch: 'p-vectors', subj: 'Physics', topic: 'Vectors' }],
       subjFocus: {
@@ -124,24 +183,106 @@ test('MT Extra vector-arrow cleaner repairs Vectors O-1 stems/options and filter
     banks: { Physics: [Object.assign({}, vecQ4), unrecoverableVec] }
   });
 
-  // 1) Active already-saved question in localStorage cleans itself immediately on render!
   const activeHtml = SF.cardHTML();
-  assert.ok(activeHtml.includes('Two vectors a\u20d7 and b\u20d7 add to give a resultant c\u20d7 = a\u20d7 + b\u20d7.'));
+  assert.ok(activeHtml.includes('Two vectors <span class="kg-vec">a</span> and <span class="kg-vec">b</span> add to give a resultant <span class="kg-vec">c</span> = <span class="kg-vec">a</span> + <span class="kg-vec">b</span>.'));
+  assert.ok(!activeHtml.includes('\u20d7') && !activeHtml.includes('\u0302'), 'zero combining-mark tofu glyphs in HTML');
   assert.ok(activeHtml.includes('c² = a² + b²'));
   assert.ok(!activeHtml.includes('r rr'));
 
-  // 2) Bank loader keeps repaired Q4 and drops unrecoverable vector soup
   const loaded = await M.loadBank('Physics');
   assert.equal(loaded.some(q => q.id === 'al-p-vec-4'), true, 'repaired vector Q4 is kept');
   assert.equal(loaded.some(q => q.id === 'al-p-vec-bad'), false, 'unrecoverable vector soup is filtered out');
   assert.equal(loaded[0].opts[1], 'c² = a² + b²');
 
-  // 3) Unit-vector hats, magnitude bars, chemistry & subscript safety
-  assert.equal(SF.cleanMathText('Find 3i\nˆ\n+ 4j\nˆ\nand |a\nr|.'), 'Find 3î + 4ĵ and |a\u20d7|.');
+  assert.equal(SF.cleanMathText('Find 3i\nˆ\n+ 4j\nˆ\n+ 5k\nˆ\nand |a\nr|.'), 'Find 3î + 4ĵ + 5k̂ and |a\u20d7|.');
+  assert.ok(SF.formatMathHTML(SF.cleanMathText('3i\nˆ\n+ 4j\nˆ\n+ 5k\nˆ')).includes('<span class="kg-hat">k</span>'));
+  assert.ok(SF.cleanMathText('F(t) = F0\ne\n−bt in the x\ndirection').includes('e^(−bt)'));
   assert.equal(SF.cleanMathText('In H2O and CO2, O2 reacts with N2.'), 'In H2O and CO2, O2 reacts with N2.');
   assert.equal(SF.cleanMathText('If v1 = 10 and v2 = 20, find a1 and a2.'), 'If v1 = 10 and v2 = 20, find a1 and a2.');
   assert.equal(SF.hasGarbledMath('If a=+5 and b=-3, compute a+b.'), false);
   assert.equal(SF.hasGarbledMath('The resultant satisfies c ab =+ without arrows.'), true);
+});
+
+test('PDF question cropper locates 1-column & 2-column ALLEN bounding boxes, filters curve-option questions without PDF, and unlocks them when chapter PDF is attached', async () => {
+  const aieeeCurves = {
+    id: 'al-p-kin-aieee12',
+    ch: 'p-kinematics-1d',
+    t: 'A particle of mass m is at rest at the origin at time t = 0. It is subjected to a force F(t) = F0\ne\n−bt in the x\ndirection. Its speed v(t) is depicted by which of the following curves ? [AIEEE - 2012]',
+    type: 'mcq',
+    opts: ['F mb 0 v(t) t', 'F mb 0 v(t) t', 'F m 0b v(t) t', 'F m 0 b v(t) t'],
+    a: 2,
+    ex: 'JM',
+    lv: 1
+  };
+  const vecQ4 = {
+    id: 'al-p-vec-4',
+    ch: 'p-vectors',
+    t: 'Two vectors a and b add to give a resultant c = a + b. In which of these cases angle between a and b is maximum: (a, b, c represent magnitudes)',
+    type: 'mcq',
+    opts: ['c = a + b', 'c^2 = a^2 + b^2', 'c = a - b', 'can not be determined'],
+    a: 2,
+    ex: 'O-1',
+    lv: 0
+  };
+  const diagCircle = {
+    id: 'al-m-diag-1',
+    ch: 'm-basic-mathematics',
+    t: 'In the diagram,\nwe have BP = 8, AB = 10,\nA\nB\nP\nC\nD\nCD = 7 and ÐAPC = 60°.\nFind the area of the circle.',
+    type: 'expr',
+    aText: '100pi',
+    ex: 'ILL',
+    lv: 0
+  };
+
+  const { SF, M, L } = loadEnv({
+    L: {
+      lectures: [
+        { id: 'l1', ch: 'p-vectors', subj: 'Physics', topic: 'Vectors' },
+        { id: 'l2', ch: 'p-kinematics-1d', subj: 'Physics', topic: 'Motion in a Straight Line' }
+      ]
+    },
+    banks: { Physics: [Object.assign({}, vecQ4), Object.assign({}, aieeeCurves)] }
+  });
+
+  const loaded = await M.loadBank('Physics');
+  assert.equal(loaded.some(q => q.id === 'al-p-kin-aieee12'), false, 'curve-option dump excluded from text-only bank');
+  assert.equal(SF.filterPool(loaded, ['p-vectors', 'p-kinematics-1d'], 'allen', 'all', 'all').some(q => q.id === 'al-p-kin-aieee12'), false);
+
+  L.modules.push({ id: 'mod-kin', subj: 'Physics', kind: 'Module', ch: 'p-kinematics-1d', title: 'ALLEN Kinematics 1D Module', files: ['f-kin-1'] });
+  const unlockedPool = SF.filterPool(loaded, ['p-vectors', 'p-kinematics-1d'], 'allen', 'all', 'all');
+  assert.equal(unlockedPool.some(q => q.id === 'al-p-kin-aieee12'), true, 'curve question unlocked when chapter PDF is attached');
+
+  L.subjFocus = {
+    subj: 'Physics', chs: ['p-kinematics-1d'], state: 'open', answered: 0, right: 0, streak: 0, poolSize: 2,
+    cur: Object.assign({ bid: 'al-p-kin-aieee12', x: '', ok: null, checked: false }, aieeeCurves)
+  };
+  const card = SF.cardHTML();
+  assert.ok(card.includes('Option (A)') && card.includes('Option (D)'), 'replaces duplicate axis-label dump options with Option (A)-(D)');
+  assert.ok(!card.includes('F mb 0 v(t) t'), 'hides garbled axis-label dump');
+
+  const pagesMeta = SAMPLE_PDF_PAGES.map(p => ({
+    w: p.w, h: p.h, words: p.words, isAnswerKey: false,
+    tokSet: new Set(SF.tokenizeCropStem(p.words.map(w => w.text).join(' ')))
+  }));
+
+  assert.equal(SF.findBestPageForQuestion(pagesMeta, vecQ4.t, null, 'O-1'), 1);
+  const boxVec = SF.computeQuestionCropBox(pagesMeta[0].words, pagesMeta[0].w, pagesMeta[0].h, vecQ4.t, 0);
+  assert.equal(boxVec.twoCol, true);
+  assert.equal(boxVec.col, 'L');
+  assert.equal(boxVec.qnum, 4);
+  assert.ok(boxVec.box[1] >= 95 && boxVec.box[1] <= 118 && boxVec.box[3] >= 195 && boxVec.box[3] <= 218);
+
+  assert.equal(SF.findBestPageForQuestion(pagesMeta, aieeeCurves.t, null, 'JM'), 1);
+  const boxCurve = SF.computeQuestionCropBox(pagesMeta[0].words, pagesMeta[0].w, pagesMeta[0].h, aieeeCurves.t, 0);
+  assert.equal(boxCurve.twoCol, true);
+  assert.equal(boxCurve.col, 'R');
+  assert.equal(boxCurve.qnum, 8);
+  assert.ok(boxCurve.box[3] >= 265 && boxCurve.box[3] <= 286, 'crop extends down across all 4 plotted curves above Q9');
+
+  assert.equal(SF.findBestPageForQuestion(pagesMeta, diagCircle.t, null, 'ILL'), 2);
+  const boxDiag = SF.computeQuestionCropBox(pagesMeta[1].words, pagesMeta[1].w, pagesMeta[1].h, diagCircle.t, 0);
+  assert.equal(boxDiag.twoCol, false, '1-column layout keeps full width for right-side circle diagram');
+  assert.ok(boxDiag.box[0] <= 20 && boxDiag.box[2] >= 570 && boxDiag.box[3] >= 185 && boxDiag.box[3] <= 208);
 });
 
 test('render stability guard skips no-op Practice redraws, updates Subject Focus in place, preserves scroll & #kt-bench, and defers hidden HabitDesk refreshes', () => {
@@ -193,7 +334,7 @@ test('render stability guard skips no-op Practice redraws, updates Subject Focus
     }
   };
 
-  const { SF, M, win, counts } = loadEnv({
+  const { M, win, counts } = loadEnv({
     document: doc,
     addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); },
     basePractice: () => `<section class="kl-card">BASE ${baseVersion}</section>`,
@@ -204,7 +345,7 @@ test('render stability guard skips no-op Practice redraws, updates Subject Focus
     }
   });
 
-  assert.ok(appendedStyles.some(s => s.id === 'kg-sf-stable-css' && s.textContent.includes('overflow-anchor:none')));
+  assert.ok(appendedStyles.some(s => s.id === 'kg-sf-stable-css' && s.textContent.includes('overflow-anchor:none') && s.textContent.includes('.kg-vec')));
 
   M.render();
   assert.equal(counts().renderCount, 1);
@@ -391,6 +532,7 @@ test('bank sanitizer strips missing-diagram, garbled PDF math/fraction dumps & l
   assert.equal(SF.isBrokenQuestion(brokenFractionDump), true, 'detects vertical empty-paren/operator-only fraction dump');
   assert.equal(SF.isBrokenQuestion(brokenSingleLineSoup), true, 'detects single-line PDF operator soup');
   assert.equal(SF.isBrokenQuestion({ id: 'sig', ch: 'p-units-dimensions', t: 'Find the number of significant figures in 0.00450.', type: 'num', a: 3 }), false);
+  assert.equal(SF.isBrokenQuestion({ id: 'calc', ch: 'm-area-under-curves', t: 'Find the area bounded by the curves y = x² and y = x.', type: 'num', a: 0.167 }), false, 'keeps calculus curve questions');
   assert.equal(SF.isBrokenQuestion({ id: 'ion', ch: 'c-atomic-structure', t: 'Which of the following ions (Ca++, Mg++, Fe+++, Na+) has the smallest ionic radius?', type: 'mcq', opts: ['Ca++', 'Mg++', 'Fe+++', 'Na+'], a: 2 }), false, 'keeps Chemistry ion notation intact');
   assert.equal(SF.cleanMathText('ÐAPC = 60° and x ³ 0, x³ = 8, DABC'), '∠APC = 60° and x ≥ 0, x³ = 8, △ABC');
 
