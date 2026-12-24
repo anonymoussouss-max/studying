@@ -229,7 +229,8 @@
       }
       if (a.do === 'bank') {
         const add = d.pot || 0;
-        d.score[m] = (d.score[m] || 0) + add;\n        d.history.push(`${pName} banked +${add} (total ${d.score[m]})`);
+        d.score[m] = (d.score[m] || 0) + add;
+        d.history.push(`${pName} banked +${add} (total ${d.score[m]})`);
         if (d.history.length > 24) d.history.shift();
         d.pot = 0; d.lastRoll = null; r.turn = other;
         if (d.goal && d.score[m] >= d.goal) {
