@@ -1,4 +1,4 @@
-/* Our Little Universe: Interactive Table Engine for all 550 Game Wheel games.
+/* Our Little Universe: Interactive Table Engine for all 550 Game Wheel games + WebRTC TURN Relay & Sleep VC Engine.
    Pure functions over plain JSON so universe/core.js runs identically in browser, Node & Cloudflare Worker. */
 (function (g) {
   'use strict';
@@ -332,7 +332,7 @@
     return null;
   }
 
-  // ---------- Built-in WebRTC TURN Relay & Auto-Relay Failover for Our Little Universe Calls ----------
+  // ---------- Built-in WebRTC TURN Relay + Overnight Sleep VC Engine (Locked Phones & Nightstand Curtain) ----------
   const DEFAULT_STUN = [
     { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:stun.l.google.com:19302' }
@@ -392,6 +392,33 @@
     return base;
   }
 
+  // Builds a tiny 0.5-second 8 kHz 16-bit mono WAV with ±1 LSB (-90 dBFS) dither.
+  // Played at volume 0.01 (-130 dBFS total: physically silent, non-zero PCM) so iOS Safari & Android Chrome
+  // keep the WebRTC audio & network process alive all night while the phone screen is locked and both people are quiet.
+  function makeKeepAliveWavBytes() {
+    const rate = 8000, samples = 4000, dataLen = samples * 2;
+    const buf = new ArrayBuffer(44 + dataLen);
+    const dv = new DataView(buf);
+    const putStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    putStr(0, 'RIFF');
+    dv.setUint32(4, 36 + dataLen, true);
+    putStr(8, 'WAVE');
+    putStr(12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true);
+    dv.setUint32(28, rate * 2, true);
+    dv.setUint16(32, 2, true);
+    dv.setUint16(34, 16, true);
+    putStr(36, 'data');
+    dv.setUint32(40, dataLen, true);
+    for (let i = 0; i < samples; i++) {
+      dv.setInt16(44 + i * 2, (i & 1) === 0 ? 1 : -1, true);
+    }
+    return new Uint8Array(buf);
+  }
+
   function installBrowserTurnRelay(win) {
     if (!win || win.__oluTurnRelayInstalled) return;
     win.__oluTurnRelayInstalled = true;
@@ -406,7 +433,289 @@
     };
     const shouldForceRelayNow = () => isForceRelayPref() || Date.now() < autoRelayUntil;
 
-    // 1) Ensure /api/turn always returns working TURN servers even if Worker secrets aren't set or Worker is older
+    // ---- Sleep VC State: protects active WebRTC calls when locked phones pause SSE (/api/events) after 60s ----
+    let activeCallPC = null;
+    let activeCallDisconnectedAt = 0;
+    let lastLiveCall = null;
+    let lastRawViewJson = '';
+    let lastViewListener = null;
+    let serverSaidLeft = false;
+    let userHungUpLocally = false;
+    let wakeLockSentinel = null;
+    let keepAliveAudio = null;
+    let keepAliveWavUrl = '';
+    let keepAliveGuardTimer = null;
+    let audioWatchdogTimer = null;
+    let serverEndGraceTimer = null;
+
+    function isCallPcAlive(pc) {
+      if (!pc || pc.signalingState === 'closed') return false;
+      const st = pc.connectionState || pc.iceConnectionState || 'new';
+      if (st === 'connected' || st === 'completed' || st === 'connecting' || st === 'checking' || st === 'new') return true;
+      if (st === 'disconnected') {
+        return !activeCallDisconnectedAt || (Date.now() - activeCallDisconnectedAt) < 45000;
+      }
+      return false;
+    }
+
+    async function acquireSleepWakeLock() {
+      const nav = win.navigator;
+      const doc = win.document;
+      if (!nav || !nav.wakeLock || typeof nav.wakeLock.request !== 'function') return;
+      if (doc && doc.hidden) return;
+      if (wakeLockSentinel && !wakeLockSentinel.released) return;
+      try {
+        wakeLockSentinel = await nav.wakeLock.request('screen');
+        if (wakeLockSentinel && typeof wakeLockSentinel.addEventListener === 'function') {
+          wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        }
+      } catch (e) {}
+    }
+
+    function releaseSleepWakeLock() {
+      if (wakeLockSentinel) {
+        try { wakeLockSentinel.release(); } catch (e) {}
+        wakeLockSentinel = null;
+      }
+    }
+
+    function syncMediaSession(active) {
+      const nav = win.navigator;
+      if (!nav || !nav.mediaSession) return;
+      try {
+        if (active) {
+          if (typeof win.MediaMetadata === 'function') {
+            nav.mediaSession.metadata = new win.MediaMetadata({
+              title: 'Sleep Call · Our Little Universe',
+              artist: 'Voice call active 🌙'
+            });
+          }
+          nav.mediaSession.playbackState = 'playing';
+          if (typeof nav.mediaSession.setActionHandler === 'function') {
+            nav.mediaSession.setActionHandler('play', () => {
+              resumeCallAudioElements();
+            });
+            nav.mediaSession.setActionHandler('pause', () => {
+              // Keep background WebRTC audio alive if lock screen nudges pause
+              resumeCallAudioElements();
+            });
+          }
+        } else {
+          nav.mediaSession.playbackState = 'none';
+          nav.mediaSession.metadata = null;
+        }
+      } catch (e) {}
+    }
+
+    function resumeCallAudioElements() {
+      const doc = win.document;
+      if (keepAliveAudio && keepAliveAudio.paused) {
+        try { keepAliveAudio.play().catch(() => {}); } catch (e) {}
+      }
+      if (doc) {
+        const ca = doc.getElementById('callaudio');
+        if (ca) {
+          ca.setAttribute('playsinline', '');
+          ca.setAttribute('webkit-playsinline', '');
+          if (ca.srcObject && ca.paused) {
+            try { ca.play().catch(() => {}); } catch (e) {}
+          }
+        }
+      }
+    }
+
+    function startBackgroundAudioKeepAlive() {
+      const doc = win.document;
+      if (!doc || typeof doc.createElement !== 'function') return;
+      try {
+        if (!keepAliveAudio) {
+          if (!keepAliveWavUrl && typeof Blob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            keepAliveWavUrl = URL.createObjectURL(new Blob([makeKeepAliveWavBytes()], { type: 'audio/wav' }));
+          }
+          if (!keepAliveWavUrl) return;
+          const a = doc.createElement('audio');
+          a.src = keepAliveWavUrl;
+          a.loop = true;
+          a.volume = 0.01;
+          a.setAttribute('playsinline', '');
+          a.setAttribute('webkit-playsinline', '');
+          a.setAttribute('aria-hidden', 'true');
+          a.style.display = 'none';
+          if (doc.body) doc.body.appendChild(a);
+          keepAliveAudio = a;
+        }
+        const p = keepAliveAudio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+
+      syncMediaSession(true);
+      acquireSleepWakeLock();
+
+      if (!audioWatchdogTimer) {
+        audioWatchdogTimer = setInterval(() => {
+          if (!isCallPcAlive(activeCallPC)) return;
+          resumeCallAudioElements();
+        }, 5000);
+      }
+      if (keepAliveGuardTimer) clearTimeout(keepAliveGuardTimer);
+      keepAliveGuardTimer = setTimeout(() => {
+        if (!isCallPcAlive(activeCallPC)) stopSleepCallGuards();
+      }, 50000);
+    }
+
+    function closeSleepCurtain() {
+      const doc = win.document;
+      if (!doc) return;
+      const el = doc.getElementById('olu-sleep-curtain');
+      if (el) el.remove();
+    }
+
+    function stopSleepCallGuards() {
+      if (keepAliveGuardTimer) { clearTimeout(keepAliveGuardTimer); keepAliveGuardTimer = null; }
+      if (serverEndGraceTimer) { clearTimeout(serverEndGraceTimer); serverEndGraceTimer = null; }
+      if (audioWatchdogTimer) { clearInterval(audioWatchdogTimer); audioWatchdogTimer = null; }
+      if (keepAliveAudio) {
+        try { keepAliveAudio.pause(); } catch (e) {}
+      }
+      syncMediaSession(false);
+      releaseSleepWakeLock();
+      closeSleepCurtain();
+    }
+
+    function openSleepCurtain() {
+      const doc = win.document;
+      if (!doc || !doc.body || doc.getElementById('olu-sleep-curtain')) return;
+      acquireSleepWakeLock();
+      startBackgroundAudioKeepAlive();
+      const curtain = doc.createElement('div');
+      curtain.id = 'olu-sleep-curtain';
+      curtain.setAttribute('role', 'dialog');
+      curtain.setAttribute('aria-label', 'Sleep call screen');
+      curtain.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;color:rgba(251,239,230,.34);display:grid;place-items:center;text-align:center;padding:1.5rem;user-select:none;-webkit-user-select:none;touch-action:manipulation';
+
+      const inner = doc.createElement('div');
+      inner.style.cssText = 'max-width:20rem;font-family:inherit;transition:transform 1s ease';
+      const paintText = () => {
+        const st = (activeCallPC && activeCallPC.connectionState) || 'connecting';
+        const micBtn = doc.querySelector('#callbar [data-callctl="mic"]');
+        const muted = micBtn && micBtn.getAttribute('aria-pressed') === 'true';
+        inner.innerHTML = `<p style="font-size:1.5rem;margin:0 0 .35rem">🌙</p>` +
+          `<p style="margin:0 0 .3rem;font-size:.92rem;color:rgba(251,239,230,.46)">Sleep call ${st === 'connected' ? 'connected' : 'active'} · ${muted ? 'Mic muted' : 'Mic on'}</p>` +
+          `<p style="margin:0;font-size:.76rem;line-height:1.45">You can lock your phone screen now or leave this dark screen on.<br>Double-tap anywhere to wake.</p>`;
+      };
+      paintText();
+      curtain.appendChild(inner);
+      doc.body.appendChild(curtain);
+
+      let lastTap = 0;
+      const shiftT = setInterval(() => {
+        if (!curtain.isConnected) { clearInterval(shiftT); return; }
+        const dx = Math.round((Math.random() - 0.5) * 14);
+        const dy = Math.round((Math.random() - 0.5) * 18);
+        inner.style.transform = `translate(${dx}px, ${dy}px)`;
+        paintText();
+      }, 30000);
+
+      curtain.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const now = Date.now();
+        if (now - lastTap < 480) {
+          clearInterval(shiftT);
+          curtain.remove();
+        }
+        lastTap = now;
+      }, true);
+    }
+
+    function transformViewEventData(rawStr) {
+      if (typeof rawStr !== 'string' || !rawStr) return rawStr;
+      lastRawViewJson = rawStr;
+      let parsed;
+      try { parsed = JSON.parse(rawStr); } catch (e) { return rawStr; }
+      if (!parsed || typeof parsed !== 'object') return rawStr;
+
+      const c = parsed.call;
+      if (c && c.st === 'live') {
+        lastLiveCall = c;
+        serverSaidLeft = false;
+        userHungUpLocally = false;
+        return rawStr;
+      }
+
+      // Explicit hangup, decline, or missed call: let it end immediately
+      if (c && c.st === 'ended' && (c.endedBy || (c.why && c.why !== 'left'))) {
+        lastLiveCall = null;
+        serverSaidLeft = false;
+        stopSleepCallGuards();
+        return rawStr;
+      }
+
+      // Server auto-ended the call solely because a locked phone paused SSE (/api/events) after 60s ('left' with no endedBy):
+      // Keep the call alive in the client view as long as the direct/TURN WebRTC audio connection itself is still alive!
+      const isLeftTimeout = !c || (c.st === 'ended' && c.why === 'left' && !c.endedBy);
+      if (isLeftTimeout && !userHungUpLocally && lastLiveCall && isCallPcAlive(activeCallPC)) {
+        serverSaidLeft = true;
+        parsed.call = lastLiveCall;
+        if (parsed.here && typeof parsed.here === 'object') {
+          for (const k of Object.keys(parsed.here)) {
+            if (parsed.here[k] && typeof parsed.here[k] === 'object') {
+              parsed.here[k] = Object.assign({}, parsed.here[k], { here: true, reconnecting: false });
+            }
+          }
+        }
+        return JSON.stringify(parsed);
+      }
+
+      if (!c || c.st === 'ended') {
+        lastLiveCall = null;
+        serverSaidLeft = false;
+      }
+      return rawStr;
+    }
+
+    function flushServerEndedIfPcDied() {
+      if (!serverSaidLeft || isCallPcAlive(activeCallPC)) return;
+      lastLiveCall = null;
+      serverSaidLeft = false;
+      stopSleepCallGuards();
+      if (typeof lastViewListener === 'function' && lastRawViewJson) {
+        try { lastViewListener({ type: 'view', data: lastRawViewJson }); } catch (e) {}
+      }
+    }
+
+    // 1) Wrap EventSource so SSE timeouts when either phone locks its screen never hang up a working WebRTC sleep call
+    const NativeES = win.EventSource;
+    if (typeof NativeES === 'function') {
+      const WrappedES = function (url, esCfg) {
+        const es = esCfg !== undefined ? new NativeES(url, esCfg) : new NativeES(url);
+        if (typeof es.addEventListener === 'function') {
+          const origAdd = es.addEventListener.bind(es);
+          es.addEventListener = function (type, listener, options) {
+            if (type === 'view' && typeof listener === 'function') {
+              const wrapped = function (ev) {
+                lastViewListener = listener;
+                const nextData = transformViewEventData(ev && ev.data);
+                if (nextData !== (ev && ev.data)) {
+                  return listener.call(this, { type: 'view', data: nextData });
+                }
+                return listener.call(this, ev);
+              };
+              return origAdd(type, wrapped, options);
+            }
+            return origAdd(type, listener, options);
+          };
+        }
+        return es;
+      };
+      WrappedES.prototype = NativeES.prototype;
+      WrappedES.CONNECTING = NativeES.CONNECTING;
+      WrappedES.OPEN = NativeES.OPEN;
+      WrappedES.CLOSED = NativeES.CLOSED;
+      win.EventSource = WrappedES;
+    }
+
+    // 2) Ensure /api/turn always returns working TURN servers even if Worker secrets aren't set or Worker is older
     if (typeof win.fetch === 'function') {
       const origFetch = win.fetch.bind(win);
       const makeJsonResp = obj => {
@@ -433,12 +742,17 @@
       };
     }
 
-    // 2) Wrap RTCPeerConnection so every call gets TURN servers + automatic relay-only failover when direct UDP stalls
+    // 3) Wrap RTCPeerConnection for TURN injection, auto relay-only failover, and sleep-call lifecycle tracking
     const NativePC = win.RTCPeerConnection || win.webkitRTCPeerConnection;
     if (typeof NativePC === 'function') {
       const WrappedPC = function (config, constraints) {
         const finalCfg = mergeIceConfig(config, shouldForceRelayNow());
         const pc = constraints !== undefined ? new NativePC(finalCfg, constraints) : new NativePC(finalCfg);
+
+        activeCallPC = pc;
+        activeCallDisconnectedAt = 0;
+        userHungUpLocally = false;
+        acquireSleepWakeLock();
 
         let stallTimer = null;
         const clearStall = () => { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } };
@@ -461,14 +775,52 @@
           };
         }
 
+        if (typeof pc.close === 'function') {
+          const origClose = pc.close.bind(pc);
+          pc.close = function () {
+            clearStall();
+            if (activeCallPC === pc) {
+              activeCallPC = null;
+              activeCallDisconnectedAt = 0;
+              stopSleepCallGuards();
+            }
+            return origClose();
+          };
+        }
+
         if (typeof pc.addEventListener === 'function') {
           pc.addEventListener('connectionstatechange', () => {
             const st = pc.connectionState;
             if (st === 'connected') {
               clearStall();
+              activeCallDisconnectedAt = 0;
+              if (serverEndGraceTimer) { clearTimeout(serverEndGraceTimer); serverEndGraceTimer = null; }
+              startBackgroundAudioKeepAlive();
+              resumeCallAudioElements();
+            } else if (st === 'disconnected') {
+              if (!activeCallDisconnectedAt) activeCallDisconnectedAt = Date.now();
+              if (serverSaidLeft) {
+                if (serverEndGraceTimer) clearTimeout(serverEndGraceTimer);
+                serverEndGraceTimer = setTimeout(() => {
+                  if (pc === activeCallPC && pc.connectionState !== 'connected') flushServerEndedIfPcDied();
+                }, 22000);
+              }
             } else if (st === 'failed') {
               clearStall();
               promoteToRelay();
+              if (serverSaidLeft) {
+                if (serverEndGraceTimer) clearTimeout(serverEndGraceTimer);
+                serverEndGraceTimer = setTimeout(() => {
+                  if (pc === activeCallPC && pc.connectionState !== 'connected') flushServerEndedIfPcDied();
+                }, 6000);
+              }
+            } else if (st === 'closed') {
+              clearStall();
+              if (pc === activeCallPC) {
+                activeCallPC = null;
+                flushServerEndedIfPcDied();
+                stopSleepCallGuards();
+              }
             } else if (st === 'connecting') {
               clearStall();
               stallTimer = setTimeout(() => {
@@ -488,10 +840,76 @@
       win.RTCPeerConnection = WrappedPC;
     }
 
-    // 3) Inject a one-tap Relay status & Force-Relay toggle inside the Hang out sheet
+    // 4) UI hooks: start background audio inside user gesture, add 🌙 Sleep button on #callbar, and Force-Relay toggle in Hang out
     const doc = win.document;
-    if (doc && typeof win.MutationObserver === 'function') {
-      const paintRelayControl = () => {
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('click', ev => {
+        const t = ev.target && ev.target.closest && ev.target.closest('[data-call],[data-callctl],[data-olu-relay-toggle],[data-olu-sleep],[data-leaveroom],#leavebtn');
+        if (!t) return;
+        const d = t.dataset || {};
+
+        if (d.oluRelayToggle) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const next = !isForceRelayPref();
+          setForceRelayPref(next);
+          if (!next) autoRelayUntil = 0;
+          paintCallOverlays();
+          return;
+        }
+
+        if (d.oluSleep) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openSleepCurtain();
+          return;
+        }
+
+        // Direct user gesture on Call / Answer / Retry: unlock silent background audio & WakeLock for iOS/Android immediately
+        if (d.call || d.callctl === 'accept-voice' || d.callctl === 'accept-video' || d.callctl === 'retry') {
+          userHungUpLocally = false;
+          startBackgroundAudioKeepAlive();
+          resumeCallAudioElements();
+          return;
+        }
+
+        if (d.callctl === 'hang' || d.callctl === 'decline' || d.leaveroom || t.id === 'leavebtn') {
+          userHungUpLocally = true;
+          lastLiveCall = null;
+          serverSaidLeft = false;
+          stopSleepCallGuards();
+        }
+      }, true);
+
+      doc.addEventListener('visibilitychange', () => {
+        if (!doc.hidden && isCallPcAlive(activeCallPC)) {
+          acquireSleepWakeLock();
+          resumeCallAudioElements();
+        }
+      });
+
+      const paintCallOverlays = () => {
+        // A) Add 🌙 Sleep button to #callbar controls whenever a call is live or connecting
+        const callbar = doc.getElementById('callbar');
+        if (callbar) {
+          const ca = doc.getElementById('callaudio');
+          if (ca && !ca.hasAttribute('playsinline')) {
+            ca.setAttribute('playsinline', '');
+            ca.setAttribute('webkit-playsinline', '');
+          }
+          const cctl = callbar.querySelector('.cctl');
+          const hangBtn = cctl && cctl.querySelector('[data-callctl="hang"]');
+          if (cctl && hangBtn && !cctl.querySelector('[data-olu-sleep]')) {
+            const sb = doc.createElement('button');
+            sb.type = 'button';
+            sb.setAttribute('data-olu-sleep', '1');
+            sb.title = 'Dim screen to pure black & keep call alive while your phone sleeps';
+            sb.textContent = '🌙 Sleep';
+            cctl.insertBefore(sb, hangBtn);
+          }
+        }
+
+        // B) Add Relay status + Force Relay toggle inside Hang out sheet
         const sheet = doc.getElementById('sheet');
         const sheetIn = doc.getElementById('sheetin');
         if (!sheet || !sheetIn || sheet.dataset.kind !== 'hang') return;
@@ -513,33 +931,26 @@
         }
         bar.dataset.state = stateKey;
         const label = forced
-          ? '🔒 Relay-only: ON (ports 80/443)'
-          : (autoActive ? '🔒 Auto-switched to Relay' : '🟢 Voice relay active');
+          ? '🔒 Relay-only: ON · Sleep-call ready'
+          : (autoActive ? '🔒 Auto-switched to Relay · Sleep-call ready' : '🟢 Voice relay & sleep-call guard active');
         bar.innerHTML = `<span>${label}</span><button type="button" data-olu-relay-toggle="1" aria-pressed="${forced}" style="min-height:30px;padding:.15rem .65rem;font-size:.8rem;border-radius:999px">${forced ? 'Switch to Auto' : 'Force Relay (strict Wi-Fi)'}</button>`;
       };
 
-      doc.addEventListener('click', ev => {
-        const btn = ev.target && ev.target.closest && ev.target.closest('[data-olu-relay-toggle]');
-        if (!btn) return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        const next = !isForceRelayPref();
-        setForceRelayPref(next);
-        if (!next) autoRelayUntil = 0;
-        paintRelayControl();
-      }, true);
-
-      const startObserver = () => {
-        const target = doc.getElementById('sheetin') || doc.body;
-        if (!target) return;
-        new win.MutationObserver(paintRelayControl).observe(target, { childList: true, subtree: true });
-      };
-      if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', startObserver);
-      else startObserver();
+      if (typeof win.MutationObserver === 'function') {
+        const startObserver = () => {
+          if (!doc.body) return;
+          new win.MutationObserver(paintCallOverlays).observe(doc.body, { childList: true, subtree: true });
+        };
+        if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', startObserver);
+        else startObserver();
+      }
     }
   }
 
-  const API = { mechanicOf, hasPoints, targetPoints, yourPart, byId, pickSeeded, start, act, keepOf, DEFAULT_TURN, mergeIceServers, mergeIceConfig, installBrowserTurnRelay };
+  const API = {
+    mechanicOf, hasPoints, targetPoints, yourPart, byId, pickSeeded, start, act, keepOf,
+    DEFAULT_TURN, mergeIceServers, mergeIceConfig, makeKeepAliveWavBytes, installBrowserTurnRelay
+  };
   if (typeof module === 'object' && module.exports) {
     module.exports = API;
   } else {
