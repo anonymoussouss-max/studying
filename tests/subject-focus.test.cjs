@@ -1,7 +1,8 @@
-// Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss (universe/subject-focus.js):
+// Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss + Render Stability Guard (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
 // in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps & mojibake + split unit exponents),
 // adaptive harder same-trap twin remediation on wrong answers (Iroha AI twin + local bank concept/step-up fallback),
+// render stability guard (in-place SF updates, no-op Practice redraw skip, #kt-bench & scrollTop lock, deferred hidden HabitDesk refresh),
 // auto-gradable preference, one-click Bad Q hiding,
 // in-place merging of ALLEN JEE Advanced test papers, Maths Do Yourself drills, and ALLEN Races & Sheets across part files,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
@@ -20,11 +21,17 @@ function loadEnv(opts = {}) {
   const bareAsks = [];
   const internalBanks = Object.assign({}, opts.banks || {});
   const extraFiles = Object.assign({}, opts.extraFiles || {});
+  let renderCount = 0;
+  let softRenderCount = 0;
+  let habitRefreshCount = 0;
   const M = {
     L,
+    section: opts.section || 'study',
+    tab: opts.tab || 'practice',
     today: () => '2026-12-23',
     save() {},
-    render() {},
+    render() { renderCount++; if (opts.onRender) opts.onRender(); },
+    softRender() { softRenderCount++; if (opts.onRender) opts.onRender(); return true; },
     notify() {},
     attemptLog: a => attempts.push(a),
     loadBank: async subj => internalBanks[subj] || [],
@@ -39,26 +46,35 @@ function loadEnv(opts = {}) {
     },
     __hasAllenChapter: () => false,
     allenChapters: () => [],
-    PANELS: { practice: () => '<section class="kl-card">BASE PRACTICE</section>' },
+    PANELS: { practice: opts.basePractice || (() => '<section class="kl-card">BASE PRACTICE</section>') },
     ACTIONS: {},
     FORMS: {}
   };
   const win = {
     MoonLab: M,
+    HabitDesk: { refresh() { habitRefreshCount++; return true; } },
     KgCult: { LINKS: { 'Basic Mathematics': ['m-basic-mathematics'], 'Motion in a Straight Line': ['p-kinematics-1d'], 'Basic Concepts': ['c-mole-concept'] } },
     __irohaAsk: msg => irohaAsks.push(msg),
     __kgAsk: opts.kgAsk
       ? async (who, text) => { bareAsks.push({ who, text }); return opts.kgAsk(who, text); }
       : undefined,
+    addEventListener: opts.addEventListener,
     fetch: async url => {
       const clean = String(url).replace(/^\.\//, '');
       if (extraFiles[clean]) return { ok: true, json: async () => extraFiles[clean] };
       return { ok: false, json: async () => ({ q: [] }) };
     }
   };
-  const ctx = { window: win, Date, Math, JSON, String, Number, Array, Set, Map, Object, RegExp, Promise, setTimeout, clearTimeout, console };
+  const ctx = {
+    window: win,
+    document: opts.document,
+    Date, Math, JSON, String, Number, Array, Set, Map, Object, RegExp, Promise, setTimeout, clearTimeout, console
+  };
   vm.runInNewContext(src, ctx);
-  return { SF: win.KgSubjectFocus, M, L, attempts, irohaAsks, bareAsks, internalBanks };
+  return {
+    SF: win.KgSubjectFocus, M, L, win, attempts, irohaAsks, bareAsks, internalBanks,
+    counts: () => ({ renderCount, softRenderCount, habitRefreshCount })
+  };
 }
 
 test('coveredChapters only returns chapters already started/done for the selected subject', () => {
@@ -74,6 +90,108 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Maths'), ['m-basic-mathematics']);
   assert.deepEqual(SF.coveredChapters('Physics'), ['p-kinematics-1d']);
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
+});
+
+test('render stability guard skips no-op Practice redraws, updates Subject Focus in place, preserves scroll & #kt-bench, and defers hidden HabitDesk refreshes', () => {
+  const listeners = {};
+  const bodyClasses = new Set(['kg-sec-study']);
+  let sfNode = { replacedWith: null, replaceWith(next) { this.replacedWith = next; sfNode = next; } };
+  let benchMounted = true;
+  let benchReattached = 0;
+  const benchEl = { id: 'kt-bench' };
+  const tabsEl = { after(el) { if (el === benchEl) { benchMounted = true; benchReattached++; } } };
+  const de = { scrollTop: 320, scrollHeight: 1600, clientHeight: 800 };
+  const labEl = {
+    offsetHeight: 1200,
+    style: { minHeight: '' },
+    contains: el => el === benchEl,
+    querySelector: sel => {
+      if (sel === '[data-kg="subject-focus"]') return sfNode;
+      if (sel === ':scope > .kl-tabs') return tabsEl;
+      return null;
+    }
+  };
+  const habitEl = { isConnected: true, offsetHeight: 400, getClientRects: () => [{ width: 400 }] };
+  const appendedStyles = [];
+  let baseVersion = 'V1';
+
+  const doc = {
+    body: { classList: { contains: c => bodyClasses.has(c) } },
+    head: { appendChild: el => appendedStyles.push(el) },
+    scrollingElement: de,
+    documentElement: de,
+    createElement: tag => {
+      const el = { tagName: tag.toUpperCase(), id: '', textContent: '', firstElementChild: null };
+      Object.defineProperty(el, 'innerHTML', {
+        set(v) { el._html = v; el.firstElementChild = { html: v, replaceWith(n) { sfNode = n; } }; },
+        get() { return el._html || ''; }
+      });
+      return el;
+    },
+    getElementById: id => {
+      if (id === 'moon-lab') return labEl;
+      if (id === 'kt-bench') return benchMounted ? benchEl : null;
+      if (id === 'habit-desk') return habitEl;
+      if (id === 'kg-sf-stable-css') return appendedStyles.find(s => s.id === id) || null;
+      return null;
+    },
+    querySelector: sel => {
+      if (sel === '#moon-lab [data-kg="subject-focus"]') return sfNode;
+      return null;
+    }
+  };
+
+  const { SF, M, win, counts } = loadEnv({
+    document: doc,
+    addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); },
+    basePractice: () => `<section class="kl-card">BASE ${baseVersion}</section>`,
+    onRender: () => {
+      // Simulate index.html M.render() wiping #moon-lab (destroying #kt-bench & jumping scrollTop)
+      M.PANELS.practice();
+      benchMounted = false;
+      de.scrollTop = 460;
+    }
+  });
+
+  // CSS overflow-anchor: none injected
+  assert.ok(appendedStyles.some(s => s.id === 'kg-sf-stable-css' && s.textContent.includes('overflow-anchor:none')));
+
+  // Initial render establishes lastPracticeHtml
+  M.render();
+  assert.equal(counts().renderCount, 1);
+  assert.equal(benchReattached, 1, '#kt-bench re-attached synchronously before paint');
+  assert.equal(de.scrollTop, 320, 'scrollTop restored synchronously on same-tab redraw');
+
+  // Repeated background softRender / render with unchanged HTML is skipped completely (no flash / wipe!)
+  M.softRender();
+  M.render();
+  assert.equal(counts().softRenderCount, 0, 'no-op softRender skipped');
+  assert.equal(counts().renderCount, 1, 'no-op render skipped');
+
+  // Subject Focus interactions update ONLY [data-kg="subject-focus"] in place without calling M.render()
+  M.ACTIONS.sfsubj({ dataset: { v: 'Physics' } });
+  assert.equal(counts().renderCount, 1, 'sfsubj updated in place without full M.render()');
+  assert.ok(sfNode.html && sfNode.html.includes('Physics Focus'));
+
+  // Background softRender STILL skips after in-place update because lastPracticeHtml stayed synced
+  M.softRender();
+  assert.equal(counts().softRenderCount, 0, 'background softRender skips after in-place SF update');
+
+  // Real change in another Practice card (e.g. Dojo / Method drill) DOES trigger redraw & restores scroll
+  baseVersion = 'V2';
+  de.scrollTop = 350;
+  M.softRender();
+  assert.equal(counts().softRenderCount, 1, 'real Practice change triggers redraw');
+  assert.equal(de.scrollTop, 350, 'scrollTop preserved across real redraw');
+
+  // HabitDesk.refresh is deferred while on Study > Practice, and flushes cleanly when returning to Today
+  win.HabitDesk.refresh();
+  assert.equal(counts().habitRefreshCount, 0, 'hidden HabitDesk.refresh deferred on Study > Practice');
+  bodyClasses.delete('kg-sec-study');
+  bodyClasses.add('kg-sec-today');
+  M.section = 'today';
+  win.HabitDesk.refresh();
+  assert.equal(counts().habitRefreshCount, 1, 'HabitDesk.refresh runs once back on Today');
 });
 
 test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + local bank fallback) and clears trap when solved', async () => {

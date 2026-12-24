@@ -1,4 +1,4 @@
-// Subject Focus Practice + Extra ALLEN Bank Loader + Adaptive Harder Twin on Miss (24 Dec 2026):
+// Subject Focus Practice + Extra ALLEN Bank Loader + Adaptive Harder Twin on Miss + Render Stability Guard (24 Dec 2026):
 // 1) Automatically merges allen_tests_{maths{,_2},physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
 //    allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1), and
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
@@ -8,8 +8,11 @@
 //    dangling-reference / garbled-PDF-math items and cleans PDF Symbol-font mojibake + split unit exponents.
 // 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
 //    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
-//    controls, one-click Bad Q dismissal, and Adaptive Harder Twin remediation on wrong answers
-//    (background Iroha same-trap harder twin + instant local bank concept/difficulty-step fallback).
+//    controls, one-click Bad Q dismissal, and Adaptive Harder Twin remediation on wrong answers.
+// 4) Render Stability Guard: updates Subject Focus in-place without wiping #moon-lab, skips no-op
+//    background softRender/render wipes on Study > Practice, preserves #kt-bench & scrollTop synchronously
+//    across real redraws, defers hidden HabitDesk.refresh() scroll-yanks while on Study > Practice, and
+//    disables browser scroll-anchoring jumps on #moon-lab / #habit-desk.
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -551,7 +554,7 @@ Output ONLY this JSON schema:
       const oldest = twinCache.keys().next().value;
       if (oldest && oldest !== rem.id) twinCache.delete(oldest);
     }
-    entry.promise.then(() => { try { M.render?.(); } catch (e) {} });
+    entry.promise.then(() => { try { renderSF(); } catch (e) {} });
     return entry;
   }
 
@@ -1232,6 +1235,38 @@ Output ONLY this JSON schema:
     return renderSetupCard();
   }
 
+  // ---- Render Stability Guard: stops flashing, full-DOM wipes, #kt-bench 80ms downward jumps & hidden HabitDesk scroll hijacks ----
+  let lastPracticeHtml = null;
+  let cachedPracticeOut = null;
+  let lastRenderedSec = '';
+  let lastRenderedTab = '';
+  let lastScrollY = 0;
+  let savedBenchNode = null;
+  let habitDeferred = false;
+
+  function scrollEl() {
+    return typeof document !== 'undefined' ? (document.scrollingElement || document.documentElement) : null;
+  }
+
+  function renderSF() {
+    if (typeof document !== 'undefined') {
+      const cur = document.querySelector('#moon-lab [data-kg="subject-focus"]');
+      if (cur && typeof cur.replaceWith === 'function') {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = cardHTML();
+        const next = tmp.firstElementChild;
+        if (next) {
+          cur.replaceWith(next);
+          // Sync cached Practice snapshot so any background softRender sees zero diff and skips wiping #moon-lab
+          try { if (typeof M.PANELS.practice === 'function') lastPracticeHtml = computePracticeRaw(); } catch (e) {}
+          return true;
+        }
+      }
+    }
+    M.render?.();
+    return false;
+  }
+
   function buildRemediationTarget(sf, q) {
     const origDiff = q.diff || questionDifficulty(q);
     const traps = detectConceptTraps(q);
@@ -1281,7 +1316,7 @@ Output ONLY this JSON schema:
     L().seenQ = L().seenQ || {};
     if (q.bid && !q.remediateTwin) L().seenQ[q.bid] = today();
     M.save?.();
-    M.render?.();
+    renderSF();
   }
 
   async function startSession(subjOver, chsOver) {
@@ -1289,19 +1324,19 @@ Output ONLY this JSON schema:
     const chs = Array.isArray(chsOver) && chsOver.length ? chsOver.slice() : activeChaptersForSetup(subj);
     if (!chs.length) {
       ui.err = `Pick at least one ${subj} chapter first.`;
-      M.render?.();
+      renderSF();
       return;
     }
     ui.loading = true;
     ui.err = '';
-    M.render?.();
+    renderSF();
     try {
       const bank = await ensureBank(subj);
       const pool = filterPool(bank, chs, ui.bankMode, ui.exFilter, ui.diff);
       if (!pool.length) {
         ui.loading = false;
         ui.err = `No ${ui.diff !== 'ramp' && ui.diff !== 'all' ? ui.diff + ' ' : ''}questions found in ${subj} bank for the selected chapter(s) and filters. Try switching Difficulty to "Easy → Hard" or Source to "ALLEN Full".`;
-        M.render?.();
+        renderSF();
         return;
       }
       const sf = {
@@ -1337,11 +1372,11 @@ Output ONLY this JSON schema:
       L().subjFocus = sf;
       ui.loading = false;
       M.save?.();
-      M.render?.();
+      renderSF();
     } catch (e) {
       ui.loading = false;
       ui.err = 'Could not load question bank: ' + String((e && e.message) || e);
-      M.render?.();
+      renderSF();
     }
   }
 
@@ -1350,7 +1385,7 @@ Output ONLY this JSON schema:
     if (!sf || sf.state !== 'open' || !sf.remediate) return dealNext(false);
     const rem = sf.remediate;
     ui.twinBusy = true;
-    M.render?.();
+    renderSF();
 
     let twinQ = null;
     try {
@@ -1385,7 +1420,7 @@ Output ONLY this JSON schema:
     sf.chCounts[twinQ.ch] = (sf.chCounts[twinQ.ch] || 0) + 1;
     sf.lastFam = twinQ.fam || twinQ.bid;
     M.save?.();
-    M.render?.();
+    renderSF();
   }
 
   async function dealNext(asSkip) {
@@ -1408,7 +1443,7 @@ Output ONLY this JSON schema:
       sf.lastFam = q.fam || q.bid;
     }
     M.save?.();
-    M.render?.();
+    renderSF();
   }
 
   M.ACTIONS = M.ACTIONS || {};
@@ -1423,7 +1458,7 @@ Output ONLY this JSON schema:
       if (s !== 'Maths' && ui.exFilter === 'dy') ui.exFilter = 'all';
       ui.customChs = null;
       ui.err = '';
-      M.render?.();
+      renderSF();
     },
     sfbank: b => {
       const v = b.dataset.v || 'allen';
@@ -1431,7 +1466,7 @@ Output ONLY this JSON schema:
       if (v === 'tests' && (ui.diff === 'easy' || ui.diff === 'medium')) ui.diff = 'hard';
       if (v === 'dy' && (ui.diff === 'medium' || ui.diff === 'hard')) ui.diff = 'easy';
       ui.err = '';
-      M.render?.();
+      renderSF();
     },
     sfdiff: b => {
       const d = b.dataset.v || 'ramp';
@@ -1439,14 +1474,14 @@ Output ONLY this JSON schema:
       if ((d === 'easy' || d === 'medium') && ui.bankMode === 'tests') ui.bankMode = 'allen';
       if ((d === 'medium' || d === 'hard') && ui.bankMode === 'dy') ui.bankMode = 'allen';
       ui.err = '';
-      M.render?.();
+      renderSF();
     },
     sftwintoggle: () => {
       ui.autoTwin = !ui.autoTwin;
       const sf = L().subjFocus;
       if (sf) sf.autoTwin = ui.autoTwin;
       M.save?.();
-      M.render?.();
+      renderSF();
     },
     sflivediff: async b => {
       const sf = L().subjFocus;
@@ -1470,11 +1505,11 @@ Output ONLY this JSON schema:
         }
       }
       M.save?.();
-      M.render?.();
+      renderSF();
     },
-    sfex: b => { ui.exFilter = b.dataset.v || 'all'; ui.err = ''; M.render?.(); },
-    sfpicker: () => { ui.showPicker = !ui.showPicker; M.render?.(); },
-    sfreset: () => { ui.customChs = null; ui.err = ''; M.render?.(); },
+    sfex: b => { ui.exFilter = b.dataset.v || 'all'; ui.err = ''; renderSF(); },
+    sfpicker: () => { ui.showPicker = !ui.showPicker; renderSF(); },
+    sfreset: () => { ui.customChs = null; ui.err = ''; renderSF(); },
     sfch: b => {
       const id = b.dataset.v;
       if (!id) return;
@@ -1483,7 +1518,7 @@ Output ONLY this JSON schema:
       if (idx >= 0) cur.splice(idx, 1); else cur.push(id);
       ui.customChs = cur;
       ui.err = '';
-      M.render?.();
+      renderSF();
     },
     sfstart: () => startSession(),
     sfopt: b => {
@@ -1499,7 +1534,7 @@ Output ONLY this JSON schema:
         q.x = idx;
       }
       M.save?.();
-      M.render?.();
+      renderSF();
     },
     sfcheck: () => {
       const sf = L().subjFocus, q = sf && sf.cur;
@@ -1517,7 +1552,7 @@ Output ONLY this JSON schema:
       sf.remediate = null;
       if (sf.byCh && sf.byCh[q.ch]) sf.byCh[q.ch].right++;
       M.save?.();
-      M.render?.();
+      renderSF();
     },
     sfmiss: () => {
       const sf = L().subjFocus, q = sf && sf.cur;
@@ -1527,7 +1562,7 @@ Output ONLY this JSON schema:
         M.attemptLog({ src: 'subject-focus', ch: q.ch, ok: false, q: q.t.slice(0, 240), a: q.a });
       }
       M.save?.();
-      M.render?.();
+      renderSF();
     },
     sfbad: async () => {
       const sf = L().subjFocus, q = sf && sf.cur;
@@ -1554,7 +1589,7 @@ Output ONLY this JSON schema:
       if (!sf.answered) { L().subjFocus = null; }
       else { sf.state = 'done'; sf.cur = null; sf.remediate = null; sf.doneAt = Date.now(); }
       M.save?.();
-      M.render?.();
+      renderSF();
     },
     sfnew: () => {
       const prev = L().subjFocus;
@@ -1567,7 +1602,7 @@ Output ONLY this JSON schema:
     sfclose: () => {
       L().subjFocus = null;
       M.save?.();
-      M.render?.();
+      renderSF();
     }
   });
 
@@ -1581,12 +1616,182 @@ Output ONLY this JSON schema:
 
   // Mount cleanly at the top of Study > Practice
   const origPractice = M.PANELS.practice;
+  function computePracticeRaw() {
+    let head = '';
+    try { head = cardHTML(); } catch (e) { console.error('[subject-focus]', e); }
+    const tail = typeof origPractice === 'function' ? origPractice() : '';
+    return head + tail;
+  }
   if (typeof origPractice === 'function') {
     M.PANELS.practice = () => {
-      let head = '';
-      try { head = cardHTML(); } catch (e) { console.error('[subject-focus]', e); }
-      return head + origPractice();
+      if (cachedPracticeOut !== null) {
+        const hit = cachedPracticeOut;
+        cachedPracticeOut = null;
+        lastPracticeHtml = hit;
+        return hit;
+      }
+      const out = computePracticeRaw();
+      lastPracticeHtml = out;
+      return out;
     };
+  }
+
+  // ---- Install Render Stability Guard on M.render / M.softRender / moonlab:render / HabitDesk.refresh ----
+  function currentLabSecTab() {
+    let sec = M.section || '';
+    let tab = M.tab || '';
+    if (typeof document !== 'undefined') {
+      if (!sec && document.body && document.body.classList) {
+        for (const s of ['today', 'study', 'library', 'plan', 'progress', 'company', 'settings']) {
+          if (document.body.classList.contains('kg-sec-' + s)) { sec = s; break; }
+        }
+      }
+      if (!tab) {
+        const b = document.querySelector('#moon-lab > .kl-tabs button[aria-current="page"]');
+        if (b && b.dataset && b.dataset.v) tab = b.dataset.v;
+      }
+    }
+    return { sec, tab };
+  }
+
+  function shouldSkipNoopPracticeRender() {
+    if (typeof document === 'undefined' || typeof origPractice !== 'function') return false;
+    const { sec, tab } = currentLabSecTab();
+    if (sec !== 'study' || tab !== 'practice') return false;
+    const lab = document.getElementById('moon-lab');
+    if (!lab || !lab.querySelector('[data-kg="subject-focus"]') || lab.querySelector('.kl-quiet, .kl-night')) return false;
+    if (lastPracticeHtml === null) return false;
+    const fresh = computePracticeRaw();
+    if (fresh === lastPracticeHtml) return true;
+    cachedPracticeOut = fresh;
+    return false;
+  }
+
+  function restoreBenchSync(lab, sec, tab) {
+    if (typeof document === 'undefined' || !lab) return;
+    if (sec !== 'study' || tab === 'cultivation') return;
+    if (document.getElementById('kt-bench')) return;
+    if (!savedBenchNode) return;
+    const tabs = lab.querySelector(':scope > .kl-tabs');
+    if (tabs && typeof tabs.after === 'function') tabs.after(savedBenchNode);
+    else if (typeof lab.prepend === 'function') lab.prepend(savedBenchNode);
+  }
+
+  function wrapLabRender(fnName, returnBool) {
+    if (typeof M[fnName] !== 'function' || M[fnName].__sfStableWrapped) return;
+    const orig = M[fnName];
+    const wrapped = function () {
+      if (shouldSkipNoopPracticeRender()) {
+        return returnBool ? true : undefined;
+      }
+      const lab = typeof document !== 'undefined' ? document.getElementById('moon-lab') : null;
+      const de = scrollEl();
+      const before = currentLabSecTab();
+      const keepY = de ? de.scrollTop : 0;
+      const holdH = lab ? (lab.offsetHeight || 0) : 0;
+      const existingBench = typeof document !== 'undefined' ? document.getElementById('kt-bench') : null;
+      if (existingBench && lab && lab.contains && lab.contains(existingBench)) savedBenchNode = existingBench;
+      if (lab && holdH > 0 && lab.style) lab.style.minHeight = holdH + 'px';
+      let res;
+      try {
+        res = orig.apply(this, arguments);
+      } finally {
+        cachedPracticeOut = null;
+        if (lab && lab.style) lab.style.minHeight = '';
+        const after = currentLabSecTab();
+        restoreBenchSync(lab, after.sec, after.tab);
+        if (de && before.sec && before.sec === after.sec && before.tab === after.tab) {
+          const maxY = Math.max(0, (de.scrollHeight || 0) - (de.clientHeight || 0));
+          const want = Math.max(0, Math.min(keepY, maxY));
+          if (Math.abs((de.scrollTop || 0) - want) > 2) de.scrollTop = want;
+        }
+      }
+      return res;
+    };
+    wrapped.__sfStableWrapped = true;
+    M[fnName] = wrapped;
+  }
+
+  wrapLabRender('render', false);
+  wrapLabRender('softRender', true);
+
+  function isHabitDeskVisible() {
+    if (typeof document === 'undefined') return true;
+    if (document.body && document.body.classList) {
+      if (document.body.classList.contains('kg-sec-study') && !document.body.classList.contains('kt-v-session')) return false;
+      for (const s of ['library', 'plan', 'progress', 'company', 'settings']) {
+        if (document.body.classList.contains('kg-sec-' + s)) return false;
+      }
+    }
+    const hd = document.getElementById('habit-desk');
+    if (!hd || !hd.isConnected) return false;
+    try {
+      const rects = typeof hd.getClientRects === 'function' ? hd.getClientRects() : [{ width: 1 }];
+      return rects.length > 0 && (hd.offsetHeight == null || hd.offsetHeight > 0);
+    } catch (e) { return true; }
+  }
+
+  let origHabitRefresh = null;
+  if (window.HabitDesk && typeof window.HabitDesk.refresh === 'function' && !window.HabitDesk.refresh.__sfStableWrapped) {
+    origHabitRefresh = window.HabitDesk.refresh;
+    const wrappedRefresh = function () {
+      if (!isHabitDeskVisible()) {
+        habitDeferred = true;
+        return true;
+      }
+      habitDeferred = false;
+      return origHabitRefresh.apply(this, arguments);
+    };
+    wrappedRefresh.__sfStableWrapped = true;
+    window.HabitDesk.refresh = wrappedRefresh;
+  }
+
+  function flushDeferredHabit() {
+    if (!habitDeferred || !origHabitRefresh) return;
+    if (!isHabitDeskVisible()) return;
+    habitDeferred = false;
+    try { origHabitRefresh.call(window.HabitDesk); } catch (e) {}
+  }
+
+  if (typeof window.addEventListener === 'function' && typeof document !== 'undefined') {
+    window.addEventListener('scroll', () => {
+      const de = scrollEl();
+      if (de) lastScrollY = de.scrollTop || 0;
+    }, { passive: true });
+
+    window.addEventListener('moonlab:render', e => {
+      const d = (e && e.detail) || {};
+      const sec = d.section || currentLabSecTab().sec;
+      const tab = d.tab || currentLabSecTab().tab;
+      const lab = document.getElementById('moon-lab');
+      const existingBench = document.getElementById('kt-bench');
+      if (existingBench) savedBenchNode = existingBench;
+      else restoreBenchSync(lab, sec, tab);
+
+      const sameView = !!lastRenderedSec && sec === lastRenderedSec && tab === lastRenderedTab;
+      lastRenderedSec = sec;
+      lastRenderedTab = tab;
+      if (sameView) {
+        const de = scrollEl();
+        if (de && lastScrollY > 0) {
+          const maxY = Math.max(0, (de.scrollHeight || 0) - (de.clientHeight || 0));
+          const want = Math.max(0, Math.min(lastScrollY, maxY));
+          if (Math.abs((de.scrollTop || 0) - want) > 2) de.scrollTop = want;
+        }
+      }
+      if (sec === 'today') setTimeout(flushDeferredHabit, 30);
+    });
+
+    window.addEventListener('hashchange', () => setTimeout(flushDeferredHabit, 50));
+
+    try {
+      if (document.head && !document.getElementById('kg-sf-stable-css')) {
+        const st = document.createElement('style');
+        st.id = 'kg-sf-stable-css';
+        st.textContent = '#moon-lab,#moon-lab .kl-body,#habit-desk{overflow-anchor:none}';
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
   }
 
   window.KgSubjectFocus = {
@@ -1608,6 +1813,8 @@ Output ONLY this JSON schema:
     buildAiTwinPrompt,
     parseAiTwin,
     dealHarderTwin,
+    renderSF,
+    isHabitDeskVisible,
     rampStage,
     filterPool,
     pickNextQuestion,
