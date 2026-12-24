@@ -1,6 +1,6 @@
 // Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss + Render Stability Guard (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
-// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps & mojibake + split unit exponents),
+// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps, MT Extra vector arrows/hats & mojibake + split unit exponents),
 // adaptive harder same-trap twin remediation on wrong answers (Iroha AI twin + local bank concept/step-up fallback),
 // render stability guard (in-place SF updates, no-op Practice redraw skip, #kt-bench & scrollTop lock, deferred hidden HabitDesk refresh),
 // auto-gradable preference, one-click Bad Q hiding,
@@ -92,6 +92,58 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
 });
 
+test('MT Extra vector-arrow cleaner repairs Vectors O-1 stems/options and filters unrecoverable vector soup', async () => {
+  const vecQ4 = {
+    id: 'al-p-vec-4',
+    ch: 'p-vectors',
+    t: 'Two vectors a\nr\nand b\nr\nadd to give a resultant c ab =+\nr rr . In which of these cases angle between a\nr\nand b\nr\nis maximum: (a, b, c represent the magnitudes of respective vectors)',
+    type: 'mcq',
+    opts: ['c = a + b', 'c2 = a2 + b2', 'c = a – b', 'can not be determined'],
+    a: 2,
+    ex: 'O-1',
+    lv: 0
+  };
+  const unrecoverableVec = {
+    id: 'al-p-vec-bad',
+    ch: 'p-vectors',
+    t: 'If A B C D 0 +=+ -\nr r r r then find the resultant angle.',
+    type: 'mcq',
+    opts: ['0°', '60°', '90°', '180°'],
+    a: 0,
+    ex: 'O-1',
+    lv: 0
+  };
+  const { SF, M, L } = loadEnv({
+    L: {
+      lectures: [{ id: 'l1', ch: 'p-vectors', subj: 'Physics', topic: 'Vectors' }],
+      subjFocus: {
+        subj: 'Physics', chs: ['p-vectors'], state: 'open', answered: 3, right: 2, streak: 1, poolSize: 10,
+        cur: Object.assign({ bid: 'al-p-vec-4', x: '', ok: null, checked: false }, vecQ4)
+      }
+    },
+    banks: { Physics: [Object.assign({}, vecQ4), unrecoverableVec] }
+  });
+
+  // 1) Active already-saved question in localStorage cleans itself immediately on render!
+  const activeHtml = SF.cardHTML();
+  assert.ok(activeHtml.includes('Two vectors a\u20d7 and b\u20d7 add to give a resultant c\u20d7 = a\u20d7 + b\u20d7.'));
+  assert.ok(activeHtml.includes('c² = a² + b²'));
+  assert.ok(!activeHtml.includes('r rr'));
+
+  // 2) Bank loader keeps repaired Q4 and drops unrecoverable vector soup
+  const loaded = await M.loadBank('Physics');
+  assert.equal(loaded.some(q => q.id === 'al-p-vec-4'), true, 'repaired vector Q4 is kept');
+  assert.equal(loaded.some(q => q.id === 'al-p-vec-bad'), false, 'unrecoverable vector soup is filtered out');
+  assert.equal(loaded[0].opts[1], 'c² = a² + b²');
+
+  // 3) Unit-vector hats, magnitude bars, chemistry & subscript safety
+  assert.equal(SF.cleanMathText('Find 3i\nˆ\n+ 4j\nˆ\nand |a\nr|.'), 'Find 3î + 4ĵ and |a\u20d7|.');
+  assert.equal(SF.cleanMathText('In H2O and CO2, O2 reacts with N2.'), 'In H2O and CO2, O2 reacts with N2.');
+  assert.equal(SF.cleanMathText('If v1 = 10 and v2 = 20, find a1 and a2.'), 'If v1 = 10 and v2 = 20, find a1 and a2.');
+  assert.equal(SF.hasGarbledMath('If a=+5 and b=-3, compute a+b.'), false);
+  assert.equal(SF.hasGarbledMath('The resultant satisfies c ab =+ without arrows.'), true);
+});
+
 test('render stability guard skips no-op Practice redraws, updates Subject Focus in place, preserves scroll & #kt-bench, and defers hidden HabitDesk refreshes', () => {
   const listeners = {};
   const bodyClasses = new Set(['kg-sec-study']);
@@ -146,45 +198,37 @@ test('render stability guard skips no-op Practice redraws, updates Subject Focus
     addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); },
     basePractice: () => `<section class="kl-card">BASE ${baseVersion}</section>`,
     onRender: () => {
-      // Simulate index.html M.render() wiping #moon-lab (destroying #kt-bench & jumping scrollTop)
       M.PANELS.practice();
       benchMounted = false;
       de.scrollTop = 460;
     }
   });
 
-  // CSS overflow-anchor: none injected
   assert.ok(appendedStyles.some(s => s.id === 'kg-sf-stable-css' && s.textContent.includes('overflow-anchor:none')));
 
-  // Initial render establishes lastPracticeHtml
   M.render();
   assert.equal(counts().renderCount, 1);
   assert.equal(benchReattached, 1, '#kt-bench re-attached synchronously before paint');
   assert.equal(de.scrollTop, 320, 'scrollTop restored synchronously on same-tab redraw');
 
-  // Repeated background softRender / render with unchanged HTML is skipped completely (no flash / wipe!)
   M.softRender();
   M.render();
   assert.equal(counts().softRenderCount, 0, 'no-op softRender skipped');
   assert.equal(counts().renderCount, 1, 'no-op render skipped');
 
-  // Subject Focus interactions update ONLY [data-kg="subject-focus"] in place without calling M.render()
   M.ACTIONS.sfsubj({ dataset: { v: 'Physics' } });
   assert.equal(counts().renderCount, 1, 'sfsubj updated in place without full M.render()');
   assert.ok(sfNode.html && sfNode.html.includes('Physics Focus'));
 
-  // Background softRender STILL skips after in-place update because lastPracticeHtml stayed synced
   M.softRender();
   assert.equal(counts().softRenderCount, 0, 'background softRender skips after in-place SF update');
 
-  // Real change in another Practice card (e.g. Dojo / Method drill) DOES trigger redraw & restores scroll
   baseVersion = 'V2';
   de.scrollTop = 350;
   M.softRender();
   assert.equal(counts().softRenderCount, 1, 'real Practice change triggers redraw');
   assert.equal(de.scrollTop, 350, 'scrollTop preserved across real redraw');
 
-  // HabitDesk.refresh is deferred while on Study > Practice, and flushes cleanly when returning to Today
   win.HabitDesk.refresh();
   assert.equal(counts().habitRefreshCount, 0, 'hidden HabitDesk.refresh deferred on Study > Practice');
   bodyClasses.delete('kg-sec-study');
@@ -230,7 +274,6 @@ test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + 
     }
   ];
 
-  // 1) Offline / local bank fallback picks the conceptual turnaround twin at Medium difficulty (not unrelated free-fall)
   const env1 = loadEnv({
     L: { lectures: [{ id: 'l1', ch: 'p-kinematics-1d', subj: 'Physics', topic: 'Motion in a Straight Line' }] },
     banks: { Physics: bank.map(x => Object.assign({}, x)) }
@@ -239,7 +282,6 @@ test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + 
   assert.equal(env1.L.subjFocus.cur.bid, 'p-turn-easy');
   assert.ok(env1.L.subjFocus.cur.t.includes('2 m/s² due west'), 'rejoins split unit exponent m/s\\n2 -> m/s²');
 
-  // Answer wrongly with A (0 -> displacement trap)
   env1.M.ACTIONS.sfopt({ dataset: { v: '0' } });
   env1.M.ACTIONS.sfcheck();
   assert.equal(env1.L.subjFocus.cur.ok, false);
@@ -256,7 +298,6 @@ test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + 
   assert.equal(env1.L.subjFocus.cur.remediateTwin, true);
   assert.equal(env1.L.subjFocus.cur.remediateSource, 'bank');
 
-  // Solve the harder twin right -> clears trap
   env1.M.ACTIONS.sfopt({ dataset: { v: '1' } });
   env1.M.ACTIONS.sfcheck();
   assert.equal(env1.L.subjFocus.cur.ok, true);
@@ -264,7 +305,6 @@ test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + 
   assert.equal(env1.L.subjFocus.remediate, null);
   assert.ok(env1.SF.cardHTML().includes('Trap cleared!'));
 
-  // 2) With Iroha available (__kgAsk), prefetches & deals an AI-crafted slightly harder twin with exact same trap
   const aiTwinJson = JSON.stringify({
     trap: 'Turnaround point inside a 2-second window',
     t: 'A particle starts with 14 m/s due east under a constant acceleration of 4 m/s² due west. Find the total distance covered between t = 3 s and t = 5 s.',
