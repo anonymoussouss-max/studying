@@ -1,6 +1,7 @@
-// Subject Focus Practice + Extra ALLEN Bank Integration (universe/subject-focus.js):
+// Subject Focus Practice + Extra ALLEN Bank Integration + Adaptive Harder Twin on Miss (universe/subject-focus.js):
 // Verifies auto-detection of covered chapters, Easy->Hard adaptive ramp & Easy/Medium/Hard/All difficulty controls,
-// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps & mojibake filtering),
+// in-place bank sanitization (missing-diagram, garbled PDF math/fraction dumps & mojibake + split unit exponents),
+// adaptive harder same-trap twin remediation on wrong answers (Iroha AI twin + local bank concept/step-up fallback),
 // auto-gradable preference, one-click Bad Q hiding,
 // in-place merging of ALLEN JEE Advanced test papers, Maths Do Yourself drills, and ALLEN Races & Sheets across part files,
 // dedicated source filters, 1-by-1 question flow, and isolation from Schedule Focus (L.sched.focus).
@@ -16,6 +17,7 @@ function loadEnv(opts = {}) {
   }, opts.L || {});
   const attempts = [];
   const irohaAsks = [];
+  const bareAsks = [];
   const internalBanks = Object.assign({}, opts.banks || {});
   const extraFiles = Object.assign({}, opts.extraFiles || {});
   const M = {
@@ -45,15 +47,18 @@ function loadEnv(opts = {}) {
     MoonLab: M,
     KgCult: { LINKS: { 'Basic Mathematics': ['m-basic-mathematics'], 'Motion in a Straight Line': ['p-kinematics-1d'], 'Basic Concepts': ['c-mole-concept'] } },
     __irohaAsk: msg => irohaAsks.push(msg),
+    __kgAsk: opts.kgAsk
+      ? async (who, text) => { bareAsks.push({ who, text }); return opts.kgAsk(who, text); }
+      : undefined,
     fetch: async url => {
       const clean = String(url).replace(/^\.\//, '');
       if (extraFiles[clean]) return { ok: true, json: async () => extraFiles[clean] };
       return { ok: false, json: async () => ({ q: [] }) };
     }
   };
-  const ctx = { window: win, Date, Math, JSON, String, Number, Array, Set, Object, RegExp, Promise, console };
+  const ctx = { window: win, Date, Math, JSON, String, Number, Array, Set, Map, Object, RegExp, Promise, setTimeout, clearTimeout, console };
   vm.runInNewContext(src, ctx);
-  return { SF: win.KgSubjectFocus, M, L, attempts, irohaAsks, internalBanks };
+  return { SF: win.KgSubjectFocus, M, L, attempts, irohaAsks, bareAsks, internalBanks };
 }
 
 test('coveredChapters only returns chapters already started/done for the selected subject', () => {
@@ -69,6 +74,105 @@ test('coveredChapters only returns chapters already started/done for the selecte
   assert.deepEqual(SF.coveredChapters('Maths'), ['m-basic-mathematics']);
   assert.deepEqual(SF.coveredChapters('Physics'), ['p-kinematics-1d']);
   assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
+});
+
+test('wrong answer triggers adaptive harder same-trap twin (Iroha custom twin + local bank fallback) and clears trap when solved', async () => {
+  const bank = [
+    {
+      id: 'p-turn-easy',
+      ch: 'p-kinematics-1d',
+      t: 'A particle has an initial velocity of 9 m/s due east and a constant acceleration of 2 m/s\n2\ndue west. The distance covered by the particle in the fifth second of its motion is:',
+      type: 'mcq',
+      opts: ['0', '0.5 m', '2 m', 'none of these'],
+      a: 1,
+      ex: 'O-1',
+      lv: 0,
+      topic: 'ALLEN O-1'
+    },
+    {
+      id: 'p-turn-med',
+      ch: 'p-kinematics-1d',
+      t: 'A particle moves due east with initial velocity 15 m/s and constant retardation 4 m/s². Find the distance covered by the particle in the fourth second of its motion.',
+      type: 'mcq',
+      opts: ['1 m', '1.25 m', '2 m', '0.5 m'],
+      a: 1,
+      ex: 'JM',
+      lv: 1,
+      topic: 'Turnaround motion'
+    },
+    {
+      id: 'p-unrelated-med',
+      ch: 'p-kinematics-1d',
+      t: 'A stone is dropped from the top of a tower of height 80 m. Find the time taken to reach the ground (g = 10 m/s²).',
+      type: 'num',
+      a: 4,
+      ex: 'JM',
+      lv: 1,
+      topic: 'Free fall'
+    }
+  ];
+
+  // 1) Offline / local bank fallback picks the conceptual turnaround twin at Medium difficulty (not unrelated free-fall)
+  const env1 = loadEnv({
+    L: { lectures: [{ id: 'l1', ch: 'p-kinematics-1d', subj: 'Physics', topic: 'Motion in a Straight Line' }] },
+    banks: { Physics: bank.map(x => Object.assign({}, x)) }
+  });
+  await env1.SF.startSession('Physics');
+  assert.equal(env1.L.subjFocus.cur.bid, 'p-turn-easy');
+  assert.ok(env1.L.subjFocus.cur.t.includes('2 m/s² due west'), 'rejoins split unit exponent m/s\\n2 -> m/s²');
+
+  // Answer wrongly with A (0 -> displacement trap)
+  env1.M.ACTIONS.sfopt({ dataset: { v: '0' } });
+  env1.M.ACTIONS.sfcheck();
+  assert.equal(env1.L.subjFocus.cur.ok, false);
+  assert.ok(env1.L.subjFocus.remediate, 'creates remediation target on miss');
+  assert.equal(env1.L.subjFocus.remediate.targetDiff, 'medium', 'steps up Easy -> Medium');
+  assert.ok(env1.L.subjFocus.remediate.trapKeys.includes('kin-turnaround'), 'detects turnaround trap');
+
+  const wrongHtml = env1.SF.cardHTML();
+  assert.ok(wrongHtml.includes('Practice harder twin (Medium)'), 'offers harder twin as primary button');
+  assert.ok(wrongHtml.includes('Skip twin'), 'allows skipping twin back to normal flow');
+
+  await env1.M.ACTIONS.sftwin();
+  assert.equal(env1.L.subjFocus.cur.bid, 'p-turn-med', 'local fallback picks the Medium turnaround twin over unrelated free-fall');
+  assert.equal(env1.L.subjFocus.cur.remediateTwin, true);
+  assert.equal(env1.L.subjFocus.cur.remediateSource, 'bank');
+
+  // Solve the harder twin right -> clears trap
+  env1.M.ACTIONS.sfopt({ dataset: { v: '1' } });
+  env1.M.ACTIONS.sfcheck();
+  assert.equal(env1.L.subjFocus.cur.ok, true);
+  assert.equal(env1.L.subjFocus.twinsCleared, 1);
+  assert.equal(env1.L.subjFocus.remediate, null);
+  assert.ok(env1.SF.cardHTML().includes('Trap cleared!'));
+
+  // 2) With Iroha available (__kgAsk), prefetches & deals an AI-crafted slightly harder twin with exact same trap
+  const aiTwinJson = JSON.stringify({
+    trap: 'Turnaround point inside a 2-second window',
+    t: 'A particle starts with 14 m/s due east under a constant acceleration of 4 m/s² due west. Find the total distance covered between t = 3 s and t = 5 s.',
+    type: 'mcq',
+    opts: ['4 m', '5 m', '8 m', '2 m'],
+    a: 1,
+    u: 'm',
+    sol: 'v = 0 at t = 14/4 = 3.5 s. From t = 3 to 3.5 s, v = 2 m/s to 0, d1 = 0.5 m. From t = 3.5 to 5 s (1.5 s), d2 = 0.5 × 4 × 1.5² = 4.5 m. Total distance = 0.5 + 4.5 = 5 m.'
+  });
+  const env2 = loadEnv({
+    L: { lectures: [{ id: 'l1', ch: 'p-kinematics-1d', subj: 'Physics', topic: 'Motion in a Straight Line' }] },
+    banks: { Physics: [Object.assign({}, bank[0])] },
+    kgAsk: async () => ({ reply: '```json\n' + aiTwinJson + '\n```' })
+  });
+  await env2.SF.startSession('Physics');
+  env2.M.ACTIONS.sfopt({ dataset: { v: '0' } });
+  env2.M.ACTIONS.sfcheck();
+  assert.equal(env2.bareAsks.length, 1, 'prefetches Iroha twin immediately on wrong answer');
+  assert.ok(env2.bareAsks[0].text.startsWith('[exam twin'), 'uses non-classroom [exam twin] prefix');
+
+  await env2.M.ACTIONS.sftwin();
+  assert.equal(env2.L.subjFocus.cur.remediateTwin, true);
+  assert.equal(env2.L.subjFocus.cur.remediateSource, 'iroha');
+  assert.equal(env2.L.subjFocus.cur.diff, 'medium');
+  assert.equal(env2.L.subjFocus.cur.a, 1);
+  assert.ok(env2.L.subjFocus.cur.t.includes('14 m/s due east'));
 });
 
 test('bank sanitizer strips missing-diagram, garbled PDF math/fraction dumps & label dumps, cleans mojibake, prefers auto-gradable items, and supports Bad Q hiding', async () => {
