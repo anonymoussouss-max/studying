@@ -1,15 +1,15 @@
-// Subject Focus Practice + Extra ALLEN Bank Loader (24 Dec 2026):
+// Subject Focus Practice + Extra ALLEN Bank Loader + Adaptive Harder Twin on Miss (24 Dec 2026):
 // 1) Automatically merges allen_tests_{maths{,_2},physics{,_2,_3},chemistry{,_2}}.json (JEE Advanced test papers, Phase 2),
 //    allen_do_yourself_maths{,_2}.json (in-theory Do Yourself drills, Phase 1), and
 //    allen_races_{maths_p1..3,physics_p1..4,chemistry_p1..2}.json (ALLEN Races & Sheets) in-place into MoonLab's
 //    live question banks (M.loadBank, M.bankPick, M.__hasAllenChapter, M.allenChapters) so they flow
 //    into Sprints/Raids/Bosses, Two-Phase Mastery Practice (Dojo), Mastery Exam (jeeProof), and Subject Focus.
 // 2) Sanitizes all loaded banks in-place: removes unsolvable missing-diagram / figure-label-dump /
-//    dangling-reference / garbled-PDF-math (empty parens, operator-only lines, stacked multi-question
-//    dumps, collapsed fraction operator soup) items and cleans PDF Symbol-font mojibake.
+//    dangling-reference / garbled-PDF-math items and cleans PDF Symbol-font mojibake + split unit exponents.
 // 3) Mounts Subject Focus Practice inside Study > Practice, scoped strictly to covered/started chapters
 //    for the chosen subject with Easy -> Hard adaptive ramp + explicit Easy/Medium/Hard/All difficulty
-//    controls and one-click Bad Q dismissal, without modifying daily Schedule Focus or Planner settings.
+//    controls, one-click Bad Q dismissal, and Adaptive Harder Twin remediation on wrong answers
+//    (background Iroha same-trap harder twin + instant local bank concept/difficulty-step fallback).
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.MoonLab || !window.MoonLab.PANELS) return;
@@ -20,6 +20,7 @@
   const PREFIX = { Maths: 'm-', Physics: 'p-', Chemistry: 'c-' };
   const ICON = { Maths: '📐', Physics: '⚡', Chemistry: '⚗️' };
   const L4 = 'ABCD';
+  const DIFF_RANK = { easy: 0, medium: 1, hard: 2 };
   const DIFF_META = {
     easy: { icon: '🟢', label: 'Easy' },
     medium: { icon: '🟡', label: 'Medium' },
@@ -237,6 +238,9 @@
     t = t.replace(/(\s)®(?=\s)/g, '$1→');
     t = t.replace(/(\s)´(?=\s)/g, '$1×').replace(/(\s)¸(?=\s)/g, '$1÷');
     t = t.replace(/\bD([A-Z]{3})\b/g, '△$1');
+    // Rejoin split PDF unit exponents like "2 m/s\n2\ndue west" -> "2 m/s² due west"
+    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s|m|cm|s)[ \t]*\n[ \t]*([23])[ \t]*\n[ \t]*/g, (_, u, p) => u + (p === '2' ? '²' : '³') + ' ');
+    t = t.replace(/\b(m\/s|cm\/s|km\/h|rad\/s)[ \t]*\n[ \t]*([23])\b/g, (_, u, p) => u + (p === '2' ? '²' : '³'));
     return t;
   }
 
@@ -293,6 +297,263 @@
     for (const s of SUBJS) { const hit = CH_LIST[s].find(x => x[0] === id); if (hit) return hit[1]; }
     return String(id || '').replace(/^[mpc]-/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   };
+
+  // ---- Adaptive Harder Twin on Miss: Concept/Trap Detection + Local Bank Twin Picker + Iroha Twin Generator ----
+  const CONCEPT_TRAPS = [
+    { key: 'kin-turnaround', label: 'Turnaround point: distance vs displacement', rx: /\b(?:distance\s+(?:covered|travelled|traveled)|retardation|decelerat|due\s+(?:east|west|north|south)|revers(?:e|es|ing)|turn(?:s|ing)?\s*(?:around|back)|comes?\s+to\s+rest|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)|n\s*th)\s+second)\b/i },
+    { key: 'kin-freefall', label: 'Vertical motion / free fall under gravity', rx: /\b(?:thrown\s+(?:vertically|upward|downward)|projected\s+vertically|dropped\s+from|tower|balloon|free\s*fall|maximum\s+height)\b/i },
+    { key: 'kin-calculus', label: 'Non-uniform acceleration (calculus kinematics)', rx: /\b(?:dx\/dt|dv\/dt|a\s*=\s*[-+]?\s*\d*[a-z]|v\s*=\s*[-+]?\s*\d*[a-z]|x\s*=\s*\d*t|function\s+of\s+(?:time|position|velocity)|instantaneous)\b/i },
+    { key: 'kin-relative', label: 'Relative velocity / river-boat / rain-man', rx: /\b(?:relative\s+velocity|swimmer|river|downstream|upstream|rain\s*drops?|umbrella|overtake|trains?\s+moving)\b/i },
+    { key: 'kin-projectile', label: 'Projectile trajectory & range/height', rx: /\b(?:projectile|angle\s+of\s+projection|horizontal\s+range|time\s+of\s+flight|inclined\s+plane)\b/i },
+    { key: 'dyn-friction', label: 'Static vs kinetic friction & direction reversal', rx: /\b(?:friction|limiting|coefficient\s+of|rough\s+(?:surface|incline|horizontal)|slipping|skidding)\b/i },
+    { key: 'math-modulus', label: 'Modulus equations, critical points & triangle inequality', rx: /\|\s*[^|]{1,40}\s*\||\bmodulus\b/i },
+    { key: 'math-log', label: 'Logarithm domain & variable-base restrictions', rx: /\blog(?:arithm|_|[\s(])|\bcharacteristic\b|\bmantissa\b/i },
+    { key: 'math-wavy', label: 'Rational inequalities & wavy-curve sign flips', rx: /\b(?:inequalit|wavy\s*curve|integral\s+solutions?|solution\s+set)\b|[≤≥<>]\s*0/i },
+    { key: 'math-quad', label: 'Quadratic roots, discriminant & parameter cases', rx: /\b(?:quadratic|discriminant|real\s+roots?|distinct\s+roots?|both\s+roots?)\b/i },
+    { key: 'math-sets', label: 'Set operations, Venn regions & cardinality', rx: /\b(?:subset|power\s+set|cardinality|venn|symmetric\s+difference|n\(A|A\s*[∪∩]\s*B)\b/i },
+    { key: 'chem-limiting', label: 'Limiting reagent, stoichiometry & percentage yield', rx: /\b(?:limiting\s+reagent|excess\s+reagent|percentage\s+yield|stoichiometr|moles?\s+of\s+.*produced|reacts?\s+with)\b/i },
+    { key: 'chem-conc', label: 'Concentration terms (molarity, molality, normality, dilution)', rx: /\b(?:molarity|molality|normality|mole\s+fraction|ppm|dilution|density\s+of\s+solution|w\/w|w\/v)\b/i },
+    { key: 'chem-atomic', label: 'Bohr model, spectra, de Broglie & quantum numbers', rx: /\b(?:bohr|lyman|balmer|paschen|de\s*broglie|heisenberg|quantum\s+number|orbital|nodes?|photoelectric|work\s+function)\b/i },
+    { key: 'chem-thermo', label: 'Thermodynamics sign conventions, work & enthalpy', rx: /\b(?:isothermal|adiabatic|reversible|irreversible|enthalpy|hess|internal\s+energy|entropy|gibbs)\b/i },
+    { key: 'chem-eq', label: 'Equilibrium Kp/Kc, degree of dissociation & Le Chatelier', rx: /\b(?:equilibrium|dissociation|le\s*chatelier|kp\b|kc\b|buffer|hydrolysis|solubility\s+product|ksp\b|common\s+ion)\b/i }
+  ];
+
+  const STOP_WORDS = new Set([
+    'find', 'value', 'values', 'what', 'which', 'following', 'correct', 'statement', 'statements', 'given', 'that',
+    'this', 'these', 'those', 'with', 'from', 'into', 'onto', 'over', 'under', 'then', 'than', 'when', 'where',
+    'have', 'has', 'had', 'will', 'would', 'shall', 'should', 'equal', 'equals', 'true', 'false', 'none', 'both',
+    'particle', 'body', 'object', 'system', 'number', 'numbers', 'real', 'integral', 'integer', 'find', 'calculate',
+    'determine', 'obtain', 'evaluate', 'solve', 'question', 'problem', 'allen', 'race', 'test', 'motion', 'starts'
+  ]);
+
+  function nextDifficultyUp(diff) {
+    if (diff === 'easy') return 'medium';
+    return 'hard';
+  }
+
+  function detectConceptTraps(q) {
+    const hay = [q && q.t, q && q.topic, q && q.sol].filter(Boolean).join(' ');
+    const out = [];
+    for (const c of CONCEPT_TRAPS) {
+      if (c.rx.test(hay)) out.push(c);
+    }
+    return out;
+  }
+
+  function extractConceptKeywords(q) {
+    const hay = norm([q && q.t, q && q.topic, q && q.sol].filter(Boolean).join(' '));
+    const seen = new Set();
+    for (const w of hay.split(' ')) {
+      if (w.length < 4 || /^\d+$/.test(w) || STOP_WORDS.has(w)) continue;
+      seen.add(w);
+    }
+    return [...seen].slice(0, 28);
+  }
+
+  function pickSimilarHarderFromBank(sf, bank, rem) {
+    if (!rem || !Array.isArray(bank) || !bank.length) return null;
+    const bad = (L().badBank) || {};
+    const used = new Set((sf && sf.usedIds) || []);
+    if (rem.fromBid) used.add(rem.fromBid);
+
+    const cands = bank.filter(b =>
+      b && b.t && b.ch === rem.ch && !used.has(b.id) && !bad[b.id] && !isBrokenQuestion(b)
+    );
+    if (!cands.length) return null;
+
+    const origRank = DIFF_RANK[rem.origDiff] ?? 0;
+    const targetRank = DIFF_RANK[rem.targetDiff] ?? Math.min(2, origRank + 1);
+    const remTrapKeys = new Set((rem.trapKeys || []));
+    const remKwSet = new Set((rem.keywords || []));
+    const remTopicNorm = norm(rem.topic || '');
+    const genericTopic = !remTopicNorm || /^allen\s+(o\s*[12]|s\s*[12]|jm|ja|ill|dy|race)/.test(remTopicNorm);
+
+    let best = null, bestScore = -1e9, bestTrapLabel = '';
+    for (const b of cands) {
+      const bTraps = detectConceptTraps(b);
+      const bKw = extractConceptKeywords(b);
+      let simScore = 0;
+      let sharedTrapLabel = '';
+
+      for (const t of bTraps) {
+        if (remTrapKeys.has(t.key)) {
+          simScore += 14;
+          if (!sharedTrapLabel) sharedTrapLabel = t.label;
+        }
+      }
+      let kwHits = 0;
+      for (const w of bKw) if (remKwSet.has(w)) kwHits++;
+      simScore += Math.min(18, kwHits * 3);
+
+      if (rem.fam && b.fam && b.fam === rem.fam) simScore += 8;
+      if (!genericTopic && b.topic && norm(b.topic) === remTopicNorm) simScore += 5;
+
+      const cDiff = questionDifficulty(b);
+      const cRank = DIFF_RANK[cDiff] ?? 1;
+      let diffScore = 0;
+      if (cRank === targetRank) diffScore += 10;
+      else if (cRank > origRank) diffScore += 8;
+      else if (cRank === origRank) diffScore += 3;
+      else diffScore -= 8;
+
+      if (origRank === 2 && (b.type === 'multi' || isAllenTestItem(b) || /^(JA|S-?2|O-?2)/i.test(String(b.ex || '')))) {
+        diffScore += 4;
+      }
+
+      const autoBonus = ((b.type || 'num') !== 'expr' && String(b.ex || '').toUpperCase() !== 'ILL') ? 4 : -4;
+      const total = simScore * 2 + diffScore + autoBonus;
+
+      if (total > bestScore) {
+        bestScore = total;
+        best = b;
+        bestTrapLabel = sharedTrapLabel || (rem.trapLabels && rem.trapLabels[0]) || (bTraps[0] && bTraps[0].label) || (chTitle(rem.ch) + ' — harder follow-up');
+      }
+    }
+    if (!best) return null;
+    const nq = normQuestion(best);
+    nq.remediateTwin = true;
+    nq.remediateSource = 'bank';
+    nq.remediateTrap = bestTrapLabel;
+    nq.remediateStep = rem.step || 1;
+    nq.remediateFromDiff = rem.origDiff;
+    return nq;
+  }
+
+  function buildAiTwinPrompt(rem) {
+    const chName = chTitle(rem.ch);
+    const trapHint = (rem.trapLabels && rem.trapLabels.length) ? rem.trapLabels.join('; ') : chName;
+    const diffSpec = rem.origDiff === 'easy'
+      ? 'Medium (slightly harder than the missed Easy question — add one realistic JEE twist while keeping the exact same core trap/turnaround)'
+      : rem.origDiff === 'medium'
+      ? 'Hard / JEE Advanced (slightly harder than the missed Medium question — keep the exact same core trap/turnaround with a sharper twist or 2-stage calculation)'
+      : 'Hard+ / JEE Advanced (slightly harder than the missed Hard question — keep the exact same core trap/turnaround with an extra constraint or parameter)';
+
+    const optsLine = Array.isArray(rem.origOpts) && rem.origOpts.length
+      ? '\nOriginal options: ' + rem.origOpts.map((o, i) => L4[i] + ') ' + o).join(' | ')
+      : '';
+
+    return `[exam twin — return ONLY a single valid JSON object, no markdown prose outside JSON]
+The student just missed this ${rem.subj} (${chName}) question in Subject Focus Practice:
+Question: ${rem.origText}${optsLine}
+Student's wrong answer: ${rem.yourAns}
+Correct answer: ${rem.origKey}${rem.origSol ? '\nSolution: ' + rem.origSol : ''}
+Likely trap/concept: ${trapHint}
+
+Create ONE brand-new JEE-style follow-up question that:
+1. Tests the EXACT SAME conceptual trap / turnaround (e.g., if they fell for displacement vs distance across a turnaround point v = 0, give a new turnaround-point distance problem; if they missed a domain restriction, give a new domain-restriction trap; etc.).
+2. Uses completely fresh numbers/setup and is ${diffSpec}.
+3. Is 100% self-contained (NO diagrams/figures needed) and uses clean plain Unicode maths (x², √, ≤, ≥, m/s² — NO LaTeX backslashes).
+4. Verify your own arithmetic twice! If type is "mcq", provide exactly 4 distinct options where opts[a] is the verified exact correct answer and one distractor is the classic trap answer. If type is "num", provide the exact verified numeric answer in "a" (number).
+
+Output ONLY this JSON schema:
+{"trap":"short 4-9 word description of the trap","t":"question text","type":"mcq","opts":["optA","optB","optC","optD"],"a":0,"u":"","sol":"concise 2-4 line step-by-step verification showing the exact turnaround/trap"}`;
+  }
+
+  function parseAiTwin(rawReply, rem) {
+    const raw = String(rawReply || '').trim();
+    if (!raw) return null;
+    const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
+    const body = fence ? fence[1].trim() : raw;
+    const start = body.indexOf('{'), end = body.lastIndexOf('}');
+    if (start < 0 || end <= start) return null;
+    let j;
+    try { j = JSON.parse(body.slice(start, end + 1)); } catch (e) { return null; }
+    if (!j || typeof j !== 'object') return null;
+
+    const t = cleanMathText(String(j.t || '').trim());
+    if (t.length < 20 || norm(t) === norm(rem.origText || '')) return null;
+    if (isBrokenQuestion({ t, type: j.type, opts: j.opts, a: j.a, aText: j.aText, sol: j.sol })) return null;
+
+    const ty = j.type === 'num' ? 'num' : 'mcq';
+    let opts, a, aText;
+    if (ty === 'mcq') {
+      if (!Array.isArray(j.opts) || j.opts.length !== 4) return null;
+      opts = j.opts.map(o => cleanMathText(String(o ?? '').trim()));
+      if (opts.some(o => !o) || new Set(opts.map(o => o.toLowerCase())).size < 4) return null;
+      let idx = Number(j.a);
+      if (!Number.isInteger(idx) && typeof j.a === 'string') {
+        const ch = j.a.trim().toUpperCase().charCodeAt(0) - 65;
+        if (ch >= 0 && ch <= 3) idx = ch;
+      }
+      if (!Number.isInteger(idx) || idx < 0 || idx > 3) return null;
+      a = idx;
+      aText = L4[idx];
+    } else {
+      const numVal = Number(String(j.a ?? '').replace(/[–−]/g, '-').trim());
+      if (!Number.isFinite(numVal)) return null;
+      a = numVal;
+      aText = String(numVal);
+    }
+
+    const sol = cleanMathText(String(j.sol || '').trim());
+    if (sol.length < 12) return null;
+    const trap = cleanMathText(String(j.trap || '').trim()).slice(0, 80)
+      || (rem.trapLabels && rem.trapLabels[0])
+      || (chTitle(rem.ch) + ' — same-trap twin');
+
+    return {
+      bid: 'sf-twin-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+      ch: rem.ch,
+      t,
+      type: ty,
+      opts,
+      a,
+      aText,
+      u: cleanMathText(String(j.u || '').trim()),
+      tol: 0.02,
+      sol,
+      ex: 'TWIN',
+      topic: trap,
+      fam: rem.fam || 'twin',
+      lv: rem.targetDiff === 'hard' ? 2 : 1,
+      diff: rem.targetDiff || 'medium',
+      allen: true,
+      remediateTwin: true,
+      remediateSource: 'iroha',
+      remediateTrap: trap,
+      remediateStep: rem.step || 1,
+      remediateFromDiff: rem.origDiff,
+      x: '',
+      ok: null,
+      checked: false,
+      loggedMiss: false,
+      at: Date.now()
+    };
+  }
+
+  // Runtime cache for in-flight / ready AI twins (never persisted to localStorage)
+  const twinCache = new Map();
+
+  function prefetchAiTwin(rem) {
+    if (!rem || !rem.id || typeof window.__kgAsk !== 'function') return null;
+    if (twinCache.has(rem.id)) return twinCache.get(rem.id);
+    const entry = { status: 'loading', q: null, promise: null };
+    entry.promise = (async () => {
+      try {
+        const prompt = buildAiTwinPrompt(rem);
+        const res = await window.__kgAsk('iroha', prompt);
+        const reply = res && typeof res.reply === 'string' ? res.reply : (typeof res === 'string' ? res : '');
+        const parsed = parseAiTwin(reply, rem);
+        if (parsed) {
+          entry.status = 'ready';
+          entry.q = parsed;
+          return parsed;
+        }
+        entry.status = 'failed';
+        return null;
+      } catch (e) {
+        entry.status = 'failed';
+        return null;
+      }
+    })();
+    twinCache.set(rem.id, entry);
+    if (twinCache.size > 12) {
+      const oldest = twinCache.keys().next().value;
+      if (oldest && oldest !== rem.id) twinCache.delete(oldest);
+    }
+    entry.promise.then(() => { try { M.render?.(); } catch (e) {} });
+    return entry;
+  }
 
   // ---- Site-wide extra bank integration (ALLEN JEE Advanced Test Papers + Do Yourself drills + Races & Sheets) ----
   const extraChapters = new Set();
@@ -416,8 +677,6 @@
       ]);
       if (Array.isArray(baseArr) && baseArr.length) {
         if (!extraMergedSubj[key]) {
-          // Sanitize base bank & merge extra ALLEN banks in-place so Subject Focus, Mastery Dojo,
-          // Mastery Exam, Sprints, Raids and Bosses never see missing-diagram or garbled PDF questions.
           mergeInPlace(baseArr, extras);
           extraMergedSubj[key] = true;
         }
@@ -444,7 +703,7 @@
 
   // ---- Subject Focus Practice UI & Session Logic ----
   // diff: 'ramp' (Easy -> Hard default), 'easy', 'medium', 'hard', 'all'
-  const ui = { subj: 'Maths', bankMode: 'allen', diff: 'ramp', exFilter: 'all', customChs: null, showPicker: false, loading: false, err: '' };
+  const ui = { subj: 'Maths', bankMode: 'allen', diff: 'ramp', exFilter: 'all', autoTwin: true, twinBusy: false, customChs: null, showPicker: false, loading: false, err: '' };
 
   function subjMatches(raw, subj) {
     const a = norm(raw), b = norm(subj);
@@ -798,12 +1057,13 @@
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Practice">
       <p class="kl-eyebrow">🎯 SUBJECT FOCUS PRACTICE · SEPARATE FROM SCHEDULE FOCUS</p>
       <h3>${ICON[subj]} ${esc(subj)} Focus</h3>
-      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered. Defaults to <b>Easy → Hard</b> (warms up on Easy/Medium before stepping up to JEE Advanced), or pick any fixed difficulty below. Never changes your daily schedule or Planner focus.</p>
+      <p class="kl-small">Drills questions strictly from the ${esc(subj)} chapters you have already covered. Defaults to <b>Easy → Hard</b> and automatically follows up any wrong answer with a <b>slightly harder twin testing the same trap</b>. Never changes your daily schedule or Planner focus.</p>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px">${subjBtns}</div>
       <div><p class="kl-small" style="margin-bottom:4px"><b>Covered ${esc(subj)} chapters (${selected.length}):</b></p>${pills}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Difficulty:</span>${diffBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Source:</span>${bankBtns}</div>
       <div class="kl-row" style="flex-wrap:wrap;gap:6px"><span class="kl-small">Exercise:</span>${exBtns}</div>
+      <div class="kl-row" style="flex-wrap:wrap;gap:6px"><button type="button" class="kl-ghost" data-a="sftwintoggle" aria-pressed="${ui.autoTwin}">${ui.autoTwin ? '✓ ' : ''}🔁 Harder same-trap twin on miss (${ui.autoTwin ? 'ON' : 'OFF'})</button></div>
       ${ui.err ? `<p class="kl-small" style="color:#ff9a9a">${esc(ui.err)}</p>` : ''}
       <div class="kl-row" style="flex-wrap:wrap;gap:8px">
         <button type="button" class="kl-primary" data-a="sfstart" ${!selected.length || ui.loading ? 'disabled' : ''}>${ui.loading ? `Loading ${esc(subj)} bank…` : `Start ${esc(subj)} Focus`}</button>
@@ -821,7 +1081,7 @@
     return `<section class="kl-card kl-stack" data-kg="subject-focus">
       <p class="kl-eyebrow">🎯 SUBJECT FOCUS COMPLETED · ${esc(sf.subj.toUpperCase())}</p>
       <h3>${ICON[sf.subj] || '🎯'} ${esc(sf.subj)} Focus · ${sf.right}/${sf.answered} right (${acc}%)</h3>
-      <p class="kl-small">Best streak: ${sf.bestStreak || 0} · Skipped: ${sf.skipped || 0} · Chapters drilled: ${Object.keys(sf.byCh || {}).length}</p>
+      <p class="kl-small">Best streak: ${sf.bestStreak || 0} · Traps cleared: ${sf.twinsCleared || 0} · Skipped: ${sf.skipped || 0} · Chapters drilled: ${Object.keys(sf.byCh || {}).length}</p>
       ${rows ? `<ul class="kl-small">${rows}</ul>` : ''}
       <div class="kl-row" style="flex-wrap:wrap;gap:8px">
         <button type="button" class="kl-primary" data-a="sfnew">Start another ${esc(sf.subj)} Focus</button>
@@ -847,7 +1107,8 @@
     const dm = DIFF_META[qDiff] || DIFF_META.medium;
     const badgeParts = [`${dm.icon} ${dm.label}`, chTitle(q.ch)];
     let exBadge = '';
-    if (q.ex === 'JA-TEST') exBadge = 'ALLEN JEE Adv Test';
+    if (q.remediateTwin) exBadge = q.remediateSource === 'iroha' ? '🔁 Iroha Harder Twin' : '🔁 ALLEN Harder Twin';
+    else if (q.ex === 'JA-TEST') exBadge = 'ALLEN JEE Adv Test';
     else if (q.ex === 'DY') exBadge = 'ALLEN Do Yourself';
     else if (q.ex === 'RACE') exBadge = 'ALLEN Race / Sheet';
     else if (q.ex === 'ILL') exBadge = 'ALLEN Illustration';
@@ -864,7 +1125,9 @@
     else badgeParts.push('Numerical');
 
     const curDiffMode = sf.diff || 'ramp';
-    const stageTxt = curDiffMode === 'ramp' ? ` · ${rampStage(sf).label}` : '';
+    const stageTxt = q.remediateTwin
+      ? ` · 🔁 Harder Twin #${q.remediateStep || 1}`
+      : (curDiffMode === 'ramp' ? ` · ${rampStage(sf).label}` : '');
     const liveDiffBtns = [
       ['ramp', 'Easy→Hard'],
       ['easy', 'Easy'],
@@ -874,6 +1137,11 @@
     ].map(([k, lbl]) =>
       `<button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sflivediff" data-v="${k}" aria-pressed="${curDiffMode === k}">${curDiffMode === k ? '✓ ' : ''}${lbl}</button>`
     ).join('');
+
+    const twinOn = sf.autoTwin !== false && ui.autoTwin !== false;
+    const twinBanner = q.remediateTwin
+      ? `<div class="kl-small" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(217,188,121,.5);background:rgba(217,188,121,.12)">🔁 <b>Same-trap practice (${esc((DIFF_META[q.remediateFromDiff] || DIFF_META.easy).label)} → ${esc(dm.label)}):</b> ${esc(q.remediateTrap || 'Practising the turnaround you just missed')}</div>`
+      : '';
 
     let inputHtml = '';
     if ((q.type === 'mcq' || q.type === 'multi') && Array.isArray(q.opts) && q.opts.length) {
@@ -904,15 +1172,37 @@
 
     let resultHtml = '';
     if (q.checked) {
+      const rem = !q.ok ? sf.remediate : null;
+      const cacheHit = rem && rem.id ? twinCache.get(rem.id) : null;
+      const twinReadyTag = cacheHit && cacheHit.status === 'ready'
+        ? ' (custom twin ready)'
+        : (cacheHit && cacheHit.status === 'loading' ? ' (crafting twin…)' : '');
+      const nextStepLabel = rem ? ((DIFF_META[rem.targetDiff] || DIFF_META.medium).label) : '';
+      const trapPreview = rem && rem.trapLabels && rem.trapLabels[0] ? rem.trapLabels[0] : '';
+
+      let actionBtns = '';
+      if (!q.ok && rem && twinOn) {
+        actionBtns = `<button type="button" class="kl-primary" data-a="sftwin" ${ui.twinBusy ? 'disabled' : ''}>${ui.twinBusy ? 'Crafting harder twin…' : `🔁 Practice harder twin (${esc(nextStepLabel)}) →`}</button>
+          <button type="button" class="kl-ghost" data-a="sfnext" ${ui.twinBusy ? 'disabled' : ''}>Skip twin · Next Q →</button>`;
+      } else {
+        actionBtns = `<button type="button" class="kl-primary" data-a="sfnext" ${ui.twinBusy ? 'disabled' : ''}>Next question →</button>` +
+          (!q.ok && rem ? `<button type="button" class="kl-ghost" data-a="sftwin" ${ui.twinBusy ? 'disabled' : ''}>${ui.twinBusy ? 'Crafting…' : `🔁 Harder twin (${esc(nextStepLabel)})`}</button>` : '');
+      }
+
+      const verdictTitle = q.ok
+        ? (q.remediateTwin ? '✔ Trap cleared! Nicely done.' : '✔ Correct!')
+        : '✘ Not this time';
+
       resultHtml = `<div class="kl-stack" style="padding:10px 12px;border-radius:10px;border:1px solid ${q.ok ? 'rgba(79,168,124,.5)' : 'rgba(217,107,107,.5)'};background:${q.ok ? 'rgba(79,168,124,.12)' : 'rgba(217,107,107,.12)'}">
-        <p style="margin:0"><b>${q.ok ? '✔ Correct!' : '✘ Not this time'}</b> · You: ${esc(formatYour(q))} · Key: <b>${esc(formatKey(q))}</b></p>
-        ${q.sol ? `<p class="kl-small" style="margin:4px 0 0"><b>ALLEN solution:</b> ${esc(q.sol)}</p>` : ''}
+        <p style="margin:0"><b>${verdictTitle}</b> · You: ${esc(formatYour(q))} · Key: <b>${esc(formatKey(q))}</b></p>
+        ${!q.ok && rem && twinOn ? `<p class="kl-small" style="margin:4px 0 0;opacity:.9">🔁 <b>Up next:</b> a slightly harder ${esc(nextStepLabel)} twin on ${esc(trapPreview || chTitle(q.ch))}${esc(twinReadyTag)}.</p>` : ''}
+        ${q.sol ? `<p class="kl-small" style="margin:4px 0 0"><b>${q.remediateSource === 'iroha' ? 'Solution' : 'ALLEN solution'}:</b> ${esc(q.sol)}</p>` : ''}
         <div class="kl-row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
-          <button type="button" class="kl-primary" data-a="sfnext">Next question →</button>
+          ${actionBtns}
           ${!q.ok && q.type === 'expr' ? '<button type="button" class="kl-ghost" data-a="sfselfok">Mark as right (self-verify)</button>' : ''}
           ${!q.ok && !q.loggedMiss ? '<button type="button" class="kl-ghost" data-a="sfmiss">Add to Spaced Reviews</button>' : (q.loggedMiss ? '<span class="kl-small">✓ Added to Spaced Reviews</span>' : '')}
           <button type="button" class="kl-ghost" data-a="sfiroha">Ask Iroha</button>
-          <button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q</button>
+          ${!q.remediateTwin ? '<button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q</button>' : ''}
         </div>
       </div>`;
     }
@@ -920,15 +1210,19 @@
     return `<section class="kl-card kl-stack" data-kg="subject-focus" aria-label="Subject Focus Session">
       <p class="kl-eyebrow">🎯 ${esc(sf.subj.toUpperCase())} FOCUS · IN SESSION · Q${qNo}${esc(stageTxt)}</p>
       <div class="kl-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
-        <span class="kl-small"><b>${sf.right || 0}/${sf.answered || 0}</b> right · streak <b>${sf.streak || 0}</b> · pool: ${sf.poolSize || 0} Qs across ${sf.chs.length} chapter${sf.chs.length === 1 ? '' : 's'}</span>
-        <button type="button" class="kl-ghost" data-a="sfend">End focus session</button>
+        <span class="kl-small"><b>${sf.right || 0}/${sf.answered || 0}</b> right · streak <b>${sf.streak || 0}</b>${sf.twinsCleared ? ` · traps cleared <b>${sf.twinsCleared}</b>` : ''} · pool: ${sf.poolSize || 0} Qs across ${sf.chs.length} chapter${sf.chs.length === 1 ? '' : 's'}</span>
+        <div class="kl-row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="kl-ghost" style="padding:2px 8px;font-size:.78rem" data-a="sftwintoggle" aria-pressed="${twinOn}" title="Automatically deal a slightly harder question with the same trap when you get one wrong">🔁 Twin on miss: ${twinOn ? 'ON' : 'OFF'}</button>
+          <button type="button" class="kl-ghost" data-a="sfend">End focus session</button>
+        </div>
       </div>
       <div class="kl-row" style="flex-wrap:wrap;gap:4px;align-items:center"><span class="kl-small" style="opacity:.8">Difficulty:</span>${liveDiffBtns}</div>
+      ${twinBanner}
       <div class="kl-small" style="opacity:.85">🏷️ ${esc(badgeParts.join(' · '))}</div>
       <p style="font-size:1.02rem;line-height:1.55;white-space:pre-wrap;margin:4px 0"><b>Q${qNo}.</b> ${esc(q.t)}</p>
       ${inputHtml}
       ${resultHtml}
-      ${!q.checked ? `<div class="kl-row" style="margin-top:4px;gap:8px;flex-wrap:wrap"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button><button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q (hide)</button></div>` : ''}
+      ${!q.checked ? `<div class="kl-row" style="margin-top:4px;gap:8px;flex-wrap:wrap"><button type="button" class="kl-ghost" data-a="sfiroha">Stuck? Ask Iroha</button>${!q.remediateTwin ? '<button type="button" class="kl-ghost" data-a="sfbad" title="Hide this broken/missing-diagram question permanently">🚫 Bad Q (hide)</button>' : ''}</div>` : ''}
     </section>`;
   }
 
@@ -936,6 +1230,30 @@
     const sf = L().subjFocus;
     if (sf && (sf.state === 'open' || sf.state === 'done')) return renderActiveCard(sf);
     return renderSetupCard();
+  }
+
+  function buildRemediationTarget(sf, q) {
+    const origDiff = q.diff || questionDifficulty(q);
+    const traps = detectConceptTraps(q);
+    return {
+      id: 'rem-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+      fromBid: q.bid,
+      ch: q.ch,
+      subj: sf.subj,
+      origDiff,
+      targetDiff: nextDifficultyUp(origDiff),
+      topic: q.topic || '',
+      fam: q.fam || '',
+      origText: q.t,
+      origOpts: Array.isArray(q.opts) ? q.opts.slice() : null,
+      origKey: formatKey(q),
+      yourAns: formatYour(q),
+      origSol: q.sol || '',
+      trapKeys: traps.map(t => t.key),
+      trapLabels: traps.map(t => t.label),
+      keywords: extractConceptKeywords(q),
+      step: (q.remediateStep || 0) + 1
+    };
   }
 
   function recordGrade(sf, q, isRight) {
@@ -946,15 +1264,22 @@
       sf.right = (sf.right || 0) + 1;
       sf.streak = (sf.streak || 0) + 1;
       sf.bestStreak = Math.max(sf.bestStreak || 0, sf.streak);
+      if (q.remediateTwin) sf.twinsCleared = (sf.twinsCleared || 0) + 1;
+      sf.remediate = null;
     } else {
       sf.streak = 0;
+      const rem = buildRemediationTarget(sf, q);
+      sf.remediate = rem;
+      if (sf.autoTwin !== false && ui.autoTwin !== false) {
+        prefetchAiTwin(rem);
+      }
     }
     sf.byCh = sf.byCh || {};
     const c = sf.byCh[q.ch] = sf.byCh[q.ch] || { n: 0, right: 0 };
     c.n++;
     if (q.ok) c.right++;
     L().seenQ = L().seenQ || {};
-    if (q.bid) L().seenQ[q.bid] = today();
+    if (q.bid && !q.remediateTwin) L().seenQ[q.bid] = today();
     M.save?.();
     M.render?.();
   }
@@ -985,6 +1310,7 @@
         bankMode: ui.bankMode,
         diff: ui.diff,
         exFilter: ui.exFilter,
+        autoTwin: ui.autoTwin !== false,
         state: 'open',
         start: Date.now(),
         answered: 0,
@@ -992,11 +1318,13 @@
         skipped: 0,
         streak: 0,
         bestStreak: 0,
+        twinsCleared: 0,
         poolSize: pool.length,
         usedIds: [],
         chCounts: {},
         byCh: {},
         lastFam: '',
+        remediate: null,
         cur: null
       };
       const q = pickNextQuestion(sf, bank);
@@ -1017,10 +1345,54 @@
     }
   }
 
+  async function dealHarderTwin() {
+    const sf = L().subjFocus;
+    if (!sf || sf.state !== 'open' || !sf.remediate) return dealNext(false);
+    const rem = sf.remediate;
+    ui.twinBusy = true;
+    M.render?.();
+
+    let twinQ = null;
+    try {
+      if (typeof window.__kgAsk === 'function') {
+        const entry = prefetchAiTwin(rem);
+        if (entry && entry.status === 'ready' && entry.q) {
+          twinQ = entry.q;
+        } else if (entry && entry.promise) {
+          twinQ = await Promise.race([
+            entry.promise,
+            new Promise(resolve => setTimeout(() => resolve(null), 12000))
+          ]);
+        }
+      }
+    } catch (e) {
+      twinQ = null;
+    }
+
+    const bank = await ensureBank(sf.subj);
+    if (!twinQ) {
+      twinQ = pickSimilarHarderFromBank(sf, bank, rem);
+    }
+
+    ui.twinBusy = false;
+    sf.remediate = null;
+    if (!twinQ) {
+      return dealNext(false);
+    }
+    sf.cur = twinQ;
+    sf.usedIds = (sf.usedIds || []).concat(twinQ.bid).slice(-200);
+    sf.chCounts = sf.chCounts || {};
+    sf.chCounts[twinQ.ch] = (sf.chCounts[twinQ.ch] || 0) + 1;
+    sf.lastFam = twinQ.fam || twinQ.bid;
+    M.save?.();
+    M.render?.();
+  }
+
   async function dealNext(asSkip) {
     const sf = L().subjFocus;
     if (!sf || sf.state !== 'open') return;
     if (asSkip) sf.skipped = (sf.skipped || 0) + 1;
+    sf.remediate = null;
     const bank = await ensureBank(sf.subj);
     const pool = filterPool(bank, sf.chs, sf.bankMode, sf.exFilter, sf.diff || 'ramp');
     sf.poolSize = pool.length;
@@ -1067,6 +1439,13 @@
       if ((d === 'easy' || d === 'medium') && ui.bankMode === 'tests') ui.bankMode = 'allen';
       if ((d === 'medium' || d === 'hard') && ui.bankMode === 'dy') ui.bankMode = 'allen';
       ui.err = '';
+      M.render?.();
+    },
+    sftwintoggle: () => {
+      ui.autoTwin = !ui.autoTwin;
+      const sf = L().subjFocus;
+      if (sf) sf.autoTwin = ui.autoTwin;
+      M.save?.();
       M.render?.();
     },
     sflivediff: async b => {
@@ -1134,6 +1513,8 @@
       sf.right = (sf.right || 0) + 1;
       sf.streak = (sf.streak || 0) + 1;
       sf.bestStreak = Math.max(sf.bestStreak || 0, sf.streak);
+      if (q.remediateTwin) sf.twinsCleared = (sf.twinsCleared || 0) + 1;
+      sf.remediate = null;
       if (sf.byCh && sf.byCh[q.ch]) sf.byCh[q.ch].right++;
       M.save?.();
       M.render?.();
@@ -1164,13 +1545,14 @@
       const msg = `Help me with this ${sf.subj} (${chTitle(q.ch)}${q.ex ? ', ALLEN ' + q.ex : ''}) question:\n${q.t}${optsTxt}${q.x ? '\nMy attempt: ' + formatYour(q) : ''}`;
       window.__irohaAsk?.(msg);
     },
+    sftwin: () => dealHarderTwin(),
     sfnext: () => dealNext(false),
     sfskip: () => dealNext(true),
     sfend: () => {
       const sf = L().subjFocus;
       if (!sf) return;
       if (!sf.answered) { L().subjFocus = null; }
-      else { sf.state = 'done'; sf.cur = null; sf.doneAt = Date.now(); }
+      else { sf.state = 'done'; sf.cur = null; sf.remediate = null; sf.doneAt = Date.now(); }
       M.save?.();
       M.render?.();
     },
@@ -1219,6 +1601,13 @@
     hydrateExtraItem,
     isAllenRaceItem,
     questionDifficulty,
+    nextDifficultyUp,
+    detectConceptTraps,
+    extractConceptKeywords,
+    pickSimilarHarderFromBank,
+    buildAiTwinPrompt,
+    parseAiTwin,
+    dealHarderTwin,
     rampStage,
     filterPool,
     pickNextQuestion,
