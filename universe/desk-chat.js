@@ -92,3 +92,12 @@
   }
   window.KDChat = { make };
 })();
+
+// Auto-load dedicated Homeworks section inside Lecture Scroll on Ayan's desk
+try {
+  if (typeof document !== 'undefined' && window.MoonLab && !window.KgHomeworkScroll && !document.querySelector('script[src*="universe/homework-scroll.js"]')) {
+    const hs = document.createElement('script');
+    hs.src = 'universe/homework-scroll.js';
+    (document.head || document.body || document.documentElement).appendChild(hs);
+  }
+} catch (e) {}
