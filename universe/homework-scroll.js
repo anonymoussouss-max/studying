@@ -129,9 +129,10 @@
     if (rm) tags.push('RACE #' + rm[1].replace(/\-/g, ', #'));
     const dm = /dpp[\s_\-#]*(\d{1,2})/i.exec(raw);
     if (dm) tags.push('DPP #' + dm[1]);
-    if (/\bhcv\b/i.test(raw)) tags.push('HCV');
-    if (/\bsheet\b/i.test(raw)) tags.push('Sheet');
-    const em = /\b(o[\-\s]?[123]|s[\-\s]?[123])\b/i.exec(raw);
+    const tagText = raw.replace(/_/g, ' ');
+    if (/\bhcv\b/i.test(tagText)) tags.push('HCV');
+    if (/\bsheet\b/i.test(tagText)) tags.push('Sheet');
+    const em = /\b(o[\-\s]?[123]|s[\-\s]?[123])\b/i.exec(tagText);
     if (em) tags.push(em[1].toUpperCase().replace(/\s+/, '-'));
 
     const clean = cleanFilename(raw);

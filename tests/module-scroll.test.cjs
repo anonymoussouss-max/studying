@@ -79,11 +79,11 @@ Parikshit : Q1,Q2,Q4,Q6,Q7,Q8,Q9,Q10,Q11,Q12,Q13`;
   const pwItems = MS.parseHomeworkText(pwSlide, { subj: 'Maths', ch: 'm-basic-mathematics' });
   assert.equal(pwItems.length, 3);
   assert.equal(pwItems[0].sectionKey, 'prarambh');
-  assert.deepEqual(pwItems[0].qs, [26, 27, 28, 34, 35, 36, 37, 38, 39, 40]);
+  assert.deepEqual(Array.from(pwItems[0].qs), [26, 27, 28, 34, 35, 36, 37, 38, 39, 40]);
   assert.equal(pwItems[1].sectionKey, 'prabal');
   assert.equal(pwItems[1].complete, true);
   assert.equal(pwItems[2].sectionKey, 'parikshit');
-  assert.deepEqual(pwItems[2].qs, [1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(Array.from(pwItems[2].qs), [1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
 
   // ALLEN Sets & Relations Races + Exercises
   const allenSlide = `HOMEWORK (Sets & Relations)
@@ -94,12 +94,12 @@ Races 2, 3`;
   const alItems = MS.parseHomeworkText(allenSlide, { subj: 'Maths' });
   assert.equal(alItems.length, 5);
   assert.equal(alItems[0].sectionKey, 'race-1');
-  assert.deepEqual(alItems[0].qs, [1, 2, 3, 4, 5, 7]);
+  assert.deepEqual(Array.from(alItems[0].qs), [1, 2, 3, 4, 5, 7]);
   assert.equal(alItems[0].ch, 'm-sets-relations-functions');
   assert.equal(alItems[1].sectionKey, 'o-1');
-  assert.deepEqual(alItems[1].qs, [1, 2, 3, 4, 5, 6, 10]);
+  assert.deepEqual(Array.from(alItems[1].qs), [1, 2, 3, 4, 5, 6, 10]);
   assert.equal(alItems[2].sectionKey, 'dy');
-  assert.deepEqual(alItems[2].qs, [1, 2, 3]);
+  assert.deepEqual(Array.from(alItems[2].qs), [1, 2, 3]);
   assert.equal(alItems[3].sectionKey, 'race-2');
   assert.equal(alItems[3].complete, true);
   assert.equal(alItems[4].sectionKey, 'race-3');
@@ -138,11 +138,11 @@ test('indexModulePages maps sections, question page numbers, and answer key page
   const matched = MS.matchHomeworkToModules(hw, modules, { subj: 'Maths', ch: 'm-sets-relations-functions' });
 
   assert.equal(matched[0].modId, 'm1', 'Race #1 matches the Sets Race PDF');
-  assert.deepEqual(matched[0].pages, [1, 2], 'Q1 on p.1 and Q5 on p.2');
+  assert.deepEqual(Array.from(matched[0].pages), [1, 2], 'Q1 on p.1 and Q5 on p.2');
   assert.equal(matched[0].answerKeyPage, 4, 'resolves Answer Key page');
 
   assert.equal(matched[1].modId, 'm2', 'Ex O-1 matches the Sets Module PDF');
-  assert.deepEqual(matched[1].pages, [2], 'Q10 jumps straight to p.2');
+  assert.deepEqual(Array.from(matched[1].pages), [2], 'Q10 jumps straight to p.2');
   assert.equal(matched[1].answerKeyPage, 3);
 });
 

@@ -161,7 +161,10 @@ Good orders: anything due soonest first, especially overdue work; then work that
     }
     if (window.__kgRepairing && ws.lastSaid) {
       const chatQ = C.proseQuestion(ws.lastSaid);
-      if (chatQ) {
+      // Shared variables and constants can make unrelated numbered problems look alike.
+      if (/^Q(?:uestion)?\s*#?\s*\d{1,2}\s*[:.)-]/i.test(chatQ)) {
+        nextO.q = chatQ;
+      } else if (chatQ) {
         const ct = sigToks(chatQ), qt = new Set(sigToks(nextO.q));
         const shared = ct.filter(w => qt.has(w)).length;
         if (ct.length >= 2 && shared < Math.ceil(ct.length * 0.4)) nextO.q = chatQ;
