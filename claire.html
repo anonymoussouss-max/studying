@@ -126,7 +126,7 @@ html[data-time=night] .cd-pal img{filter:brightness(.8) saturate(.9) drop-shadow
 @media (max-width:560px){#cd-closed .cdc-t{font-size:19px}#cd-closed .cdc-row{gap:8px}}
 /* phones: the task tick was 13 px, now a 24 px box with room around it */
 input[type=checkbox][data-a=tick]{inline-size:24px;block-size:24px;margin:10px 10px 10px 0;flex:none;cursor:pointer}
-</style></head><body>
+</style><link rel="stylesheet" href="jade.css" data-page="claire"></head><body>
 <div id="cd-stage" role="group" aria-label="Objects in the painting"></div>
 <button id="cd-dock" type="button" data-a="talk" data-who="kaguya" aria-label="Chat with Kaguya and Iroha"><img src="kaguya-p-idle.webp" alt=""><img src="iroha-idle.webp" alt="">Chat</button>
 <header id="cd-top"><h1>Claire's Desk</h1><span class="cd-where" id="cd-where"></span><span class="cd-sp"></span>
@@ -227,6 +227,7 @@ input[type=checkbox][data-a=tick]{inline-size:24px;block-size:24px;margin:10px 1
   function paint() {
     const t = isNight() ? 'night' : 'day', dev = phone() ? 'phone' : 'desktop';
     document.documentElement.dataset.time = t;
+    document.body.classList.toggle('cd-home', place === 'quarters');
     const st = $('cd-stage');
     st.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`); document.body.style.setProperty('--art', `url(art/claire/${place}-${t}-${dev}.webp)`);
     st.innerHTML = place === 'quarters' && dev === 'desktop' ? SPOTS.map(([n, p, x, y, w, h]) =>
@@ -638,7 +639,7 @@ input[type=checkbox][data-a=tick]{inline-size:24px;block-size:24px;margin:10px 1
 
   /* ---------- Iroha and Kaguya in the study (desktop): a short line now and then, drawn only from her own desk ----------
      The same companions as on Ayan's desk, with their own lines for Claire. Nothing here leaves the device. A tap opens the conversation. */
-  const PALS = { iroha: { img: 'quarters/iroha-desk.webp', box: [292, 585, 186, 310] }, kaguya: { img: 'quarters/kaguya-still.webp', box: [1452, 640, 220, 249] } };
+  const PALS = { iroha: { img: 'quarters/iroha-desk.webp', box: [292, 585, 186, 310] }, kaguya: { img: 'quarters/kaguya-seated.webp', box: [1452, 640, 220, 249] } };
   let say = null, sayN = 0;
   function palLines(w) {
     const n = nowMin(), tp = todayPlan(), open = S.todos.filter(x => !x.done), m = minsOn(ymd()), R = S.routine, I = w === 'iroha', L = [];
@@ -652,11 +653,15 @@ input[type=checkbox][data-a=tick]{inline-size:24px;block-size:24px;margin:10px 1
     if (open.some(x => x.egg && !S.gu[x.egg])) L.push(I ? 'An egg is waiting on one of your tasks. Finishing it wakes the Gu.' : 'Something is sleeping on your task list. Finish a task and see what wakes.');
     return L;
   }
-  function palSay() {
+  function palSay(who) {
     if (place !== 'quarters' || phone() || S.routine.pals === false || document.hidden) return;
-    const w = sayN++ % 2 ? 'kaguya' : 'iroha', L = palLines(w); if (!L.length) return;
-    say = { w, text: L[Math.floor(Date.now() / 60000) % L.length], until: Date.now() + 15000 }; paint();
-    setTimeout(() => { if (say && Date.now() >= say.until) { say = null; paint(); } }, 15100);
+    const w = who || (sayN++ % 2 ? 'kaguya' : 'iroha'), L = palLines(w); if (!L.length) return;
+    say = { w, text: L[Math.floor(Date.now() / 60000) % L.length], until: Date.now() + 15000 };
+    const fragment = document.createElement('template');
+    fragment.innerHTML = palsHTML();
+    const line = fragment.content.querySelector('.cd-say');
+    if (line) $('cd-stage').append(line);
+    setTimeout(() => { if (say && Date.now() >= say.until) { say = null; $('cd-stage').querySelector('.cd-say')?.remove(); } }, 15100);
   }
   const palsHTML = () => S.routine.pals === false ? '' : Object.entries(PALS).map(([w, p]) => `<button type="button" class="cd-pal" data-a="talk" data-who="${w}" aria-label="Talk to ${WHO[w]}" style="${pct(...p.box)}"><img src="${p.img}" alt=""></button>`).join('')
     + (say && say.until > Date.now() ? `<div class="cd-say" role="status" style="left:${(PALS[say.w].box[0] / 19.2).toFixed(2)}%;top:${(PALS[say.w].box[1] / 10.8).toFixed(2)}%"><b>${WHO[say.w]}</b>${esc(say.text)}<button type="button" data-a="hush" aria-label="Close">×</button></div>` : '');
@@ -758,7 +763,10 @@ input[type=checkbox][data-a=tick]{inline-size:24px;block-size:24px;margin:10px 1
   matchMedia('(max-aspect-ratio:4/5)').addEventListener('change', paint);
   window.ClaireDesk = { get state() { return S; }, PLACES, SPOTS, SHELF, go };
   fromHash();
-  setTimeout(palSay, 4000); setInterval(palSay, 50000);
+  // Companion lines are available on demand without interrupting the study.
+  $('cd-stage').addEventListener('focusin', e => {
+    if (e.target.matches('.cd-pal:focus-visible') && !say) palSay(e.target.dataset.who);
+  });
   if (LINK) beat().then(() => sharePlan()).then(() => publishGu());
 })();
 </script>
