@@ -8555,7 +8555,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   M.parseJeeSet = parseJeeSet;
   async function writeJeeSynthesis(chs, n, avoid, focus, types) {
     if (!n || n <= 0) return [];
-    const prompt = `[synthesis request, not typed by me] Write ${n} ORIGINAL JEE Advanced multi-concept synthesis problem${n === 1 ? '' : 's'} for the chapter "${chName(chs[0])}" (${chap(chs[0])?.subj || ''}). ${focus}\nEach problem must combine at least 3 distinct properties/substitutions of this chapter. Do not copy any existing question.${avoid && avoid.length ? '\nAvoid these stems: ' + avoid.slice(0, 6).map(t => String(t).slice(0, 70)).join(' | ') : ''}\nReturn strict JSON only: {"q":[{"t":"question","type":"mcq","opts":["option A","option B","option C","option D"],"a":0,"sol":"short solution","c":0},{"t":"question","type":"multi","opts":["option A","option B","option C","option D"],"a":[0,2],"sol":"short solution","c":0},{"t":"question","type":"num","a":12.5,"u":"","tol":0.01,"sol":"short solution","c":0}]} using the requested types.`;
+    const prompt = `[synthesis request, not typed by me] Write ${n} ORIGINAL JEE Advanced multi-concept synthesis problem${n === 1 ? '' : 's'} for the chapter "${chName(chs[0])}" (${chap(chs[0])?.subj || ''}). ${focus}\nEach problem must combine at least 3 distinct properties/substitutions of this chapter. Require a non-obvious intermediate inference and a boundary, sign, or limiting-case check. Reject direct substitution and routine arithmetic. Solve independently, verify all options and include the decisive steps in the solution. Do not copy any existing question.${avoid && avoid.length ? '\nAvoid these stems: ' + avoid.slice(0, 6).map(t => String(t).slice(0, 70)).join(' | ') : ''}\nReturn strict JSON only: {"q":[{"t":"question","type":"mcq","opts":["option A","option B","option C","option D"],"a":0,"sol":"short solution","c":0},{"t":"question","type":"multi","opts":["option A","option B","option C","option D"],"a":[0,2],"sol":"short solution","c":0},{"t":"question","type":"num","a":12.5,"u":"","tol":0.01,"sol":"short solution","c":0}]} using the requested types.`;
     let parsed = [];
     for (let k = 0; k < 2 && !parsed.length; k++) {
       const r = await ask('iroha', prompt);
@@ -8835,12 +8835,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const skillKey = b => String(b.skill || b.topic || 'core').toLowerCase().trim();
     const famKey = b => b.fam || (b.id ? b.id.replace(/-v\d+$/, '') : b.t.slice(0, 30));
 
-    const takeFrom = (cands, tagFlavor, preferHard) => {
+    const takeFrom = (cands, tagFlavor) => {
       let arr = cands.filter(b => !picked.some(p => p.bid === b.id));
       const unseen = arr.filter(b => !usedIds.has(b.id) && !L.seenQ[b.id]);
       const notRecent = arr.filter(b => !usedIds.has(b.id));
       arr = (unseen.length ? unseen : notRecent.length ? notRecent : arr).slice().sort(() => Math.random() - 0.5);
-      if (preferHard) arr = arr.filter(b => b.lv || b.tier === 'proof').concat(arr.filter(b => !b.lv && b.tier !== 'proof'));
+      const rank = globalThis.KgChallenge?.rank || (b => Number(b.lv) || 0);
+      arr.sort((a, b) => rank(b) - rank(a));
       const diffFam = arr.find(b => !pickedFams.has(famKey(b))) || arr[0];
       if (!diffFam) return false;
       pickedFams.add(famKey(diffFam));
@@ -8851,7 +8852,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
         type: qt, opts: diffFam.opts, sol: diffFam.sol || '',
         topic: diffFam.topic || '', skill: diffFam.skill || diffFam.topic || 'core setup',
         fam: famKey(diffFam), bid: diffFam.id, src: 'bank', lv: Number(diffFam.lv) || 0,
-        allenPhase: diffFam.allenPhase == null ? undefined : Number(diffFam.allenPhase), ex: diffFam.ex || '', allen: diffFam.allenPhase != null,
+        allenPhase: diffFam.allenPhase == null ? undefined : Number(diffFam.allenPhase), ex: diffFam.ex || '', allen: diffFam.src !== 'challenge' && diffFam.allenPhase != null,
         flavor: tagFlavor
       };
       picked.push(q);
@@ -8861,11 +8862,11 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     // Repair mode: 3 targeted twins on shaky/slow skills + 2 spaced checks
     if (shakySkills.length && !escalate) {
       for (const sName of shakySkills.slice(0, 3)) {
-        takeFrom(pool.filter(b => skillKey(b) === sName), picked.length === 0 ? 'PW Notes Repair' : picked.length === 1 ? 'ALLEN Shortcut Repair' : 'Targeted Twin', false);
+        takeFrom(pool.filter(b => skillKey(b) === sName), picked.length === 0 ? 'PW Notes Repair' : picked.length === 1 ? 'ALLEN Shortcut Repair' : 'Targeted Twin');
       }
       for (const sName of warmingSkills.concat(solidSkills)) {
         if (picked.length >= 5) break;
-        takeFrom(pool.filter(b => skillKey(b) === sName), 'Spaced Retention', true);
+        takeFrom(pool.filter(b => skillKey(b) === sName), 'Spaced Retention');
       }
     }
 
@@ -8875,16 +8876,16 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     const alTerms = notes.allenTopics.map(t => String(t || '').trim().split(/\s+/)[0]).filter(w => w && w.length > 3).map(escRe);
     // Slot A: PW Rigor / multi-step derivation flavor
     const pwRe = new RegExp(pwTerms.length ? pwTerms.join('|') : 'equation|root|sum|prove|value', 'i');
-    if (picked.length < 5) takeFrom(pool.filter(b => pwRe.test((b.topic || '') + ' ' + (b.t || ''))), 'PW Notes · Multi-Step Rigor', escalate);
+    if (picked.length < 5) takeFrom(pool.filter(b => pwRe.test((b.topic || '') + ' ' + (b.t || ''))), 'PW Notes · Multi-Step Rigor');
 
     // Slot B: ALLEN Kota heuristic / boundary / graphical / count flavor
     const alRe = new RegExp(alTerms.length ? alTerms.join('|') : 'how many|minimum|maximum|graph|case|configuration|range', 'i');
-    if (picked.length < 5) takeFrom(pool.filter(b => alRe.test((b.topic || '') + ' ' + (b.t || ''))), 'ALLEN Notes · Boundary & Speed', escalate);
+    if (picked.length < 5) takeFrom(pool.filter(b => alRe.test((b.topic || '') + ' ' + (b.t || ''))), 'ALLEN Notes · Boundary & Speed');
 
-    // Fill remaining up to 5 with distinct skill families (escalating to hard/proof-tier on 5/5 or wave >= 2)
+    // Fill the five slots with distinct skill families, strongest first within the unlocked phase.
     const flavors = ['Core Sub-Skill', 'PW + ALLEN Synthesis', 'Proof-Tier Edge Case', 'Spaced Retention Check', 'Dual-Note Wildcard'];
     while (picked.length < Math.min(5, pool.length)) {
-      const ok = takeFrom(pool, flavors[picked.length % flavors.length], escalate || waveNo >= 2);
+      const ok = takeFrom(pool, flavors[picked.length % flavors.length]);
       if (!ok) break;
     }
     picked.forEach(q => { if (q.bid) L.seenQ[q.bid] = today(); });
@@ -10534,7 +10535,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
       const f = String(subj).toLowerCase() + '.json';
       const [base, allen] = await Promise.all([fetchBankList(f), fetchBankList('allen_' + f)]);
       for (const q of allen) if (q && q.ch) allenChapters.add(q.ch);
-      const merged = mergeBankList(subj, base, allen);
+      const merged = mergeBankList(subj, base.concat(globalThis.KgChallenge?.bySubject[subj] || []), allen);
       if (merged.length) return banks[subj] = merged;
       delete bankLoads[subj];
       return [];
@@ -10559,7 +10560,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const toQ = b => {
     const type = b.type || 'num';
     const a = (type === 'mcq' || type === 'multi' || type === 'expr') ? normBankA(Object.assign({}, b, { type })) : (Number.isFinite(Number(b.a)) ? Number(b.a) : b.a);
-    return { t: b.t, a, aText: b.aText || (type === 'mcq' ? 'ABCD'[Number(a)] : undefined), u: b.u || '', tol: b.tol || .01, ch: b.ch, type, opts: b.opts, sol: b.sol, topic: b.topic || '', skill: b.skill || b.topic || 'core', fam: b.fam || (b.id ? String(b.id).replace(/-v\d+$/, '').replace(/#.*$/, '') : ''), tier: b.tier || '', bid: b.id, src: 'bank', lv: Number(b.lv) || 0, allenPhase: b.allenPhase == null ? undefined : Number(b.allenPhase), ex: b.ex || '', allen: b.allenPhase != null };
+    return { t: b.t, a, aText: b.aText || (type === 'mcq' ? 'ABCD'[Number(a)] : undefined), u: b.u || '', tol: b.tol || .01, ch: b.ch, type, opts: b.opts, sol: b.sol, topic: b.topic || '', skill: b.skill || b.topic || 'core', fam: b.fam || (b.id ? String(b.id).replace(/-v\d+$/, '').replace(/#.*$/, '') : ''), tier: b.tier || '', bid: b.id, src: 'bank', lv: Number(b.lv) || 0, allenPhase: b.allenPhase == null ? undefined : Number(b.allenPhase), ex: b.ex || '', allen: b.src !== 'challenge' && b.allenPhase != null };
   };
   // Unseen first, one version of each formula before a second; `again` reaches for older ones when nothing new is left.
   M.bankPick = async (chs, n, o = {}) => {
@@ -10582,7 +10583,8 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     for (const b of pool.filter(b => !L.seenQ[b.id]).sort(() => Math.random() - .5)) { const f = b.fam || String(b.id).replace(/-v\d+$/, '').replace(/#.*$/, ''); (fams.has(f) ? rest : first).push(b); fams.add(f); }
     let list = first.concat(rest);
     // proofs, mocks and hard sprints reach for the hard tier first
-    if (o.hard) list = list.filter(b => b.lv).concat(list.filter(b => !b.lv));
+    const rank = globalThis.KgChallenge?.rank || (b => Number(b.lv) || 0);
+    if (o.hard || o.jee) list.sort((a, b) => rank(b) - rank(a));
     if (o.again) list = list.concat(pool.filter(b => L.seenQ[b.id]).sort((a, b) => String(L.seenQ[a.id]).localeCompare(String(L.seenQ[b.id]))));
     if (o.jee) {
       const want = { mcq: 4, multi: 3, num: 3 }, out = [], used = new Set();
@@ -10603,7 +10605,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   window.__kgDrill = async () => {
     const b = M.block(), sub = b ? ({ maths: 'Maths', physics: 'Physics', chemistry: 'Chemistry' })[b.bucket] : null;
     const started = CHAPS.filter(c => (!sub || c.subj === sub) && (L.ch[c.id]?.c || 0) >= 1).map(c => c.id);
-    const qs = await M.bankPick(started.length ? started : CHAPS.filter(c => !sub || c.subj === sub).map(c => c.id), 1, { mixed: true, again: true }), q = qs[0]; if (!q) return null;
+    const qs = await M.bankPick(started.length ? started : CHAPS.filter(c => !sub || c.subj === sub).map(c => c.id), 1, { mixed: true, hard: true, again: true }), q = qs[0]; if (!q) return null;
     const text = `${q.t}${q.opts ? '\n' + q.opts.map((o, k) => 'ABCD'[k] + ') ' + o).join('\n') : ''}`;
     return `[Ask me this exact problem from the question bank, word for word, then wait for my answer. Do not reveal the key or the method until I've answered. When I answer, check it against the key. Problem: "${text}". Key: ${M.keyText(q)}. Worked solution, for you only until I've answered: ${q.sol || 'not given'}.]`;
   };
@@ -27445,6 +27447,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 </script>
 <script src="universe/desk.js"></script>
 <!-- Homework extends the module tab bar in both lecture views. Mount in order. -->
+<script src="universe/challenge.js"></script>
 <script src="universe/module-scroll.js"></script>
 <script src="universe/homework-scroll.js"></script>
 <script src="universe/desk-chat.js"></script>
