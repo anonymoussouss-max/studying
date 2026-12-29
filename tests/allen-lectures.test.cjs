@@ -221,3 +221,18 @@ test('ALLEN mode reads the ALLEN syllabus view: ALLEN-only chapters keep their o
   assert.deepStrictEqual(view.courses.a11phy.chapters.map(c => c[0]), ['Kinematics 1D', 'Friction']);
   assert.strictEqual(view.courses.a11phy.done[0], 9, 'ALLEN lecture progress stays the max of the two sources');
 });
+
+test('stale Maths with a short unfinished lecture still schedules Physics and Chemistry lectures instead of independent problems', () => {
+  const D = '2026-12-29', ctx = { actual14: { maths: 300, physics: 200, chem: 0 }, loggedAny: true, diplomaToday: 0, noCExam: true, used: 0 };
+  const allen = SP.seedAllenSyllabus();
+  allen.pos.maths = { active: true, course: 'a11maths', ci: 0, chapter: 'Sets and Relations', lec: 2, of: 5, spent: 120 };
+  allen.lastFin = { maths: '2026-12-20' };
+  allen.skipRev = ['Sets and Relations · lecture 2'];
+  const d = SP.templateDay({ syl: SP.seedSyllabus(), allen, lecSource: 'ALLEN', sched: { wake: { [D]: 810 }, focus: { [D]: 'chem' } } }, D, 2, 860, ctx);
+  const study = d.rows.filter(r => r.kind === 'study' && r.e > r.s);
+  assert.ok(study.some(r => /^Finish Sets and Relations · lecture 2/.test(r.title)), 'stale Maths lecture stays scheduled');
+  assert.ok(study.some(r => r.subj === 'chem' && /^Watch /.test(r.title)), 'Chemistry lecture is scheduled beside it');
+  assert.ok(study.some(r => r.subj === 'physics' && /^Watch /.test(r.title)), 'Physics lecture is scheduled beside it');
+  const pracMins = study.filter(r => /independent problems/.test(r.title)).reduce((n, r) => n + r.e - r.s, 0);
+  assert.ok(pracMins <= 60, 'independent problems only fill short leftovers, got ' + pracMins + ' min');
+});
