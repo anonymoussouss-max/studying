@@ -1647,10 +1647,12 @@ body.habit-shh #hb-session-card {text-align:center;}
         any=true;t=Math.max(...one.map(x=>x[1]));}
       return {st,brk,moved,mins,lecs,end:t};};
     const perms=a=>a.length<2?[a]:a.flatMap((x,i)=>perms(a.slice(0,i).concat(a.slice(i+1))).map(r=>[x].concat(r)));
-    // as many lectures as fit; with the same number, the day's focus keeps its lecture (8 Dec 2026), then the most study
+    // as many lectures as fit; a stale subject keeps its lecture first so other subjects can sit beside it without pushing it out
+    const stNeed=o.pkgs.find(p=>p.stale&&p.lec>0)?.subj||null;
+    const sk=r=>stNeed?(r.st.some(x=>x.subj===stNeed&&x.part==='lec')?1:0):0;
     const fk=r=>r.st.some(x=>x.subj===o.pkgFocus&&x.part==='lec')?1:0;
-    let best=null;for(const ord of perms(o.pkgs)){const r=lay(ord);if(!best||r.lecs>best.lecs||(r.lecs===best.lecs&&(fk(r)>fk(best)||(fk(r)===fk(best)&&r.mins>best.mins))))best=r;}
-    if(best&&best.lecs<o.pkgs.length&&Array.isArray(o.pkgs.alt)){const z=best.lecs;for(const ord of perms(o.pkgs.alt)){const r=lay(ord);if(r.lecs>best.lecs||(r.lecs>z&&r.lecs===best.lecs&&r.mins>best.mins)||(!z&&r.lecs&&r.lecs===best.lecs&&r.mins>best.mins))best=r;}}
+    let best=null;for(const ord of perms(o.pkgs)){const r=lay(ord);if(!best||sk(r)>sk(best)||(sk(r)===sk(best)&&(r.lecs>best.lecs||(r.lecs===best.lecs&&(fk(r)>fk(best)||(fk(r)===fk(best)&&r.mins>best.mins))))))best=r;}
+    if(best&&best.lecs<o.pkgs.length&&Array.isArray(o.pkgs.alt)){const z=best.lecs;for(const ord of perms(o.pkgs.alt)){const r=lay(ord);if(sk(r)<sk(best))continue;if(sk(r)>sk(best)||r.lecs>best.lecs||(r.lecs>z&&r.lecs===best.lecs&&r.mins>best.mins)||(!z&&r.lecs&&r.lecs===best.lecs&&r.mins>best.mins))best=r;}}
     best=best||{st:[],brk:[],moved:[]};
     for(const x of best.st)study.push(Object.assign({},x));
     for(const [s,e] of best.brk)seg.push({s,e,kind:'life',id:'brk-'+s,title:'Pause · between subjects',brk:true});
@@ -2025,8 +2027,8 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(!hrs&&!onlySubj&&!(budget&&budget<=270))hrs=8;
     const allenOrder=()=>{const rest=SUB3.filter(s=>s!==focus).sort((a,b)=>gap(b)-gap(a));return SUB3.includes(focus)?[focus,...rest]:['maths','physics','chem'];};
     const set0=onlySubj?[onlySubj]:isAllen&&hrs>=8?allenOrder():hrs>=10?['maths','physics','chem']:hrs>=8?['maths',pc]:!hrs&&budget&&budget<=270?[pc]:mDay?['maths']:['physics','chem'];
-    // a day of its own is what gets the stale subject's lecture back on the plan
-    const set=onlySubj?[onlySubj]:stale==='maths'?['maths']:set0;
+    // keep the other subjects beside the stale subject so leftover hours still get real lectures (packDay protects the stale lecture first)
+    const set=onlySubj?[onlySubj]:stale==='maths'?['maths',...(set0.length>1?set0.filter(s=>s!=='maths'):(isAllen?allenOrder().filter(s=>s!=='maths'):[pc]))]:set0;
     const six=!onlySubj&&!bm&&!bpc&&(hrs&&hrs<10||!hrs&&!(budget&&budget<=270)),alt=onlySubj?null:six?(set.length>1?['maths','physics','chem']:set[0]==='maths'?['physics','chem']:['maths']):null;
     const mk=s=>{const mine=(tasks||[]).filter(t=>t&&t.subj===s&&owes(t)),owed=mine.filter(t=>t.type==='revision'||t.type==='homework').reduce((n,t)=>n+t.rem,0);
       const lt=noNewLec?null:(mine.find(t=>t.type==='lecture'&&(t.cont||t.started))||mine.find(t=>t.type==='lecture')),fu=!lt?0:s==='maths'?revMin(syl,s)+stageMin(syl,'tah',s)+stageMin(syl,'ktk',s):revMin(syl,s);
