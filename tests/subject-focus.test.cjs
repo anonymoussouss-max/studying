@@ -12,6 +12,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'universe/subject-focus.js'), 'utf8');
 const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const challengeSrc = fs.readFileSync(path.join(root, 'universe/challenge.js'), 'utf8');
 
 function makePdfLine(x0, top, text, charW = 3.9, h = 9.5) {
   const words = [];
@@ -142,6 +143,117 @@ function loadEnv(opts = {}) {
   };
 }
 
+function challengeEnv(subj, overrides = {}) {
+  const window = {};
+  vm.runInNewContext(challengeSrc, { window });
+  const bank = window.KgChallenge.bySubject[subj];
+  const ch = bank[0].ch;
+  const env = loadEnv({ banks: { [subj]: bank }, L: { lectures: [{ ch, subj }], ...overrides } });
+  env.win.KgChallenge = window.KgChallenge;
+  env.M.ACTIONS.sfsubj({ dataset: { v: subj } });
+  return { ...env, bank };
+}
+function answer(env, value) {
+  const q = env.L.subjFocus.cur;
+  q.x = String(value ?? q.a);
+  env.M.ACTIONS.sfcheck();
+}
+test('daily focus uses five distinct hard problems, finishes unaided and expires on the next study day', async () => {
+  for (const subj of ['Maths', 'Physics', 'Chemistry']) {
+    const env = challengeEnv(subj), { M, L, SF } = env;
+    assert.match(SF.cardHTML(), new RegExp(subj + ' selected'));
+    await M.ACTIONS.sfdaily();
+    assert.ok(L.subjFocus, subj + ' ' + SF.ui.err);
+    const ids = new Set();
+    for (let i = 0; i < 5; i++) {
+      const q = L.subjFocus.cur;
+      ids.add(q.bid);
+      assert.equal(q.diff, 'hard');
+      answer(env);
+      assert.equal(L.subjFocus.streak, i + 1);
+      await M.ACTIONS.sfnext();
+    }
+    assert.equal(ids.size, 5);
+    assert.equal(L.dailyFocus.passed, true);
+    assert.match(SF.cardHTML(), /See flawless result/);
+    M.ACTIONS.sfend();
+    assert.match(SF.cardHTML(), /FLAWLESS/);
+    M.today = () => '2026-12-24';
+    assert.doesNotMatch(SF.cardHTML(), /FLAWLESS|Flawless today/);
+    assert.equal(L.sched.focus['2026-12-23'], 'physics');
+  }
+});
+test('daily practice reads chapter sources, prioritises matching concepts and resets on help, skip and miss', async () => {
+  const ch = 'c-mole-concept';
+  const env = challengeEnv('Chemistry', {
+    lectures: [{ ch, details: 'hydrate analysis sulfate', files: ['scan'] }],
+    modules: [{ ch, kind: 'DPP', files: ['dpp'] }, { ch, kind: 'Module', text: 'hydrate aliquot' },
+      { ch: 'c-atomic-structure', text: 'other chapter' }]
+  });
+  const { M, L, SF } = env;
+  M.notesFile = { get: async id => id === 'dpp' ? { parts: [{ text: 'BaSO4 sulfate hydrate analysis' }] } : null };
+  await M.ACTIONS.sfdaily();
+  const sf = L.subjFocus;
+  assert.match(sf.cur.t, /CuSO/);
+  assert.match(SF.cardHTML(), /1 note · 1 DPP · 1 module source · 5 hard questions · 1 file unreadable/);
+  answer(env);
+  await M.ACTIONS.sfnext();
+  M.ACTIONS.sfiroha();
+  answer(env);
+  assert.equal(sf.streak, 0);
+  await M.ACTIONS.sfnext();
+  answer(env);
+  await M.ACTIONS.sfnext();
+  await M.ACTIONS.sfskip();
+  assert.equal(sf.streak, 0);
+  answer(env, '999');
+  M.ACTIONS.sfselfok();
+  assert.equal(sf.streak, 0);
+  assert.match(SF.cardHTML(), /Retry this concept/);
+  await M.ACTIONS.sftwin();
+  assert.equal(sf.cur.diff, 'hard');
+  assert.equal(sf.cur.checked, false);
+  M.ACTIONS.sfend();
+  assert.match(SF.cardHTML(), /INCOMPLETE/);
+});
+test('Iroha selects real bank IDs from chapter matches without receiving raw notes', async () => {
+  const { M, L, win, SF } = challengeEnv('Physics');
+  L.lectures[0].details = 'private-only-name braking pursuit limit';
+  let prompt;
+  win.__kgAsk = async (who, msg) => { prompt = msg; return { reply: '[4,2,0,1,3]' }; };
+  await M.ACTIONS.sfdaily();
+  assert.match(prompt, /braking/);
+  assert.doesNotMatch(prompt, /private-only-name/);
+  assert.equal(L.subjFocus.cur.bid, L.subjFocus.sources.priority[0]);
+  assert.match(SF.cardHTML(), /Iroha’s picks/);
+});
+test('the live Mastery Exam picker ranks synthesis first without changing the 4/3/3 split or phase gate', async () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const start = html.indexOf('  M.bankPick = async');
+  const code = html.slice(start, html.indexOf('  const qbad', start));
+  const { bank, win } = challengeEnv('Maths');
+  const ch = bank[0].ch;
+  const ordinary = Array.from({ length: 18 }, (_, i) => ({
+    ch, id: 'q-' + i, lv: 1, allenPhase: 2, type: ['multi', 'mcq', 'num'][i % 3]
+  }));
+  const ctx = {
+    KgChallenge: win.KgChallenge, M: {}, L: { seenQ: {}, badBank: {} },
+    banks: { Maths: ordinary.concat(bank, [{ ...bank[0], id: 'wrong-phase', allenPhase: 1 }]) },
+    chap: () => ({ subj: 'Maths' }), loadBank: async () => {}, toQ: x => x, save() {}, today: () => '2026-12-23'
+  };
+  vm.runInNewContext(code, ctx);
+  const picked = await ctx.M.bankPick([ch], 10, { hard: true, mixed: true, phase: 2, jee: true });
+  assert.deepEqual(['mcq','multi','num'].map(t => picked.filter(b => b.type === t).length), [4,3,3]);
+  assert.equal(picked.filter(b => b.src === 'challenge').length, 5);
+  assert.ok(picked.every(b => b.allenPhase === 2));
+});
+test('a thin bank cannot pass by cycling duplicates or lowering difficulty', async () => {
+  const { M, L, bank, SF } = challengeEnv('Maths');
+  bank[1].t = bank[0].t;
+  await M.ACTIONS.sfdaily();
+  assert.match(SF.ui.err, /Only 4 distinct/);
+  assert.ok(!L.subjFocus);
+});
 test('coveredChapters only returns chapters already started/done for the selected subject', () => {
   const { SF } = loadEnv({
     L: {
