@@ -127,5 +127,8 @@ test('installBrowserTurnRelay shields live sleep calls from locked-phone 60s SSE
   es.emit('view', { data: JSON.stringify({ call: { id: 'c2', by: 'ayan', kind: 'voice', st: 'live', rev: 1 } }) });
   es.emit('view', { data: JSON.stringify({ call: { id: 'c2', by: 'ayan', kind: 'voice', st: 'ended', why: 'hung up', endedBy: 'partner' } }) });
   assert.equal(seenViews.at(-1).call.st, 'ended', 'explicit hangup passes through immediately');
+  assert.equal(seenViews.at(-1).call.endedBy, 'partner');
+  const count = seenViews.length;
   pc2.close();
+  assert.equal(seenViews.length, count, 'closing after explicit hangup does not replay the end event');
 });

@@ -152,9 +152,9 @@ test('coveredChapters only returns chapters already started/done for the selecte
       ch: { 'c-mole-concept': { done: '2026-12-20', c: 3 } }
     }
   });
-  assert.deepEqual(SF.coveredChapters('Maths'), ['m-basic-mathematics']);
-  assert.deepEqual(SF.coveredChapters('Physics'), ['p-kinematics-1d']);
-  assert.deepEqual(SF.coveredChapters('Chemistry'), ['c-mole-concept']);
+  assert.deepEqual(Array.from(SF.coveredChapters('Maths')), ['m-basic-mathematics']);
+  assert.deepEqual(Array.from(SF.coveredChapters('Physics')), ['p-kinematics-1d']);
+  assert.deepEqual(Array.from(SF.coveredChapters('Chemistry')), ['c-mole-concept']);
 });
 
 test('MT Extra vector-arrow cleaner renders CSS .kg-vec/.kg-hat (zero Windows tofu boxes), repairs algebraic squares & split exponentials, and filters unrecoverable vector soup', async () => {

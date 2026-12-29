@@ -297,10 +297,10 @@
 
       if (curKey !== 'answer-key') {
         const secObj = sections[curKey];
-        const qRx = /(?:^|\n)\s*(?:Q\.?\s*|\()(\d{1,3})(?:\)|\.(?!\d)|\s+[-–—])|(?:^|\n)\s*(\d{1,3})\.(?=\s+[A-Za-z(|√])/g;
+        const qRx = /(?:^|\n)\s*(?:Q\.?\s*(\d{1,3})(?=\s|\)|\.(?!\d))|\((\d{1,3})(?:\)|\.(?!\d)|\s+[-–—])|(\d{1,3})\.(?=\s+[A-Za-z(|√]))/g;
         let qm;
         while ((qm = qRx.exec(txt)) !== null) {
-          const qn = Number(qm[1] || qm[2]);
+          const qn = Number(qm[1] || qm[2] || qm[3]);
           if (qn >= 1 && qn <= 250 && secObj.qs[qn] == null) {
             secObj.qs[qn] = pNo;
           }

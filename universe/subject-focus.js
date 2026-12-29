@@ -2024,7 +2024,7 @@ Output ONLY this JSON schema:
     const cropMatchesQ = activeCropState.key && activeCropState.key.startsWith(q.bid + '|');
     const cropReady = ui.showCrop !== false && activeCropState.status === 'ready' && activeCropState.data && cropMatchesQ;
     const cropLoading = ui.showCrop !== false && hasAnyCandidatePdf && activeCropState.status === 'loading' && cropMatchesQ;
-    const cropMissed = ui.showCrop === false || !hasAnyCandidatePdf || (cropMatchesQ && activeCropState.status === 'miss');
+    const cropMissed = typeof document === 'undefined' || ui.showCrop === false || !hasAnyCandidatePdf || (cropMatchesQ && activeCropState.status === 'miss');
 
     // Never leave the student stranded on a curve/diagram-dependent question when no crop image could be rendered!
     if (!q.checked && requiresVisualCrop && cropMissed && lastAutoSkippedBid !== q.bid) {

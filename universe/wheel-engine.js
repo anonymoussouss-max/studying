@@ -782,6 +782,7 @@
             if (activeCallPC === pc) {
               activeCallPC = null;
               activeCallDisconnectedAt = 0;
+              flushServerEndedIfPcDied();
               stopSleepCallGuards();
             }
             return origClose();
