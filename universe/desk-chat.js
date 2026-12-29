@@ -93,11 +93,22 @@
   window.KDChat = { make };
 })();
 
-// Auto-load dedicated Homeworks section inside Lecture Scroll on Ayan's desk
+// Auto-load dedicated Homeworks section & Writing Table refresh fix on Ayan's desk
 try {
-  if (typeof document !== 'undefined' && window.MoonLab && !window.KgHomeworkScroll && !document.querySelector('script[src*="universe/homework-scroll.js"]')) {
-    const hs = document.createElement('script');
-    hs.src = 'universe/homework-scroll.js';
-    (document.head || document.body || document.documentElement).appendChild(hs);
+  if (typeof window !== 'undefined' && window.HabitDesk && typeof window.HabitDesk.refresh === 'function' && !window.HabitDesk.refresh.__sfStableWrapped && !window.__kgRawHabitRefresh) {
+    window.__kgRawHabitRefresh = window.HabitDesk.refresh;
+  }
+  if (typeof document !== 'undefined' && window.MoonLab) {
+    const host = document.head || document.body || document.documentElement;
+    if (!window.KgHomeworkScroll && !document.querySelector('script[src*="universe/homework-scroll.js"]')) {
+      const hs = document.createElement('script');
+      hs.src = 'universe/homework-scroll.js';
+      host.appendChild(hs);
+    }
+    if (!window.KgTableRefreshFix && !document.querySelector('script[src*="universe/table-refresh-fix.js"]')) {
+      const tr = document.createElement('script');
+      tr.src = 'universe/table-refresh-fix.js';
+      host.appendChild(tr);
+    }
   }
 } catch (e) {}
