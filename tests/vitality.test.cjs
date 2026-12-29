@@ -12,7 +12,7 @@ function load(all, o = {}) {
   const win = { MoonLab: M, addEventListener() {}, __kgDueAll: () => all, __kgSrDue: () => 0, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     KgCult: { readStore: ls => Object.assign({ ev: [], log: [], skills: {} }, JSON.parse(ls.getItem('kg-cult-v1') || '{}')), guForChapter: ch => ({ 'm-basic-mathematics': 'Basic Mathematics' })[ch] || '' }, KgReviewCore: { V: {} },
     KgQuarters: Object.assign({ selected: () => o.sel || '' }, o.Q || {}), KgProof: Object.assign({ keptOf: o.keptOf || (() => ({})) }, o.KP || {}), StudyPlan: o.SP, __fyQuotes: [['02', 'Fang Yuan', [[0, 1, 'As long as I want to go, there will be a road for me to step on.'], [1, 2, 'and then']]], ['11', 'Reverend Insanity', [[0, 1, 'Not a Fang Yuan line.']]]] };
-  const ctx = { setInterval() {}, setTimeout() {}, confirm: o.confirm || (() => true), window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
+  const ctx = { setInterval: o.setInterval || (() => {}), setTimeout() {}, confirm: o.confirm || (() => true), window: win, localStorage: win.localStorage, document: { addEventListener() {}, createElement: el, head: { appendChild() {} }, body: { appendChild: x => shown.push(x) }, getElementById: () => null, querySelectorAll: () => [], activeElement: null }, JSON, Math, String, Object, Array, Set, Map, Date, Number, RegExp, console };
   Object.assign(M, o.M || {}); vm.runInNewContext(src, ctx); return { M, win, shown, store };
 }
 const lec = due => ({ d: '2026-12-12', lectures: [{ id: 'l1', ch: 'm-basic-mathematics', subj: 'Maths', topic: 'BMS 17', due, lastRev: '2026-11-20' }], skills: [], misses: [], cards: [] });
@@ -699,4 +699,91 @@ test('first day back redraws the pinboard after its spread and Undo (Revive kept
   assert.ok(html.includes('M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll();'));
   assert.ok(html.includes("setTimeout(() => { try { if (check()) redrawAll(); } catch (e) {} }, 2500);"));
   assert.ok(/function redrawAll\(\) \{[^\n]*HabitDesk\.refresh/.test(html));
+});
+
+
+function dailyReviews(L, options = {}) {
+  const { M, win } = load(null, { L, ...options });
+  M.add = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+  const due = html.slice(html.indexOf('  const lecDue = () => window.__kgOnBreak'), html.indexOf('  M.lecApi = { getFile'));
+  const spread = html.slice(html.indexOf("  const KIND = { lecture: ['lectures', 'due']"), html.indexOf('  M.spreadAll = spreadAll;'));
+  vm.runInNewContext(due + '\n' + spread + '\nM.spreadAll = spreadAll;', { M, L: M.L, window: win, today: () => M.today(), CAP: 5 });
+  return { M, win, B: win.KgBack, count: () => win.__kgDueAll().total };
+}
+
+test('empty saved spread restores five postponed reviews on opening, including covered skills, once', () => {
+  const d = '2026-12-12', tomorrow = '2026-12-13';
+  const lectures = Array.from({ length: 9 }, (_, i) => ({ id: 'l' + i, due: tomorrow }));
+  const undo = lectures.map(e => ['lecture', e.id, '2026-12-08', tomorrow, 0]);
+  const skills = [{ id: 's', next: tomorrow, lectures: ['l0'] }];
+  undo.push(['skill', 's', d, tomorrow, 1]);
+  lectures[7].due = '2026-12-25';
+  const { M, win, B, count } = dailyReviews({ lectures, skills, backSpread: { d, cap: 5, n: 9, undo } });
+  assert.strictEqual(count(), 0);
+  win.__kgOnBreak = true;
+  assert.strictEqual(B.check(), null);
+  win.__kgOnBreak = false;
+  M.PANELS.srs();
+  assert.strictEqual(count(), 5);
+  assert.strictEqual(win.KgLoad.load()[0].n, 5);
+  assert.strictEqual(skills[0].next, d);
+  for (const e of lectures.slice(0, 5)) { e.lastGraded = d; e.due = '2026-12-19'; }
+  skills[0].next = '2026-12-19';
+  assert.strictEqual(B.check(), null);
+  assert.strictEqual(count(), 0);
+  assert.match(B.line(), /0 remaining today/);
+  assert.strictEqual(B.undo(), 3);
+  assert.strictEqual(B.check(), null);
+  assert.strictEqual(lectures[7].due, '2026-12-25');
+  assert.strictEqual(count(), 3);
+});
+
+test('a sleeping desk rolls forward and reserves space for reviews already due tomorrow', () => {
+  const ticks = [], lectures = Array.from({ length: 16 }, (_, i) => ({ id: 'l' + i, due: i < 12 ? '2026-12-11' : '2026-12-13' }));
+  const { M, B, win, count } = dailyReviews({ lectures }, { setInterval: fn => ticks.push(fn) });
+  B.check();
+  assert.deepStrictEqual(Array.from(win.KgLoad.load().slice(0, 4), x => x.n), [5, 5, 5, 1]);
+  let draws = 0;
+  win.KgDesk = { now: why => { if (why === 'back') draws++; } };
+  M.today = () => '2026-12-13';
+  ticks.forEach(fn => fn());
+  assert.strictEqual(draws, 1);
+  assert.strictEqual(count(), 5);
+  assert.strictEqual(B.check(), null);
+});
+
+test('a short day fills from previous overflow only, respecting answers, changed dates and snoozes', () => {
+  const d = '2026-12-12', later = '2026-12-15';
+  const cards = Array.from({ length: 8 }, (_, i) => ({ id: 'c' + i, due: later }));
+  const undo = cards.slice(0, 7).map(c => ['card', c.id, '2026-12-10', later, 0]);
+  cards[0].seen = d;
+  cards[1].due = '2026-12-20';
+  cards[2].snooze = later;
+  const { B, count } = dailyReviews({ lectures: [], cards, backSpread: { d: '2026-12-11', cap: 5, undo } });
+  B.check();
+  assert.strictEqual(count(), 4);
+  assert.ok(cards.slice(3, 7).every(c => c.due === d));
+  assert.strictEqual(cards[7].due, later);
+  assert.strictEqual(B.undo(), 4);
+  assert.strictEqual(count(), 0);
+  assert.strictEqual(B.check(), null);
+});
+
+test('five a day across reloads until the postponed queue runs out', () => {
+  let state = { lectures: Array.from({ length: 17 }, (_, id) => ({ id: String(id), due: '2026-12-01' })) };
+  for (const [i, expected] of [5, 5, 5, 2, 0].entries()) {
+    const day = '2026-12-' + (12 + i);
+    const { M, B, count } = dailyReviews(state, { M: { today: () => day } });
+    B.check();
+    assert.strictEqual(count(), expected);
+    for (const e of M.L.lectures.filter(e => e.due <= day)) {
+      e.lastGraded = day;
+      e.due = '2027-01-15';
+      B.check();
+    }
+    state = JSON.parse(JSON.stringify(M.L));
+    const reload = dailyReviews(state, { M: { today: () => day } });
+    reload.B.check();
+    assert.strictEqual(reload.count(), 0);
+  }
 });
