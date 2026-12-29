@@ -1196,7 +1196,7 @@
         searchInp.focus();
       } else {
         viewer.revoke();
-        const lecInp = box.querySelector('.kg-lp-search input[type=search]');
+        const lecInp = box.querySelector(':scope > .kg-lp-search input[type=search]');
         if (lecInp) {
           lecInp.dispatchEvent(new Event('input'));
           lecInp.focus();
@@ -1626,6 +1626,7 @@
       ss.tab = tabName === 'modules' ? 'modules' : 'lectures';
       const isMod = ss.tab === 'modules';
       if (headTitle) headTitle.textContent = isMod ? '📘 Modules & Races' : '📜 Lecture scroll';
+      if (!isMod && headCount?.dataset.lectureCount) headCount.textContent = headCount.dataset.lectureCount;
       if (lecSearch) lecSearch.hidden = isMod;
       if (lecChips) lecChips.hidden = isMod;
       if (lecList) lecList.hidden = isMod;
@@ -1781,6 +1782,7 @@
     });
 
     lecBox.__modSync = () => {
+      if (tabRow.querySelector('[data-ss-hwtab][aria-selected="true"]')) return;
       updateTabs();
       if (ss.tab === 'modules') paintList();
     };

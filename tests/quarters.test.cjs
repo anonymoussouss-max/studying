@@ -149,9 +149,9 @@ const fakeStage = () => { const st = { cls: new Set(), html: '', classList: { to
 test('home: painted by default, every place has an object, labels appear on hover/focus unless switched on, and there is a room guide', () => {
   const st = fakeStage(), { Kq, writes } = load({ stage: st });
   assert.ok(st.cls.has('kqp-painted'));
-  assert.match(st.html, /<g class="kq-scene kq-painted" aria-hidden="true"><image class="kq-day" href="art\/quarters-day-desktop\.webp"[^>]*\/><image class="kq-night" href="art\/quarters-night-desktop\.webp"/, 'the room is a painting, with a day and a night version in the same frame');
-  assert.match(st.html, /aria-label="Tea pavilion · teacup"><rect class="kq-hit" x="398" y="662"/, 'the Tea pavilion hotspot sits on the painted teacup');
-  assert.match(st.html, /viewBox="0 0 1672 941" preserveAspectRatio="none"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
+  assert.match(st.html, /<g class="kq-scene kq-painted" aria-hidden="true"><image class="kq-day" href="art\/sunset-gouache\.webp"[^>]*\/><image class="kq-night" href="art\/quarters-night-desktop\.webp"/, 'the room is a painting, with a day and a night version in the same frame');
+  assert.match(st.html, /aria-label="Tea pavilion · teacup"><rect class="kq-hit" x="398" y="598"/, 'the Tea pavilion hotspot sits on the painted teacup');
+  assert.match(st.html, /viewBox="0 0 1672 717" preserveAspectRatio="none"/, 'the whole painting shows; hotspots sit in image pixels, so letterboxing never moves them');
   // cabinet → Gu, notebook → Writing table, bookshelf → archive, scroll → calendar, doorway → courtyard, round window → Our Little Universe
   const targets = [...Kq.HOME.map(h => h[1])];
   for (const t of ['study:cultivation', 'today', 'practice', 'library:courses', 'plan', 'settings', 'company']) assert.ok(targets.includes(t), 'no object for ' + t);
@@ -231,7 +231,7 @@ test('portrait tablets use the portrait quarters painting, keeping the Steward�
   assert.ok(!/aspect-ratio:4\/5/.test(html), 'every scene rule uses the same portrait breakpoint');
   const mm = q => { const m = q.match(/\(max-aspect-ratio:(\d+)\/(\d+)\)/); return { matches: !!m && 768 / 900 <= +m[1] / +m[2] }; };
   const st = fakeStage(); load({ stage: st, mm });
-  assert.match(st.html, /href="art\/quarters-day-phone\.webp"/);
+  assert.match(st.html, /href="art\/quarters-soft-phone\.webp"/);
   assert.match(st.html, /viewBox="0 0 941 1672" preserveAspectRatio="none"/);
   assert.match(st.html, /data-kv="settings" tabindex="0" role="button" aria-label="Steward’s station · hanging lantern"><rect class="kq-hit" x="35" y="0" width="150" height="245"/);
   const scale = 768 / 941, vh = 900;
@@ -242,5 +242,5 @@ test('portrait tablets use the portrait quarters painting, keeping the Steward�
   assert.match(html, /padding:calc\(100vw \* 1672 \/ 941 \* \.5\) 12px 120px!important/);
   assert.match(html, /@media \(max-aspect-ratio:1\/1\) and \(min-width:641px\)\{[^}]*kqp-id\.kqp-id\{left:auto!important;right:12px!important;max-width:calc\(\(100vw - 230px\) \/ var\(--kgz, 1\)\)\}/, 'on portrait tablets the plaque clears the lantern hotspot');
   const desk = fakeStage(); load({ stage: desk, mm: q => ({ matches: false }) });
-  assert.match(desk.html, /viewBox="0 0 1672 941" preserveAspectRatio="none"/);
+  assert.match(desk.html, /viewBox="0 0 1672 717" preserveAspectRatio="none"/);
 });
