@@ -96,11 +96,11 @@ test('an active review session renders inline at the top of Questions and cards 
   assert.match(html, /const el = document\.querySelector\('\[data-kg="srsession-q"\]'\);\s*if \(el && el\.scrollIntoView\) el\.scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\);/);
 });
 
-test('due Gu checks count as classroom review items alongside lectures and skills', () => {
+test('due Gu checks stay available for separate classroom practice', () => {
   assert.match(html, /window\.KgDue\?\.guItems\?\.\(today\(\)\)\.length/);
   assert.match(html, /const guN = \(\(\) => \{ try \{ return \(window\.KgDue\?\.guItems\?\.\(today\(\)\) \|\| \[\]\)\.length; \} catch \(x\) \{ return 0; \} \}\)\(\);/);
   assert.match(html, /if \(due && !due\.lectures\.length && !due\.skills\.length && !guN && \(due\.misses\.length \|\| due\.cards\.length\)\) M\.srStart\?\.\(\);/);
-  const fn = /async function start\(subj, only\) \{([\s\S]*?)\n  \}\n  \/\/ Revise any lectures from one subject/.exec(html);
+  const fn = /async function start\(subj, only, extras = false\) \{([\s\S]*?)\n  \}\n  \/\/ Revise any lectures from one subject/.exec(html);
   assert.ok(fn, 'start is on the page');
   assert.match(fn[1], /const guDue = \(\(\) => \{ try \{ return window\.KgDue\?\.guItems\?\.\(d\) \|\| \[\]; \} catch \(x\) \{ return \[\]; \} \}\)\(\);/);
   assert.match(fn[1], /let s = g\.sk \? sk\(g\.sk\) : null;/);

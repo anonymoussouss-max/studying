@@ -98,17 +98,17 @@ test('Keeps failing covers skills, missed questions and lecture checks missed 5+
     "{ ok: src === 'flow' ? 'confident' : 'hesitant', hint: 'hinted', miss: 'wrong' }[result]"]) assert.ok(html.includes(w), w);
 });
 
-test('catch-up spreads every kind from the one list: the 5 most urgent stay (Gu checks never move), the rest go 5 a day in order', () => {
+test('catch-up reserves five lecture slots independently of the other five reviews, including fixed Gu checks', () => {
   const L = { lectures: [], skills: [], attempts: [], cards: [], inbox: [] }, items = [{ type: 'gu', id: 'g' }];
   for (let i = 0; i < 44; i++) { const k = ['lecture', 'skill', 'miss', 'card'][i % 4], arr = { lecture: 'lectures', skill: 'skills', miss: 'attempts', card: 'cards' }[k];
     L[arr].push(k === 'skill' ? { id: 'x' + i, next: '2026-12-05' } : { id: 'x' + i, due: '2026-12-05' }); items.push({ type: k, id: 'x' + i }); }
   L.cards.push({ id: 'later', due: '2026-12-14' });
   const M = load3(L, { KgDue: { items: () => items, pinLine: () => '' } }), t = M.table();
-  assert.match(t, /Backlog: <b>45<\/b> due across lecture checks, skills, missed questions, cards and Gu checks/); assert.match(t, /Spread over 9 days/); assert.match(t, /Next 14 days: 45 · 0 · 1 · 0/);
+  assert.match(t, /Backlog: <b>45<\/b> due across lecture checks, skills, missed questions, cards and Gu checks/); assert.match(t, /Spread over 7 days/); assert.match(t, /Next 14 days: 45 · 0 · 1 · 0/);
   M.ACTIONS.kgspread();
   const all = [...L.lectures.map(e => e.due), ...L.skills.map(s => s.next), ...L.attempts.map(x => x.due), ...L.cards.filter(c => c.id !== 'later').map(c => c.due)], by = {};
   for (const d of all) by[d] = (by[d] || 0) + 1;
-  assert.strictEqual(JSON.stringify(by), JSON.stringify({ '2026-12-05': 4, '2026-12-13': 5, '2026-12-14': 5, '2026-12-15': 5, '2026-12-16': 5, '2026-12-17': 5, '2026-12-18': 5, '2026-12-19': 5, '2026-12-20': 5 }), '4 + the Gu check stay today');
+  assert.strictEqual(JSON.stringify(by), JSON.stringify({ '2026-12-05': 9, '2026-12-13': 10, '2026-12-14': 6, '2026-12-15': 5, '2026-12-16': 5, '2026-12-17': 5, '2026-12-18': 4 }), '5 lectures, 4 other items and the Gu check stay today');
   assert.strictEqual(L.lectures[0].due, '2026-12-05', 'the first in the order stays');
 });
 

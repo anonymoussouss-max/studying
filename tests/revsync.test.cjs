@@ -160,13 +160,13 @@ test('a Gu skill whose next date has come joins the list, revised through a link
   const { win: w2 } = load2(L, cult, all, () => ({ next: '2026-12-20', last: '2026-12-01' })); assert.strictEqual(w2.KgDue.items().length, 0, 'not before its date');
 });
 
-test('the Due page opens with the order, grouped by Gu, marking what fits in today\'s review time, and lists re-solves and homework apart', () => {
+test('the Due page puts lectures first, groups linked skills by Gu, marking what fits in today\'s review time, and lists re-solves and homework apart', () => {
   const L = { syl: Object.assign({}, syl1, { revs: [{ title: 'r', done: false }], hw: [{ status: 'open' }, { status: 'done' }] }), skills: [], deskSettings: { reviewMinutes: 10 }, log: [{ d: '2026-12-12', budgetMinutes: 5 }] };
   const { M, win } = load2(L, cult1(), due0(), () => ({})), page = M.PANELS.srs();
-  for (const w of ["TODAY'S ORDER · 2 DUE", '<b>Basic Mathematics Gu</b>', '<b>Mole Concept</b>', '1. BMS 17 · 2 days overdue · ~5 min', 'data-a="kglecrev" data-v="l9"', '(5 of 10 min left) covers the first 1', 'opacity:.6', '1 re-solve set and 1 homework', '<section>due list</section>'])
+  for (const w of ["TODAY'S ORDER · 2 DUE", '<b>Basic Mathematics Gu</b>', '<b>Lecture checks</b>', '1. Mole 3','2. BMS 17 · 2 days overdue · ~5 min', 'data-a="kglecrev" data-v="l9"', '(5 of 10 min left) covers the first 0', 'opacity:.6', '1 re-solve set and 1 homework', '<section>due list</section>'])
     assert.ok(page.includes(w), w);
   assert.ok(page.indexOf("TODAY'S ORDER") < page.indexOf('due list'));
-  assert.match(win.KgDue.pinLine(), /2 reviews due · first: BMS 17 <button type="button" class="kl-ghost" data-srs="1">Open/);
+  assert.match(win.KgDue.pinLine(), /2 reviews due · first: Mole 3 .*<button type="button" class="kl-ghost" data-srs="1">Open/);
 });
 
 test('review time can be 30, 45 or 60 minutes; the Spaced reviews button opens the list when only Gu checks are due', () => {

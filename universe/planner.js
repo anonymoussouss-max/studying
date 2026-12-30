@@ -89,10 +89,22 @@ Good orders: anything due soonest first, especially overdue work; then work that
       const open = (ws.qs || []).find(q => q && !q.v && !q.skipped);
       if (open && open.sk in counts) counts[open.sk]++;
     }
+    if (ws.lectureOnly) {
+      const load = new Map();
+      for (const item of ws.items) {
+        const n = item.skills.reduce((sum, id) => sum + counts[id], 0);
+        for (const id of item.skills) load.set(id, Math.min(load.get(id) ?? Infinity, n));
+      }
+      return sks.sort((a, b) => Number(!!counts[a]) - Number(!!counts[b]) ||
+        load.get(a) - load.get(b) || counts[a] - counts[b] || pctOf(a) - pctOf(b))[0];
+    }
     return sks.slice().sort((a, b) => (counts[a] || 0) - (counts[b] || 0) || pctOf(a) - pctOf(b))[0];
   }
 
+  window.__kgLectureTarget = ws => ws?.lectureOnly ? nextTargetSkill(ws, false) : '';
+
   function dueGuMatch(ws, skId, d) {
+    if (ws?.lectureOnly) return null;
     const s = skObj(skId);
     const guDue = (window.KgDue && typeof window.KgDue.guItems === 'function') ? (window.KgDue.guItems(d || todayOf()) || []) : [];
     if (!guDue.length) return null;
@@ -422,6 +434,10 @@ Good orders: anything due soonest first, especially overdue work; then work that
       `You are Dr. Iroha running this review block in a direct, warm, readable tone (plain Unicode maths like x², √, ≤, ≥, ∪ — no LaTeX).`,
       `Objectives in this block: ${objLines || '(none)'}.`
     ];
+    if (ws.lectureOnly) {
+      const titles = ws.items.map(it => [it.title, it.skills]);
+      parts.push(`This is lecture review. Use the actual lecture notes and test the concepts taught there. Do not substitute Gu checks or past mistakes. Lecture titles and skill IDs: ${JSON.stringify(titles)}.`);
+    }
     if (open) {
       parts.push(`CURRENT OPEN QUESTION (id: ${open.id}, Q${open.n}, skill: ${open.sk} = ${skName(open.sk)}):\n"${String(open.text || '').slice(0, 400)}"`);
       parts.push(`STUDENT'S REPLY RIGHT NOW:\n${userText}`);
@@ -481,7 +497,17 @@ Good orders: anything due soonest first, especially overdue work; then work that
         const qcN = due ? (due.misses || []).length + (due.cards || []).length : 0;
         h = h.replace(/<section class="kws" data-kg="srs-classroom"[\s\S]*?<\/section>/, sec => {
           let s2 = sec;
-          if (classN > 0 && qcN > 0) {
+          const lectures = due?.lectures?.length || 0;
+          if (lectures) {
+            const extra = classN - lectures;
+            const buttons = [
+              `<button type="button" class="kws-p" data-ws="start">Start lecture reviews (${Math.min(5, lectures)})</button>`,
+              extra ? `<button type="button" data-ws="start" data-mode="extras">Skills and Gu (${extra})</button>` : '',
+              qcN ? `<button type="button" data-a="kgsrgo">Questions and cards (${qcN})</button>` : ''
+            ];
+            s2 = s2.replace(/\d+ due today\. /, `${lectures} lecture review${lectures === 1 ? '' : 's'} due today. `)
+              .replace(/<button type="button" class="kws-p" data-ws="start"[^>]*>Start session<\/button>/, buttons.join(''));
+          } else if (classN > 0 && qcN > 0) {
             s2 = s2.replace(/\d+ due today\. /, `${classN} classroom review${classN === 1 ? '' : 's'} due today (${qcN} missed question${qcN === 1 ? '' : 's'}/card${qcN === 1 ? '' : 's'} run in Questions &amp; cards below). `);
             if (!s2.includes('data-a="kgsrgo"')) {
               s2 = s2.replace(/(<button type="button" class="kws-p" data-ws="start"[^>]*>Start session<\/button>)/, `$1<button type="button" data-a="kgsrgo">Start missed questions (${qcN})</button>`);
