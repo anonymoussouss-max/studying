@@ -411,7 +411,8 @@ Good orders: anything due soonest first, especially overdue work; then work that
     const skList = Array.isArray(ws.sk) ? ws.sk : [];
     const objLines = skList.map(id => {
       const cnt = qs.filter(q => q && q.v && q.sk === id).length;
-      return `${id} (${skName(id)}, ${cnt} graded)`;
+      const idea = skObj(id)?.pathIdea;
+      return `${id} (${skName(id)}, ${cnt} graded)` + (idea ? ` Beginner recall, use a fresh example for ${idea}` : "");
     }).join('; ');
 
     const history = readRecentIrohaTurns(userText);
