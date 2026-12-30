@@ -233,6 +233,23 @@ test('KgRevSync.fromGrade resolves missing ess id on due Gu checks and writes ap
   assert.equal(seenCalls[1].ess, 'e-log');
 });
 
+test('lecture sessions rotate between lectures and keep Gu and missed questions separate', () => {
+  const ws = { id: 'lectures', lectureOnly: true, sk: ['a','b','c'], items: [
+    { lec: 'l1', title: 'First', skills: ['a','b'] }, { lec: 'l2', title: 'Second', skills: ['c'] }
+  ], qs: [{ id: 'q1', sk: 'a', v: 'confident' }] };
+  const { win } = loadPatchedEnv({
+    ws, skills: ws.sk.map(id => ({ id, name: id, pct: id === 'c' ? 99 : 10 })),
+    dueAll: () => ({ lectures: [{}, {}], skills: [], misses: [{}, {}, {}, {}], cards: [] }),
+    kgDue: { guItems: () => [{ id: 'g1' }] },
+    panels: { srs: () => '<section class="kws" data-kg="srs-classroom">7 due today. <button type="button" class="kws-p" data-ws="start">Start session</button></section>' }
+  });
+  assert.equal(win.__kgLectureTarget(ws), 'c');
+  const card = win.MoonLab.PANELS.srs();
+  assert.match(card, /Start lecture reviews \(2\)/);
+  assert.match(card, /data-mode="extras">Skills and Gu \(1\)/);
+  assert.match(card, /Questions and cards \(4\)/);
+});
+
 test('Classroom card separates classroom reviews from missed questions and offers 1-click missed-questions button', () => {
   const { win } = loadPatchedEnv({
     dueAll: () => ({ lectures: [], skills: [], misses: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }], cards: [] }),

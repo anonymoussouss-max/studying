@@ -318,7 +318,7 @@ test('easy first day back: after 2+ missed days, today keeps the 5 most urgent r
   assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'miss', '2026-12-13': 'rest' }), 2, 'rest days are not counted');
   assert.strictEqual(mb({ '2026-12-10': 'miss', '2026-12-11': 'rest', '2026-12-12': 'rest', '2026-12-13': 'rest' }), 0, 'more than 2 rest days in a row end the walk');
   assert.strictEqual(mb({ '2026-12-12': 'study', '2026-12-13': 'rest' }), 0, 'studied before the rest day');
-  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 5);
+  r.win.HabitDesk = { history: () => ({ statuses: { '2026-12-10': 'miss', '2026-12-11': 'miss' } }) }; r.win.KgDue.items = () => lectures.slice(0, 5).map(x => ({ type: 'lecture', id: x.id }));
   assert.strictEqual(B.check('2026-12-12'), null, '5 or fewer due: nothing moves');
 });
 
@@ -710,6 +710,35 @@ function dailyReviews(L, options = {}) {
   vm.runInNewContext(due + '\n' + spread + '\nM.spreadAll = spreadAll;', { M, L: M.L, window: win, today: () => M.today(), CAP: 5 });
   return { M, win, B: win.KgBack, count: () => win.__kgDueAll().total };
 }
+
+test('four misses and one lecture from a saved mixed spread restore four more lectures without moving earned dates', async () => {
+  const d = '2026-12-12', next = '2026-12-13';
+  const lectures = Array.from({ length: 7 }, (_, i) => ({ id: 'l' + i, topic: 'Lesson ' + i, due: i ? next : d }));
+  const attempts = Array.from({ length: 4 }, (_, i) => ({ id: 'm' + i, q: 'Algebra', due: '2026-11-01', ok: false }));
+  const undo = lectures.slice(1, 6).map(e => ['lecture', e.id, '2026-12-09', next, 0]);
+  const { win, M, B } = dailyReviews({ lectures, attempts, backSpread: { d, cap: 5, undo } });
+  M.PANELS.srs();
+  assert.equal(win.__kgDueAll().lectures.length, 5);
+  assert.equal(win.__kgDueAll().misses.length, 4);
+  assert.equal(lectures[6].due, next);
+  const order = win.KgDue.card();
+  assert.ok(order.indexOf('Lecture checks') < order.indexOf('Missed questions'));
+  assert.doesNotMatch(order, /Algebra Gu/);
+  const startCode = html.slice(html.indexOf('  async function start(subj, only'), html.indexOf('  // Revise any lectures from one subject'));
+  M.lecApi = { label: e => e.topic, lecDue: () => win.__kgDueAll().lectures };
+  win.KgDue.guItems = () => [{ id: 'g|skill', title: 'Gu check' }];
+  let session;
+  const ctx = { window: win, M, L: () => M.L, today: M.today, uid: () => 'review',
+    sk: id => M.L.skills.find(s => s.id === id), C: { pctOf: () => 0 }, openBlock: ws => { session = ws; } };
+  await vm.runInNewContext(startCode + '\nstart()', ctx);
+  assert.equal(session.items.length, 5);
+  assert.equal(session.plan, 10);
+  assert.ok(session.lectureOnly && session.items.every(x => x.lec && x.title.startsWith('Lesson')));
+  for (const e of lectures.slice(0, 5)) { e.lastGraded = d; e.due = '2027-01-01'; }
+  B.check();
+  assert.equal(win.__kgDueAll().lectures.length, 0);
+  assert.equal(lectures[5].due, next);
+});
 
 test('empty saved spread restores five postponed reviews on opening, including covered skills, once', () => {
   const d = '2026-12-12', tomorrow = '2026-12-13';

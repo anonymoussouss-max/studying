@@ -13145,7 +13145,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
     // one due list for every screen, so the header and this card cannot disagree
     const skDue = due ? due.skills : (L.skills || []).filter(s => s.next && s.next <= d && s.lastTested !== d && !(s.snooze && s.snooze > d) && !lec.some(e => (s.lectures || []).includes(e.id)));
     const all = due ? due.total : n + lec.length + skDue.length;
-    // the daily ceiling: today keeps the 5 most urgent, the rest moved on (with Undo)
+    // Catch-up keeps five slots for lectures and a separate allowance for practice.
     const back = (() => { try { return window.KgBack?.line?.() || ''; } catch (e) { return ''; } })();
     // Use M.esc which is globally available on MoonLab
     const esc = M.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -18139,19 +18139,25 @@ You may not delete notes or history, change cultivation progress, or touch accou
     await attachPdf();
     window.__irohaAsk?.('Start my review block.');
   }
-  async function start(subj, only) {
+  async function start(subj, only, extras = false) {
     try {
     if (L().ws) { openChat(); return say('Your review block is already open.'); }
     if (window.__kgLateGate && !window.__kgLateGate('an Iroha review block')) return say('Study is closed after 10 PM. The evening is yours.');
     const api = M.lecApi; if (!api) return say('The lecture notes are still loading. Try again in a moment.');
     const d = today(), items = [];
-    for (const e of api.lecDue()) { if (only && !only.lecs.includes(e.id)) continue; // a planned revision block preloads exactly its items
+    const due = extras ? [] : api.lecDue().filter(e => !subj || !e.subj || e.subj.toLowerCase().startsWith(subj.toLowerCase().slice(0, 4)));
+    const lectureOnly = !only && due.length > 0;
+    if (lectureOnly && window.KgDue?.items) {
+      const order = new Map(window.KgDue.items().filter(x => x.type === 'lecture').map((x, i) => [x.id, i]));
+      due.sort((a, b) => order.get(a.id) - order.get(b.id));
+    }
+    for (const e of due) { if (only && !only.lecs.includes(e.id)) continue; // a planned revision block preloads exactly its items
       // a lecture without skills gets one named after it (the same shape the skill migration uses), so it can be evidenced
       if (!(L().skills || []).some(s => (s.lectures || []).includes(e.id))) (L().skills = L().skills || []).push({ id: 'sk-' + e.id, name: String(e.topic || api.label(e)).slice(0, 120), subj: e.subj, ch: e.ch || '', lectures: [e.id], made: e.made || d, strength: 'new' });
       items.push({ lec: e.id, title: api.label(e), subj: e.subj || '', skills: L().skills.filter(s => (s.lectures || []).includes(e.id)).map(s => s.id) });
     }
     const guDue = (() => { try { return window.KgDue?.guItems?.(d) || []; } catch (x) { return []; } })();
-    for (const g of guDue) {
+    for (const g of lectureOnly ? [] : guDue) {
       if (only && !((g.lec && only.lecs.includes(g.lec)) || (g.sk && only.sks.includes(g.sk)))) continue;
       const essId = String(g.id || '').split('|')[1] || '';
       let s = g.sk ? sk(g.sk) : null;
@@ -18168,17 +18174,20 @@ You may not delete notes or history, change cultivation progress, or touch accou
       if (lecItem) { if (!lecItem.skills.includes(s.id)) lecItem.skills.push(s.id); }
       else items.push({ lec: linkedLec, title: g.title || 'Gu check', subj: g.subj || '', skills: [s.id] });
     }
-    const taken = new Set(items.flatMap(i => i.skills)), loose = (L().skills || []).filter(s => !taken.has(s.id) && (only ? only.sks.includes(s.id) : s.next && s.next <= d));
+    const covered = new Set(extras ? api.lecDue().map(e => e.id) : []);
+    const taken = new Set(items.flatMap(i => i.skills)), loose = lectureOnly ? [] : (L().skills || []).filter(s =>
+      !taken.has(s.id) && (only ? only.sks.includes(s.id) : s.next && s.next <= d && s.lastTested !== d && !(s.snooze > d) &&
+        !(s.lectures || []).some(id => covered.has(id))));
     if (loose.length) items.push({ lec: '', title: 'Skills due for review', subj: '', skills: loose.map(s => s.id) });
     const pick = subj ? items.filter(i => !i.subj || i.subj.toLowerCase().startsWith(subj.toLowerCase().slice(0, 4))) : items;
     if (!pick.length) return say('Nothing is due for review today.');
-    const use = pick.slice(0, 4);
+    const use = pick.slice(0, lectureOnly ? 5 : 4);
     // every skill of a chosen lecture stays in the block (its check needs all of them); loose skills fill up to 10
     const must = [...new Set(use.filter(i => i.lec).flatMap(i => i.skills))], extra = use.filter(i => !i.lec).flatMap(i => i.skills).filter(id => !must.includes(id));
     const ids = must.concat(extra).map(sk).filter(Boolean).sort((a, b) => C.pctOf(a) - C.pctOf(b)).slice(0, Math.max(10, must.length)).map(s => s.id);
     const subjs = use.map(i => i.subj).filter(Boolean), subjName = subjs.sort((a, b) => subjs.filter(x => x === b).length - subjs.filter(x => x === a).length)[0] || 'Mixed';
-    const ws = { id: uid(), kind: 'review', d, start: Date.now(), title: use.length === 1 ? use[0].title : `${use[0].title} and ${use.length - 1} more`, subjName, items: use, sk: ids,
-      plan: Math.max(2, Math.min(20, 2 * (use.filter(i => i.lec).length + ids.filter(id => extra.includes(id)).length))), qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '' };
+    const ws = { id: uid(), kind: 'review', lectureOnly, extras, d, start: Date.now(), title: use.length === 1 ? use[0].title : `${use[0].title} and ${use.length - 1} more`, subjName, items: use, sk: ids,
+      plan: lectureOnly ? Math.max(ids.length, 2 * use.length) : Math.max(2, Math.min(20, 2 * (use.filter(i => i.lec).length + ids.filter(id => extra.includes(id)).length))), qs: [], turn: 0, gradedTurns: [], pdf: null, lastSaid: '' };
     await openBlock(ws, subjName);
     } catch (err) {
       console.error('[start]', err);
@@ -18251,7 +18260,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
     const rev0 = new Set(L().revLog || []), led0 = new Set(L().reviewLedger || []), hist0 = (L().wsHist || []).slice();
     let e, mine;
     try {
-      for (const it of ws.items) {
+      for (const it of ws.extras ? [] : ws.items) {
         const e = (L().lectures || []).find(x => x.id === it.lec); if (!e) continue;
         const out = C.lectureOutcome(it, ws.qs); outcomes.push({ title: it.title, out });
         if (!e.due || e.due > today() || out === 'incomplete' || !M.lecApi) continue;
@@ -18292,14 +18301,14 @@ You may not delete notes or history, change cultivation progress, or touch accou
   window.__kgWsTail = text => C.tail(norm(L().ws), text);
   // the PDF parts sent with a message lean towards the skill being tested
   window.__kgPdfFocus = () => { const ws = L().ws; if (!ws) return ''; const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk));
-    const s = open ? sk(open.sk) : sk(ws.sk.find(id => !shown.has(id)) || ws.sk[0]); return s ? s.name : ''; };
+    const s = open ? sk(open.sk) : sk(window.__kgLectureTarget?.(ws) || ws.sk.find(id => !shown.has(id)) || ws.sk[0]); return s ? s.name : ''; };
   // ...and which documents (letters) hold that lecture, so its pages go with my messages (8 Dec 2026: Lec 19 was the only
   // untested skill, but its notes, Document E, never reached her because the parts were picked by matching words)
   window.__kgPdfFocusDoc = () => { const ws = L().ws; if (!ws || !ws.pdf || !Array.isArray(ws.pdf.docs)) return [];
     // notes I uploaded during the block are what I'm asking about (9 Dec 2026): their pages come first; naming a document still picks it
     const up = (ws.docLecs || []).map(id => ((L().lectures || []).find(x => x.id === id) || {}).topic).filter(Boolean), ex = ws.pdf.docs.filter(d => d.status === 'readable' && up.includes(d.lec)).map(d => d.k);
     if (ex.length) return ex;
-    const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk)), s = sk(open ? open.sk : ws.sk.find(id => !shown.has(id)) || ws.sk[0]);
+    const open = ws.qs.find(q => !q.v && !q.skipped), shown = new Set(ws.qs.filter(q => q.v).map(q => q.sk)), s = sk(open ? open.sk : window.__kgLectureTarget?.(ws) || ws.sk.find(id => !shown.has(id)) || ws.sk[0]);
     if (!s) return []; const titles = new Set(ws.items.filter(it => (s.lectures || []).includes(it.lec) || (it.skills || []).includes(s.id)).map(it => it.title));
     return ws.pdf.docs.filter(d => d.status === 'readable' && titles.has(d.lec)).map(d => d.k); };
   if (window.__kgAdminNote && typeof window.__kgAdminNote.iroha === 'string') window.__kgAdminNote.iroha += '\n\n[You now have the whole desk: every <<desk …>> change you write, for any day, applies at once with an Undo in your activity log. Say what you changed in one short line.]';
@@ -18431,7 +18440,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
       const due = window.__kgDueAll?.();
       const guN = (() => { try { return (window.KgDue?.guItems?.(today()) || []).length; } catch (x) { return 0; } })();
       if (due && !due.lectures.length && !due.skills.length && !guN && (due.misses.length || due.cards.length)) M.srStart?.();
-      else start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null);
+      else start(b.dataset.v || '', b.dataset.only ? onlyOf(b.dataset.only) : null, b.dataset.mode === 'extras');
     }
     else if (k === 'open') openChat();
     else if (k === 'finish') { try { finish('', 'you'); say('Review block finished. The report is on the card.'); } catch (x) { say(String(x.message || x)); } }
@@ -25574,17 +25583,26 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.spreadPlan = spreadPlan;
   // (12 Dec 2026) with the one due list, catch-up covers every kind: the CAP most urgent stay today (Gu checks never move: your successes date them), the rest spread in order
   const KIND = { lecture: ['lectures', 'due'], skill: ['skills', 'next'], miss: ['attempts', 'due'], card: ['cards', 'due'] };
-  function spreadAll(d, cap = CAP) { const list = window.KgDue.items(), fixed = list.filter(x => !KIND[x.type]).length, moves = [];
-    // Reserve existing reviews before placing overflow. Read more of the forecast only as needed.
+  function spreadAll(d, cap = CAP) {
+    const list = window.KgDue.items(), moves = [];
     if (cap <= 0) return moves;
-    let offset = 1, available = 0, day, forecast = [];
-    for (const x of list.filter(x => KIND[x.type]).slice(Math.max(0, cap - fixed))) {
-      while (available <= 0) {
-        day = M.add(d, offset++);
-        if (window.KgLoad && forecast.length < offset) forecast = window.KgLoad.load(d, Math.max(28, offset * 2));
-        available = cap - (forecast[offset - 1]?.n || 0);
+    // Lecture slots are independent of questions, skills and fixed-date Gu checks.
+    let forecast = [];
+    const lectures = new Map();
+    for (const e of L.lectures || []) if (!e.astro && e.due > d) lectures.set(e.due, (lectures.get(e.due) || 0) + 1);
+    for (const lecture of [true, false]) {
+      const lane = list.filter(x => (x.type === 'lecture') === lecture);
+      const fixed = lane.filter(x => !KIND[x.type]).length;
+      let offset = 1, available = 0, day;
+      for (const x of lane.filter(x => KIND[x.type]).slice(Math.max(0, cap - fixed))) {
+        while (available <= 0) {
+          day = M.add(d, offset++);
+          if (!lecture && window.KgLoad && forecast.length < offset) forecast = window.KgLoad.load(d, Math.max(28, offset * 2));
+          const scheduled = lectures.get(day) || 0;
+          available = cap - (lecture ? scheduled : Math.max(0, (forecast[offset - 1]?.n || 0) - scheduled));
+        }
+        moves.push([x, day]); available--;
       }
-      moves.push([x, day]); available--;
     }
     // (13 Dec 2026) a due lecture check hides its own due skills (the check covers them); a lecture that moves takes them along to its new day,
     // so they don't surface today the moment it leaves the list
@@ -25593,15 +25611,17 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       for (const s of L.skills || []) if (s && s.next && s.next <= d && !(s.snooze && s.snooze > d) && (s.lectures || []).includes(x.id) && !moved.has('skill:' + s.id) && !listed.has('skill:' + s.id)) { moved.add('skill:' + s.id); moves.push([{ type: 'skill', id: s.id, hidden: true }, day]); } }
     return moves; }
   M.spreadAll = spreadAll;
-  function catchupAll() { const list = window.KgDue.items(); if (list.length <= CAP) return ''; const d = today(), fc = [list.length];
+  function catchupAll() { const list = window.KgDue.items();
+    const lectures = list.filter(x => x.type === 'lecture').length, days = Math.ceil(Math.max(lectures, list.length - lectures) / CAP);
+    if (days <= 1 || !spreadAll(today()).length) return ''; const d = today(), fc = [list.length];
     const dates = [...(L.lectures || []).map(e => e.due), ...(L.skills || []).map(s => s.next), ...(L.attempts || []).filter(x => !x.ok).map(x => x.due), ...(L.cards || []).map(c => c.due)].filter(Boolean);
     for (let i = 1; i < 14; i++) { const x = M.add(d, i); fc.push(dates.filter(y => y === x).length); }
-    return `<p class="kl-small">Backlog: <b>${list.length}</b> due across lecture checks, skills, missed questions, cards and Gu checks. <button type="button" data-tq="kgspread">Spread over ${Math.ceil(list.length / CAP)} days (${CAP} a day, most urgent first)</button></p><p class="kl-small" aria-label="Due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
+    return `<p class="kl-small">Backlog: <b>${list.length}</b> due across lecture checks, skills, missed questions, cards and Gu checks. <button type="button" data-tq="kgspread">Spread over ${days} days (up to ${CAP} lectures and ${CAP} other reviews per day)</button></p><p class="kl-small" aria-label="Due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
   function catchup(due) { if (window.KgDue) return catchupAll(); if (due.length <= CAP) return ''; const d = today(), days = Math.ceil(due.length / CAP), fc = [];
     for (let i = 0; i < 14; i++) { const x = M.add(d, i); fc.push((L.cards || []).filter(c => c.due && (i ? c.due === x : c.due <= x)).length); }
     return `<p class="kl-small">Backlog: <b>${due.length}</b> cards due. <button type="button" data-tq="kgspread">Spread over ${days} days (${CAP} a day)</button></p><p class="kl-small" aria-label="Cards due over the next 14 days">Next 14 days: ${fc.join(' · ')}</p>`; }
   M.ACTIONS.kgspread = () => { if (window.KgDue) { const moves = spreadAll(today()); for (const [x, day] of moves) { const [arr, f] = KIND[x.type], o = (L[arr] || []).find(y => y.id === x.id); if (o) o[f] = day; }
-      M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.filter(m => !m[0].hidden).length} reviews over the next days. Today keeps the ${CAP} most urgent.`); return; }
+      M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.filter(m => !m[0].hidden).length} reviews over the next days. Lecture slots are reserved separately.`); return; }
     const moves = spreadPlan(L.cards || [], today()); for (const [c, x] of moves) c.due = x; M.save(); M.render(); redraw(); (M.I || M.K)?.(`Spread ${moves.length} cards over the next days. Today keeps ${CAP}.`); };
   // the Today table (Habit desk) draws its controls through __kgTableCtl: the pinboard goes just above them
   const ctl = window.__kgTableCtl;
@@ -25885,10 +25905,15 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   }
   const budget = () => (n => Number.isFinite(n) && n > 0 ? Math.min(60, Math.max(5, Math.round(n / 5) * 5)) : 15)(Number((L.deskSettings || {}).reviewMinutes));
   const spent = d => [...(L.log || []), ...(L.reviewLedger || [])].filter(e => e.d === d).reduce((n, e) => n + (Number.isFinite(e.budgetMinutes) && e.budgetMinutes > 0 ? e.budgetMinutes : 0), 0);
-  function groupOf(x) { const R = RS(), gu = x.gu || (R.guKeyOf && x.ch ? R.guKeyOf(x.ch) : '');
+  function groupOf(x) {
+    if (x.type === 'lecture') return ['lecture', 'Lecture checks'];
+    if (x.type === 'miss') return ['miss', 'Missed questions'];
+    if (x.type === 'card') return ['card', 'Cards'];
+    const R = RS(), gu = x.gu || (R.guKeyOf && x.ch ? R.guKeyOf(x.ch) : '');
     return gu ? [gu, gu.split(':').slice(1).join(':') + ' Gu'] : x.ch ? ['ch:' + x.ch, (M.chName && M.chName(x.ch)) || x.ch] : ['s:' + (x.subj || ''), NAME[x.subj] || 'Other']; }
+  const lectureFirst = () => items().sort((a, b) => Number(b.type === 'lecture') - Number(a.type === 'lecture'));
   function card() {
-    if (window.__kgOnBreak) return ''; const list = items(); if (!list.length) return '';
+    if (window.__kgOnBreak) return ''; const list = lectureFirst(); if (!list.length) return '';
     const d = M.today(), left = Math.max(0, budget() - spent(d)); let used = 0, cut = -1;
     list.forEach((x, i) => { used += x.minutes; if (cut < 0 && used > left) cut = i; });
     const groups = [], by = new Map();
@@ -25896,11 +25921,11 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     const btn = x => x.lec ? `<button type="button" class="kl-ghost" data-a="kglecrev" data-v="${esc(x.lec)}">Revise with Iroha</button>` : x.type === 'miss' || x.type === 'card' ? '<button type="button" class="kl-ghost" data-a="kgsrgo">Start reviews</button>' : '';
     const S = window.KgAllen ? KgAllen.sylOf(L) : (L.syl || {}), rv = (S.revs || []).filter(r => r && !r.done).length, hw = (S.hw || []).filter(h => h && h.status !== 'done').length;
     return `<section class="kl-card kl-stack kg-order"><p class="kl-eyebrow">📋 TODAY'S ORDER · ${list.length} DUE</p>
-      <p class="kl-small">Most urgent first: how overdue each one is for its interval, weighted by subject and nearer exams. ${left > 0 ? `Your review time today (${left} of ${budget()} min left) covers the first ${cut < 0 ? list.length : cut}.` : 'Today\'s review time is used up: the rest can wait, or go into a revision block.'}</p>
+      <p class="kl-small">Lectures come first. Other reviews have their own slots. Urgency accounts for overdue time, subject and upcoming exams. ${left > 0 ? `Your review time today (${left} of ${budget()} min left) covers the first ${cut < 0 ? list.length : cut}.` : 'Today\'s review time is used up: the rest can wait, or go into a revision block.'}</p>
       ${groups.map(g => `<div><p class="kl-small"><b>${esc(g.name)}</b></p>${g.rows.map(([i, x]) => `<div class="kl-row" style="flex-wrap:wrap;gap:.4em${cut >= 0 && i >= cut ? ';opacity:.6' : ''}"><span class="kl-small">${i + 1}. ${esc(x.title)} · ${x.overdueDays ? x.overdueDays + ' day' + (x.overdueDays === 1 ? '' : 's') + ' overdue' : 'due today'} · ~${x.minutes} min</span>${btn(x)}</div>`).join('')}</div>`).join('')}
       ${rv || hw ? `<p class="kl-small">Also waiting in your planned blocks, not in this list: ${rv ? rv + ' re-solve set' + (rv === 1 ? '' : 's') : ''}${rv && hw ? ' and ' : ''}${hw ? hw + ' homework' : ''}.</p>` : ''}</section>`;
   }
-  const pinLine = () => { if (window.__kgOnBreak) return ''; const list = items(); if (!list.length) return '';
+  const pinLine = () => { if (window.__kgOnBreak) return ''; const list = lectureFirst(); if (!list.length) return '';
     return `<p class="kl-small">🔁 ${list.length} review${list.length === 1 ? '' : 's'} due · first: ${esc(list[0].title)} <button type="button" class="kl-ghost" data-srs="1">Open</button></p>`; };
   window.KgDue = { items, guItems, card, pinLine, count: () => items().length, score };
   // the header's count and the Spaced reviews button include Gu checks
@@ -26538,10 +26563,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     // a rest day or two in between (a Sunday) is stepped over without counting: missed Fri and Sat, rest Sun, back Mon is 2 missed days
     let n = 0, rest = 0; for (let x = add(d, -1); n < 60; x = add(x, -1)) { if (MISSED.has(st[x])) { n++; rest = 0; } else if (st[x] === 'rest' && rest < 2) rest++; else break; } return n; }
   // Only refill from known postponed reviews. A future interval earned by answering is never a spare slot.
-  function refill(L, d, pending, due) {
+  function refill(L, d, pending, due, lectureLane) {
     const done = x => x.lastGraded === d || x.lastTested === d || x.seen === d || x.lastSeen === d;
     let slots = CAP - due;
-    for (const [arr] of Object.values(KIND)) for (const x of L[arr] || []) if (done(x)) slots--;
+    for (const [arr] of Object.values(KIND)) {
+      if ((arr === 'lectures') !== lectureLane) continue;
+      for (const x of L[arr] || []) if (done(x)) slots--;
+    }
     if (slots <= 0) return [];
     const pulled = [];
     function take(u, lecture) {
@@ -26556,7 +26584,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       return true;
     }
     for (const u of pending) {
-      if (!take(u)) continue;
+      if ((u[0] === 'lecture') !== lectureLane || !take(u)) continue;
       if (u[0] === 'lecture') for (const h of pending) if (h[4] && h[3] === u[3]) take(h, u[1]);
       if (--slots === 0) break;
     }
@@ -26566,10 +26594,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     if (!L || !M.spreadAll || window.__kgOnBreak || M.onBreak?.() || L.srPause || window.StudyPlan?.gentleOf?.(L.sched, d)) return null;
     const prev = L.backSpread, same = prev && prev.d === d;
     if (same && prev.undone) return null;
-    let n; try { n = KD.items().length; } catch (e) { return null; }
+    let list; try { list = KD.items(); } catch (e) { return null; }
+    const lectures = list.filter(x => x.type === 'lecture').length, other = list.length - lectures;
+    const n = Math.max(lectures, other);
     const pending = [...(prev?.pending || []), ...(prev?.undo || [])].filter(u => u[3] > d);
-    if (n < CAP && pending.length) {
-      const pulled = refill(L, d, pending, n);
+    if (pending.length && (n <= CAP || (same && prev.separate)) && (lectures < CAP || other < CAP)) {
+      const pulled = refill(L, d, pending, lectures, true);
+      pulled.push(...refill(L, d, pending, other, false));
       if (pulled.length) {
         const keys = new Set(pulled.map(u => u[0] + ':' + u[1]));
         const untouched = u => !keys.has(u[0] + ':' + u[1]);
@@ -26577,21 +26608,23 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
         const undo = same ? (prev.undo || []).filter(untouched) : [];
         const original = new Set((same ? prev.undo || [] : []).map(u => u[0] + ':' + u[1]));
         undo.push(...pulled.filter(u => !original.has(u[0] + ':' + u[1])));
-        L.backSpread = { d, missed: same ? prev.missed : missedBefore(d), cap: CAP, undo,
+        L.backSpread = { d, separate: true, missed: same ? prev.missed : missedBefore(d), cap: CAP, undo,
           pending: (same ? prev.pending || [] : pending).filter(untouched),
           n: undo.filter(u => !u[4] && u[3] > d).length, restored: pulled.filter(u => !u[4]).length };
         M.save?.(); return L.backSpread;
       }
     }
-    if (same && prev.cap === CAP) return null;
+    if (same && prev.cap === CAP && prev.separate) return null;
     if (n <= CAP) { if (prev && prev.d === d && prev.cap !== CAP) { prev.cap = CAP; prev.n = 0; if (M.save) M.save(); } return null; }
-    // a ceiling for every day (16 Dec 2026), not only the first day back: today keeps the CAP most urgent reviews and the
-    // rest move to the next few days, once a day, with Undo
+    // Spread each queue independently and preserve the original dates for Undo.
     const oldUndo = same && Array.isArray(prev.undo) ? prev.undo : [];
     const oldWas = new Map(oldUndo.map(u => [u[0] + ':' + u[1], u[2]]));
     const undo = []; for (const [x, day] of M.spreadAll(d)) { const k = KIND[x.type], o = k && (L[k[0]] || []).find(y => y.id === x.id); if (o) { const key = x.type + ':' + x.id, was = oldWas.has(key) ? oldWas.get(key) : o[k[1]]; undo.push([x.type, x.id, was, day, x.hidden ? 1 : 0]); o[k[1]] = day; } }
+    if (!undo.length) return null;
     const reMoved = new Set(undo.map(u => u[0] + ':' + u[1]));
-    L.backSpread = { d, missed: missedBefore(d), pending: same ? prev.pending || [] : pending, n: undo.filter(u => !u[4]).length, undo: oldUndo.filter(u => !reMoved.has(u[0] + ':' + u[1])).concat(undo), cap: CAP }; if (M.save) M.save(); return L.backSpread; }
+    L.backSpread = { d, separate: true, missed: missedBefore(d), pending: same ? prev.pending || [] : pending, n: undo.filter(u => !u[4]).length, undo: oldUndo.filter(u => !reMoved.has(u[0] + ':' + u[1])).concat(undo), cap: CAP };
+    if (pending.length && (lectures < CAP || other < CAP) && check(d)) return L.backSpread;
+    if (M.save) M.save(); return L.backSpread; }
   function undo() { const L = M.L, b = L && L.backSpread; if (!b || !Array.isArray(b.undo)) return 0; let n = 0;
     for (const [type, id, was, to, hid] of b.undo) { const k = KIND[type], o = k && (L[k[0]] || []).find(y => y.id === id); if (o && o[k[1]] === to) { o[k[1]] = was; if (!hid) n++; } }
     // Keep older backlog available to tomorrow's scheduler, including restored reviews just put back.
@@ -26601,8 +26634,9 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   M.ACTIONS = M.ACTIONS || {}; M.ACTIONS.kgbackundo = () => { const n = undo(); redrawAll(); (M.I || M.K)?.(`Put ${n} review${n === 1 ? '' : 's'} back on today.`); };
   const line = () => { const b = M.L && M.L.backSpread; if (!b || b.d !== M.today() || b.undone || (!b.n && !b.restored)) return '';
     const head = b.missed >= 2 ? `👋 Welcome back. After ${b.missed} missed days, ` : '';
-    const count = KD.items().length;
-    const message = count >= CAP && b.n ? `today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days.` :
+    const list = KD.items(), count = list.length, lectures = list.filter(x => x.type === 'lecture').length;
+    const message = lectures && lectures < count ? `${lectures} lecture check${lectures === 1 ? '' : 's'} and ${count - lectures} other reviews remaining today.` :
+      count >= CAP && b.n ? `today keeps the ${CAP} most urgent reviews; the other ${b.n} moved to the next few days.` :
       `${count} remaining today. ${b.n ? b.n + ' postponed.' : 'Earlier reviews brought forward.'}`;
     if (!b.undo?.length) return '';
     return `<p class="kl-small">${head}${message} <button type="button" class="kl-ghost" data-tq="kgbackundo">Undo</button></p>`; };
