@@ -46,6 +46,67 @@ window.KgPaths = function (M, redraw, api) {
     save();
   }
   M.FORMS.zpselect = ({chapter}) => open(chapter);
+  const slides = () => window.KgSlideLessons?.[root().id];
+  const slideState = () => current().slide;
+  function slideAnswer({value}) {
+    const st=slideState(), lesson=slides();
+    if (!st?.open || st.done || st.correct || st.revealed) return;
+    const [,key,,,choices]=lesson.steps[st.index];
+    const answer=String(value ?? '').trim().replace('−','-');
+    if (!answer) return;
+    const parts=answer.split('/').map(p=>p.trim());
+    st.correct=choices ? answer===key : parts.length<=2 && parts.every(x=>/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(x))
+      && Number(parts[0])/Number(parts[1] ?? 1)===key;
+    st.wrong=!st.correct;
+    save();
+  }
+  M.FORMS.zpslideanswer=slideAnswer;
+  Object.assign(M.ACTIONS,{
+    zpslide:()=>{
+      const s=current();
+      if (!s.slide || s.slide.done) s.slide={index:0};
+      s.slide.open=true;
+      save();
+    },
+    zpslideback:()=>{slideState().open=false; save();},
+    zpslidehint:()=>{slideState().hint=true; save();},
+    zpslidereveal:()=>{slideState().revealed=true; save();},
+    zpslideteach:()=>{
+      const lesson=slides(), step=lesson.steps[slideState().index];
+      teach(lesson.title,lesson.idea,step[0],step[4]?.join(' / '));
+    },
+    zpslidenext:()=>{
+      const st=slideState(), lesson=slides();
+      if (!st.open || st.done || !(st.correct || st.revealed)) return;
+      if (st.index+1===lesson.steps.length) {
+        st.done=true;
+        if (st.correct) complete(root().id,'slides',lesson.title,lesson.idea);
+      } else current().slide={index:st.index+1,open:true};
+      save();
+    }
+  });
+  function slideCard() {
+    const st=slideState(), lesson=slides();
+    const [ask,key,hint,work,choices]=lesson.steps[st.index];
+    const checked=st.correct || st.revealed;
+    return `<section data-kg="subject-focus" class="kl-card kl-stack" style="overflow-wrap:anywhere">
+      <div ${row}>${button('slideback','Back to chapter')}${button('pause','Save & pause')}</div>
+      <p class="kl-eyebrow">FROM YOUR SLIDES · ${st.index+1} / ${lesson.steps.length}</p>
+      <h3>${esc(lesson.title)}</h3><p class="kl-small">Adapted from ${esc(lesson.source)}</p>
+      <p style="padding:14px;border-inline-start:3px solid #ad8952;background:#ad895215">${esc(lesson.idea)}</p>
+      ${st.done ? `<p role="status">${st.correct?'You solved the last step. This idea is in your classroom review schedule.':'You saw the final solution. Try again when you feel ready.'}</p>${button('slide','Try again')}` :
+        `<h3>${esc(ask)}</h3>
+        ${checked ? `<p role="status"><b>${st.correct?'That works.':'Worked step'}</b> ${esc(work)}</p>
+          ${button('slidenext',st.index+1===lesson.steps.length?'Finish':'Next step',true)}` :
+          `<p aria-live="polite">${st.wrong?'Try once more. ':''}${st.hint || st.wrong ? esc(hint):''}</p>
+          <form data-f="zpslideanswer" ${row}>
+          ${choices ? choices.map(c=>`<label><input required type="radio" name="value" value="${esc(c)}"> ${esc(c)}</label>`).join('') :
+            '<input name="value" required aria-label="Your answer" style="min-width:0;flex:1 1 130px" placeholder="Number or fraction">'}
+          <button class="kl-primary">Check</button></form>
+          <div ${row}>${button('slidehint','Hint')}${button('slidereveal','Show working')}</div>`}
+        ${button('slideteach','Teach me this in Iroha chat')}`}
+    </section>`;
+  }
   let loading = false, error = '';
   async function bank(topic='') {
     if (loading) return;
@@ -158,6 +219,7 @@ window.KgPaths = function (M, redraw, api) {
     </div>`;
   }
   function render(){
+    if (slides() && slideState()?.open) return slideCard();
     const id=root().id, s=current(), q=example(id,s), b=s.bank;
     const ready=!s.step || s.shown || s.correct;
     const answer=b ? (b.opts?.[b.a] ?? b.a) : q.a;
@@ -178,6 +240,7 @@ window.KgPaths = function (M, redraw, api) {
         <button class="kl-primary">Check</button></form><div ${row}>${!b && s.step===2 && !s.hint ? button('hint','Hint'):''}${button('show','Show working')}</div>`}`;
     return `<section data-kg="subject-focus" class="kl-card kl-stack" style="overflow-wrap:anywhere">
       <div ${row}><span class="kl-eyebrow" style="flex:1">${esc(chapters.get(id).title)}</span>${button('pause','Save & pause')}</div>
+      ${slides()?button('slide','From your slides · '+slides().title):''}
       <p class="kl-small">${['1 · Watch the method','2 · Guided practice','3 · Your turn','4 · Keep learning','Question bank'][s.step]}</p>
       ${content}<div>${button('teach','Teach me this in Iroha chat')}</div></section>`;
   }

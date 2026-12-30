@@ -6,7 +6,7 @@ const read = name => fs.readFileSync('universe/'+name+'.js','utf8');
 
 function setup() {
   const window = {}, ctx = {window};
-  for (const name of ['chapter-paths','path-lessons','mole-coach']) vm.runInNewContext(read(name), ctx);
+  for (const name of ['chapter-paths','path-lessons','slide-lessons','mole-coach']) vm.runInNewContext(read(name), ctx);
   const CH_LIST = vm.runInNewContext('({'+read('subject-focus').split('const CH_LIST = {')[1].split('};')[0]+'})');
   const M={ L:{}, ACTIONS:{}, FORMS:{}, add:(d,n)=>'2027-01-01' };
   const api={CH_LIST,today:()=> '2026-12-31',esc:String,ensureBank:()=>[],filterPool:x=>x,
@@ -19,6 +19,35 @@ function setup() {
   };
   return {M,api,start,window};
 }
+
+test('slide lessons resume independently and schedule only a solved final step',()=>{
+  const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
+  let count=0;
+  for (const [chapter,lesson] of Object.entries(window.KgSlideLessons)) {
+    M.FORMS.zpselect({chapter});
+    assert.match(p.render(),/From your slides/);
+    a.zpslide();
+    for (const [,key] of lesson.steps) {
+      M.FORMS.zpslideanswer({value:'wrong'});
+      assert.match(p.render(),/Try once more/);
+      a.zppause();
+      M.FORMS.zpselect({chapter});
+      M.FORMS.zpslideanswer({value:key});
+      assert.match(p.render(),/That works/);
+      a.zpslidenext();
+    }
+    assert.equal(M.L.skills.length,++count);
+    assert.equal(M.L.skills.at(-1).next,'2027-01-01');
+    a.zpslideback();
+    assert.match(p.render(),/Watch the method/);
+    a.zppause();
+  }
+  assert.equal(count,8);
+  M.L.skills=[];
+  a.zpslide();
+  for(let i=0;i<4;i++){a.zpslidereveal();a.zpslidenext();}
+  assert.equal(M.L.skills.length,0);
+});
 
 test('every chapter opens, offers a worked example and saves its own place',()=>{
   const {M,start,window}=setup(), p=start();
