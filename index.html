@@ -18157,7 +18157,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
       items.push({ lec: e.id, title: api.label(e), subj: e.subj || '', skills: L().skills.filter(s => (s.lectures || []).includes(e.id)).map(s => s.id) });
     }
     const guDue = (() => { try { return window.KgDue?.guItems?.(d) || []; } catch (x) { return []; } })();
-    for (const g of lectureOnly ? [] : guDue) {
+    for (const g of lectureOnly || only?.path ? [] : guDue) {
       if (only && !((g.lec && only.lecs.includes(g.lec)) || (g.sk && only.sks.includes(g.sk)))) continue;
       const essId = String(g.id || '').split('|')[1] || '';
       let s = g.sk ? sk(g.sk) : null;
@@ -18431,6 +18431,12 @@ You may not delete notes or history, change cultivation progress, or touch accou
   // "lec:<id>,sk:<id>" names a planned revision block's items; starting that block on the table opens this review block with exactly them
   const onlyOf = s => { const o = { lecs: [], sks: [] }; for (const p of String(s || '').split(',')) { const i = p.indexOf(':'), k = p.slice(0, i), v = p.slice(i + 1); if (v && k === 'lec') o.lecs.push(v); else if (v && k === 'sk') o.sks.push(v); } return o; };
   const onlyStr = b => (b.items || []).map(x => x.type === 'lecture' ? 'lec:' + x.id : x.sk ? 'sk:' + x.sk : '').filter(Boolean).join(',');
+  M.startPathReview = ids => {
+    const d = today();
+    const sks = (L().skills || []).filter(s => ids.includes(s.id) && s.pathIdea && s.next && s.next <= d && s.lastTested !== d && !(s.snooze > d)).slice(0,5).map(s => s.id);
+    if (sks.length) return start('', { lecs: [], sks, path: true });
+    say('No path skills are due today.');
+  };
   window.__kgReviewStart = title => { const SPx = window.StudyPlan, bl = SPx && SPx.reviewBlocks ? SPx.reviewBlocks().find(x => x.title === title) : null; if (!bl) return false; start(bl.subj, onlyOf(onlyStr(bl))); return true; };
   window.__kgReviewOnly = onlyStr;
   const openChat = () => { window.__kgDock?.docked() ? window.__kgDock.open('iroha') : window.__irohaOpen ? window.__irohaOpen() : document.getElementById('iroha-gif')?.click(); };
@@ -27481,6 +27487,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 </script>
 <script src="universe/desk.js"></script>
 <!-- Homework extends the module tab bar in both lecture views. Mount in order. -->
+<script src="universe/path-lessons.js"></script>
+<script src="universe/chapter-paths.js"></script>
 <script src="universe/mole-coach.js"></script>
 <script src="universe/challenge.js"></script>
 <script src="universe/module-scroll.js"></script>

@@ -1,6 +1,6 @@
 // Short, repeatable worked examples. Everything is computed locally from the same
 // givens, with full precision retained between steps.
-window.KgMoleCoach = function (M, redraw) {
+window.KgMoleCoach = function (M, redraw, paths) {
   const fmt = x => String(+x.toFixed(6));
   const step = (ask, unit, value, why, hint, work, trap) =>
     ({ ask, unit, value, why, hint, work, trap });
@@ -319,6 +319,10 @@ window.KgMoleCoach = function (M, redraw) {
     update({ open: true, lesson, variant, solo, index: 0, help: 0, feedback: '', solved: false, worked: [] });
   }
   Object.assign(M.ACTIONS, {
+    mcteach: () => {
+      const s = state(), example = current(s);
+      paths?.teach(lessons[s.lesson][1], example.given, s.solo ? 'Solve independently' : example.steps[s.index]?.ask || 'Review the method', s.worked.join(' '));
+    },
     mcopen: () => state() ? update({ open: true }) : begin(route[0], 0),
     mcchoice: b => M.FORMS.mcanswer({ value: b.dataset.v }),
     mcpause: () => update({ open: false }),
@@ -331,10 +335,16 @@ window.KgMoleCoach = function (M, redraw) {
       const s = state(), q = current(s).steps[s.index];
       if (!q || (!s.solved && s.help < 2)) return;
       const completed = { ...s.completed };
-      if (s.index + 1 === current(s).steps.length) completed[s.lesson] = true;
+      if (s.index + 1 === current(s).steps.length) {
+        completed[s.lesson] = true;
+        if (s.solved) schedule(s);
+      }
       update({ index: s.index + 1, worked: [...s.worked, q.work], help: 0, solved: false, feedback: '', completed });
     }
   });
+  function schedule(s) {
+    paths?.complete('c-mole-concept', s.lesson, 'Mole Concept - ' + lessons[s.lesson][1], current(s).steps.map(q => q.ask).join(' '));
+  }
   M.FORMS.mcanswer = ({ value }) => {
     const s = state(), steps = current(s).steps, q = s.solo ? steps.at(-1) : steps[s.index];
     if (!q || s.solved || s.help >= 2) return;
@@ -345,6 +355,7 @@ window.KgMoleCoach = function (M, redraw) {
     if (!Number.isFinite(n)) return update({ feedback: 'Enter a number or fraction, like 0.5 or 1/2. The unit is already shown.' });
     const close = v => Math.abs(v - n) <= (Number.isInteger(v) ? 1e-8 : Math.abs(v) * 0.005);
     if (close(q.value)) {
+      if (s.solo) schedule(s);
       if (s.solo) return update({ solo: false, index: steps.length, worked: steps.map(x => x.work), feedback: '', completed: { ...s.completed, [s.lesson]: true } });
       return update({ solved: true, feedback: '' });
     }
@@ -387,6 +398,7 @@ window.KgMoleCoach = function (M, redraw) {
           <b>${q.unit}</b><button class="kl-primary">Check step</button>${help}</form>`}` :
         `<h3>You’ve worked through the whole problem.</h3><p>Try another with different numbers, or leave it here for today.</p>
         <div ${row}>${next !== undefined ? btn('lesson', 'Next · ' + lessons[next][1], next, true) : ''}${btn('again', 'Practise again')}${[3,4].includes(s.lesson) ? btn('solo', 'Try without steps') : ''}${btn('lesson', 'Repeat this example', s.lesson)}</div>`}
+      ${paths ? btn("teach", "Teach me this in Iroha chat") : ""}
     </section>`;
   }
   return { render, active: () => !!state()?.open };

@@ -1837,7 +1837,7 @@ Output ONLY this JSON schema:
   }
 
   // Keep source documents local. Only save ranked bank IDs and counts with the session.
-  async function reviewSources(subj, chs, pool) {
+  async function reviewSources(subj, chs, pool, localOnly = false) {
     const terms = new Map(chs.map(id => [id, new Set()]));
     const summary = { notes: 0, dpp: 0, modules: 0, unreadable: 0, size: pool.length };
     function index(ch, text) {
@@ -1876,7 +1876,7 @@ Output ONLY this JSON schema:
     const matches = Object.fromEntries(candidates.slice(0, 150).map(x => [x.b.id, x.hits.length]));
     const priority = [];
     // Only send bank text and the matching words from that bank to the configured tutor.
-    if (typeof window.__kgAsk === 'function') {
+    if (!localOnly && typeof window.__kgAsk === 'function') {
       const shortlist = candidates.slice(0, 18);
       const items = shortlist.map(({b, hits}, i) => [i, chTitle(b.ch), hits, b.t.slice(0, 280)]);
       try {
@@ -2308,11 +2308,13 @@ Return only a JSON array of five integer indices in priority order. No answers.\
     </section>`;
   }
 
-  const coach = window.KgMoleCoach?.(M, renderSF);
+  const paths = window.KgPaths?.(M, renderSF, { CH_LIST, esc, today, ensureBank, filterPool, normQuestion, checkAnswer, reviewSources });
+  const coach = window.KgMoleCoach?.(M, renderSF, paths);
   function cardHTML() {
+    if (paths?.active()) return paths.render();
     if (coach?.active()) return coach.render();
     const focus = focusCardHTML();
-    return coach ? focus.replace(/^<section[^>]*>/, tag => tag + coach.render()) : focus;
+    return coach ? focus.replace(/^<section[^>]*>/, tag => tag + (paths?.menu() || '') + coach.render()) : focus;
   }
   function focusCardHTML() {
     const sf = L().subjFocus;
