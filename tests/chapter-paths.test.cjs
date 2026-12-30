@@ -6,7 +6,7 @@ const read = name => fs.readFileSync('universe/'+name+'.js','utf8');
 
 function setup() {
   const window = {}, ctx = {window};
-  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
+  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','pc-equilibrium','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
   const CH_LIST = vm.runInNewContext('({'+read('subject-focus').split('const CH_LIST = {')[1].split('};')[0]+'})');
   const M={ L:{}, ACTIONS:{}, FORMS:{}, add:(d,n)=>'2027-01-01' };
   const api={CH_LIST,today:()=> '2026-12-31',esc:String,ensureBank:()=>[],filterPool:x=>x,
@@ -20,13 +20,13 @@ function setup() {
   return {M,api,start,window};
 }
 
-test('physical chemistry guided steps, independent variants, recall and pause',()=>{
+for (const chapter of ['c-atomic-structure','c-chemical-equilibrium']) test(chapter+' guided steps, independent variants, recall and pause',()=>{
   const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
-  const chapter='c-atomic-structure', course=window.KgPhysicalCourses[chapter];
+  const course=window.KgPhysicalCourses[chapter];
   M.FORMS.zpselect({chapter});
-  assert.equal(course.lessons.length,30);
+  assert.ok(course.lessons.length >= 30);
   a.zppcopen();
-  a.zppcshow(); a.zppcnext(); a.zppcshow(); a.zppcnext(); a.zppcshow(); a.zppcnext();
+  for (const step of course.lessons[0][3](0).slice(1)) { a.zppcshow(); a.zppcnext(); }
   assert.equal(M.L.skills,undefined);
   for (const [i,[,,,build]] of course.lessons.entries()) {
     a.zppcpick({dataset:{v:i}});
