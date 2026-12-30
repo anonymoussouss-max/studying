@@ -2308,7 +2308,13 @@ Return only a JSON array of five integer indices in priority order. No answers.\
     </section>`;
   }
 
+  const coach = window.KgMoleCoach?.(M, renderSF);
   function cardHTML() {
+    if (coach?.active()) return coach.render();
+    const focus = focusCardHTML();
+    return coach ? focus.replace(/^<section[^>]*>/, tag => tag + coach.render()) : focus;
+  }
+  function focusCardHTML() {
     const sf = L().subjFocus;
     if (sf?.daily && sf.day !== today()) return renderSetupCard();
     if (sf && (sf.state === 'open' || sf.state === 'done')) return renderActiveCard(sf);
