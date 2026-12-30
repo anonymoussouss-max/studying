@@ -6,7 +6,7 @@ const read = name => fs.readFileSync('universe/'+name+'.js','utf8');
 
 function setup() {
   const window = {}, ctx = {window};
-  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','pc-equilibrium','pc-solutions','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
+  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','pc-equilibrium','pc-solutions','pc-surface','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
   const CH_LIST = vm.runInNewContext('({'+read('subject-focus').split('const CH_LIST = {')[1].split('};')[0]+'})');
   const M={ L:{}, ACTIONS:{}, FORMS:{}, add:(d,n)=>'2027-01-01' };
   const api={CH_LIST,today:()=> '2026-12-31',esc:String,ensureBank:()=>[],filterPool:x=>x,
@@ -20,7 +20,7 @@ function setup() {
   return {M,api,start,window};
 }
 
-for (const chapter of ['c-atomic-structure','c-chemical-equilibrium','c-solutions']) test(chapter+' guided steps, independent variants, recall and pause',()=>{
+for (const chapter of ['c-atomic-structure','c-chemical-equilibrium','c-solutions','c-surface-chemistry']) test(chapter+' guided steps, independent variants, recall and pause',()=>{
   const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
   const course=window.KgPhysicalCourses[chapter];
   M.FORMS.zpselect({chapter});
@@ -33,7 +33,8 @@ for (const chapter of ['c-atomic-structure','c-chemical-equilibrium','c-solution
     const [given,...steps]=build(0);
     assert.ok(steps.length>=2);
     assert.notEqual(given,build(1)[0]);
-    for (const [ask,value] of steps) {
+    for (const [ask,value,,,choices] of steps) {
+      if (choices) assert.match(p.render(), /type="radio"/);
       assert.ok(Number.isFinite(value));
       assert.ok(p.render().includes(ask));
       M.FORMS.zppcanswer({value:'1/0'});

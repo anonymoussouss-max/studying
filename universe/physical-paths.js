@@ -31,7 +31,9 @@ window.KgPhysicalPath = function (M, {root,current,save,complete,teach,esc,butto
     zppcshow:()=>{progress().show=true; save();},
     zppcteach:()=>{
       const s=progress(), p=problem(s);
-      teach(p.title,p.idea,p.given+' '+(p.step?.[0] || 'Explain the solution.'),
+      const options = p.step?.[4];
+      const question = (p.step?.[0] || 'Explain the solution.') + (options ? ' Options include ' + options.join(', ') + '.' : '');
+      teach(p.title,p.idea,p.given+' '+question,
         s.solo?'Give only a first hint.':p.steps.slice(0,s.at).map(t=>t[3]).join(' '));
     },
     zppcnext:()=>{
@@ -52,6 +54,7 @@ window.KgPhysicalPath = function (M, {root,current,save,complete,teach,esc,butto
     const parts=String(value ?? '').replaceAll('−','-').split('/').map(v=>v.trim());
     const valid=parts.length<=2 && parts.every(v=>/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v));
     const n=valid?Number(parts[0])/Number(parts[1]??1):NaN;
+    if (step[4] && (!Number.isInteger(n) || !step[4][n])) { s.wrong=true; save(); return; }
     s.correct=Number.isFinite(n) && Math.abs(step[1]-n)<=Math.max(1e-12,Number.isInteger(step[1])?0:Math.abs(step[1])*0.001);
     s.wrong=!s.correct;
     if(s.correct && s.solo){finish(s);s.done=true;}
@@ -64,11 +67,14 @@ window.KgPhysicalPath = function (M, {root,current,save,complete,teach,esc,butto
     const done=`<p role="status">${s.passed[s.index]?'In your classroom review schedule.':'Try a fresh problem to schedule review.'}</p>
       <div ${row}>${s.index+1<c.lessons.length?pick(s.index+1,'Next · '+c.lessons[s.index+1][1]):''}
       ${button('pcretry','New example')}${button('pcsolo','Try independently')}</div>`;
+    const input = q?.[4]
+      ? q[4].map((label,index)=>`<label><input type="radio" name="value" value="${index}" required> ${esc(label)}</label>`).join('')
+      : '<input name="value" required autocomplete="off" aria-label="Your answer" placeholder="Number or fraction" style="min-width:0;flex:1 1 120px">';
     const answer=s.done?done:`<h3>${esc(q[0])}</h3>
       ${s.correct || s.show ? `<div role="status"><b>${s.correct?'That works.':'Worked step'}</b> ${esc(q[3])}</div>
         ${button('pcnext',s.at+1===p.steps.length?'See full solution':'Next step',true)}` :
       `<div aria-live="polite">${s.wrong?'Check this part. ':''}${s.hint || s.wrong?esc(q[2]):''}</div>
-        <form data-f="zppcanswer" ${row}><input name="value" required autocomplete="off" aria-label="Your answer" placeholder="Number or fraction" style="min-width:0;flex:1 1 120px"><button class="kl-primary">Check</button></form>
+        <form data-f="zppcanswer" ${row}>${input}<button class="kl-primary">Check</button></form>
         <div ${row}>${button('pchint','Hint')}${s.solo?button('pcguide','Walk me through it'):button('pcshow','Show working')}</div>`}`;
     return `<section data-kg="subject-focus" class="kl-card kl-stack" style="overflow-wrap:anywhere">
       <div ${row}>${button('pcback','Back to chapter')}${button('pause','Save & pause')}</div>
