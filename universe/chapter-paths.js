@@ -218,7 +218,9 @@ window.KgPaths = function (M, redraw, api) {
       ${count?button('review','Review with Iroha · '+count+' due · up to 5'):''}
     </div>`;
   }
+  const pc=window.KgPhysicalPath?.(M,{root,current,save,complete,teach,esc,button,row});
   function render(){
+    if (pc?.active()) return pc.render();
     if (slides() && slideState()?.open) return slideCard();
     const id=root().id, s=current(), q=example(id,s), b=s.bank;
     const ready=!s.step || s.shown || s.correct;
@@ -240,6 +242,7 @@ window.KgPaths = function (M, redraw, api) {
         <button class="kl-primary">Check</button></form><div ${row}>${!b && s.step===2 && !s.hint ? button('hint','Hint'):''}${button('show','Show working')}</div>`}`;
     return `<section data-kg="subject-focus" class="kl-card kl-stack" style="overflow-wrap:anywhere">
       <div ${row}><span class="kl-eyebrow" style="flex:1">${esc(chapters.get(id).title)}</span>${button('pause','Save & pause')}</div>
+      ${pc?.entry() || ''}
       ${slides()?button('slide','From your slides · '+slides().title):''}
       <p class="kl-small">${['1 · Watch the method','2 · Guided practice','3 · Your turn','4 · Keep learning','Question bank'][s.step]}</p>
       ${content}<div>${button('teach','Teach me this in Iroha chat')}</div></section>`;
