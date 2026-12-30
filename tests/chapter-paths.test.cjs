@@ -6,7 +6,7 @@ const read = name => fs.readFileSync('universe/'+name+'.js','utf8');
 
 function setup() {
   const window = {}, ctx = {window};
-  for (const name of ['chapter-paths','path-lessons','slide-lessons','mole-coach']) vm.runInNewContext(read(name), ctx);
+  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
   const CH_LIST = vm.runInNewContext('({'+read('subject-focus').split('const CH_LIST = {')[1].split('};')[0]+'})');
   const M={ L:{}, ACTIONS:{}, FORMS:{}, add:(d,n)=>'2027-01-01' };
   const api={CH_LIST,today:()=> '2026-12-31',esc:String,ensureBank:()=>[],filterPool:x=>x,
@@ -19,6 +19,40 @@ function setup() {
   };
   return {M,api,start,window};
 }
+
+test('physical chemistry guided steps, independent variants, recall and pause',()=>{
+  const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
+  const chapter='c-atomic-structure', course=window.KgPhysicalCourses[chapter];
+  M.FORMS.zpselect({chapter});
+  assert.equal(course.lessons.length,30);
+  a.zppcopen();
+  a.zppcshow(); a.zppcnext(); a.zppcshow(); a.zppcnext(); a.zppcshow(); a.zppcnext();
+  assert.equal(M.L.skills,undefined);
+  for (const [i,[,,,build]] of course.lessons.entries()) {
+    a.zppcpick({dataset:{v:i}});
+    const [given,...steps]=build(0);
+    assert.ok(steps.length>=2);
+    assert.notEqual(given,build(1)[0]);
+    for (const [ask,value] of steps) {
+      assert.ok(Number.isFinite(value));
+      assert.ok(p.render().includes(ask));
+      M.FORMS.zppcanswer({value:'1/0'});
+      assert.match(p.render(),/Check this part/);
+      a.zppause(); M.FORMS.zpselect({chapter});
+      M.FORMS.zppcanswer({value});
+      assert.match(p.render(),/That works/);
+      a.zppcnext();
+    }
+    assert.match(p.render(),/Full solution/);
+    a.zppcsolo();
+    assert.match(p.render(),/Your turn/);
+    M.FORMS.zppcanswer({value:build(1).at(-1)[1]});
+    assert.match(p.render(),/Full solution/);
+    assert.equal(M.L.skills.length,i+1);
+  }
+  assert.equal(M.L.skills[0].next,'2027-01-01');
+  assert.equal(M.L.chapterPaths.progress[chapter].step,0);
+});
 
 test('slide lessons resume independently and schedule only a solved final step',()=>{
   const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
