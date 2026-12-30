@@ -48,6 +48,7 @@ test('neutralisation keeps units and rounds up only at the last step', () => {
 });
 test('worked steps survive a pause without changing a hard session or adding misses', () => {
   const { tap, answer, L } = setup({ subjFocus: { streak: 3 }, attempts: [] });
+  tap('lesson', 0);
   answer('0'); tap('help'); tap('next'); tap('pause');
   const copy = setup(JSON.parse(JSON.stringify(L)));
   assert.match(copy.html(), /STEP 2 OF 2/);
@@ -55,9 +56,38 @@ test('worked steps survive a pause without changing a hard session or adding mis
   assert.equal(copy.L.subjFocus.streak, 3);
   assert.equal(copy.L.attempts.length, 0);
 });
+test('fresh learners start with units and can work through the first lecture before molar mass', () => {
+  const { html, tap, solve, L } = setup();
+  assert.match(html(), /What are we measuring/);
+  assert.doesNotMatch(html(), /data-f="mcanswer"/);
+  tap('choice', 0);
+  assert.match(html(), /Look at the unit/);
+  for (const v of [1, 2, 0]) { tap('choice', v); tap('next'); }
+  assert.ok(L.moleCoach.completed[5]);
+  assert.match(html(), /Next · A dozen, then a mole/);
+  tap('lesson', 6); solve([24, 2, 2]);
+  tap('lesson', 7); solve([1, 4, 2]);
+  tap('lesson', 8); solve([10, 42, 7]);
+});
+test('first worked examples use consistent quantities across the lecture sequence', () => {
+  const { tap, solve, html } = setup();
+  const key = {
+    9: [2,2,2], 10: [2,18,11.11], 11: ['1/2',3], 12: [1,10.8],
+    13: [80,1080,10.8], 14: [1,0.5,0], 15: [300,24.6,24.6,1], 16: [296,29.6],
+    17: [6,2,3,0], 18: [2,1,1,2], 19: [50,40], 20: [2,3,1,2],
+    21: [44,4.8,80], 22: [6,2], 23: [2,4,2,2],
+    24: [393000,1,4.37], 25: [2,1.25], 26: [0.2,4,12],
+    27: [12,4], 28: [760,0.82,'1/30'], 29: [0.05,44]
+  };
+  for (const [i, values] of Object.entries(key)) { tap('lesson', i); solve(values); }
+  tap('lesson', 3); assert.match(html(), /Lecture 6 · Board at 44:43/);
+  tap('lesson', 4); assert.match(html(), /Lecture 6 · Board at 52:42/);
+});
 test('all guided variations have complete worked solutions and repeat without a score gate', () => {
   const { tap, html } = setup();
-  for (let i = 0; i < 5; i++) {
+  const lessonIds = Array.from(html().matchAll(/data-a="mclesson" data-v="(\d+)"/g), m => Number(m[1]));
+  assert.equal(new Set(lessonIds).size, 30);
+  for (const i of lessonIds) {
     tap('lesson', i);
     for (let j = 0; j < 140; j++) {
       for (let n = 0; n < 6 && html().includes('STEP '); n++) {
