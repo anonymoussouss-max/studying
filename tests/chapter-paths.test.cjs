@@ -6,7 +6,7 @@ const read = name => fs.readFileSync('universe/'+name+'.js','utf8');
 
 function setup() {
   const window = {}, ctx = {window};
-  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','pc-equilibrium','pc-solutions','physics-units','physics-errors','physics-vectors','physics-kinematics-1d','physics-projectiles','physics-relative-motion','physics-newton-laws','physics-friction','physics-circular-motion','physics-work-energy','physics-centre-of-mass','pc-kinetics','pc-gases','pc-solids','pc-redox','pc-thermal','pc-ionic','pc-electrochem','pc-surface','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
+  for (const name of ['chapter-paths','path-lessons','slide-lessons','pc-atomic','pc-equilibrium','pc-solutions','physics-units','physics-errors','physics-vectors','physics-kinematics-1d','physics-projectiles','physics-relative-motion','physics-newton-laws','physics-friction','physics-circular-motion','physics-work-energy','physics-centre-of-mass','physics-rotational-motion','pc-kinetics','pc-gases','pc-solids','pc-redox','pc-thermal','pc-ionic','pc-electrochem','pc-surface','physical-paths','mole-coach']) vm.runInNewContext(read(name), ctx);
   const CH_LIST = vm.runInNewContext('({'+read('subject-focus').split('const CH_LIST = {')[1].split('};')[0]+'})');
   const M={ L:{}, ACTIONS:{}, FORMS:{}, add:(d,n)=>'2027-01-01' };
   const api={CH_LIST,today:()=> '2026-12-31',esc:String,ensureBank:()=>[],filterPool:x=>x,
@@ -20,7 +20,7 @@ function setup() {
   return {M,api,start,window};
 }
 
-for (const chapter of ['c-atomic-structure','c-chemical-equilibrium','c-solutions','p-units-dimensions','p-errors-measurement','p-vectors','p-kinematics-1d','p-kinematics-2d-projectiles','p-relative-motion','p-newton-s-laws-of-motion','p-friction','p-circular-motion','p-work-energy-power','p-centre-of-mass-collisions','c-chemical-kinetics','c-gaseous-state','c-solid-state','c-redox-reactions','c-thermodynamics-thermochemistry','c-ionic-equilibrium','c-electrochemistry','c-surface-chemistry']) test(chapter+' guided steps, independent variants, recall and pause',()=>{
+for (const chapter of ['c-atomic-structure','c-chemical-equilibrium','c-solutions','p-units-dimensions','p-errors-measurement','p-vectors','p-kinematics-1d','p-kinematics-2d-projectiles','p-relative-motion','p-newton-s-laws-of-motion','p-friction','p-circular-motion','p-work-energy-power','p-centre-of-mass-collisions','p-rotational-motion','c-chemical-kinetics','c-gaseous-state','c-solid-state','c-redox-reactions','c-thermodynamics-thermochemistry','c-ionic-equilibrium','c-electrochemistry','c-surface-chemistry']) test(chapter+' guided steps, independent variants, recall and pause',()=>{
   const {M,start,window}=setup(), p=start(), a=M.ACTIONS;
   const course=window.KgPhysicalCourses[chapter];
   M.FORMS.zpselect({chapter});
