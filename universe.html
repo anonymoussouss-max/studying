@@ -711,11 +711,16 @@ dialog[data-kind=journal] .in{background:#fff3e4}
 /* low-data / text-only mode: no pictures, no embeds, no painted backdrops */
 body.lite{background-image:none !important}
 body.lite *{background-image:none !important}
-body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .rose,body.lite .draw{display:none !important}
+body.lite img:not([src^="data:"]),body.lite iframe:not(.nyframe),body.lite video,body.lite .rose,body.lite .draw{display:none !important}
+#ny2027{position:fixed;inset:0;z-index:260;display:flex;flex-direction:column;background:linear-gradient(170deg,#f6dccb,#ecc6b6 58%,#dcb0b4);opacity:0;transition:opacity .32s ease}
+#ny2027.show{opacity:1}
+#ny2027[hidden]{display:none}
+#ny2027 iframe{flex:1;width:100%;height:100%;border:0;display:block;background:transparent}
 </style>
 <link rel="stylesheet" href="jade.css" data-page="universe"></head>
 <body>
 <div id="arrival" hidden aria-hidden="true"><div class="L sky"></div><div class="L val"></div><div class="L lan"></div><div class="L lat"></div><button class="skip" type="button">Skip</button></div>
+<div id="ny2027" hidden role="dialog" aria-modal="true" aria-label="Happy New Year 2027 · For Claire"></div>
 <header class="bar"><h1><span class="lbl">Our Little </span>Universe</h1>
   <div class="row"><span id="conn" role="status" aria-live="polite"></span><span id="saved" role="status" aria-live="polite"></span>
     <button type="button" id="chatbtn" hidden>💬<span class="lbl"> Chat</span></button><button type="button" id="musicbtn" hidden aria-controls="music" aria-expanded="false">♫<span class="lbl"> Music</span></button><button type="button" id="hangbtn" hidden aria-label="Hang out: call, watch together">🎧<span class="lbl"> Hang out</span></button><button type="button" id="easierbtn" class="hidewide" hidden>Something easier?</button><button type="button" id="menubtn" hidden aria-haspopup="dialog" aria-label="Menu">⋯</button><button type="button" id="leavebtn" hidden><span class="lbl">Save &amp; leave</span><span class="ph" aria-hidden="true">Leave</span></button></div></header>
@@ -920,13 +925,43 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       else { localStorage.setItem(K + '-push', '0'); try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await pushApi('/api/push/unsub', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (x) {} toast('Alerts off for this device'); }
     } catch (x) { box.checked = false; try { localStorage.setItem(K + '-push', '0'); } catch (y) {} toast(x.message === 'blocked' ? 'Notifications are blocked for this page' : x.message); }
     box.disabled = false; });
+  // ---------- New Year 2027 gift (For Claire): plays automatically on entering after 00:00 on 1 Jan 2027 ----------
+  const NY2027_AT = new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
+  const NY2027_KEY = 'olu-ny2027-seen';
+  const ny2027Force = () => /[?&]ny2027=1/.test(location.search);
+  const ny2027Ready = () => ny2027Force() || Date.now() >= NY2027_AT;
+  let ny2027Timer = null;
+  function openNY2027(auto) {
+    const el = $('ny2027'); if (!el || !el.hidden) return;
+    if (auto) { try { localStorage.setItem(NY2027_KEY, '1'); } catch (e) {} }
+    el.innerHTML = '<iframe class="nyframe" src="universe/new-year-2027.html" title="For Claire — Happy New Year 2027" allow="autoplay"></iframe>';
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add('show'));
+  }
+  function closeNY2027() {
+    const el = $('ny2027'); if (!el || el.hidden) return;
+    el.classList.remove('show');
+    setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 280);
+  }
+  function ny2027Check() {
+    if (ny2027Force()) { openNY2027(false); return; }
+    let seenIt = false; try { seenIt = !!localStorage.getItem(NY2027_KEY); } catch (e) {}
+    if (seenIt) return;
+    const wait = NY2027_AT - Date.now();
+    if (wait <= 0) { openNY2027(true); return; }
+    if (wait <= 86400000 && !ny2027Timer) ny2027Timer = setTimeout(() => { ny2027Timer = null; ny2027Check(); }, wait + 250);
+  }
+  window.addEventListener('message', e => { if (e && e.data && e.data.type === 'olu-ny2027-close') closeNY2027(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('ny2027') && !$('ny2027').hidden) closeNY2027(); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-ny2027]'); if (!b) return; if (sheet.open) sheet.close(); openNY2027(false); });
+
   function start() {
     if (!cfg) return landing();
     $('main').innerHTML = `<div id="room"><section id="scene" aria-label="The pavilion" tabindex="-1"></section><section id="table" aria-label="The table"></section></div>`;
     ['chatbtn', 'musicbtn', 'hangbtn', 'easierbtn', 'menubtn', 'leavebtn'].forEach(i => $(i).hidden = false); $('hangbtn').onclick = () => openSheet('hang');
     OLUMusic.init({ act, toast, nm, me: ME, partner: P, hasPartner: () => !!(V && V.partner && V.members[V.partner]), focusBar: () => $('musicbtn').focus() });
     connect(); flush();
-    arrive(() => { ui.focusScene = true; render(); });
+    arrive(() => { ui.focusScene = true; render(); ny2027Check(); });
   }
 
   // ---------- rendering ----------
@@ -1771,7 +1806,7 @@ body.lite img:not([src^="data:"]),body.lite iframe,body.lite video,body.lite .ro
       return `<h2>🎵 Our songs</h2><p class="small">A list you both add to: the song and one line on why. Each of you still plays music from your own desk.</p>${L.length ? `<ul class="list">${L.map(x => `<li><b>${esc(x.title)}</b>${x.note ? ` <span class="small">— ${esc(x.note)}</span>` : ''} <span class="small">· ${x.by === ME() ? 'you' : esc(nm(x.by))}</span>${x.by === ME() ? ` <button data-song-del="${esc(x.id)}" aria-label="Remove ${esc(x.title)}">✕</button>` : ''}</li>`).join('')}</ul>` : '<p class="small">Nothing yet. Add the first one.</p>'}<div class="row"><label class="sr" for="songtitle">Song or artist</label><input type="text" id="songtitle" maxlength="60" placeholder="Song or artist"><label class="sr" for="songnote">Why (one line)</label><input type="text" id="songnote" maxlength="80" placeholder="Why (one line)"><button class="pri" data-song-add="1">Add</button></div>${closeBtn}`; },
     target() { return `<h2>Tonight’s number</h2><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-s="night.target" data-target="${n}">${n}</button>`).join('')}<button data-s="night.target" data-target="">No set number</button></div><p class="small">With you both here, the other person agrees first.</p>${closeBtn}`; },
     menu() { const m = V.members[ME()] || {}, pr = V.priv || {};
-      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><div class="menulinks">${tourMenu()}<button data-open="openwhen">💌 Open when… letters${(V.openWhen || []).some(x => x.sealed) ? ' · ' + (V.openWhen || []).filter(x => x.sealed).length + ' sealed' : ''}</button><button data-open="meet">🗓 ${esc(meetLine().replace(/^🗓 /, '').replace(/^🎉 /, '') || 'Next time we meet')}</button><button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button><button data-open="songs">🎵 Our songs${(V.songs || []).length ? ' · ' + V.songs.length : ''}</button><button data-open="mood">🌙 Tonight’s mood${V.nightMood ? ' · ' + (V.nightMood.mood === 'quiet' ? 'quiet' : esc((MOOD[V.nightMood.mood] || {}).name || '')) : ''}</button><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></div><div class="menutoggles">${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> <span>Tell ${esc(nm(P()))} when one of my Gu grows <span class="small">(name and stage only)</span></span></label>` : ''}<label><input type="checkbox" id="turnnote" ${turnNoteOn() ? 'checked' : ''}> <span>Tell me when it’s my move <span class="small">(while the room is open in another tab)</span></span></label><label><input type="checkbox" id="pushnote" ${pushOn() ? 'checked' : ''}> <span>Alerts on this device with the room closed <span class="small">(your move, a game offer, a new letter, and when ${esc(nm(P()))} comes in; quiet 1:30–7 AM)</span></span></label><label><input type="checkbox" id="litedata" ${liteOn() ? 'checked' : ''}> <span>Low-data mode <span class="small">(no pictures or music embeds; text only)</span></span></label></div><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
+      return `<div class="row phleave" style="justify-content:flex-end"><button class="pri" data-leaveroom="1">Save &amp; leave</button></div><div class="menulinks">${ny2027Ready() ? '<button data-ny2027="1">✨ New Year 2027 · For Claire ♡</button>' : ''}${tourMenu()}<button data-open="openwhen">💌 Open when… letters${(V.openWhen || []).some(x => x.sealed) ? ' · ' + (V.openWhen || []).filter(x => x.sealed).length + ' sealed' : ''}</button><button data-open="meet">🗓 ${esc(meetLine().replace(/^🗓 /, '').replace(/^🎉 /, '') || 'Next time we meet')}</button><button data-open="qod">☾ Question of the day${V.qod && V.qod.partnerIn && !V.qod.mine ? ' ·  waiting for you' : ''}</button><button data-open="rivalry">⚔️ Rivalry</button><button data-open="songs">🎵 Our songs${(V.songs || []).length ? ' · ' + V.songs.length : ''}</button><button data-open="mood">🌙 Tonight’s mood${V.nightMood ? ' · ' + (V.nightMood.mood === 'quiet' ? 'quiet' : esc((MOOD[V.nightMood.mood] || {}).name || '')) : ''}</button><button data-open="mems">🧠 Shared memory for Iroha and Kaguya${(V.mems || []).some(x => x.st === 'pending' && !x.ok[ME()]) ? ' · waiting for you' : ''}</button></div><div class="menutoggles">${m.role === 'ayan' ? `<label><input type="checkbox" id="gubanner" ${V.guBanner ? 'checked' : ''}> <span>Tell ${esc(nm(P()))} when one of my Gu grows <span class="small">(name and stage only)</span></span></label>` : ''}<label><input type="checkbox" id="turnnote" ${turnNoteOn() ? 'checked' : ''}> <span>Tell me when it’s my move <span class="small">(while the room is open in another tab)</span></span></label><label><input type="checkbox" id="pushnote" ${pushOn() ? 'checked' : ''}> <span>Alerts on this device with the room closed <span class="small">(your move, a game offer, a new letter, and when ${esc(nm(P()))} comes in; quiet 1:30–7 AM)</span></span></label><label><input type="checkbox" id="litedata" ${liteOn() ? 'checked' : ''}> <span>Low-data mode <span class="small">(no pictures or music embeds; text only)</span></span></label></div><h2>You</h2><label>Your name<input type="text" id="pname" value="${esc(m.name)}" maxlength="30"></label><p>Your cup</p><div class="chips">${Object.entries(CUPS).map(([k, c]) => `<button data-cup="${k}" aria-pressed="${m.cup === k}"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${c}"></span> ${k}</button>`).join('')}</div>
         <div class="photopick"><p>Profile picture</p><div class="row">${av(ME(), true)}<label class="filebtn">Choose a photo<input type="file" id="pphoto" accept="image/*" hidden></label>${m.photo ? '<button data-photo-remove="1">Remove photo</button>' : ''}</div><p class="small">It’s shrunk to a small square on your device first. Only the two of you see it.</p></div><div class="avpick"><p>Avatar</p><div class="chips">${AVATARS.map(a => `<button data-av="${a}" aria-pressed="${m.avatar === a}">${a}</button>`).join('')}</div></div>
         <div class="colpick"><p>Colour</p><div class="chips">${COLORS.map(c => `<button data-col="${c}" aria-pressed="${m.color === c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
         <label>Pronouns (optional)<input type="text" id="ppro" maxlength="24" value="${esc(m.pronouns || '')}"></label><label>About you<textarea id="pbio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label>
