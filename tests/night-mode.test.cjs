@@ -79,9 +79,11 @@ test('nighttime mode removes all daytime study and schedules 1:00 AM–11:00 AM 
   assert.ok(studyMin >= 480 && studyMin <= 545, `expected ~9 h study (480-545 min), got ${studyMin}`);
   assert.ok(brkMin >= 30 && brkMin <= 90, `expected micro breaks (30-90 min), got ${brkMin}`);
 
-  // Sleep is protected after daytime rest (4:00 PM – 1:00 AM)
+  // Sleep is protected 11:30 AM – 7:30 PM, followed by evening free time 7:30 PM – 1:00 AM
   const sleep = t.rows.find(r => r.kind === 'sleep');
-  assert.ok(sleep && sleep.s === 960 && sleep.e === 1500, 'sleep 4:00 PM – 1:00 AM');
+  assert.ok(sleep && sleep.s === 690 && sleep.e === 1170, 'sleep 11:30 AM – 7:30 PM');
+  const eve = t.rows.find(r => r.id === 'free-eve');
+  assert.ok(eve && eve.s === 1170 && eve.e === 1500, 'evening free time 7:30 PM – 1:00 AM');
 });
 
 test('nighttime mode works with ALLEN 3-subject packages and keeps lectures whole', () => {
