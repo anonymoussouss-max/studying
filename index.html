@@ -21,13 +21,13 @@
 </script><script id="kg-local-day">
 // the local calendar day of a timestamp (toISOString gives the UTC date, which in India is still yesterday until 5:30 AM);
 // study = true counts before 4 AM as the previous study day, like StudyPlan.studyDate()
-window.kgLocalDay = function (t, study) { var d = new Date(t); if (isNaN(d.getTime())) return ''; if (study && d.getHours() < 4) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+window.kgLocalDay = function (t, study) { var d = new Date(t); if (isNaN(d.getTime())) return ''; if (study) { var nm = !!(window.StudyPlan && window.StudyPlan.isNightMode && window.StudyPlan.isNightMode()), m = d.getHours() * 60 + d.getMinutes(); if (nm) { if (m >= 1170) d.setDate(d.getDate() + 1); } else if (m < 240) d.setDate(d.getDate() - 1); } return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 </script><script id="kg-veil-script">
 // 12 Dec 2026, Ayan's request: seeing the minutes add up during the day makes progress feel slow, so today's study totals,
-// progress bars and session timers stay hidden from 5 AM until 10 PM (when the study day ends), then everything shows again.
+// progress bars and session timers stay hidden from 5 AM until 10 PM (or 1 AM–11 AM in nighttime mode), then everything shows again.
 // The desk still records every minute; only the display waits. localStorage 'kg-veil' = '0' turns it off.
 (function () {
-  function on() { try { if (localStorage.getItem('kg-veil') === '0') return false; } catch (e) {} var h = new Date().getHours(); return h >= 5 && h < 22; }
+  function on() { try { if (localStorage.getItem('kg-veil') === '0') return false; } catch (e) {} if (window.StudyPlan && window.StudyPlan.isVeilActive) return window.StudyPlan.isVeilActive(); var h = new Date().getHours(); return h >= 5 && h < 22; }
   window.kgVeil = on;
   var last = null;
   function apply() {
@@ -35,6 +35,7 @@ window.kgLocalDay = function (t, study) { var d = new Date(t); if (isNaN(d.getTi
     if (last !== null && v !== last) { try { window.MoonLab && window.MoonLab.render && window.MoonLab.render(); } catch (e) {} try { dispatchEvent(new Event('kg:veil')); } catch (e) {} }
     last = v;
   }
+  window.kgVeilApply = apply;
   if (document.body) apply(); else document.addEventListener('DOMContentLoaded', apply);
   setInterval(apply, 30000);
 })();
@@ -2749,8 +2750,15 @@ body.habit-shh #hb-session-card {text-align:center;}
     const daysLeft=w===0?0:7-w,loggedAny=ss.some(s=>s&&s.date===day&&s.subject!=='Other'&&(+s.minutes||0)>0)||Object.values(((desk.state||desk).days||{})[day]?.completed||{}).some(x=>+x>0)||!!(habit.active&&habit.active.date===day);
     const dp=diplomaPlan(S,day,ss);
     return {actual14:a14,loggedAny,diplomaToday:dp.today,dipTitle:dp.title,diplomaItems:dp.items,diplomaTarget:target,diplomaDone:dipDone,monday:mon};}
-  const nowClock=()=>{const n=new Date();let m=n.getHours()*60+n.getMinutes();if(isNightMode()){if(m>=NIGHT_SLEEP_END)m-=1440;}else if(m<240)m+=1440;return m;};
-  const api={isNightMode,NIGHT_WAKE,NIGHT_END,reviewBlocks:()=>lastRev.d===studyDate()?lastRev.blocks:[],reviewFill,SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,seedAllenSyllabus,applyAllenIndex,sylOf,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,shareAdvice,pinUntested,weakChapters,isPinned,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
+  const nowClock=(now=new Date())=>{const n=now instanceof Date?now:new Date(now);let m=n.getHours()*60+n.getMinutes();if(isNightMode()){if(m>=NIGHT_SLEEP_END)m-=1440;}else if(m<240)m+=1440;return m;};
+  const nowOff=(now=new Date())=>nowClock(now)-630;
+  // Unified sleep / shutdown / wind-down / veil windows so every widget respects Daytime vs Nighttime mode
+  const isSleepLock=(now=new Date(),L)=>{const m=(now instanceof Date?now:new Date(now)).getHours()*60+(now instanceof Date?now:new Date(now)).getMinutes();return isNightMode(L)?(m>=NIGHT_BED&&m<NIGHT_SLEEP_END):(m>=90&&m<300);};
+  const isSleepGuard=(now=new Date(),L)=>{const m=(now instanceof Date?now:new Date(now)).getHours()*60+(now instanceof Date?now:new Date(now)).getMinutes();return isNightMode(L)?(m>=NIGHT_BED-10&&m<NIGHT_SLEEP_END):(m>=80&&m<300);};
+  const isWindDown=(now=new Date(),L)=>{const m=(now instanceof Date?now:new Date(now)).getHours()*60+(now instanceof Date?now:new Date(now)).getMinutes();return isNightMode(L)?(m>=NIGHT_READY&&m<NIGHT_SLEEP_END):(m>=1410||m<300);};
+  const isEveningShutdown=(now=new Date(),L)=>{const m=(now instanceof Date?now:new Date(now)).getHours()*60+(now instanceof Date?now:new Date(now)).getMinutes();return isNightMode(L)?(m>=NIGHT_END&&m<NIGHT_SLEEP_END):(m>=1320||m<90);};
+  const isVeilActive=(now=new Date(),L)=>{const m=(now instanceof Date?now:new Date(now)).getHours()*60+(now instanceof Date?now:new Date(now)).getMinutes();return isNightMode(L)?(m>=NIGHT_WAKE&&m<NIGHT_END):(m>=300&&m<1320);};
+  const api={isNightMode,isSleepLock,isSleepGuard,isWindDown,isEveningShutdown,isVeilActive,nowOff,NIGHT_WAKE,NIGHT_END,NIGHT_READY,NIGHT_BED,NIGHT_SLEEP_END,reviewBlocks:()=>lastRev.d===studyDate()?lastRev.blocks:[],reviewFill,SPECIAL_DAYS,movedWeek,MOVED_KEY,oldDelay:()=>((labData().replanPush||{})[studyDate()]||0)>0,est12,TRACKS,assumptionsOf,L12,REC12,UNMEASURED12,runtime12,applyScenario12,KHAZANA11,khazana11,PW11,pwCard,lecEst,lecLeft,tsSecs,hsec,CONFIRMED11,applyConfirmed11,DAY_HOURS,dayHours,reviewOf,reviewSettle,cExam,cExamOff:()=>{cxOff=true;},gentleOf,gentleUsed,astroMinutes,astroNext,astroConflicts:(L,d)=>astroConflicts(L||labData(),d||studyDate()),astroState,ASTRO_STATES,astroDay,weekPreview:(L,start,now,ctx)=>weekPreview(L||labData(),start||studyDate(),now!=null?now:nowClock(),ctx||schedCtx(start||studyDate())),GERMAN_SEQ,germanTitle,nextAfter,mondayOf,WEEK_BUDGET,templateDay:(L,d,dow,now,ctx)=>templateDay(L||labData(),d||studyDate(),dow!=null?dow:new Date((d||studyDate())+'T12:00:00').getDay(),now!=null?now:nowClock(),ctx||schedCtx(d||studyDate())),templateRows,skeleton,cycleAfterLecture,qAdd,qConfirm,qMark,qCredit,qProgress,Q_STATES,Q_ROLES,STAGEMIN,revMin,stageEst,forecast:(L,hist,from)=>forecast(L||labData(),hist||{},from),pcmCapacity:(L,from)=>pcmCapacity(L||labData(),from||studyDate()),seedSyllabus,seedAllenSyllabus,applyAllenIndex,sylOf,schedOf,schedCtx,clk,parseClock,buildTasks,finishedToday,shiftDay,diplomaPlan,nextLecture,PLAN_NAME,PLAN_IDS,REVMIN,HWMIN,nowClock,studyDate,routineOptions:(dow,w)=>routineOptions(dow,w!=null?w:Number((labData().wokeAt||{})[studyDate()])||0),routineHours:R_HOURS,loggedToday,lateStart,replanFrom,fallbackRaw,skillsFromLectures,pickMix,baseSkill,mixAllot,mixLeft,recallToday,recordAttempt,restDays,creditTarget,reviewBudget,reviewQueue,shareAdvice,pinUntested,weakChapters,isPinned,previousSkillDate,dayKind,dayProgress,parseMins,recoverySubject,focus,limits,full,fallback:fallbackMix,need,hours,shortHours,revMethod,lens8,eightStart:()=>(fallback(1,8).find(r=>r.kind==='study')||{start:120}).start,dueSubjects:()=>[...dueSubjects()],startFor:h=>(fallback(1,h).find(r=>r.kind==='study')||{start:195}).start};
   if(typeof module!=='undefined')module.exports=api;else root.StudyPlan=api;
 })(globalThis);
 
@@ -2847,7 +2855,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   }
   const GRACE_FROM = '2026-12-13';
   function elapsed(a, now = Date.now()) { return Math.max(0, Math.min(a.targetMs, a.accruedMs + (a.running ? Math.max(0,now-a.lastStart) : 0))); }
-  function late(now = new Date(), short = false) { const m=now.getHours()*60+now.getMinutes(); return m >= 80 && m<300; }
+  function late(now = new Date(), short = false) { if (P && P.isSleepGuard) return P.isSleepGuard(now); const m=now.getHours()*60+now.getMinutes(); return m >= 80 && m<300; }
   function recommendation(energy, isLate) { if (isLate || energy==='low') return { minutes:15, kind:'review', hard:false }; if (energy==='high') return { minutes:60, kind:'mock', hard:true }; return { minutes:25, kind:'recall', hard:false }; }
   function mastery(h) {
     const buckets = new Map();
@@ -4538,7 +4546,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
     const c = ameContext(), now = Date.now(), m = new Date().getHours() * 60 + new Date().getMinutes();
     if (readDesk()?.focusMode) return;
     // No idle nags inside study blocks. From getting ready for bed (1:20 AM) she only tells you to stop.
-    if (c.mode !== "study" && m >= 80 && m < 300 && now - lastAct < 120000 && okCool("ilate", 30 * 60000)) irohaSay(pick(IR.late), { face: "stern" });
+    if (c.mode !== "study" && (window.StudyPlan?.isSleepGuard ? window.StudyPlan.isSleepGuard() : (m >= 80 && m < 300)) && now - lastAct < 120000 && okCool("ilate", 30 * 60000)) irohaSay(pick(IR.late), { face: "stern" });
   }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && hiddenAt === 0 && !window.__kgOnBreak && !window.__kgShortBreak && Date.now() - iLast > 600000 && ameContext().mode === "study" && okCool("iback", 20 * 60000) && Math.random() < .35) setTimeout(() => irohaSay(pick(IR.back), { face: "stern" }), 4200); });
 
@@ -4592,7 +4600,7 @@ const habCtx = () => { const n = Date.now(); if (!__hc || n - __hcAt > 10000) { 
   }
   function banterPool() {
     const c = ameContext(), h = new Date().getHours(), n = streak(), pools = [];
-    if (h < 6 || c.blockId === "sleep" || c.mode === "winddown") pools.push("late");
+    if ((window.StudyPlan?.isWindDown ? window.StudyPlan.isWindDown() : h < 6) || c.blockId === "sleep" || c.mode === "winddown") pools.push("late");
     else {
       if (c.mode === "study") pools.push("study", "study", "study");
       if (c.mode === "rest" || c.mode === "break") pools.push("rest", "rest");
@@ -4875,13 +4883,14 @@ Reply to ${other} directly and by name, in your own voice. Say what you really t
   const KL = window.__KG_LOOKS || {};
   let lookName = GIFS.idle === (KL.princess || {}).idle ? "princess" : "casual", petting = false;
   function lateCheck(force) {
-    const m = new Date().getHours() * 60 + new Date().getMinutes(), late = m >= 23 * 60 + 30 || m < 300;
-    iw.hidden = m >= 90 && m < 300 && !window.__kgLowest; // after 01:30 Iroha is gone for the night, unless you're not okay
+    const m = new Date().getHours() * 60 + new Date().getMinutes(), late = window.StudyPlan?.isWindDown ? window.StudyPlan.isWindDown() : (m >= 23 * 60 + 30 || m < 300);
+    iw.hidden = (window.StudyPlan?.isSleepLock ? window.StudyPlan.isSleepLock() : (m >= 90 && m < 300)) && !window.__kgLowest; // during sleep hours Iroha is away, unless you're not okay
     const want = (KL[lookName] || {})[late ? "late" : "idle"];
     if (!want || (!force && GIFS.idle === want)) return;
     GIFS.idle = GIFS.alt = want; // alt too, so the 7-day "alternate idle" unlock can't undo it
     if (!isOpen && !petting) gif.src = GIFS.idle;
   }
+  window.__kgLateCheck = () => lateCheck(true);
   window.__kgSetLook = name => { if (!KL[name]) return; lookName = name; Object.assign(GIFS, KL[name]); try { localStorage.setItem("kg-look", name); } catch (e) {} lateCheck(true); };
 
   // ---------- rare event: Kaguya pets Iroha (never during a study block, at most once a day) ----------
@@ -5601,7 +5610,7 @@ window.KgDesk = (function () {
       ${dayMap()}
       ${backupDue?`<aside class="hb-nudge">A weekly safety net: download your progress before clearing browser data. ${button('Back up now','backup')}</aside>`:''}
       ${!active && welcome()?`<aside class="hb-welcome"><h2>Welcome back. Your seat is here.</h2><p>Let’s do ten easy minutes. No catching up required. Your next completed return session earns 15 bonus XP.</p>${button('Try a 10-minute return','comeback','class="hb-primary"')}</aside>`:''}
-      ${sleeping()?`<aside class="hb-nudge" id="hb-sleep-guard">It’s wind-down or sleep time. Keep this light: up to 15 minutes of review. Your ${'01:30'} bedtime matters more than another mock.</aside>`:''}
+      ${sleeping()?`<aside class="hb-nudge" id="hb-sleep-guard">It’s wind-down or sleep time. Keep this light: up to 15 minutes of review. Your ${window.StudyPlan?.isNightMode?.()?'11:30 AM':'01:30'} sleep time matters more than another mock.</aside>`:''}
       <article class="hb-card" id="hb-session-card"><div class="hb-section-heading"><div><p class="hb-eyebrow">ONE SESSION</p><h2>${active?'I’m here with you.':'Make the start small.'}</h2></div>${button(h.shh?'Leave shh view':'Shh view','shh')}</div>
         ${settings().reason?`<p class="hb-reason">For me: ${esc(settings().reason)}</p>`:''}${active?activeView(active):startForm()}
       </article>
@@ -7528,11 +7537,11 @@ window.KG_RECALL = {
   const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
   function block() {
     if (!window.StudySchedule) return null;
-    const m = nowMin(), t = (m < 240 ? m + 1440 : m) - 630, d = today(), dow = new Date(d + 'T12:00:00').getDay();
+    const m = nowMin(), t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (m < 240 ? m + 1440 : m) - 630, d = today(), dow = new Date(d + 'T12:00:00').getDay();
     return window.StudySchedule(!!days()[d]?.shortDay, dow).find(b => t >= b.start && t < b.end) || null;
   }
   const REV = ['maths-rev', 'physics-rev', 'chem-rev', 'errors', 'recall'];
-  const isRev = b => !!b && b.kind === 'study' && (REV.includes(b.id) || nowMin() >= 21 * 60 + 30 || nowMin() < 60);
+  const isRev = b => !!b && b.kind === 'study' && (REV.includes(b.id) || (window.StudyPlan?.isNightMode?.() ? (nowMin() >= 540 && nowMin() < 660) : (nowMin() >= 21 * 60 + 30 || nowMin() < 60)));
 
   /* ---------- logging helpers ---------- */
   function pyqLog(id, ok) {
@@ -8184,12 +8193,13 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   }
   const TODAY = [kindCard]; // the study and company modules add their own Today cards
   const NIGHT_OK = ['comfort', 'support', 'companions', 'backup', 'doctor'];
-  // 01:30-5:00: the desk is finished for the night (Comfort and Support stay open)
-  const isNight = () => { const m = nowMin(); return m >= 90 && m < 300; };
+  // Sleep lock: 01:30–05:00 in daytime mode, 11:30 AM–7:30 PM in nighttime mode (Comfort and Support stay open)
+  const isNight = () => window.StudyPlan?.isSleepLock ? window.StudyPlan.isSleepLock() : (() => { const m = nowMin(); return m >= 90 && m < 300; })();
   const inStudy = () => { const b = block(); return !!b && b.kind === 'study' && !days()[today()]?.rested && !window.__kgOnBreak; };
   let peekUntil = 0;
   function nightCard() {
-    return `<section class="kl-card kl-night"><p class="kl-eyebrow">🌙 CLOSED FOR THE NIGHT</p><h3>The desk opens again at 10:30.</h3><p>Kaguya: it's late, No.1. close the page and sleep. i'll keep the moon on for you.</p><p class="kl-small">Not okay tonight? Comfort and Support stay open. The pavilion stays open too.</p><div class="kl-row"><button data-a="go" data-v="company:comfort">🫶 Comfort</button><button class="kl-ghost" data-a="go" data-v="settings:support">🛟 Support</button><button class="kl-ghost" data-qmoon="1">🌙 Moon window</button></div></section>`;
+    const nm = !!window.StudyPlan?.isNightMode?.();
+    return `<section class="kl-card kl-night"><p class="kl-eyebrow">🌙 ${nm ? 'SLEEP TIME · 11:30 AM–7:30 PM' : 'CLOSED FOR THE NIGHT'}</p><h3>${nm ? 'The desk opens again at 7:30 PM (study starts 1:00 AM).' : 'The desk opens again at 10:30.'}</h3><p>Kaguya: ${nm ? 'sleep time, No.1. close the page and rest up for tonight. i\'ll keep the moon on for you.' : 'it\'s late, No.1. close the page and sleep. i\'ll keep the moon on for you.'}</p><p class="kl-small">Not okay right now? Comfort and Support stay open. The pavilion stays open too.</p><div class="kl-row"><button data-a="go" data-v="company:comfort">🫶 Comfort</button><button class="kl-ghost" data-a="go" data-v="settings:support">🛟 Support</button><button class="kl-ghost" data-qmoon="1">🌙 Moon window</button></div></section>`;
   }
   function quietCard() {
     const b = block();
@@ -8340,7 +8350,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   render();
   // The check-in waits its turn: not after study ends at 9:30 PM (nothing left to push), and not on top of another open dialog
   // (What's new, One at a time, a Fang Yuan line); it tries again every 30 s for up to 10 minutes.
-  const moodLate = (m = nowMin()) => m >= 22 * 60 || m < 300;
+  const moodLate = (m = nowMin()) => window.StudyPlan?.isNightMode?.() ? (m >= 660 && m < 1170) : (m >= 22 * 60 || m < 300);
   const moodBusy = () => !!document.querySelector('#kg-news,#kg-one,#fy-pop,[role="dialog"][aria-modal="true"]:not(#kl-mood)');
   function moodTry(n) { tick(); const b = block(); if (L.mood[today()] || !b || b.kind === 'sleep' || document.body.classList.contains('habit-shh') || isNight() || moodLate() || window.__kgOnBreak || window.StudyPlan?.gentleOf?.(L.sched, today())) return;
     if (moodBusy()) { if (n < 20) setTimeout(() => moodTry(n + 1), 30000); return; } openMood(); }
@@ -9212,7 +9222,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return `<section class="kl-card"><p class="kl-eyebrow">STRATEGY${left !== null && left >= 0 ? ` · ${left} DAYS TO YOUR EXAM` : ''}</p><h3>${final ? 'The last 30 days' : "Today's targets"}</h3><ul class="kl-list">${lines.map(l => `<li>${l}</li>`).join('')}</ul>${left === null ? '<p class="kl-small">Set your exam date in Plan so the strategy can follow it.</p>' : ''}${!final && due ? `<p class="kl-small">${due} old miss${due > 1 ? 'es' : ''} due tonight.</p>` : ''}</section>`;
   }
   function openBlock() {
-    const d = today(), m = nowMin(), t = (m < 240 ? m + 1440 : m) - 630;
+    const d = today(), m = nowMin(), t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (m < 240 ? m + 1440 : m) - 630;
     return sched(d).filter(x => x.kind === 'study' && x.start <= t && !(L.blocks[d] || {})[x.id] && !((days()[d] || {}).completed || {})[x.id]).pop() || null;
   }
   function closeCard() {
@@ -9501,11 +9511,12 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return '';
   }
   function windCard() {
-    const m = nowMin(); if (!(m >= 23 * 60 + 30 || m < 60)) return '';
+    const nm = !!window.StudyPlan?.isNightMode?.(), m = nowMin();
+    if (nm ? !(m >= 660 && m < 690) : !(m >= 23 * 60 + 30 || m < 60)) return '';
     const j = L.journal[today()] || {};
     return `<section class="kl-card kl-wind"><p class="kl-eyebrow">🌙 WIND-DOWN · SCREENS OFF SOON</p><h3>Three lines, then sleep.</h3><form data-f="journal" class="kl-stack">
       <input name="good" maxlength="140" placeholder="One thing that went well" value="${esc(j.good || '')}"><input name="fix" maxlength="140" placeholder="One thing to fix tomorrow" value="${esc(j.fix || '')}"><input name="look" maxlength="140" placeholder="One thing I'm looking forward to" value="${esc(j.look || '')}">
-      <button class="kl-primary">Save and say goodnight</button></form><p class="kl-small">Tomorrow starts at 10:30. First block: Maths, hardest problems first.</p></section>`;
+      <button class="kl-primary">Save and say goodnight</button></form><p class="kl-small">${nm ? 'Sleep 11:30 AM–7:30 PM. Tonight’s study starts at 1:00 AM.' : 'Tomorrow starts at 10:30. First block: Maths, hardest problems first.'}</p></section>`;
   }
   M.TODAY.unshift(windCard);
   M.TODAY.push(moodMemoryCard, companyCard);
@@ -9574,7 +9585,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return `<section class="kl-card"><div class="kl-row">
         <button data-a="write" data-v="letter" ${!sunday || haveLetter || writing ? 'disabled' : ''}>💌 This week's letter</button>
         <button data-a="write" data-v="note" ${!sunday || writing ? 'disabled' : ''}>Iroha's weekly note</button>
-        <button data-a="write" data-v="diary" ${nowMin() < 21 * 60 + 30 && nowMin() >= 60 || haveDiary || writing ? 'disabled' : ''}>Tonight's diary</button>
+        <button data-a="write" data-v="diary" ${(window.StudyPlan?.isNightMode?.() ? (nowMin() < 600 || nowMin() >= 1170) : (nowMin() < 21 * 60 + 30 && nowMin() >= 60)) || haveDiary || writing ? 'disabled' : ''}>Tonight's diary</button>
         <button data-a="write" data-v="episode" ${!next || writing ? 'disabled' : ''}>📖 Next episode${next ? '' : ' (locked)'}</button></div>
         <p class="kl-small">${writing ? 'Writing…' : `Letters arrive on Sunday, the diary after 21:30. A new story episode unlocks every week with 4 or more days that count (${unlocked} unlocked).`}</p></section>
       ${L.story.length ? `<section class="kl-card"><h3>Moon road <small>${L.story.length} episode${L.story.length > 1 ? 's' : ''}</small></h3>${L.story.slice().reverse().map((s, i) => `<details ${i ? '' : 'open'}><summary>Episode ${L.story.length - i}: ${esc(s.title)}</summary><p>${esc(s.text)}</p></details>`).join('')}</section>` : ''}
@@ -9695,7 +9706,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     notes(); skyTick(); ambientTick();
     // laptop notices (12 Dec 2026), while the desk runs in the background: the next block 10 minutes ahead, a study block 5 minutes
     // before it ends, and once a day Iroha's count of spaced reviews due. A window, not an exact minute: a background tab can skip a tick.
-    { const tOff = (m < 240 ? m + 1440 : m) - 630;
+    { const tOff = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (m < 240 ? m + 1440 : m) - 630;
       if (study && b.end - tOff <= 5 && b.end - tOff > 0 && endWarned !== d + b.id) { endWarned = d + b.id; notify('5 minutes left', b.title + ' · Kaguya Desk'); }
       try { const nx = window.StudySchedule ? window.StudySchedule(!!M.days()[d]?.shortDay, new Date(d + 'T12:00:00').getDay()).find(x => x.start - tOff > 0 && x.start - tOff <= 10 && x.kind !== 'sleep') : null;
         if (nx && soonWarned !== d + nx.id && !window.__kgOnBreak) { soonWarned = d + nx.id; const mins = nx.start - tOff; notify(`${nx.title} in ${mins} minute${mins === 1 ? '' : 's'}`, (nx.kind === 'study' ? 'Up next · study' : 'Up next') + ' · Kaguya Desk'); } } catch (e) {}
@@ -9866,7 +9877,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   function hwTick() {
     const b = M.block(), on = b && b.kind === 'study' && L.cset && L.cset.studyWithMe && !M.isNight() && !window.__kgOnBreak;
     if (!on) { if (hwBlock) { hwBlock = ''; hw.hidden = true; if (!M.isNight()) K('done! we both finished our blocks 🌙 ' + pick(['high five!', 'snack break?', 'good work, partner.'])); } else hw.hidden = true; return; }
-    const m = nowMin(), t = (m < 240 ? m + 1440 : m) - 630, p = Math.max(0, Math.min(100, Math.round((t - b.start) * 100 / b.minutes)));
+    const m = nowMin(), t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (m < 240 ? m + 1440 : m) - 630, p = Math.max(0, Math.min(100, Math.round((t - b.start) * 100 / b.minutes)));
     if (hwBlock !== b.id) { hwBlock = b.id; hw.dataset.task = TASKS[(b.start / 10 | 0) % TASKS.length]; }
     const her = (L.buddy?.[today()]?.[b.id] || {}).her || hw.dataset.task;
     hw.hidden = false; hw.innerHTML = `<span>🌙 ${esc(her)}</span><b style="width:${p}%"></b>`;
@@ -10209,7 +10220,7 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
   const HERDONE = ["i polished so many crystals my arms hurt. proud of us.", "my stream intro is PERFECT now. you'll hear it someday.", "the rabbits wrote back. they say hi.", 'i sorted the stars by vibes. iroha says that is not a system.', 'i learned one equation! i forgot it, but i learned it.', 'the ribbon is finished. it is slightly crooked, like art.', 'the palace is clean-ish.', 'the song has two whole lines now.', 'i named forty craters. one is named after you.', 'the rabbits can count to three. we celebrate.'];
   function buddyStartCard() {
     const b = M.block(), d = today(); if (!b || b.kind !== 'study' || !L.cset.studyWithMe) return '';
-    const m = nowMin(), t = (m < 240 ? m + 1440 : m) - 630; if (t - b.start > 20 || L.buddy[d]?.[b.id]) return '';
+    const m = nowMin(), t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (m < 240 ? m + 1440 : m) - 630; if (t - b.start > 20 || L.buddy[d]?.[b.id]) return '';
     return `<section class="kl-card kl-mini"><form data-f="buddygoal" class="kl-row"><label for="kl-goal">🤝 Start together: what's this block for?</label><input id="kl-goal" name="g" required maxlength="100" placeholder="e.g. 20 friction problems"><button>Let's go</button></form></section>`;
   }
   function buddySwapCard() {
@@ -10402,12 +10413,14 @@ const PANELS = { today: () => TODAY.map(f => f()).join(''), mocks: pMocks, exams
     return '';
   }
   setTimeout(() => {
-    const d = today(), m = nowMin(); if (M.isNight() || muted() || L.helloDay === d || M.inStudy() || m < 300 || m >= 23 * 60) return;
+    const d = today(), m = nowMin(), nm = !!window.StudyPlan?.isNightMode?.();
+    if (M.isNight() || muted() || L.helloDay === d || M.inStudy() || (nm ? (m >= 660 && m < 1170) : (m < 300 || m >= 23 * 60))) return;
     L.helloDay = d; save();
-    K(`${m < 13 * 60 ? 'good morning' : 'hi'}, No.1! ${lastThing()}${window.__kgOnBreak ? 'nothing to do today but be looked after 🌙' : "glad you're here 🌙"}`);
+    K(`${nm ? 'hey' : m < 13 * 60 ? 'good morning' : 'hi'}, No.1! ${lastThing()}${window.__kgOnBreak ? 'nothing to do today but be looked after 🌙' : "glad you're here 🌙"}`);
   }, 7000);
   setInterval(() => {
-    const d = today(), m = nowMin(); if (document.hidden || muted() || L.nightDay === d || !(m >= 45 && m < 60)) return;
+    const d = today(), m = nowMin(), nm = !!window.StudyPlan?.isNightMode?.();
+    if (document.hidden || muted() || L.nightDay === d || (nm ? !(m >= 675 && m < 690) : !(m >= 45 && m < 60))) return;
     L.nightDay = d; save(); const w = L.wins.filter(x => x.d === d).at(-1);
     duo(Object.assign([['k', `goodnight, No.1. ${w ? `i'm keeping "${w.t.slice(0, 50)}" in my diary. ` : ''}close the page soon, okay? 🌙`], ['i', 'Sleep well.']], { kgBreak: true }));
   }, 60000);
@@ -11490,7 +11503,9 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       const d1 = today();
       for (const dd of new Set([d0, d1])) { delete sc.wake[dd]; delete sc.switches[dd]; if (sc.shift) delete sc.shift[dd]; if (sc.shiftWas) delete sc.shiftWas[dd]; if (sc.studyStart) delete sc.studyStart[dd]; }
       audit('schedule mode', next ? 'nighttime (1:00 AM–11:00 AM)' : 'daytime');
-      redo(next ? 'nighttime mode on: 1:00 AM–11:00 AM (~9 h study with micro breaks), daytime study removed 🌙' : 'daytime mode on: back to your normal schedule ☀'); },
+      try { window.kgVeilApply?.(); } catch (_) {}
+      try { window.__kgLateCheck?.(); } catch (_) {}
+      redo(next ? 'nighttime mode on: 1:00 AM–11:00 AM (~9 h study with micro breaks), sleep 11:30 AM–7:30 PM 🌙' : 'daytime mode on: back to your normal schedule ☀'); },
     kgdmove: b => { const d = today(), id = String(b.dataset.v || ''), delta = +b.dataset.d || 0; if (!delta) return;
       const rows = SP().fallback(dowOf(d)), r = rows.find(x => x.id === id); if (!r || r.kind !== 'study') return toast('that block can no longer be moved 🌙');
       const sc = S(), nm = !!sc.nightMode, from = 630 + r.start, s = from + delta, e = 630 + r.end + delta;
@@ -11611,7 +11626,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
   Object.assign(M.ACTIONS, {
     kgday: b => { const v = b.dataset.v, d = today(); L.dayTypes = L.dayTypes || {}; if (v === 'auto') delete L.dayTypes[d]; else L.dayTypes[d] = ['holiday', 'rest', 'normal'].includes(v) ? { t: v } : { t: 'college', end: +String(v).slice(1) || 900 }; redo(); },
     kgreplan: () => redo('the plan already follows the clock and your real progress 🌙'),
-    kghome: () => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); (L.homeAt = L.homeAt || {})[today()] = (m < 240 ? m + 1440 : m) - 630; redo(); },
+    kghome: () => { (L.homeAt = L.homeAt || {})[today()] = SP().nowClock() - 630; redo(); },
     // today's study hours from the writing table (the same 6/8/10 sizes as tomorrow's card); bedtime and meals never move
     kgdhrs: b => { const d = today(), h = +b.dataset.v, s = S(), nm = !!s.nightMode; s.hours = s.hours || {}; s.hoursAt = s.hoursAt || {}; if (h) { s.hours[d] = h; s.hoursAt[d] = nowC(); } else { delete s.hours[d]; delete s.hoursAt[d]; } audit('hours today', h || 'plan default'); redo(h ? `today is now a ${h}h plan, from the clock onwards. ${nm ? 'study still ends at 11:00 AM' : 'bedtime stays 1:30'} 🌙` : 'back to the plan default for today 🌙'); },
     kgdexamonly: v => { const d = today(), name = String(v.name || '').trim().replace(/\s+/g, ' ').slice(0, 60); if (!name) return;
@@ -13461,7 +13476,7 @@ Meals, tea, piano, commitments, wind-down and bedtime never move, and the day's 
   const subjOf = id => SUBJ[String(id || '').split('-')[0]] || 'Mixed';
   const habit = () => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || 'null') || {}; } catch (e) { return {}; } };
   // plan time: minutes since 10:30, the way the schedule counts
-  const nowT = () => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return (m < 240 ? m + 1440 : m) - 630; };
+  const nowT = () => window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return (m < 240 ? m + 1440 : m) - 630; })();
   const clock = t => { const m = (t + 630) % 1440; return new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   const pretty = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const dow = () => new Date(today() + 'T12:00:00').getDay();
@@ -15104,7 +15119,7 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
   }
   function status() {
     const d = M.today(), need = window.StudyPlan ? window.StudyPlan.need(!!(M.days()[d] || {}).shortDay) : 576, got = Math.round(M.mins(d)), b = M.block(), [me] = M.moon();
-    const m = new Date().getHours() * 60 + new Date().getMinutes(), t = (m < 240 ? m + 1440 : m) - 630, left = b ? Math.max(0, b.end - t) : 0;
+    const t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (() => { const m = new Date().getHours() * 60 + new Date().getMinutes(); return (m < 240 ? m + 1440 : m) - 630; })(), left = b ? Math.max(0, b.end - t) : 0;
     const el = $('kg-status');
     if (el && window.__kgOnBreak) { el.textContent = `${me} Resting until ${window.__kgBreakUntil} · doctor's orders · chain safe`; return; }
     { const gr = window.StudyPlan?.gentleOf?.(M.L.sched, M.today()); if (el && gr) { el.textContent = `${me} Gentle return · ${gr.stopped ? 'done for today' : 'your pace'}`; return; } }
@@ -15286,7 +15301,7 @@ body.kg-plain #kg-main :is(h2,h3){letter-spacing:0}`;
     if (window.__kgOnBreak) { const n = M.L.breakUntil ? M.gap(M.L.breakUntil, M.today()) : 0; return n > 0 ? `${date} · ${n} day${n === 1 ? '' : 's'} of rest left` : date; }
     if (M.isNight()) return date + ' · sleep time';
     const b = M.block(); if (!b) return date;
-    const m = d.getHours() * 60 + d.getMinutes(), t = (m < 240 ? m + 1440 : m) - 630, left = Math.max(0, b.end - t);
+    const t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff(d) : (() => { const m = d.getHours() * 60 + d.getMinutes(); return (m < 240 ? m + 1440 : m) - 630; })(), left = Math.max(0, b.end - t);
     return `${date} · ${b.title}, ${Math.floor(left / 60) ? Math.floor(left / 60) + 'h ' : ''}${left % 60}m left`;
   }
 
@@ -26279,12 +26294,13 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const M = window.MoonLab; if (!M) return;
   const { L } = M;
   const mins = t => t.getHours() * 60 + t.getMinutes();
-  const evening = (t = new Date()) => { const m = mins(t); return m >= 1320 || m < 90; };
+  const evening = (t = new Date()) => window.StudyPlan?.isEveningShutdown ? window.StudyPlan.isEveningShutdown(t) : (() => { const m = mins(t); return m >= 1320 || m < 90; })();
   const night = (t = new Date()) => window.kgLocalDay ? window.kgLocalDay(t.getTime(), true) : M.today();
   function gate(what, t = new Date()) {
     try { if (localStorage.getItem('kg-late-gate') === '0') return true; } catch (e) {}
     if (!evening(t)) return true; const d = night(t); if (L.lateOk === d) return true;
-    if (typeof confirm === 'function' && !confirm(`It's after 10 PM, so study is closed for today and the evening is yours.\n\nStart ${what || 'studying'} anyway? It will be noted, and you won't be asked again tonight.`)) return false;
+    const nm = !!window.StudyPlan?.isNightMode?.();
+    if (typeof confirm === 'function' && !confirm(nm ? `It's past 11:00 AM, so nighttime study is closed and sleep starts at 11:30 AM.\n\nStart ${what || 'studying'} anyway? It will be noted, and you won't be asked again today.` : `It's after 10 PM, so study is closed for today and the evening is yours.\n\nStart ${what || 'studying'} anyway? It will be noted, and you won't be asked again tonight.`)) return false;
     L.lateOk = d; L.lateLog = (L.lateLog || []).concat({ d, at: t.getTime(), what: String(what || 'study').slice(0, 60) }).slice(-60); try { M.save(); } catch (e) {}
     return true; }
   window.__kgLateGate = gate;
@@ -26292,13 +26308,18 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     try { if (localStorage.getItem(k) === d) return false; localStorage.setItem(k, d); } catch (e) {}
     try { const el = document.createElement('div'); el.className = 'kg-nudge'; el.setAttribute('role', 'status'); el.innerHTML = html; document.body.appendChild(el); setTimeout(() => el.remove(), 9000); } catch (e) {}
     return true; }
-  function tick(t = new Date()) { if (typeof document !== 'undefined' && document.hidden) return ''; const m = mins(t);
+  function tick(t = new Date()) { if (typeof document !== 'undefined' && document.hidden) return ''; const m = mins(t), nm = !!window.StudyPlan?.isNightMode?.();
+    if (nm) {
+      if (m >= 660 && m < 675) return toast('<b>🌙 It\'s 11:00 AM. Nighttime study is done!</b> Wind down and eat; sleep is at 11:30 AM.', 'ten', t) ? 'ten' : '';
+      if (m >= 675 && m < 690) return toast('<b>🌙 15 minutes to sleep.</b> Sleep is 11:30 AM–7:30 PM.', 'bed', t) ? 'bed' : '';
+      return '';
+    }
     if (m >= 1320 && m < 1350) return toast('<b>🌙 It\'s 10 PM. Study is done for today.</b> Finish the question you\'re on; the evening is yours.', 'ten', t) ? 'ten' : '';
     if (m >= 60 && m < 90) return toast('<b>🌙 30 minutes to bed.</b> Bedtime is 1:30.', 'bed', t) ? 'bed' : '';
     return ''; }
   try { const s = document.createElement('style'); s.textContent = '.kg-nudge{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:min(calc(92vw / var(--kgz, 1)),520px);padding:12px 16px;border-radius:14px;background:#1d2433;color:#f4efe6;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:15px;line-height:1.4}'; document.head.appendChild(s); const s2 = document.createElement('style'); s2.textContent = 'body:has(#kg-news) .kg-nudge,body:has(#kg-one) .kg-nudge{bottom:auto;top:16px}'; document.head.appendChild(s2); } catch (e) {}
   setInterval(tick, 60000); setTimeout(tick, 4000);
-  const eveLine = (t = new Date()) => evening(t) ? '<p class="kl-small">🌙 Study is done for today. The evening is yours: <a class="kl-ghost kg-visit" href="universe.html?arrive=1" target="_blank" rel="noopener">Our Little Universe ↗</a></p>' : '';
+  const eveLine = (t = new Date()) => evening(t) ? (window.StudyPlan?.isNightMode?.() ? '<p class="kl-small">🌙 Nighttime study is done (1:00–11:00 AM). Sleep 11:30 AM–7:30 PM · <a class="kl-ghost kg-visit" href="universe.html?arrive=1" target="_blank" rel="noopener">Our Little Universe ↗</a></p>' : '<p class="kl-small">🌙 Study is done for today. The evening is yours: <a class="kl-ghost kg-visit" href="universe.html?arrive=1" target="_blank" rel="noopener">Our Little Universe ↗</a></p>') : '';
   const KD = window.KgDue; if (KD && KD.pinLine) { const pl = KD.pinLine; KD.pinLine = () => { let x = ''; try { x = eveLine(); } catch (e) {} return x + pl(); }; }
   window.KgEvening = { gate, evening, tick, eveLine };
 })();
@@ -26795,7 +26816,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const WELL = [['block', 'Finished a block'], ['own', 'Got one right on my own'], ['start', 'Started on time'], ['back', 'Came back after a slip'], ['other', 'Something else']];
   const WAY = [['nothing', 'Nothing'], ['people', 'People'], ['phone', 'Phone'], ['tired', 'Tired'], ['unclear', 'Unclear task'], ['other', 'Something else']];
   const mins = t => t.getHours() * 60 + t.getMinutes();
-  const isOpen = (t = new Date()) => { const m = mins(t); return m >= 1290 || m < 90; };
+  const isOpen = (t = new Date()) => { const m = mins(t); return window.StudyPlan?.isNightMode?.() ? (m >= 630 && m < 690) : (m >= 1290 || m < 90); };
   const dayOf = (t = new Date()) => window.kgLocalDay ? window.kgLocalDay(t.getTime(), true) : M.today();
   const label = (xs, k) => (xs.find(x => x[0] === k) || [, k])[1];
   const rec = d => ((M.L && M.L.dayClose) || {})[d] || null;
@@ -27030,7 +27051,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   'use strict';
   const M = window.MoonLab; if (!M || !M.L) return;
   const esc = M.esc;
-  const isOpen = (t = new Date()) => { const m = t.getHours() * 60 + t.getMinutes(); return m >= 1310 && m < 1320; };
+  const isOpen = (t = new Date()) => { const m = t.getHours() * 60 + t.getMinutes(); return window.StudyPlan?.isNightMode?.() ? (m >= 650 && m < 660) : (m >= 1310 && m < 1320); };
   const cut = (x, n = 90) => { x = String(x || '').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
   function items(d = M.today()) { const L = M.L, tm = M.add ? M.add(d, 1) : '', out = [];
     for (const e of (L.lectures || []).filter(e => e && e.made === d && !e.notesOnly)) out.push({ k: 'lecture', q: e.topic || 'Today\'s lecture', a: e.gapq ? 'Gap question: ' + e.gapq : 'Say its main idea out loud in one sentence.' });
@@ -27175,7 +27196,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 (function () {
   'use strict';
   const LENS = [25, 50]; let told = '';
-  const fits = (min, run, now = Date.now()) => { const end = new Date(now + Math.max(0, min * 60000 - run.elapsedMs)), h = end.getHours() + end.getMinutes() / 60; return h >= 5 && h <= 22; };
+  const fits = (min, run, now = Date.now()) => { const end = new Date(now + Math.max(0, min * 60000 - run.elapsedMs)), em = end.getHours() * 60 + end.getMinutes(); return window.StudyPlan?.isNightMode?.() ? (em >= 60 && em <= 660) : (em >= 300 && em <= 1320); };
   function offer(run, now = Date.now(), loggedMin = 0) { if (!run || told === run.id || run.targetMs - run.elapsedMs > 60000 || run.elapsedMs >= run.targetMs) return [];
     const cap = window.KgCap ? window.KgCap.SOFT : 570; if (loggedMin >= cap) return [];
     return LENS.filter(m => m * 60000 > run.targetMs && fits(m, run, now)); }
@@ -27200,7 +27221,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   'use strict';
   const M = window.MoonLab; if (!M || !M.L) return;
   const H = 6, esc = M.esc;
-  const nowMin = () => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m < 300 ? m + 1440 : m; };
+  const nowMin = () => window.StudyPlan?.nowClock ? window.StudyPlan.nowClock() : (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m < 300 ? m + 1440 : m; })();
   function rows(h, d = M.today()) { const P = window.StudyPlan; if (!P || !P.templateDay) return null; const S = (M.L.sched = M.L.sched || {});
     const hadH = Object.prototype.hasOwnProperty.call(S.hours || {}, d), oldH = hadH ? S.hours[d] : undefined, hadA = Object.prototype.hasOwnProperty.call(S.hoursAt || {}, d), oldA = hadA ? S.hoursAt[d] : undefined;
     if (h) { S.hours = S.hours || {}; S.hoursAt = S.hoursAt || {}; S.hours[d] = h; S.hoursAt[d] = nowMin(); }
@@ -27373,7 +27394,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   const M = window.MoonLab; if (!M || !M.L) return;
   const L = M.L, esc = M.esc, N = 5, SECS = 20, L4 = 'ABCD';
   let run = null;
-  const late = (d = new Date()) => { const h = d.getHours(); return h >= 22 || h < 5; };
+  const late = (d = new Date()) => window.StudyPlan?.isEveningShutdown ? window.StudyPlan.isEveningShutdown(d) : (() => { const h = d.getHours(); return h >= 22 || h < 5; })();
   function parse(text) { const s = String(text || ''), i = s.indexOf('{'), j = s.lastIndexOf('}'); if (i < 0 || j <= i) return null;
     let o; try { o = JSON.parse(s.slice(i, j + 1)); } catch (e) { return null; }
     const qs = (o.q || o.questions || []).map(x => ({ t: String(x.t || x.q || '').trim().slice(0, 900), opts: (Array.isArray(x.opts) ? x.opts : []).map(y => String(y == null ? '' : y).trim().slice(0, 120)), a: Number(x.a), why: String(x.why || '').trim().slice(0, 300) }))
@@ -27385,7 +27406,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   function prompt(ch) { const c = M.chap(ch) || {};
     return `[method drill request, not typed by me] Write ${N} ORIGINAL JEE problems on "${M.chName(ch)}"${c.subj ? ' (' + c.subj + ')' : ''}. This is a method-recognition drill: I will NOT solve them, only pick the best first method in ${SECS} seconds. For each problem give 4 short method names (at most 8 words each) that all sound plausible for this chapter, where exactly one is the method a strong student would start with. Add one sentence naming the cue in the problem that signals it. Do not solve the problems. Plain text, no LaTeX, no backslashes. Reply with ONLY minified JSON: {"q":[{"t":"problem","opts":["m1","m2","m3","m4"],"a":index of the right method 0-3,"why":"the cue that signals it"}]}`; }
   async function start(ch) { if (!ch) return M.I && M.I('Pick a chapter first, so I know what to ask.', { face: 'stern' });
-    if (late()) return M.I && M.I('After 10 PM the drill waits for tomorrow. Wind down.', { face: 'stern' });
+    if (late()) return M.I && M.I(window.StudyPlan?.isNightMode?.() ? 'After 11:00 AM the drill waits for tonight. Wind down.' : 'After 10 PM the drill waits for tomorrow. Wind down.', { face: 'stern' });
     const me = run = { ch, state: 'loading' }; M.render(); let qs = null, err = '';
     for (let k = 0; k < 2 && !qs; k++) { const r = await (window.__kgAsk ? window.__kgAsk('iroha', prompt(ch) + (k ? ' Your last reply was not valid JSON. Output the JSON object only.' : ''), null, true) : Promise.resolve({ error: 'network' })).catch(() => ({ error: 'network' }));
       if (!r || r.error) { err = (r && r.error) || 'network'; break; } qs = parse(r.reply); if (!qs) err = 'json'; }
@@ -27575,7 +27596,6 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 <script src="universe/physics-em-waves.js"></script>
 <script src="universe/physics-ray-optics.js"></script>
 <script src="universe/physics-wave-optics.js"></script>
-<script src="universe/physics-dual-nature.js"></script>
 <script src="universe/pc-kinetics.js"></script>
 <script src="universe/pc-gases.js"></script>
 <script src="universe/pc-solids.js"></script>
@@ -27828,7 +27848,7 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
     try { f.focus = (document.querySelector('#hb-day-map h2') || {}).textContent || ''; } catch (_) {}
     try { const SP = window.StudyPlan, d = (SP.studyDate && SP.studyDate()) || now.toISOString().slice(0, 10), M = window.MoonLab;
       const short = !!(M && M.days && (M.days()[d] || {}).shortDay), rows = window.StudySchedule ? window.StudySchedule(short, new Date(d + 'T12:00:00').getDay()) : [];
-      const m = h * 60 + now.getMinutes(), t = (m < 240 ? m + 1440 : m) - 630;
+      const m = h * 60 + now.getMinutes(), t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff(now) : (m < 240 ? m + 1440 : m) - 630;
       const cur = rows.find(x => x.start <= t && t < x.end && x.kind !== 'sleep'), nx = rows.find(x => x.start > t && x.kind === 'study');
       const tt = s => String(s || '').replace(/\s*\([^)]*\)/g, '').trim(); if (cur) f.now = tt(cur.title) + ' · until ' + hm(cur.end + 630);
       if (nx && !(cur && tt(cur.title) === tt(nx.title))) f.next = tt(nx.title) + ' · ' + hm(nx.start + 630);
@@ -28042,7 +28062,7 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
   function midCheckCard() {
     const b = M.block && M.block(); if (!b || b.kind !== 'study' || /-rev$|^(errors|recall)$/.test(b.id || '')) return '';
     if (window.__kgOnBreak) return '';
-    const t = (nowMin() < 240 ? nowMin() + 1440 : nowMin()) - 630, frac = (t - b.start) / Math.max(1, b.end - b.start);
+    const t = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff() : (nowMin() < 240 ? nowMin() + 1440 : nowMin()) - 630, frac = (t - b.start) / Math.max(1, b.end - b.start);
     const hab = (() => { try { return JSON.parse(localStorage.getItem('ame-habit-v1') || '{}') || {}; } catch (e) { return {}; } })();
     const title = b.title || b.id || 'this block';
     if (!hab.active) return `<section class="kl-card kl-stack" data-kg="startblock"><p class="kl-eyebrow">▶ START</p><p>${esc(title)} is on now.</p><div class="kl-row"><button type="button" class="kl-primary" data-tq="kgdstartblock" data-v="${esc(b.id || '')}">▶ Start this block</button></div></section>`;
@@ -28064,7 +28084,7 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
     const log = (L().interrupts || []).filter(x => x && x.d && typeof x.t === 'number'); if (log.length < 2) return [];
     const by = {}, daysMap = M.days ? M.days() : {};
     for (const x of log) {
-      const dt = new Date(x.t), m = dt.getHours() * 60 + dt.getMinutes(), tm = (m < 240 ? m + 1440 : m) - 630, dow = new Date(x.d + 'T12:00:00').getDay();
+      const dt = new Date(x.t), m = dt.getHours() * 60 + dt.getMinutes(), tm = window.StudyPlan?.nowOff ? window.StudyPlan.nowOff(dt) : (m < 240 ? m + 1440 : m) - 630, dow = new Date(x.d + 'T12:00:00').getDay();
       let title = 'outside a block';
       try { const b = window.StudySchedule(!!(daysMap[x.d] || {}).shortDay, dow).find(b => tm >= b.start && tm < b.end); if (b) title = b.title || b.id; } catch (e) {}
       by[title] = (by[title] || 0) + 1;

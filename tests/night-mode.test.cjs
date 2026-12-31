@@ -192,3 +192,44 @@ test('evening before 1:00 AM (e.g. 10:58 PM -> nowClock = -62) shows tonight upc
   assert.ok(study.length > 0);
   assert.ok(study.every(r => !r.past && r.title !== 'Earlier study block'), 'no block marked past before 1:00 AM');
 });
+
+test('nighttime sleep lock, sleep guard, wind-down, shutdown, and veil never fire during 1:00 AM–11:00 AM study (including 3:52 AM)', () => {
+  const { SP } = loadSP();
+  const Lnight = makeLab(SP, { sched: { reading: true, nightMode: true } });
+  const Lday = makeLab(SP, { sched: { reading: true, nightMode: false } });
+  const at = (h, m) => new Date(2027, 0, 1, h, m, 0);
+
+  // During 1:00 AM – 10:59 AM in Nighttime mode: NEVER locked, NEVER sleep-guarded, NEVER shut down!
+  for (const [h, m] of [[1, 0], [1, 35], [2, 30], [3, 52], [4, 59], [7, 0], [10, 55]]) {
+    const t = at(h, m);
+    assert.equal(SP.isSleepLock(t, Lnight), false, `not sleep-locked at ${h}:${m}`);
+    assert.equal(SP.isSleepGuard(t, Lnight), false, `not sleep-guarded at ${h}:${m}`);
+    assert.equal(SP.isWindDown(t, Lnight), false, `not wind-down at ${h}:${m}`);
+    assert.equal(SP.isEveningShutdown(t, Lnight), false, `not shut down at ${h}:${m}`);
+    assert.equal(SP.isVeilActive(t, Lnight), true, `veil active during night study at ${h}:${m}`);
+  }
+
+  // Wind-down at 11:05 AM
+  assert.equal(SP.isWindDown(at(11, 5), Lnight), true);
+  assert.equal(SP.isEveningShutdown(at(11, 5), Lnight), true);
+  assert.equal(SP.isSleepLock(at(11, 5), Lnight), false, 'not locked yet at 11:05 AM');
+
+  // Sleep lock active 11:30 AM – 7:29 PM
+  assert.equal(SP.isSleepLock(at(11, 30), Lnight), true);
+  assert.equal(SP.isSleepLock(at(15, 0), Lnight), true);
+  assert.equal(SP.isSleepGuard(at(15, 0), Lnight), true);
+  assert.equal(SP.isVeilActive(at(15, 0), Lnight), false);
+
+  // Evening awake 7:30 PM – 12:59 AM: NOT sleep-locked, NOT shut down!
+  for (const [h, m] of [[19, 30], [22, 58], [0, 30]]) {
+    const t = at(h, m);
+    assert.equal(SP.isSleepLock(t, Lnight), false, `open at ${h}:${m}`);
+    assert.equal(SP.isSleepGuard(t, Lnight), false, `no sleep guard at ${h}:${m}`);
+    assert.equal(SP.isEveningShutdown(t, Lnight), false, `no shutdown at ${h}:${m}`);
+  }
+
+  // Daytime mode still locks at 3:52 AM as before
+  assert.equal(SP.isSleepLock(at(3, 52), Lday), true);
+  assert.equal(SP.isSleepGuard(at(3, 52), Lday), true);
+  assert.equal(SP.isEveningShutdown(at(22, 30), Lday), true);
+});
