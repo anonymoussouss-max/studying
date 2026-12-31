@@ -183,3 +183,12 @@ test('parseClock and templateRows handle 1:00 AM–11:00 AM clocks cleanly in ni
   assert.ok(studyRows.length > 0);
   assert.ok(studyRows.every(r => r[5].clock >= 60 && r[5].clock + r[3] <= 660));
 });
+
+test('evening before 1:00 AM (e.g. 10:58 PM -> nowClock = -62) shows tonight upcoming blocks, never Earlier study block', () => {
+  const { SP } = loadSP();
+  const L = makeLab(SP);
+  const t = SP.templateDay(L, '2026-12-21', 1, -62, { actual14: {}, loggedAny: false });
+  const study = t.rows.filter(r => r.kind === 'study');
+  assert.ok(study.length > 0);
+  assert.ok(study.every(r => !r.past && r.title !== 'Earlier study block'), 'no block marked past before 1:00 AM');
+});
