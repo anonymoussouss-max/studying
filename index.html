@@ -1434,7 +1434,7 @@ body.habit-shh #hb-session-card {text-align:center;}
   // Fixed anchors: tea for 30 min after waking, lunch 4-5 PM, snacks 7:30-7:45, personal commitment 8:30-9, dinner 11:15-11:35,
   // getting ready for bed 1:20-1:30 AM, bedtime 1:30 AM. Study blocks are at most 90 minutes; German is inside the study budget.
   const T_READY=1520,T_BED=1530,T_LUNCH=[960,1020],T_SNACK=[1170,1185],T_PERSONAL=[1230,1260],T_DINNER=[1395,1415];
-  const NIGHT_WAKE=60,NIGHT_END=660,NIGHT_READY=950,NIGHT_BED=960; // nighttime mode: 1:00 AM–11:00 AM study (~9 h + micro breaks), daytime rest, sleep 4:00 PM–1:00 AM
+  const NIGHT_WAKE=60,NIGHT_END=660,NIGHT_READY=660,NIGHT_BED=690,NIGHT_SLEEP_END=1170; // nighttime mode: 1:00 AM–11:00 AM study (~9 h + micro breaks), wind-down 11:00–11:30 AM, sleep 11:30 AM–7:30 PM, evening free 7:30 PM–1:00 AM
   const SUB3=['maths','physics','chem'],SNAME={maths:'Maths',physics:'Physics',chem:'Chemistry',german:'German',diploma:'Diploma',explore:'Exploration'};
   const BUCK={maths:'maths',physics:'physics',chem:'chemistry'};
   const clk=c=>{c=((Math.round(c)%1440)+1440)%1440;const h=Math.floor(c/60);return (h%12||12)+':'+String(c%60).padStart(2,'0')+' '+(h<12?'AM':'PM');};
@@ -1523,7 +1523,7 @@ body.habit-shh #hb-session-card {text-align:center;}
     if(!NM){let at=start;for(const [a,id,title] of [[LUN,'lunch','Lunch · away from the desk'],[T_SNACK,'snacks',PK?'Evening tea':'Snacks'],...(PER?[[PER,'personal','Personal commitment']]:[]),[T_DINNER,'dinner','Dinner']]){
       if(a[1]<=start)continue;if(id==='personal'){add(Math.max(a[0],start),a[1],'life',id,title);at=Math.max(at,a[1]);continue;}
       const s0=Math.max(a[0],at);add(s0,s0+a[1]-a[0],'life',id,title);at=s0+a[1]-a[0];}}
-    add(NM?NIGHT_READY:T_READY,NM?NIGHT_BED:T_BED,'life','ready',NM?'Getting ready for sleep':'Getting ready for bed');
+    add(NM?NIGHT_READY:T_READY,NM?NIGHT_BED:T_BED,'life','ready',NM?'Wind-down & light meal · getting ready for sleep':'Getting ready for bed');
     // reading arrangement (26 Nov, moved after dinner 29 Nov): 11:35 PM-1:20 AM is protected reading; study ends by dinner (11:15 PM),
     // the extended evening can run before dinner, but the after-dinner study block and piano are off,
     // and study the block displaces is simply not scheduled (no catch-up, no squeezed breaks, gaps stay free)
@@ -1777,8 +1777,13 @@ body.habit-shh #hb-session-card {text-align:center;}
         out.push(q?Object.assign({},x,{conflict:true,title:x.title+' · overlaps '+q.title}):Object.assign({},x));
         if(rem&&rem.e-rem.s>=5){out.push(rem);t=Math.max(rem.e,x.e);}else t=Math.max(t,x.e);continue;}
       if(x.e<=t)continue;out.push(Object.assign({},x,{s:Math.max(x.s,t)}));t=Math.max(t,x.e);}
-    if(t<bedT)out.push({s:t,e:bedT,kind:'rest',id:'free-'+t,title:NM?'Daytime rest · nothing owed':'Free time · nothing owed'});
-    out.push({s:bedT,e:W+1440,kind:'sleep',id:'sleep',title:'Sleep · protected'});
+    if(t<bedT)out.push({s:t,e:bedT,kind:'rest',id:'free-'+t,title:'Free time · nothing owed'});
+    if(NM){
+      out.push({s:bedT,e:NIGHT_SLEEP_END,kind:'sleep',id:'sleep',title:'Sleep · protected'});
+      if(NIGHT_SLEEP_END<W+1440)out.push({s:NIGHT_SLEEP_END,e:W+1440,kind:'rest',id:'free-eve',title:'Evening free time · nothing owed'});
+    }else{
+      out.push({s:bedT,e:W+1440,kind:'sleep',id:'sleep',title:'Sleep · protected'});
+    }
     out.cuts=cuts;return out;
   }
   // ---- the queue: what each study block holds, from real progress ----
@@ -11256,7 +11261,7 @@ Format: first line exactly "VERDICT: VALID" or "VERDICT: NOT VALID". Then your r
       const pastCls = r.end <= v.now ? ' style="opacity:.55"' : r.start <= v.now ? ' style="font-weight:700"' : '';
       return `<li${pastCls}><span class="kg-tl-t">${hm(r.start)}–${hm(r.end)}</span> ${r.kind === 'study' ? '📘 ' : r.kind === 'life' ? '🫖 ' : ''}${esc(r.title)}${r.kind === 'study' ? ` <small>(${r.minutes} min${r.optional ? ', optional' : ''})</small>` : ''}${r.entry ? ' <small>· starts with an easy entry</small>' : ''}${r.kind === 'study' ? ` <button type="button" class="kl-ghost" data-a="kgdmove" data-v="${esc(r.id)}" data-d="-15" title="Move this block 15 minutes earlier">◀</button><button type="button" class="kl-ghost" data-a="kgdmove" data-v="${esc(r.id)}" data-d="15" title="Move this block 15 minutes later">▶</button>` : ''}</li>`;
     }).join('');
-    return `<details${ko('tl')}><summary class="kl-small">Today's plan, block by block · ${v.info && v.info.nightMode ? 'nighttime 1:00–11:00 AM · sleep 4:00 PM' : 'bedtime 1:30 AM'}</summary><ul class="kl-list kg-tl">${li}</ul></details>`;
+    return `<details${ko('tl')}><summary class="kl-small">Today's plan, block by block · ${v.info && v.info.nightMode ? 'nighttime 1:00–11:00 AM · sleep 11:30 AM–7:30 PM' : 'bedtime 1:30 AM'}</summary><ul class="kl-list kg-tl">${li}</ul></details>`;
   }
   function pickerHTML(v) {
     const sc = S(), nm = !!sc.nightMode, chosen = sc.plan[v.d] || 'auto', woke = sc.wake[v.d], endTxt = nm ? '11:00 AM' : '9:30 PM';
