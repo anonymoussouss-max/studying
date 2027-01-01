@@ -11,7 +11,7 @@
         [`Find the number of elements of A.`, 5, `The allowed offsets are 0, 2, 4, 6 and 8.`, `Those are five distinct elements.`]
       ];
     }],
-    ["2 (Sets)", "Distinguish equality from equal size", "Sets are equal when they have the same elements. Repeated entries have no effect on membership.", variant => {
+    ["2 (Sets)", "Distinguish equality from equal size", "Sets are equal when they have the same elements. Repeated entries have no effect on membership. Equal counts alone do not establish equality. If in doubt, look for an element in one set that is missing from the other.", variant => {
       const n = 2 + variant % 4;
       return [
         `A lists ${n}, ${n+1} and ${n+1}. B lists ${n+1} and ${n}.`,
@@ -27,7 +27,7 @@
         [`Find the number of subsets that contain a and exclude b.`, 2**n, `Fix the choices for a and b, then count choices for the remaining elements.`, `The remaining ${n} choices give ${2**n} subsets.`]
       ];
     }],
-    ["4 (Sets)", "Count the union without counting an overlap twice", "For two finite sets, union size equals the sum of their sizes minus their intersection size.", variant => {
+    ["4 (Sets)", "Count the union without counting an overlap twice", "For two finite sets, union size equals the sum of their sizes minus their intersection size. Split each set into its exclusive part and the shared part to see why one copy of the overlap must be removed.", variant => {
       const n = 2 + variant % 4;
       return [
         `At a club, ${6*n} members choose one activity, ${5*n} choose a second, and ${2*n} choose both.`,
@@ -51,7 +51,7 @@
         [`Find the size of the union of the two complements.`, 16*n, `That union is the complement of A intersection B.`, `Its size is ${20*n} − ${4*n} = ${16*n}.`]
       ];
     }],
-    ["5 (Sets)", "Use inclusion and exclusion for three groups", "Add the three group sizes, subtract all pairwise overlaps and add back the triple overlap.", variant => {
+    ["5 (Sets)", "Use inclusion and exclusion for three groups", "Add the three group sizes, subtract all pairwise overlaps and add back the triple overlap. A member of all three is added three times and removed three times, so the final correction puts that member back once.", variant => {
       const n = 2 + variant % 4;
       return [
         `Three groups have sizes ${6*n}, ${5*n} and ${4*n}. Each pairwise intersection contains ${2*n}, and the triple intersection contains ${n}. Pairwise counts include members of all three.`,
@@ -67,7 +67,7 @@
         [`Find the number of pairs of the form (a,a).`, n, `A diagonal pair exists exactly when its entry lies in both sets.`, `All ${n} members of A also lie in B, so there are ${n} diagonal pairs.`]
       ];
     }],
-    ["8 (Relations)", "Count relations from the Cartesian product", "A relation from A to B is any subset of A × B, including the empty set.", variant => {
+    ["8 (Relations)", "Count relations from the Cartesian product", "A relation from A to B is any subset of A × B, including the empty set. Count candidate pairs first when edges are optional. When every input needs exactly one output, count the available outputs per input instead.", variant => {
       const n = 2 + variant % 4;
       return [
         `Set A has ${n} elements and B has 2 elements.`,
@@ -99,7 +99,7 @@
         [`By transitivity, the given two pairs force (${n},c). Find c.`, n+3, `Join the given pairs through their shared middle element ${n+1}.`, `The resulting pair is (${n},${n+3}), so c = ${n+3}.`]
       ];
     }],
-    ["10 (Relations)", "Compare a partial order with mutual divisibility", "Antisymmetry allows both directions only if the two elements are equal. Divisibility on positive integers is a partial order.", variant => {
+    ["10 (Relations)", "Compare a partial order with mutual divisibility", "Antisymmetry allows both directions only if the two elements are equal. Divisibility on positive integers is a partial order. To disprove antisymmetry, look for a two-way pair with distinct entries. Diagonal pairs are allowed and cannot supply a counterexample.", variant => {
       const n = 2 + variant % 4;
       return [
         `On the set of ${n} distinct positive integers, a relates to b exactly when a divides b.`,
@@ -123,7 +123,7 @@
         [`How many distinct edits are needed if each edit adds or deletes just one pair, to leave one output per input?`, 2, `Resolve the duplicated input and fill the missing input separately.`, `Delete one conflicting pair and add one missing pair, for two edits.`]
       ];
     }],
-    ["2 (Functions)", "Distinguish range from codomain", "The codomain is the declared target set. The range is the subset actually hit by inputs.", variant => {
+    ["2 (Functions)", "Distinguish range from codomain", "The codomain is the declared target set. The range is the subset actually hit by inputs. To check whether a target is hit, solve the output equation and verify at least one solution belongs to the domain.", variant => {
       const n = 2 + variant % 4;
       return [
         `The domain is the integers from −${n} through ${n} and f(x) = x². Declare the codomain as the integers from 0 through ${n*n}.`,
@@ -131,7 +131,7 @@
         [`Find the number of distinct outputs.`, n+1, `Squares of opposite inputs coincide. Count outputs from 0 through the square of ${n}.`, `There are ${n+1} distinct outputs.`]
       ];
     }],
-    ["2 (Functions)", "Intersect square-root restrictions", "A square root in the numerator allows a zero radicand. A square root in the denominator requires its radicand to be strictly positive.", variant => {
+    ["2 (Functions)", "Intersect square-root restrictions", "A square root in the numerator allows a zero radicand. A square root in the denominator requires its radicand to be strictly positive. Write the two inequalities separately and keep their intersection. Test endpoints in the original formula if an inequality sign is unclear.", variant => {
       const n = 2 + variant % 4;
       return [
         `For f(x) = √(x − ${n})/√(${n+5} − x), find the real domain before counting integers.`,
@@ -139,7 +139,7 @@
         [`Find the largest integer x in the domain.`, n+4, `The last endpoint is forbidden because the denominator would be zero.`, `The greatest integer smaller than ${n+5} is ${n+4}.`]
       ];
     }],
-    ["10 (Functions)", "Keep a hole after canceling a factor", "Canceling a common expression simplifies a rational formula only where the original expression was defined.", variant => {
+    ["10 (Functions)", "Keep a hole after canceling a factor", "Canceling a common expression simplifies a rational formula only where the original expression was defined. If simplifying makes a previously forbidden input look legal, write the exclusion beside the new rule before using it.", variant => {
       const n = 2 + variant % 4;
       return [
         `Let f(x) = (x² − ${n*n})/(x − ${n}). At inputs different from ${n}, the fraction simplifies.`,
@@ -211,7 +211,7 @@
         [`Find the corresponding new y-coordinate.`, n+3, `Add the vertical shift to the original output.`, `The new y-coordinate is ${n+3}.`]
       ];
     }],
-    ["17 (Functions)", "Read composition from the inside out", "In f(g(x)), apply g first and then apply f to the result. Reversing the order can change the value.", variant => {
+    ["17 (Functions)", "Read composition from the inside out", "In f(g(x)), apply g first and then apply f to the result. Reversing the order can change the value. Keep the output of the first operation in parentheses so the second operation acts on all of it.", variant => {
       const n = 2 + variant % 4;
       return [
         `Let f(x) = x + ${n} and g(x) = 2x. Compare the two compositions at x = 3.`,
@@ -219,7 +219,7 @@
         [`Find g(f(3)).`, 2*n+6, `Add ${n} to 3 before doubling.`, `The result is 2 × (${n} + 3) = ${2*n+6}.`]
       ];
     }],
-    ["17 (Functions)", "Check the domain of a composition", "An input must be legal for the inner function, and that output must be legal for the outer function.", variant => {
+    ["17 (Functions)", "Check the domain of a composition", "An input must be legal for the inner function, and that output must be legal for the outer function. Translate any outer restriction back into a condition on x by substituting the inner rule into that restriction.", variant => {
       const n = 2 + variant % 4;
       return [
         `Let g(x) = √(x − ${n}) and f(t) = 1/(t−2). Consider f(g(x)).`,
@@ -235,7 +235,7 @@
         [`Find the inverse image of the output.`, 4, `Divide by 3 to recover the input.`, `The inverse image is 4.`]
       ];
     }],
-    ["20 (Functions)", "Choose a restricted inverse branch", "A square maps two opposite inputs to the same positive value. Restricting the domain to one side makes the corresponding inverse single valued.", variant => {
+    ["20 (Functions)", "Choose a restricted inverse branch", "A square maps two opposite inputs to the same positive value. Restricting the domain to one side makes the corresponding inverse single valued. Check the recovered x against that original restriction before trusting a square root.", variant => {
       const n = 2 + variant % 4;
       return [
         `Let f(x) = (x − ${n})² with domain x ≥ ${n} and codomain the nonnegative reals.`,
@@ -243,7 +243,7 @@
         [`Find the inverse output at value 16.`, n+4, `The original domain requires x − ${n} nonnegative, so choose the positive square root.`, `The inverse gives x = ${n} + 4 = ${n+4}.`]
       ];
     }],
-    ["22 (Functions)", "Test whether opposite inputs give opposite outputs", "An odd function on a symmetric domain satisfies f(−x) = −f(x). Even functions instead have equal outputs there.", variant => {
+    ["22 (Functions)", "Test whether opposite inputs give opposite outputs", "An odd function on a symmetric domain satisfies f(−x) = −f(x). Even functions have equal outputs at opposite inputs. First check that the domain contains −x whenever it contains x, then use the formula to check the relationship for all inputs.", variant => {
       const n = 2 + variant % 4;
       return [
         `Define f(x) = ${n}x³ + x on the reals.`,
@@ -257,6 +257,77 @@
         `Let f(x) be the fractional part of ${n}x. Use x = 1/(${4*n}) first.`,
         [`Find f(1/(${4*n})).`, 0.25, `The scaled input is 1/4, so its floor is zero.`, `The fractional part equals 1/4.`],
         [`Find the fundamental positive period of f.`, 1/n, `Increasing x by a period must shift ${n}x by an integer for every x. Find the smallest positive shift that does so.`, `The smallest shift makes ${n}T = 1, so T = 1/${n}.`]
+      ];
+    }],
+    ["2 (Sets)", "Separate membership from containment", "The symbol ∈ tests whether an object is an element. The symbol ⊆ asks whether every element of a set belongs to a second set. Braces change the object being tested.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `A = {∅, ${n}, ${n+1}}. Here ∅ is the empty set.`,
+        [`Which condition decides whether {${n}} is a subset of A?`, 1, `Look inside the braces before testing membership.`, `The only element of {${n}} is ${n}, and it belongs to A.`, ["The singleton itself must be listed as an element.", "Its only element must belong to A.", "Both sets must have the same size."]],
+        [`Find the number of subsets of A that include ∅ as an element.`, 4, `Fix one member as included and choose freely for the other two.`, `There are 2² = 4 choices. The empty subset itself is excluded because it contains no element.`],
+        [`If ${n} must also be excluded, how many of those subsets remain?`, 2, `Keep ∅, omit the required number, and inspect the one free member.`, `Only ${n+1} can vary, so two subsets remain.`]
+      ];
+    }],
+    ["5 (Sets)", "Recover missing Venn regions from totals", "Translate words into disjoint regions before doing arithmetic. A pairwise intersection includes the triple unless it is explicitly labelled exactly two.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `In a class of ${30*n}, ${6*n} are in none of A, B or C. The sum of the three individual counts is ${34*n}. The sum of the three pairwise intersections is ${12*n}.`,
+        [`Which count is the union size?`, 1, `The outside region and the union partition the full class.`, `Subtract the count in none from the total class size.`, ["The sum of the individual counts.", "Class size minus the count in none.", "Class size minus the sum of the pairwise intersections."]],
+        [`Find the union size.`, 24*n, `Remove the outside region.`, `The union has ${30*n} − ${6*n} = ${24*n} students.`],
+        [`Find how many belong to all three.`, 2*n, `Union = sum of individual counts − sum of pairwise counts + triple count.`, `The first two sums give ${22*n}, leaving ${2*n} to restore.`],
+        [`Find how many belong to exactly two groups.`, 6*n, `Each triple member appears in all three pairwise intersections.`, `Remove three copies of the triple region, leaving ${12*n} − 3 × ${2*n} = ${6*n}.`],
+        [`Find how many belong to exactly one group.`, 16*n, `The union partitions into exactly one, exactly two, and all three.`, `Subtract ${6*n} and ${2*n} from ${24*n} to get ${16*n}.`]
+      ];
+    }],
+    ["9 (Relations)", "Disprove transitivity with one broken chain", "A transitivity check looks for two allowed pairs with a common middle entry. One missing shortcut disproves the property, even if many other shortcuts work.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `On the integers from 0 through ${3*n}, let xRy mean |x − y| ≤ ${n}. Use the points 0, ${n} and ${2*n}.`,
+        [`Which property follows because swapping the entries leaves the absolute difference unchanged?`, 0, `Swapping the two entries reverses a pair.`, `The same distance permits both directions, giving symmetry.`, ["Symmetry", "Transitivity", "Antisymmetry"]],
+        [`What is the distance from 0 to ${2*n}?`, 2*n, `The two short jumps go in the same direction.`, `The shortcut distance is ${2*n}, which exceeds ${n}.`],
+        [`What is the smallest integer distance limit that allows this shortcut too?`, 2*n, `Equality is allowed by the rule.`, `The shortcut enters at a limit of ${2*n}. This repairs the displayed chain only.`]
+      ];
+    }],
+    ["11 (Relations)", "Count ordered pairs inside equivalence classes", "An equivalence relation pairs elements exactly within the same class. A class with k elements contributes k² ordered pairs, including every diagonal pair.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `Use the integers 0 through ${3*n+1}. Let xRy mean that x and y have the same remainder modulo ${n}.`,
+        [`Which test puts two integers in the same class?`, 2, `Equal remainders mean the difference is a whole multiple of the modulus.`, `The difference must be divisible by ${n}.`, ["Both integers must be divisible by the modulus.", "Their sum must be divisible by the modulus.", "Their difference must be divisible by the modulus."]],
+        [`Find the size of the class with remainder 1.`, 4, `The first ${3*n} integers form three full cycles, then two extra integers occur.`, `The extra pair ${3*n}, ${3*n+1} contributes to classes 0 and 1, so class 1 has four members.`],
+        [`Find how many classes have size 3.`, n-2, `Only remainder 0 and remainder 1 have an extra member.`, `The other ${n-2} classes each contain three members.`],
+        [`How many ordered pairs come from the class with remainder 1?`, 16, `Each first entry can be paired with any of the four second entries in the class.`, `This class contributes 4² = 16 ordered pairs.`],
+        [`Find the total number of pairs in R.`, 9*n+14, `Sum the squared class sizes. Cross-class pairs do not belong to R.`, `The total is 2 × 16 + ${n-2} × 9 = ${9*n+14}.`]
+      ];
+    }],
+    ["17 (Functions)", "Track inner range through a composition", "Follow the attainable outputs through each function. Turning points and excluded endpoints matter because the next function receives that restricted set.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `Let g(x) = (x − ${n})² for ${n-1} ≤ x ≤ ${n+2}. Let f(t) = ${n+5} − t.`,
+        [`Which facts locate the extremes of g on this interval?`, 0, `The minimum may occur inside because the interval crosses the vertex.`, `Check the vertex for the minimum and the farther endpoint for the maximum.`, ["The vertex and both interval endpoints.", "The two interval endpoints alone.", "The codomain of f alone."]],
+        [`Find the greatest output of g.`, 4, `Compare distances 1 and 2 from the vertex.`, `The larger squared distance is 2² = 4.`],
+        [`Find the smallest output of f(g(x)).`, n+1, `The decreasing outer function sends the greatest attainable inner output to the minimum.`, `The value is ${n+5} − 4 = ${n+1}.`],
+        [`If the right endpoint is extended to ${n+3}, find the new minimum of f(g(x)).`, n-4, `The farther endpoint changes, so recompute the largest square first.`, `The new greatest inner output is 9 and the minimum is ${n+5} − 9 = ${n-4}.`]
+      ];
+    }],
+    ["19 (Functions)", "Find a rational inverse and verify both excluded values", "Solving for an input gives an inverse candidate. The original domain excludes denominator zeros. The original range excludes outputs whose equations have no solution.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `Let f(x) = (2x + ${n})/(x − ${n}) on its natural real domain. Use its range as the codomain.`,
+        [`Find the excluded original input.`, n, `Set the original denominator to zero.`, `The excluded input is ${n}.`],
+        [`Which output is impossible?`, 2, `In y(x − ${n}) = 2x + ${n}, find the y that cancels the x terms and leaves a contradiction.`, `At y = 2 the equation would imply −${2*n} = ${n}. The codomain excludes 2.`],
+        [`Find the inverse output at y = 3.`, 4*n, `Collect the x terms to obtain (y − 2)x = ${n}(y + 1).`, `The recovered input at 3 is ${n}(3 + 1)/(3 − 2) = ${4*n}.`],
+        [`Find the inverse output at y = 5.`, 2*n, `Redo the division using y = 5, then check the recovered value is legal.`, `The inverse gives ${n}(5 + 1)/(5 − 2) = ${2*n}. Substitution returns 5.`]
+      ];
+    }],
+    ["20 (Functions)", "Build an inverse after composing with a restricted square", "Read composition forward and inversion backward. Mark where the square is one-to-one and carry the outer function’s range into the inverse domain before solving.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `Set g(x) = (x − ${n})² with x ≤ ${n}, and define h(x) = f(g(x)) where f(t) = 2t + 3. Give h its actual range as codomain.`,
+        [`Which order reverses the composition?`, 1, `The outer operation ran last, so undo it first.`, `Undo the doubling and addition, then undo the square on the allowed branch.`, ["Undo the square, then the outer linear rule.", "Undo the outer linear rule, then the restricted square.", "Use the reciprocal of the original output."]],
+        [`Find the least input of the inverse.`, 3, `The least output of g is 0 at the vertex. The outer rule is increasing.`, `The range of h starts at f(0) = 3, so the inverse begins at 3 too.`],
+        [`For inverse input 21, find the recovered inner output t.`, 9, `Solve 2t + 3 = 21.`, `Subtract 3 and divide by 2 to obtain 9.`],
+        [`Find the original x that gives h(x) = 21.`, n-3, `The original branch requires x − ${n} ≤ 0. Choose the root with that sign.`, `Use x − ${n} = −3, giving x = ${n-3}. The other root would leave the domain.`],
+        [`Find the inverse output at input 35.`, n-4, `Recover t from 35, take the allowed square-root branch, and check by composing forward.`, `The inner output is 16, so x = ${n} − 4 = ${n-4}. The forward rule returns 2 × 16 + 3 = 35.`]
       ];
     }]
   ]
