@@ -1293,8 +1293,12 @@ body.habit-shh #hb-session-card {text-align:center;}
     'lie-in':'Sleep in. Nothing is due for spaced revision today.','free-1':'Free time until your break.','free-evening':'Study is done until dinner. Rest.'};
   const SPHOW='Topics due today are on Today under Spaced revision due. Revise with Iroha, about 10 minutes each, oldest first, and stand up between topics. Whatever is left rolls to tomorrow.';
   // Short days have no separate focus, error or recall blocks: that time goes to lectures and their revision.
+  let _fbKey='',_fbVal=null;
   function fallback(dow,h){
     if(!focus[dow])return [];
+    let k='';
+    try{const ls=root.localStorage;k=dow+'|'+(h||'')+'|'+studyDate()+'|'+nowClock()+'|'+(ls?ls.getItem('kg-moon-lab-v1')||'':'')+'|'+(ls?ls.getItem('ame-habit-v1')||'':'')+'|'+(ls?ls.getItem('desk-needy-v1')||'':'');}catch(e){}
+    if(k&&k===_fbKey&&_fbVal)return _fbVal;
     // 6h: 100-minute lectures and 20-minute revisions. Real breaks: 10 min after each lecture, 15 between subjects, a 30-minute dinner.
     // Starts: 6h 15:15, late 6h 16:15 (no free evening), 8h 13:45. The free evening takes whatever is left before the 23:30 wind-down;
     // if the 8h day runs longer, it starts earlier instead.
@@ -1317,7 +1321,9 @@ body.habit-shh #hb-session-card {text-align:center;}
         else if(prev){src.push(['conflict-'+(c+630),`Conflict · ${hm(c+630)}–${hm(offset+630)} · ${prev[1]} and ${r[1]}`,'conflict',offset-c,null,{clock:c+630}]);}}
       src.push(r);offset=(c!=null?c:offset)+r[3];}
     offset=rows.origin||0;
-    return src.filter(r=>r[3]>0).map(([id,title,kind,minutes,bucket=null,meta=null])=>{const start=meta&&typeof meta==='object'&&Number.isFinite(meta.clock)?meta.clock-630:offset,bid=id.replace(/-chunk-\d+$/,'');offset=start+minutes;if(meta&&typeof meta==='object')return {id,title,kind,minutes,bucket,start,end:offset,role:meta.role,subj:meta.subj,task:meta.task,entry:meta.entry,optional:meta.optional,past:meta.past,ext:meta.ext,how:howFor(meta,kind,id,minutes)};return {id,title,kind,minutes,bucket,start,end:offset,how:!six&&['maths','physics','chem','maths-rev','physics-rev','chem-rev'].includes(bid)?'Continue this subject where you left off. Watch the lecture, then retrieve its ideas without notes and work problems. The time is a study budget, not a promise to finish a lecture. Keep the scheduled break; unfinished work can wait.':HOW[bid]?HOW[bid]:/-sp$/.test(bid)?SPHOW:id.startsWith('brk-')?(minutes===15?'Stand up and leave the desk. Water, a stretch, a window. No phone feeds: they make starting again harder.':'Eyes off the screen. Stand, drink water, breathe. Then straight into revision while the lecture is fresh.'):id==='maths-hw'?'Revise today’s lecture first with a method (blurt it or a quick self-test), then do the homework. Hardest question first, about 10 minutes each, then mark it and move on.':id.endsWith('-rev')?revMethod(dow,id).how:id==='errors'?'Redo every question you got wrong today and write the fix in one line. Just the misses.':id==='recall'?'Books closed. Spaced reviews that are due come first, then Iroha asks and you answer from memory.':kind==='study'?'Watch the lecture and make notes. Stand up for 2 minutes about every 50.':id==='free-morning'?'No study yet. Eat, rest and do something you like.':id==='sleep'?'Sleep follows the wind-down shown in this plan; no early catch-up required.':id==='free-evening'?'Study is done. Rest tonight; no catch-up required.':'Leave the books closed. This time is part of the plan.'};});
+    const out=src.filter(r=>r[3]>0).map(([id,title,kind,minutes,bucket=null,meta=null])=>{const start=meta&&typeof meta==='object'&&Number.isFinite(meta.clock)?meta.clock-630:offset,bid=id.replace(/-chunk-\d+$/,'');offset=start+minutes;if(meta&&typeof meta==='object')return {id,title,kind,minutes,bucket,start,end:offset,role:meta.role,subj:meta.subj,task:meta.task,entry:meta.entry,optional:meta.optional,past:meta.past,ext:meta.ext,how:howFor(meta,kind,id,minutes)};return {id,title,kind,minutes,bucket,start,end:offset,how:!six&&['maths','physics','chem','maths-rev','physics-rev','chem-rev'].includes(bid)?'Continue this subject where you left off. Watch the lecture, then retrieve its ideas without notes and work problems. The time is a study budget, not a promise to finish a lecture. Keep the scheduled break; unfinished work can wait.':HOW[bid]?HOW[bid]:/-sp$/.test(bid)?SPHOW:id.startsWith('brk-')?(minutes===15?'Stand up and leave the desk. Water, a stretch, a window. No phone feeds: they make starting again harder.':'Eyes off the screen. Stand, drink water, breathe. Then straight into revision while the lecture is fresh.'):id==='maths-hw'?'Revise today’s lecture first with a method (blurt it or a quick self-test), then do the homework. Hardest question first, about 10 minutes each, then mark it and move on.':id.endsWith('-rev')?revMethod(dow,id).how:id==='errors'?'Redo every question you got wrong today and write the fix in one line. Just the misses.':id==='recall'?'Books closed. Spaced reviews that are due come first, then Iroha asks and you answer from memory.':kind==='study'?'Watch the lecture and make notes. Stand up for 2 minutes about every 50.':id==='free-morning'?'No study yet. Eat, rest and do something you like.':id==='sleep'?'Sleep follows the wind-down shown in this plan; no early catch-up required.':id==='free-evening'?'Study is done. Rest tonight; no catch-up required.':'Leave the books closed. This time is part of the plan.'};});
+    if(k){_fbKey=k;_fbVal=out;}
+    return out;
   }
   // what to do in a template block, in plain words
   function howFor(m,kind,id,minutes){
@@ -15973,17 +15979,22 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     const KG = window.__KG, face = document.createElement('img'); face.className = 'kg-chat-face'; face.alt = ''; face.draggable = false; face.src = p === WHO[0] ? KG.kaguya.idle : KG.iroha.desk || KG.iroha.idle; head.prepend(face);
     const box = p.c.querySelector('textarea');
     if (box) {
-      const fit = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 4, 130) + 'px'; };
-      // what you've typed survives a reload until you send it
+      let fitRaf = 0, lastLen = 0;
+      const fitNow = () => { fitRaf = 0; const v = box.value; if (!v) { box.style.height = ''; lastLen = 0; return; } const shrank = v.length < lastLen; lastLen = v.length; if (shrank || v.includes('\n') || box.scrollHeight > box.clientHeight + 2) { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 4, 130) + 'px'; } };
+      const fit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(fitNow); };
+      // what you've typed survives a reload until you send it (debounced so typing never blocks on disk I/O)
       const DRAFT = 'kg-draft-' + p.c.id;
-      try { const saved = localStorage.getItem(DRAFT); if (saved && !box.value) { box.value = saved; setTimeout(fit, 0); } } catch (e) {}
-      const keep = () => { try { if (box.value) localStorage.setItem(DRAFT, box.value); else localStorage.removeItem(DRAFT); } catch (e) {} };
+      try { const saved = localStorage.getItem(DRAFT); if (saved && !box.value) { box.value = saved; setTimeout(fitNow, 0); } } catch (e) {}
+      let keepT = 0;
+      const keepNow = () => { clearTimeout(keepT); keepT = 0; try { if (box.value) localStorage.setItem(DRAFT, box.value); else localStorage.removeItem(DRAFT); } catch (e) {} };
+      const keep = () => { clearTimeout(keepT); keepT = setTimeout(keepNow, 400); };
       box.addEventListener('input', keep);
-      box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) setTimeout(keep, 0); });
-      p.c.querySelector('#ame-send,#iroha-send')?.addEventListener('click', () => setTimeout(keep, 0));
+      box.addEventListener('blur', keepNow);
+      box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) setTimeout(keepNow, 0); });
+      p.c.querySelector('#ame-send,#iroha-send')?.addEventListener('click', () => setTimeout(keepNow, 0));
       box.addEventListener('input', fit);
-      box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) setTimeout(fit, 0); });
-      p.c.querySelector('#ame-send,#iroha-send')?.addEventListener('click', () => setTimeout(fit, 0));
+      box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) setTimeout(fitNow, 0); });
+      p.c.querySelector('#ame-send,#iroha-send')?.addEventListener('click', () => setTimeout(fitNow, 0));
     }
     /* a bigger box for long replies */
     const bigBtn = document.createElement('button'); bigBtn.type = 'button'; bigBtn.className = 'kg-chat-big'; bigBtn.textContent = '⤢'; bigBtn.title = 'Bigger or smaller chat'; bigBtn.setAttribute('aria-label', 'Make this chat bigger or smaller'); bigBtn.setAttribute('aria-pressed', String(p.big));
@@ -16343,10 +16354,14 @@ body.kg-shell.habit-shh:not(.kg-flow-on) #habit-desk{display:block!important}
     bothInput.value = ''; saveBoth(); fit(bothInput);
   });
   bothInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); bothForm.requestSubmit(); } });
-  const BK = 'kg-draft-both', saveBoth = () => { try { bothInput.value ? localStorage.setItem(BK, bothInput.value) : localStorage.removeItem(BK); } catch (e) {} };
+  const BK = 'kg-draft-both'; let saveBothT = 0;
+  const saveBothNow = () => { clearTimeout(saveBothT); saveBothT = 0; try { bothInput.value ? localStorage.setItem(BK, bothInput.value) : localStorage.removeItem(BK); } catch (e) {} };
+  const saveBoth = () => { clearTimeout(saveBothT); saveBothT = setTimeout(saveBothNow, 400); };
   try { bothInput.value = localStorage.getItem(BK) || ''; } catch (e) {}
-  const fit = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 4, phone() ? 120 : 180) + 'px'; };
+  let bothFitRaf = 0, bothLastLen = 0;
+  const fit = t => { if (bothFitRaf) return; bothFitRaf = requestAnimationFrame(() => { bothFitRaf = 0; const v = t.value; if (!v) { t.style.height = ''; bothLastLen = 0; return; } const shrank = v.length < bothLastLen; bothLastLen = v.length; if (shrank || v.includes('\n') || t.scrollHeight > t.clientHeight + 2) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 4, phone() ? 120 : 180) + 'px'; } }); };
   bothInput.addEventListener('input', () => { saveBoth(); fit(bothInput); });
+  bothInput.addEventListener('blur', saveBothNow);
 
   /* ---------- entry points elsewhere open the dock on the right companion ---------- */
   for (const w of ['iroha', 'kaguya']) {
@@ -18518,7 +18533,7 @@ You may not delete notes or history, change cultivation progress, or touch accou
   });
 
   addEventListener('habit:change', () => setTimeout(paint, 60)); addEventListener('moonlab:render', () => setTimeout(paint, 60));
-  setInterval(paint, 3000); setTimeout(() => { paint(true); if (L().ws) attachPdf(); }, 2500);
+  setInterval(() => { if (!document.hidden) paint(); }, 10000); setTimeout(() => { paint(true); if (L().ws) attachPdf(); }, 2500);
   window.KgIroha = { start, finish: s => finish(s, 'you'), undo, ops: Object.freeze(Object.keys(OPS)), ws: () => L().ws };
   const css = document.createElement('style');
   css.textContent = `.kws{margin:12px 0;padding:16px 18px;border:1px solid rgba(214,190,130,.45);border-radius:14px;background:rgba(18,20,26,.86);color:#efe6d3;font:14px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif}
@@ -25804,7 +25819,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   // arrives, when evening starts. Never while you are typing in it, and only when something changed.
   const sync = () => { const d = document.getElementById('kg-drawer'), a = document.activeElement;
     if (!d || (a && d.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; const h = inner(), k = hash(h); if (d.dataset.h === k) return; d.innerHTML = h; d.dataset.h = k; };
-  setInterval(() => { if (!document.hidden) sync(); }, 1500);
+  setInterval(() => { if (!document.hidden) sync(); }, 6000);
   document.addEventListener('submit', e => { if (e.target.closest?.('#kg-drawer')) { document.activeElement?.blur?.(); setTimeout(sync, 60); } }, true);
   document.addEventListener('click', e => { const t = e.target.closest?.('#kg-drawer [data-tq]'); if (!t) return;
     setTimeout(() => { sync(); if (t.dataset.tq === 'excuseopen') document.querySelector('#kg-drawer .kl-excuse textarea')?.focus(); }, 60); });
@@ -26889,7 +26904,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
     ['lastten', '[data-kg="lastten"]', 'Flip through today\'s new things once before 9:30 PM. Reading doesn\'t move any review date.'],
     ['retired', '[data-kg="retired"]', 'A missed question you get right five reviews in a row retires here with a stamp. History only.']
   ];
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  let seenCache = null;
+  const read = () => { if (seenCache) return seenCache; try { return (seenCache = JSON.parse(localStorage.getItem(KEY) || '{}') || {}); } catch (e) { return (seenCache = {}); } };
   const live = new Set(), gone = new Set();
   // which intro to show now: present on screen, not seen on an earlier visit (or shown in this one), not dismissed
   function pick(seen, present) { for (const [k] of INTROS) if (present.includes(k) && !gone.has(k) && (live.has(k) || !seen[k])) return k; return ''; }
@@ -26905,7 +26921,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
   try { document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-kg-intro-ok]'); if (!b) return; const k = b.dataset.kgIntroOk; gone.add(k); live.delete(k);
       document.querySelectorAll(`[data-kg-intro="${k}"]`).forEach(x => x.remove()); }); } catch (e) {}
   try { const s = document.createElement('style'); s.textContent = '.kg-intro{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin:.3em 0;padding:.35em .6em;border-left:3px solid #c9a24a;background:#f3e6c4;color:#2a2116;border-radius:4px}.kg-intro .kl-ghost{min-height:32px;border:1px solid currentColor;border-radius:6px;padding:2px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}'; document.head.appendChild(s); } catch (e) {}
-  try { setInterval(() => { try { check(); } catch (e) {} }, 1500); } catch (e) {}
+  try { setInterval(() => { if (!document.hidden) try { check(); } catch (e) {} }, 8000); addEventListener('moonlab:render', () => setTimeout(() => { try { check(); } catch (e) {} }, 200)); } catch (e) {}
   window.KgIntro = { INTROS, pick, check, KEY, dismiss: k => { gone.add(k); live.delete(k); } };
 })();
 /* ---------- (14 Dec 2026) Mock post-mortem (idea #34): on Mocks, every wrong or skipped question of a logged mock gets its subject, why it
@@ -27026,7 +27042,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
           document.body.appendChild(menu); });
         document.body.appendChild(btn); }
       else if (!on && btn) { btn.remove(); btn = null; close(); } };
-    try { setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1600); } catch (e) {}
+    try { setInterval(() => { if (!document.hidden) sync(); }, 10000); addEventListener('moonlab:render', sync); setTimeout(sync, 1600); } catch (e) {}
   }
   window.KgInterrupt = { log, week, card, WHY };
 })();
@@ -27339,7 +27355,8 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
 (function () {
   'use strict';
   const KEY = 'kg-library-v1', esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  let seenCache = null;
+  const read = () => { if (seenCache) return seenCache; try { return (seenCache = JSON.parse(localStorage.getItem(KEY) || '{}') || {}); } catch (e) { return (seenCache = {}); } };
   const day = () => (window.StudyPlan && window.StudyPlan.studyDate ? window.StudyPlan.studyDate() : new Date().toISOString().slice(0, 10));
   const monday = d => { const t = new Date(d + 'T12:00:00'), k = (t.getDay() + 6) % 7; t.setDate(t.getDate() - k); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   function week(s, cid, d = day()) { const m = monday(d); let sec = 0; for (const [k, v] of Object.entries(s.cw || {})) if (k >= m && k <= d) sec += +((v || {})[cid]) || 0; return Math.round(sec / 60); }
@@ -27474,7 +27491,7 @@ html[data-kd-time=night] #kd-spots .kd-case svg{filter:brightness(.86) drop-shad
       btn.style.cssText = 'position:fixed;left:12px;bottom:72px;z-index:9990;border-radius:999px;padding:.45em .9em;background:rgba(20,16,40,.88);color:#f6efe2;border:1px solid #f6efe266';
       btn.addEventListener('click', () => { M.capture('', 'note'); setTimeout(sync, 0); }); document.body.appendChild(btn); }
     else if (!on && btn) { btn.remove(); btn = null; } };
-  setInterval(sync, 2000); addEventListener('moonlab:render', sync); setTimeout(sync, 1500);
+  setInterval(() => { if (!document.hidden) sync(); }, 10000); addEventListener('moonlab:render', sync); setTimeout(sync, 1500);
   window.KgPark = { sync };
 })();
 /* ---------- (13 Dec 2026) Shortcut sheet: press ? (when you're not typing) to see the desk's keyboard shortcuts. Esc, ? again or a click
@@ -27956,7 +27973,12 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
   'use strict';
   const SEL = ['#fy-pop', '#kl-pill', '#kdl-pill', '#kg-top', '#kg-park', '#kg-intr'], GAP = 6;
   const shown = el => { if (!el || el.hidden) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position !== 'fixed' || +cs.opacity < .05) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left < 220; };
-  function stack() {
+  let lastSig = '';
+  function stack(force) {
+    if (!force && document.hidden) return;
+    const sig = innerWidth + '|' + SEL.map(q => { const el = document.querySelector(q); return el && !el.hidden ? q + ':' + el.offsetHeight : ''; }).join(',');
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
     const els = [];
     for (const q of SEL) { const el = document.querySelector(q); if (!el) continue;
       // its own place, read afresh each time (phones move some of them with media queries)
@@ -27979,8 +28001,8 @@ html body.kt-on .kq-stage.kqp-painted>.kqp-clock{background:var(--g-paper)!impor
     const intr = document.getElementById('kg-intr'), menu = document.getElementById('kg-intr-menu');
     if (intr && menu && shown(intr)) menu.style.setProperty('bottom', (parseFloat(intr.style.bottom) || 116) + intr.getBoundingClientRect().height + GAP + 'px', 'important');
   }
-  window.__kgLeftStack = stack;
-  setInterval(stack, 800); addEventListener('resize', stack); addEventListener('moonlab:render', () => setTimeout(stack, 80)); setTimeout(stack, 1200);
+  window.__kgLeftStack = () => stack(true);
+  setInterval(() => stack(false), 4000); addEventListener('resize', () => stack(true)); addEventListener('moonlab:render', () => setTimeout(() => stack(true), 80)); setTimeout(() => stack(true), 1200);
 })();
 </script>
 <script>
