@@ -17,7 +17,8 @@
       return [
         `Solve (x − ${n})(x + 3) = 0.`,
         [`What root comes from x + 3?`, -3, `Set that factor equal to zero.`, `x + 3 = 0 gives −3.`],
-        [`What root comes from x − ${n}?`, n, `Set the other factor equal to zero.`, `The other root is ${n}.`]
+        [`What root comes from x − ${n}?`, n, `Set the other factor equal to zero.`, `The other root is ${n}.`],
+        [`If the product instead equals 12, can you still set either factor to zero? Choose the reason.`, 1, `Think about what multiplying by zero gives.`, `A zero factor would make the product zero. The zero-product rule works after you move all terms to one side and factor an expression equal to zero.`, ['Yes, every factored equation has a zero factor.', 'No, the product must equal zero.', 'Yes, but only when the factors have different signs.']]
       ];
     }],
     [30, "Take both square roots", "When x² = k with k positive, both the positive and negative square roots are solutions.", variant => {
@@ -33,7 +34,8 @@
       return [
         `Solve 2x² − ${2*n}x = 0.`,
         [`What root comes from the common factor?`, 0, `Factor as 2x(x − ${n}).`, `The factor 2x is zero at x = 0.`],
-        [`Find the nonzero root.`, n, `Set the remaining factor equal to zero.`, `x − ${n} = 0 gives x = ${n}.`]
+        [`Find the nonzero root.`, n, `Set the remaining factor equal to zero.`, `x − ${n} = 0 gives x = ${n}.`],
+        [`Which solution would dividing the original equation by x lose?`, 0, `Division by zero is undefined. Check the candidate that makes x vanish.`, `Dividing by x silently assumes x ≠ 0. Factoring keeps the zero root, and substituting x = 0 into the original equation confirms it.`]
       ];
     }],
     [30, "Find factor constants from a sum and product", "For a monic quadratic, the two factor constants add to the x coefficient and multiply to the constant term.", variant => {
@@ -44,7 +46,7 @@
         [`Find the smaller root or the repeated root if the roots coincide.`, -n, `Set each factor to zero. The larger factor constant gives the smaller root.`, `The roots are −2 and −${n}. The requested root is −${n}.`]
       ];
     }],
-    [30, "Factor a non-monic quadratic", "Split the middle term and factor the two resulting groups when they share a common binomial.", variant => {
+    [30, "Factor a non-monic quadratic", "Look for two integers whose sum is b and whose product is ac. Their product condition makes the two groups share a factor. If no convenient split appears, the quadratic formula works directly.", variant => {
       const n = 2 + variant % 4;
       return [
         `Solve 2x² + ${2*n+1}x + ${n} = 0.`,
@@ -53,7 +55,7 @@
         [`Find the other root.`, -n, `Set x + ${n} equal to zero.`, `The other root is −${n}.`]
       ];
     }],
-    [30, "Complete a square in steps", "When the coefficient of x² is 1, adding the square of half the x coefficient completes the square.", variant => {
+    [30, "Complete a square in steps", "Use completing the square when you want to see the centre of the parabola or when factors are hard to spot. In (x + h)² the middle coefficient is 2h, so halve the x coefficient to find h, square h, and add the same amount to both sides.", variant => {
       const n = 2 + variant % 4;
       return [
         `Solve x² + ${2*n}x + ${n*n-9} = 0.`,
@@ -63,13 +65,15 @@
         [`Give the larger root.`, 3-n, `Use x + ${n} = 3 for the larger root.`, `The root is 3 − ${n} = ${3-n}.`]
       ];
     }],
-    [30, "Use the formula with signed coefficients", "The quadratic formula uses D = b² − 4ac and divides the whole numerator −b ± √D by 2a.", variant => {
+    [30, "Use the formula with signed coefficients", "The formula works even when factoring is slow. Write a, b and c from the standard form, then compute D before taking a square root. Treat −b and b² as separate operations, and divide the entire numerator by 2a.", variant => {
       const n = 2 + variant % 4;
       return [
         `Solve 2x² − ${2*n+3}x + ${3*n} = 0.`,
         [`Find D.`, (2*n-3)**2, `Use b = −${2*n+3} and c = ${3*n}.`, `D = (${2*n+3})² − 8 × ${3*n} = ${(2*n-3)**2}.`],
         [`Find the denominator 2a.`, 4, `Here a = 2.`, `The denominator is 4.`],
-        [`Find the larger root.`, n, `Here √D = ${2*n-3}. Use the plus sign.`, `The larger root is (${2*n+3} + ${2*n-3})/4 = ${n}.`]
+        [`Find the larger root.`, n, `Here √D = ${2*n-3}. Use the plus sign.`, `The larger root is (${2*n+3} + ${2*n-3})/4 = ${n}.`],
+        [`Find the smaller root using the other sign.`, 1.5, `Keep the denominator 4 and subtract √D in the numerator.`, `The smaller root is (${2*n+3} − ${2*n-3})/4 = 6/4 = 3/2.`],
+        [`Check both roots at once. What is their product?`, 1.5*n, `The product should match c/a. A denominator or sign slip can break this check.`, `The product is ${n} × 3/2 = ${1.5*n}, which agrees with ${3*n}/2.`]
       ];
     }],
     [31, "Classify roots from D", "For real coefficients, D greater than zero gives two distinct real roots. Zero gives one repeated value, and a negative D gives no real roots.", variant => {
@@ -149,7 +153,8 @@
       return [
         `Let f(x) = 16 − (x − ${n})² for ${n-1} ≤ x ≤ ${n+3}.`,
         [`Find the maximum output.`, 16, `The vertex x = ${n} lies inside the interval.`, `The squared term is zero there, so the maximum is 16.`],
-        [`Find the minimum output.`, 7, `Of the endpoints, ${n+3} lies farther from the vertex.`, `The minimum is 16 − 3² = 7.`]
+        [`Find the minimum output.`, 7, `Of the endpoints, ${n+3} lies farther from the vertex.`, `The minimum is 16 − 3² = 7.`],
+        [`How many inputs in the stated interval give output 12?`, 1, `A distance of 2 from the axis gives output 12. Check the left and right candidates against the interval.`, `The candidates are ${n-2} and ${n+2}. Only ${n+2} lies in the allowed interval, so there is one input.`]
       ];
     }],
     [38, "Find a minimum when the vertex is outside the interval", "On an interval lying entirely to one side of a parabola’s vertex, the nearest endpoint gives the minimum for a positive leading coefficient.", variant => {
@@ -160,12 +165,14 @@
         [`Find the maximum output.`, 27, `The farthest allowed input is ${n+5}.`, `The maximum is 5² + 2 = 27.`]
       ];
     }],
-    [36, "Use a sign chart for a strict inequality", "A monic quadratic with two distinct real roots is negative between them. A strict comparison omits the roots.", variant => {
+    [36, "Use a sign chart for a strict inequality", "Each simple factor changes sign at its root. Between two distinct roots the factors have opposite signs, making a monic product negative. Check whether the comparison includes equality before counting any endpoints.", variant => {
       const n = 2 + variant % 4;
       return [
         `Solve (x − ${n})(x − ${n+5}) < 0 over the integers.`,
         [`Give the first allowed integer.`, n+1, `The point x = ${n} makes the expression zero and is excluded.`, `The first allowed integer is ${n+1}.`],
-        [`Find the number of integer solutions.`, 4, `The last allowed integer is ${n+4}.`, `There are four consecutive integers.`]
+        [`Find the number of integer solutions.`, 4, `The last allowed integer is ${n+4}.`, `There are four consecutive integers.`],
+        [`Which test value verifies that the product is negative on the interior interval?`, 1, `Use a point strictly between the roots. At the roots you would only see zero.`, `At x = ${n+2} the factors are 2 and −3, so the product is negative. No factor can change sign again before the next root.`, [`${n-1}`, `${n+2}`, `${n+5}`]],
+        [`How many integers qualify if the comparison changes from < 0 to ≤ 0?`, 6, `The same four interior integers remain. Check both endpoints where a factor vanishes.`, `Both roots now qualify, bringing the count to six.`]
       ];
     }],
     [35, "Handle a repeated factor in an inequality", "An even-multiplicity root touches zero and leaves the sign unchanged across the root.", variant => {
@@ -181,7 +188,9 @@
       return [
         `Solve ((x − ${n})(x − ${n+4}))/(x − ${n+4}) ≤ 4 over integers ${n-2} through ${n+5}.`,
         [`Which original input is forbidden?`, n+4, `The denominator is zero at ${n+4}.`, `Exclude x = ${n+4}.`],
-        [`How many integers satisfy the inequality?`, 6, `The simplified inequality is x − ${n} ≤ 4, with the original hole excluded.`, `The allowed integers run from ${n-2} through ${n+3}, six values.`]
+        [`How many integers satisfy the inequality?`, 6, `The simplified inequality is x − ${n} ≤ 4, with the original hole excluded.`, `The allowed integers run from ${n-2} through ${n+3}, six values.`],
+        [`What value does the simplified formula predict at the excluded input?`, 4, `The simplified formula is x − ${n}. Evaluate that expression alone.`, `It predicts 4 at x = ${n+4}. The original fraction is undefined there, so the simplified formula cannot fill that hole.`],
+        [`On the same integer range, how many inputs satisfy the original inequality if its right-hand side changes to 5?`, 7, `The relaxed inequality adds the last point. The original denominator still excludes one input.`, `All eight values satisfy the simplified bound. Remove ${n+4}, leaving seven.`]
       ];
     }],
     [34, "Find a common root by subtracting equations", "Subtracting two monic quadratic equations eliminates the squared term at any root they share.", variant => {
@@ -213,7 +222,9 @@
       return [
         `Let f(x) = (x − ${n+3})² − k. Take k to be a positive integer and require both roots to exceed ${n}.`,
         [`Give the greatest integer k allowed.`, 8, `The smaller root exceeds ${n} precisely when √k < 3.`, `The condition is k < 9, so the largest positive integer is 8.`],
-        [`For k = 9, give the smaller root.`, n, `At equality √k equals 3.`, `The smaller root is ${n+3} − 3 = ${n}, which misses the strict bound.`]
+        [`For k = 9, give the smaller root.`, n, `At equality √k equals 3.`, `The smaller root is ${n+3} − 3 = ${n}, which misses the strict bound.`],
+        [`If the requirement changes to both roots at least ${n}, find the new greatest integer k.`, 9, `Equality at the smaller root is now allowed. The larger root always clears the threshold for positive k.`, `The bound becomes √k ≤ 3, so the new maximum is 9.`],
+        [`Under the original strict requirement, how many roots exceed ${n} if k = 16?`, 1, `The square root is 4. Compute both roots relative to the centre ${n+3}.`, `The roots are ${n-1} and ${n+7}. Only the larger one exceeds ${n}.`]
       ];
     }],
     [44, "Require one root in a finite interval", "An upward-opening quadratic with strict opposite signs at two endpoints has exactly one root between them.", variant => {
@@ -233,13 +244,15 @@
         [`Find the real value of x.`, n, `Use the exponent that produces ${2**n}.`, `The negative t root is inadmissible, so x = ${n}.`]
       ];
     }],
-    [40, "Check signs before squaring a radical equation", "A square root is nonnegative. In √A = B, require A ≥ 0 and B ≥ 0, then check any roots of the squared equation.", variant => {
+    [40, "Check signs before squaring a radical equation", "In √A = B, first require A ≥ 0 and B ≥ 0. Squaring can erase the difference between a positive and a negative value. Solve the squared equation, reject any root that violates the sign restriction, and substitute what survives into the original equation.", variant => {
       const n = 2 + variant % 4;
       return [
         `Solve √(x − ${n} + 6) = x − ${n} with y = x − ${n}.`,
         [`Find the lower bound on y from the right side’s sign.`, 0, `The right side equals a principal square root.`, `It must satisfy y ≥ 0.`],
         [`The squared equation is y² − y − 6 = 0. Find its admissible y.`, 3, `The factors are (y − 3)(y + 2). Test both candidates against y ≥ 0.`, `Only y = 3 survives and √9 = 3.`],
-        [`Find x.`, n+3, `Undo y = x − ${n}.`, `The solution is x = ${n+3}.`]
+        [`Find x.`, n+3, `Undo y = x − ${n}.`, `The solution is x = ${n+3}.`],
+        [`What x would you incorrectly keep by accepting the negative y root of the squared equation?`, n-2, `The other factored root was y = −2. Undo the translation.`, `It gives x = ${n-2}. The original right side would be −2 while the principal square root is 2, so it fails.`],
+        [`In the related equation √(x − ${n} + 2) = x − ${n}, what is the valid x?`, n+2, `Let y = x − ${n}. Factor y² − y − 2 and enforce y ≥ 0 before converting back.`, `The squared roots are 2 and −1. Only 2 passes the sign check and substituting gives √4 = 2. Thus x = ${n+2}.`]
       ];
     }],
     [43, "Turn a rational range question into a condition on y", "For y = 1/(1 + (x − h)²), the denominator is at least 1 and can grow without bound. The output stays positive.", variant => {
@@ -249,6 +262,28 @@
         [`Find the maximum output.`, 1, `Minimize the denominator at x = ${n}.`, `The denominator is 1 there, so the maximum is 1.`],
         [`Find the infimum of the outputs.`, 0, `As the squared term grows, the reciprocal approaches zero from above.`, `The infimum is zero. It is never attained.`],
         [`Find the larger input where f(x) = 1/5.`, n+2, `The denominator must be 5, so the square must equal 4.`, `The inputs are ${n} ± 2. The larger is ${n+2}.`]
+      ];
+    }],
+    [38, "Choose a form for a fixed-perimeter problem", "Translate the constraint before choosing the method. A product of two lengths gives the area, and vertex form shows its maximum and how much it falls away from the optimum.", variant => {
+      const n = 2 + variant % 4;
+      const half = n + 4;
+      return [
+        `A rectangle has perimeter ${4*half} cm. Its width is x cm. Only positive side lengths are allowed.`,
+        [`What is the sum of width and length in cm?`, 2*half, `The perimeter counts each side length twice.`, `Divide the perimeter by two. The length is ${2*half} − x.`],
+        [`Which form makes the maximum area easiest to read?`, 2, `Look for a square that measures distance from the vertex.`, `Complete the square. The area x(${2*half} − x) equals ${half*half} − (x − ${half})².`, ['A constant equal to the perimeter', 'A positive quadratic with no upper bound', 'A constant minus a square']],
+        [`Find the width in cm at the maximum area.`, half, `The subtracted square is smallest when it equals zero.`, `The width is ${half} cm. It gives the same length, so both sides are positive.`],
+        [`Find the maximum area in cm².`, half*half, `Use the vertex output, rather than the vertex input.`, `At x = ${half}, the squared term vanishes and the area is ${half*half} cm².`],
+        [`Find the smaller width in cm for a rectangle with area ${half*half-9} cm² and the same perimeter.`, half-3, `Use the area form you found and solve for how far the width can move from the optimum. Check that the smaller width is still positive.`, `The area drops by 9 cm², so the width moves 3 cm from the optimum. Both widths are positive. The smaller one is ${half-3} cm.`]
+      ];
+    }],
+    [44, "Choose a test-point method for a root constraint", "When you only need to locate roots relative to a threshold, the sign at that threshold may be enough. A monic quadratic tends upward at both ends, so a strictly negative test value forces one root on each side.", variant => {
+      const n = 2 + variant % 4;
+      return [
+        `Let f(x) = (x − ${n})² − k with k a nonnegative integer. You want exactly one root strictly below ${n+2} and one strictly above it.`,
+        [`Which test establishes that the threshold lies strictly between the roots?`, 1, `An upward-opening parabola is below the axis in the region between distinct roots.`, `Use a negative value at the test point. Zero would put one root on the threshold itself.`, ['Check that f at the threshold is positive.', 'Check that f at the threshold is negative.', 'Check only that the discriminant is nonnegative.']],
+        [`What number is subtracted from k if you rewrite the test as k minus a constant greater than zero?`, 4, `The threshold is two units right of x = ${n}.`, `The test gives 4 − k < 0, equivalent to k − 4 > 0.`],
+        [`Find the least allowed integer k.`, 5, `Strictly greater than 4 means 4 fails.`, `At k = 4 one root is exactly ${n+2}. The least allowed integer is 5.`],
+        [`If the threshold moves to ${n+4} and the separation remains strict, find the least allowed integer k.`, 17, `Recompute the square at the new test point, then pick the first integer strictly above it.`, `The new test is 16 − k < 0. Thus the least allowed k is 17.`]
       ];
     }]
   ]
